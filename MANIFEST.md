@@ -9,16 +9,74 @@
 > **第 28 轮（2026-11-22）归档滚动更新**：开关小球勾叉字形修复（图标渲染器 inline style 压类名实根因 + 真机逐像素取证定档）+ 页尾新增「还原边界 · 使用须知」。
 > **第 27 轮（2026-11-22）归档滚动更新**：在承接第 22-26 轮基础上，完成全站去 npm 化（运行时依赖收敛到 react/react-dom/next 三个；lucide-react 卸载 → Material Symbols 官方路径数据内联自研图标模块；shadcn/Radix/Prisma 死代码出库）。
 
-## 一、两份原始归档（第 32 轮）
+## 一、两份原始归档（第 33 轮）
 
 | 文件 | 大小 | sha256 |
 |---|---|---|
-| `archives/aosp-ripple-port-web-src.zip` | 12,261,859 B | `f3288b72e2d6600ac3e514addab1ac4b55b3be8554bf70bd48234a78d1393a16` |
-| `archives/aosp-ripple-port-web-dist.zip` | 21,182,614 B | `1f350834c2a8ab2e3fb191bd21bd536e7e593011505a372a1cd7785d425a0bc5` |
+| `archives/aosp-ripple-port-web-src.zip` | 12,241,472 B | `31b03cf4fa96c660a74453a15d04aaa3a1fb83c2123e204077694e08de45ec79` |
+| `archives/aosp-ripple-port-web-dist.zip` | 21,142,530 B | `36af07161bfb6b371fbfe4b3bf35034f573b5eb038a4532446e9dc6424d3e3e4` |
 
-两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 32 轮 src 条目 2,602 = 第 31 轮 2,600 + romSystemModules.ts + RomAndAospPortSuite.tsx；dist 条目 2,557 与第 31 轮同（PWA/字体/对照区全保留，页面内容更新）。
+两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 33 轮 src 条目 2,602 与第 32 轮同（删 3 个旧 demo + 新增 3 个收敛组件，净数不变）；dist 条目 2,557 与第 32 轮同（页面内容更新：去重后演示收敛，首页体积 389,268→338,148 B）。
 
-## 〇0、第 32 轮（升级拓展轮）：并入上游包 ROM 系统级移植核查套件（2026-11-29）
+## 〇0、第 33 轮（组件单一实现收敛轮）：四组重复实现收敛 + 渲染回源修复 + 配色三合一置顶（2026-11-29）
+
+- **触发**：用户 8 项裁决清单（AskUserQuestion）+ 备注「重新通读源码，原码作为最终权威，
+  两个版本都不要再争了」+「渲染有问题……正方形未填满圆形容器……看看改了吗」+「记得推送」。
+  **第七条铁律落库**（组件单一实现；合并上传包必须替换而非追加；冲突裁决只认原始源码；
+  强项互补弱项不并入；删除留痕）：根 README / WORKLOG 〇++++ 节 / 上手指南 1.4 节三处写入。
+- **原码权威取证**（GitHub contents API，凭据不入库不入日志）：
+  - MDC-Android 1.14.0 checkbox：icon ASLD mtrl_checkbox_button_icon.xml（animated-selector
+    6 transition）+ 6 枚 transition AVD + button ASLD mtrl_checkbox_button.xml + 2 枚 AVD +
+    静态矢量 4 枚 + strings.xml pathData + motion tokens（short1=50/short3=150/medium3=350ms）
+    + emphasized decelerate(0.1,0.7,0.1,1)/accelerate(0.3,0,0.8,0.2)；
+  - androidx-main swiperefreshlayout：SwipeRefreshLayout.java（55,162 B）+
+    CircularProgressDrawable.java（31,615 B）+ CircleImageView.java——全常量表
+    （DRAG_RATE=.5 / ANIMATION_DURATION=1332 / GROUP_FULL_ROTATION=1080/5=216° /
+    MIN 0.01 / MAX 0.8 / RING_ROTATION=0.21 / CIRCLE_DIAMETER=40dp /
+    DEFAULT_CIRCLE_TARGET=64dp / ANIMATE_TO_START_DURATION=200 / ALPHA_ANIMATION_DURATION=300
+    / storeOriginals L935 / drawTriangle L724-753 / MATERIAL_INTERPOLATOR=FastOutSlowIn L69）。
+- **Checkbox 收敛**：新增 MdcCheckboxAvd.tsx 全站唯一实现（六迁移逐条对应：入=scale 0.6→1
+  350ms decel + trimPathEnd 0→1（hwui applyTrim 路径序楔形）+ fillAlpha 50ms linear；
+  出=scale 1→0.6 150ms accel + fillAlpha 50ms linear 无 trim；半选↔勾选=6 顶点 pathData
+  morph 350ms accel；半选底=实心方）。包版卡收编为唯一演示（ExpressiveControlsGallery
+  重写：弃 clipPath rect x 序揭示与 0.72 自造描边透明度，弃卡内 Group/Split 重复段）；
+  M3Core checkbox 单元同步接线（内嵌实现与 globals.css m3cb- 块移除）；
+  CheckboxDrawDemo.tsx 删除。
+- **SwipeRefresh 渲染回源修复**（RomAndAospPortSuite.SwipeRefreshCard，4 处）：
+  ① 箭头定位补 strokeWidth/2（drawTriangle L732 的 centerRadius = arcRadius）；
+  ② 循环边界 storeOriginals（startingStartTrim=startTrim，原误存 endTrim 致弧锚逐圈前跳）；
+  ③ 每圈末 25% ArgbEvaluator 颜色渐变（updateRingColor L498-507，原为瞬时跳色）；
+  ④ 拖拽 alpha 双目标动画（0.3↔1.0 @300ms AccelerateDecelerate，清除查无源码依据的
+  dragPercent 线性 ramp）。SwipeRefreshDemo.tsx（黑白版）删除，唯一演示=套件卡。
+- **QS 磁贴收敛**（三套→一套）：唯一演示 = ROM 套件「Android 17 Expressive QS」
+  （radius 24↔50 邻格挤压）；ComponentGallery「Quick Settings 磁贴」2×2 卡删除（卡更名
+  「Material 3 按钮 · 无界图标反馈」保留按钮行）；RowSqueezeGallery 去 QS 化更名
+  「ButtonGroup 整排联动挤压 (Bounceable 机制)」（磁贴弹簧逻辑全删，宽度守恒机制保留）。
+- **配色三合一置顶**（#ambient 合并大栏）：SeedColorPicker.tsx（自 InteractiveLab 原位
+  抽出：种子预设/自定义取色/AMBIENT_PRESET 挂接/四风格切换）+ ThemePickerPreviewBall.tsx
+  （收编包内「ColorScheme.java 主题风格与 ThemePicker 预览球」构造：clipPath r=19.5 圆 +
+  上半圆主色 + 两 1/4 扇形 + 0.5 重叠防缝——**根除旧 ColorSchemePreviewDemo
+  「正方形未填满圆形容器」缺陷**；数据线保持本仓 ColorProvider 四风格，包内多余
+  rainbow/fruit_salad 不并入以免假演示）+ AmbientBackdrop 壁纸取色；内部 id="ambient"
+  移交合并大栏；ColorSchemePreviewDemo.tsx 删除。
+- **指示器去重**（工作纪律 10）：ExpressiveControlsGallery 旧 canvas 版 Loading/Wavy
+  双卡删除；专用 demo（Wavy Linear/Circular + LoadingIndicator + M3LoadingIndicator
+  组件复用关系核实为一套）为唯一实现线；包内弱卡三张不并入。
+- **删除留痕（工作纪律 11）**：CheckboxDrawDemo.tsx / SwipeRefreshDemo.tsx /
+  ColorSchemePreviewDemo.tsx / ExpressiveControlsGallery 旧 canvas 双卡 / globals.css
+  m3cb- 关键帧块（L234-294）/ M3Core 内嵌 CheckboxSvg 实现 / ComponentGallery tiles
+  状态与 toggleTile / RowSqueeze small/large 磁贴弹簧逻辑与 smallTiles/largeTiles——
+  全部源码彻底移除，git 可回溯。
+- **验证**：tsc --noEmit 零错误；本轮新增/改动文件 eslint 零错误（MdcCheckboxAvd
+  setState 全部置于 rAF 帧内）；dev 运行时零 page error / console 干净；预览球点击
+  切主题实测（#5A5892→#046C4D）；checkbox 三态状态机实测（checked→indeterminate，
+  350ms 后 animating=false）；截图留档三区（ambient / checkbox / swipe）。
+- **归档**：src zip 12,241,472 B / 2602 entries / sha256 `31b03cf4fa96c660a74453a15d04aaa3a1fb83c2123e204077694e08de45ec79`；
+  dist zip 21,142,530 B / 2557 entries / sha256 `36af07161bfb6b371fbfe4b3bf35034f573b5eb038a4532446e9dc6424d3e3e4`；
+  三包同源同哈希断言 ✓（dist 内嵌页脚 zip = 归档 src zip = download/ 同名包）。
+  取代第 32 轮归档。
+
+## 〇1、第 32 轮（升级拓展轮）：并入上游包 ROM 系统级移植核查套件（2026-11-29）
 
 - **触发**：用户上传上游包 `aosp17-md3e-source.tar.gz`（AI Studio 导出，Vite/React，
   「AOSP M3 Expressive · Android 17 & Near-Stock ROM Port Lab」，Apache-2.0）+
@@ -55,7 +113,7 @@
 - **验证**：tsc --noEmit 零错误 · /md3e-try 子路径冒烟 5/5 全 200 · 无头浏览器
   水合零错误 · 三包同源同哈希 ✓（scripts/package_zips_r32.py 分阶段打包）。
 
-## 〇1、第 31 轮（合并轮）：拉平并行分叉 + Checkbox/Radio 官方动画 + PWA 化（2026-11-28）
+## 〇2、第 31 轮（合并轮）：拉平并行分叉 + Checkbox/Radio 官方动画 + PWA 化（2026-11-28）
 
 ### A. 合并方法与落位（三方逐文件核对，双方工作零丢失）
 - 真基线 = 第 28 轮归档（/tmp/zipsrc 解包，2577 文件）；对 14 个共同差异文件逐一
@@ -99,7 +157,7 @@
   子路径模拟冒烟 10/10 全 200（首页/manifest/sw/图标/对照区/字体/页脚包）·
   index.html 内联 /md3e-try/manifest.webmanifest ×2 · 三包同源同哈希 ✓
 
-## 〇2、第 30 轮扩容（细节动画三件套 + 可变字体多字体多轴，2026-11-28）
+## 〇3、第 30 轮扩容（细节动画三件套 + 可变字体多字体多轴，2026-11-28）
 
 ### A. 细节动画三件套（真实源码逐值转译，组件头注与页内标注均落真实出处）
 1. **SwipeRefreshDemo**：androidx-main `swiperefreshlayout` 联网取证——
@@ -140,7 +198,7 @@
   核实）；OPPO Sans VF 仅存于 ColorOS 系统内；阿里巴巴普惠体 3.0 仅静态字重
 - 取证档案：evidence/round30-evidence.md（6 枚字体 fvar 逐轴 + 动画常量行号）
 
-## 〇3、第 29 轮全量重考据（反推值清零）
+## 〇4、第 29 轮全量重考据（反推值清零）
 
 **取证通道**：api.github.com contents/raw（MDC-Android 1.14.0 tag、androidx/androidx androidx-main、aosp-mirror/platform_frameworks_base main + blobless sparse clone 本地全仓 grep）；raw.github / googlesource / GitHub code search 通道不可用或不稳定，均如实留档。
 

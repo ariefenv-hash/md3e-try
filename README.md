@@ -19,12 +19,26 @@
 - 后续使用 / 二次开发本归档时请先读本节与 `PACKAGE-INFO.txt` 首部同名声明，
   防止新环境把网页版取舍误当还原基准。
 
-## 已归档（第 32 轮 · 2026-11-29 滚动更新，升级拓展轮）
+## 已归档（第 33 轮 · 2026-11-29 滚动更新，组件单一实现收敛轮）
 
-- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 32 轮** Next.js 工程源码（升级拓展轮：并入上游包 aosp17-md3e-source 的 ROM 系统级移植核查套件五卡片 + romSystemModules + Dwell/Stretch 渲染依赖 + 官方图标 6 枚；第 31 轮合并成果全量保留）
+- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 33 轮** Next.js 工程源码（组件单一实现收敛轮：第七条铁律落库；MDC checkbox 六迁移真值表 → MdcCheckboxAvd 全站唯一实现 + 包版卡收编；SwipeRefresh 四处渲染回源修复；QS 磁贴三套收敛为一套；配色三合一置顶 #ambient 并根除旧预览「正方形未填满圆形容器」缺陷；指示器去重；删除留痕见 MANIFEST）
 - `archives/aosp-ripple-port-web-dist.zip` — 对应 **GitHub Pages 静态导出产物**（`NEXT_EXPORT=1 NEXT_BASE_PATH=/md3e-try`，资源路径含 `/md3e-try` 前缀，解压即站点；PWA 可安装）
 
 完整清单、sha256、dist 形态变化说明与逐条考据结论见 **MANIFEST.md**。
+
+## 第 33 轮要点（组件单一实现收敛轮：四组收敛 + 渲染回源修复）
+
+- **第七条铁律**（每组件一条权威实现线 / 合并上传包=替换 / 冲突裁决只认原始源码 /
+  强项互补 / 删除留痕）写入根 README + WORKLOG 〇++++ + 上手指南 1.4
+- **Checkbox**：MDC-Android 1.14.0 六迁移 AVD 逐文件取证 → MdcCheckboxAvd 全站唯一
+  实现；包版卡收编（弃 clipPath x 序揭示、0.72 自造透明度）；CheckboxDrawDemo 删除
+- **SwipeRefresh**：androidx-main 全常量表核对，四处渲染回源修复（箭头定位 /
+  storeOriginals / 末 25% 颜色渐变 / alpha 双目标动画）；黑白版独立 demo 删除
+- **QS 磁贴**：三套收敛为 ROM 套件 Android 17 Expressive QS 一套；RowSqueeze 去 QS
+  化保留 Bounceable 机制
+- **配色三合一置顶**：种子色切换 + ThemePicker 预览球（根除旧 demo 圆形容器未填满
+  缺陷）+ 壁纸取色并为一栏；ColorSchemePreviewDemo 删除
+- **指示器**：canvas 版重复双卡删除，专用 demo 为唯一实现线
 
 ## 第 32 轮要点（升级拓展轮：并入上游包 ROM 系统级移植核查套件）
 
