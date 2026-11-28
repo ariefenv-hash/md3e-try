@@ -19,12 +19,41 @@
 - 后续使用 / 二次开发本归档时请先读本节与 `PACKAGE-INFO.txt` 首部同名声明，
   防止新环境把网页版取舍误当还原基准。
 
-## 已归档（第 33 轮 · 2026-11-29 滚动更新，组件单一实现收敛轮）
+## 已归档（第 35 轮 · 2026-11-29 滚动更新，近似找真值升级轮）
 
-- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 33 轮** Next.js 工程源码（组件单一实现收敛轮：第七条铁律落库；MDC checkbox 六迁移真值表 → MdcCheckboxAvd 全站唯一实现 + 包版卡收编；SwipeRefresh 四处渲染回源修复；QS 磁贴三套收敛为一套；配色三合一置顶 #ambient 并根除旧预览「正方形未填满圆形容器」缺陷；指示器去重；删除留痕见 MANIFEST）
+- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 35 轮** Next.js 工程源码（诚实声明①②回源：形变逐元素源码映射采样 + SplineOverScroller 真值甩动；开关涟漪偏右修复；r34 Snackbar 布局居中修复随轮推送，见 MANIFEST）
 - `archives/aosp-ripple-port-web-dist.zip` — 对应 **GitHub Pages 静态导出产物**（`NEXT_EXPORT=1 NEXT_BASE_PATH=/md3e-try`，资源路径含 `/md3e-try` 前缀，解压即站点；PWA 可安装）
 
 完整清单、sha256、dist 形态变化说明与逐条考据结论见 **MANIFEST.md**。
+
+## 第 35 轮要点（近似找真值升级轮：声明①②回源 + 开关涟漪修复）
+
+- **开关涟漪偏右**：spawn 坐标参照系统一 border-box 系（padding-box 包含块 +2px 根因），
+  键盘路径同口径；两态 canvas 几何实测逐位对齐
+- **声明①（形变）**：单容器 scale 线性近似退役 → StretchEffect.cpp
+  computeReverseOverscroll 逐元素采样（每行/每胶囊独立形变，近锚边强远端弱非线性真值，
+  与 GPU 逐像素同一映射函数）
+- **声明②（甩动）**：指数衰减退役 → SplineOverScroller 真值（100 点样条全常量表，
+  复用 AospSplineOverScroller 单一实现线；残速→onAbsorb；ViewConfiguration 50/8000dp；
+  密度 = devicePixelRatio 已标注）
+- **声明③④**：滚轮 idle=Web 适配（Android 无滚轮过滚语义）/ reduced-motion=TYPE_NONE
+  对齐，保持并更新措辞
+
+## 第 34 轮要点（Snackbar 大屏居中缺陷修复轮：布局居中 + 纯纵向 slide 回源）
+
+- **根因**：Tailwind v4 translate 工具类（`translate` CSS 属性）与旧 keyframes
+  `snackbar-in` 的 `transform: translate(-50%,…)` 按 CSS 规范先后叠加，动画期横向
+  合计 −100% 自宽——大屏（520px 档）先弹在偏左位、结束才弹回居中
+- **修复**：居中移交全宽 fixed 容器 flex justify-center（= SnackbarLayout
+  match_parent + gravity 布局语义），条体摘除 translate 工具类；动画回源
+  `BaseTransientBottomBar.startSlideIn/OutAnimation`（translateY calc(100%+24px) ⇄ 0、
+  250ms FAST_OUT_SLOW_IN，getTranslationYBottom = 条高+底边距）
+- **补齐**：出场滑下 250ms + 内容 fade-out 75ms（源码有而 web 版缺失）、内容进场
+  alpha 150ms/延迟 100ms（SnackbarContentLayout.animateContentIn）；phase 状态机
+  对齐 BaseTransientBottomBar 生命周期
+- **验证**：1280×800 平板视口逐帧采样进场四帧中心偏移恒 0（修复前 −260px 量级）、
+  出场 2800ms 居中在场 / 3100ms 卸载；tsc/eslint 双零（含 RadioSvg 存量 lint 错按
+  第 33 轮 rAF 先例修）
 
 ## 第 33 轮要点（组件单一实现收敛轮：四组收敛 + 渲染回源修复）
 

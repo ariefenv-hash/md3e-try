@@ -1,12 +1,12 @@
 AOSP 涟漪移植展示 · 打包说明
 ================================================
-构建时间：2026-11-29（第 33 轮 · 组件单一实现收敛轮）
+构建时间：2026-11-29（第 35 轮 · 近似找真值升级轮）
 基线：AOSP android-17.0.0_r1（联网取证）· MDC-Android 1.14.0（tag contents API
-  逐文件取证：checkbox 11 XML + motion tokens/dimens）· androidx-main
-  swiperefreshlayout（SwipeRefreshLayout / CircularProgressDrawable / 常量表）·
-  @material/web 2.5.0（仅对照展示）· Monet CoreSpec = ColorScheme.kt
-  (aosp-mirror android-13.0.0_r1) · 上游包 aosp17-md3e-source（第 32 轮并入，
-  本轮按工作纪律收敛为单一实现线）
+  逐文件取证：checkbox 11 XML + motion tokens/dimens + snackbar BaseTransient
+  BottomBar/layout/dimens）· androidx-main swiperefreshlayout（SwipeRefreshLayout /
+  CircularProgressDrawable / 常量表）· @material/web 2.5.0（仅对照展示）·
+  Monet CoreSpec = ColorScheme.kt (aosp-mirror android-13.0.0_r1) · 上游包
+  aosp17-md3e-source（第 32 轮并入，第 33 轮按工作纪律收敛为单一实现线）
 
 还原基准声明（铁律 6，长期有效）
 ------------------------------------------------
@@ -22,11 +22,10 @@ AOSP 涟漪移植展示 · 打包说明
 一、本包内容
 ------------------------------------------------
 1) aosp-ripple-port-web-src.zip —— Next.js 预览工程源码（可复现构建）
-   - src/        10 个 aosp 引擎文件 + 组件层（本轮新增 MdcCheckboxAvd.tsx
+   - src/        10 个 aosp 引擎文件 + 组件层（第 33 轮新增 MdcCheckboxAvd.tsx
                  全站唯一 checkbox 六迁移实现 / SeedColorPicker.tsx /
-                 ThemePickerPreviewBall.tsx；ExpressiveControlsGallery 重写为
-                 包版 Checkbox AVD·Switch·Slider 收编卡；RomAndAospPortSuite
-                 SwipeRefresh 卡四处渲染回源修复）
+                 ThemePickerPreviewBall.tsx；第 34 轮重写 SnackbarDemo 为布局
+                 居中 + 纯纵向 slide 动画）
    - public/     official-md-ripple（pkg/ 原文 + vendor/ lit 3.3.2）、字体 6 枚、
                  PWA（manifest/sw/icons/）、页脚内嵌源码包
    - evidence/   MDC-Android 1.14.0 官方 AAR + tokens 取证转储 +
@@ -36,28 +35,26 @@ AOSP 涟漪移植展示 · 打包说明
    NEXT_EXPORT=1 NEXT_BASE_PATH=/md3e-try 生成（out/），解压即站点；
    纯静态、无 node_modules，与 gh-pages 分支同源；PWA 可安装。
 
-二、第 33 轮变更（组件单一实现收敛轮，用户 8 项裁决 + 原码最终权威）
+二、第 35 轮变更（近似找真值升级轮）
 ------------------------------------------------
-- 第七条铁律落库：根 README「工作纪律」节 + WORKLOG 〇++++ 节 +
-  上手指南 1.4 节
-- Checkbox（MDC-Android 1.14.0 六迁移真值表，GitHub contents API 逐文件）：
-  MdcCheckboxAvd.tsx 全站唯一实现；包版卡收编为唯一演示（弃 clipPath rect
-  x 序揭示与 0.72 自造描边透明度）；M3Core 单元同步；CheckboxDrawDemo 删除；
-  globals.css m3cb- 关键帧块移除
-- SwipeRefresh（androidx-main 全常量表）：四处渲染回源修复（箭头定位补
-  strokeWidth/2 / storeOriginals / 末 25% 颜色渐变 / alpha 双目标动画）；
-  SwipeRefreshDemo（黑白版）删除，唯一演示 = ROM 套件卡（Monet 轮换可切）
-- QS 磁贴三套收敛为一套：唯一演示 = ROM 套件 Android 17 Expressive QS；
-  ComponentGallery QS 卡与 RowSqueeze QS 段删除（RowSqueeze 更名保留
-  Bounceable 宽度守恒机制）
-- 配色三合一置顶（#ambient 合并大栏）：SeedColorPicker + ThemePickerPreviewBall
-  （包内预览球构造，上半圆主色 + 两 1/4 扇形，clipPath 圆形容器全填充——
-  根除旧 ColorSchemePreviewDemo「正方形未填满圆形容器」缺陷）+
-  AmbientBackdrop 壁纸取色；ColorSchemePreviewDemo 删除
-- 指示器去重：ExpressiveControlsGallery canvas 版 Loading/Wavy 双卡删除，
-  专用 demo（Wavy Linear/Circular + LoadingIndicator）为唯一实现线
-- 验证：tsc 零错误 · 本轮改动文件 eslint 零错误 · dev 运行时零 page error ·
-  预览球切主题实测（#5A5892→#046C4D）· checkbox 三态状态机实测 · 截图留档
+- 开关涟漪偏右修复：spawn 坐标参照系统一为 border-box 系（unchecked border-2
+  的 padding-box 包含块偏移 2px 是根因），键盘路径同口径；存量 lint 错清理
+- 近似①（诚实声明①）：形变升级为 StretchEffect.cpp computeReverseOverscroll
+  逐元素源码映射采样——每行/每胶囊独立 translate+scale，行高随局部导数变化
+  （近锚边强、远端弱，0.7 插值），映射连续无行缝，与 GPU 逐像素 warp 同一
+  映射函数；滚动位移仍由容器 translate 承担（快路径不变）
+- 近似②（诚实声明②）：甩动回源 SplineOverScroller 真值（OverScroller.java
+  100 点样条 · SCROLL_FRICTION=0.015 · DECELERATION_RATE=ln(0.78)/ln(0.9) ·
+  INFLEXION=0.35 · 物理系数 9.80665×39.37×ppi×0.84），复用 edgeStretch.ts
+  AospSplineOverScroller 单一实现线；边界残速 → onAbsorb（ScrollView 同语义）；
+  ViewConfiguration 50/8000dp 阈值与钳位；密度 = devicePixelRatio（Web 适配标注）
+- 近似③④：滚轮 120ms idle → onRelease（Android 无滚轮过滚源码语义，保留为
+  Web 适配）；prefers-reduced-motion → TYPE_NONE（源码对齐，保持）
+- 验证：tsc/eslint 双零错误；浏览器实测——开关两态 canvas 几何逐位对齐
+  （checked 16/unchecked −4+16 ✓）；warp 非线性梯度（行0 scaleY 1.03098 →
+  行8 1.0，容器纯 translate）；样条甩动精确停在 maxOffset 无过冲；console /
+  page error 零记录
+- 第 33/34 轮全部成果原样保留（Snackbar 布局居中 / 单一实现线收敛不变）
 
 三、运行
 ------------------------------------------------
