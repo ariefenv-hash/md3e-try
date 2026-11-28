@@ -2,22 +2,60 @@
 
 > 本仓为**资源中转仓**，与 `ariefenv-hash/md3` 完全隔离。md3 本侧已停工。
 > 归档内容**原样保留、未做任何修改**。
+> **第 32 轮（2026-11-29）归档滚动更新（升级拓展轮）**：并入用户上传上游包 aosp17-md3e-source（AOSP M3 Expressive · Android 17 & Near-Stock ROM Port Lab，Apache-2.0）的 ROM 系统级移植核查套件——RomAndAospPortSuite 五卡片（Predictive Back / Pixel UDFPS 驻留+Auth+充电涟漪 / Expressive QS + LineageOS Caffeine+NetworkTraffic + GrapheneOS PIN 乱序 / WebGL2 GPU StretchEffect × SplineOverScroller / androidx SwipeRefresh 真值）+ aosp/romSystemModules.ts + DwellRippleShader/Stretch 渲染依赖 + 官方图标 6 枚；渲染审计修复 dispose 复用缺陷（暗色切换画布空白）。取代第 31 轮归档。
 > **第 31 轮（2026-11-28）归档滚动更新（合并轮）**：拉平并行实例分叉——以对方已推树为基底逐文件三方合并，合并入本侧「Checkbox/Radio 官方动画（MDC-Android 1.14.0 ASLD/AVD + AppCompat animated-selector）+ 还原基准声明落库 + 全盘去网页版核查 + PWA 化（manifest/sw/图标）+ Google Sans Flex wdth=25 最窄字形图标」，对方第 29/30 轮工作全部保留（9 引擎重考据/细节动画三件套/可变字体 6 枚）。取代第 30 轮归档。
 > **第 30 轮（2026-11-28）归档滚动更新**：细节动画三件套（SwipeRefresh 逐值移植 androidx SwipeRefreshLayout+CircularProgressDrawable / SpringLab 转译 androidx object Spring 劲度表 / CheckboxDraw 转译 MDC-Android AVD 三态动画，全部真实源码逐值取证）+ 可变字体多字体多轴化（4 英文 × 5 中文：新增 Roboto Flex 13 轴 / Recursive 5 轴 / Fraunces 4 轴 / MiSans VF / 资源圆体 CN VF 双轴子集内置；GSF opsz 考据修正 6→1–144）。取代第 29 轮归档。
 > **第 29 轮（2026-11-28）归档滚动更新**：9 个 aosp 引擎文件全量重考据——反推值清零（SystemUI 时长 3000/750、最大扩散 0.725/0.68 均查无源码依据，按真实调用方取值表修正），核对一致项补真实文件+行号出处；仓库更名 asset-drop → **md3e-try**（Pages 前缀随构建变量切至 /md3e-try）。取代第 28 轮归档（第 18/21/23/24/25/26/27/28 轮历史数据见本文件后半与 git 历史）。
 > **第 28 轮（2026-11-22）归档滚动更新**：开关小球勾叉字形修复（图标渲染器 inline style 压类名实根因 + 真机逐像素取证定档）+ 页尾新增「还原边界 · 使用须知」。
 > **第 27 轮（2026-11-22）归档滚动更新**：在承接第 22-26 轮基础上，完成全站去 npm 化（运行时依赖收敛到 react/react-dom/next 三个；lucide-react 卸载 → Material Symbols 官方路径数据内联自研图标模块；shadcn/Radix/Prisma 死代码出库）。
 
-## 一、两份原始归档（第 31 轮）
+## 一、两份原始归档（第 32 轮）
 
 | 文件 | 大小 | sha256 |
 |---|---|---|
-| `archives/aosp-ripple-port-web-src.zip` | 12,232,891 B | `26af0313bc80b2b1396a6d880aef5230ae41062a6ff6a2ff9776064dfe8c687e` |
-| `archives/aosp-ripple-port-web-dist.zip` | 21,131,636 B | `270eef5bc8d2efee21e32c342eb3f9654d1ee01a0af38fbd53dd75b4c570465a` |
+| `archives/aosp-ripple-port-web-src.zip` | 12,261,859 B | `f3288b72e2d6600ac3e514addab1ac4b55b3be8554bf70bd48234a78d1393a16` |
+| `archives/aosp-ripple-port-web-dist.zip` | 21,182,614 B | `1f350834c2a8ab2e3fb191bd21bd536e7e593011505a372a1cd7785d425a0bc5` |
 
-两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 31 轮 src 条目 2,600 = 本侧第 29 轮树 2,588 + 对方新增 12（三件套 demo×3 + springPresets + 字体×4 + evidence×4）；合并前从第 28 轮归档恢复 639 个被并行实例删减的对照区文件（official-md-ripple/pkg/ + tsconfig.check.json）。
+两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 32 轮 src 条目 2,602 = 第 31 轮 2,600 + romSystemModules.ts + RomAndAospPortSuite.tsx；dist 条目 2,557 与第 31 轮同（PWA/字体/对照区全保留，页面内容更新）。
 
-## 〇0、第 31 轮（合并轮）：拉平并行分叉 + Checkbox/Radio 官方动画 + PWA 化（2026-11-28）
+## 〇0、第 32 轮（升级拓展轮）：并入上游包 ROM 系统级移植核查套件（2026-11-29）
+
+- **触发**：用户上传上游包 `aosp17-md3e-source.tar.gz`（AI Studio 导出，Vite/React，
+  「AOSP M3 Expressive · Android 17 & Near-Stock ROM Port Lab」，Apache-2.0）+
+  「升级拓展」指令；与第 31 轮合并树逐文件比对定性：独有内容 = ROM 套件两文件
+  （RomAndAospPortSuite.tsx 1910 行 + aosp/romSystemModules.ts 223 行）及其渲染依赖；
+  其余同名文件与本仓库分叉（合并树含第 29-31 轮重考据与修复）——按「只加不减、
+  不降级覆盖」处理，不做覆盖。
+- **并入（常量/算式逐字保留，仅两处通道适配，详见组件头注）**：
+  - `src/aosp/romSystemModules.ts`：AOSP 17（android-17.0.0_r1）
+    CrossActivityBackAnimation.kt / BackProgressAnimator.java（PREDICTIVE_BACK_AOSP17
+    全表 + 双阶段帧算式）· BounceableInfo.kt / BounceableTileViewModel.kt /
+    CommonTile.kt / shade_dimens.xml（QS_TILE_AOSP17 24dp↔50dp）·
+    DwellRippleShader.kt / AuthRippleView.kt（时长常量）+ LineageOS 24.0
+    NetworkTraffic.java / CaffeineTile.java + GrapheneOS 17
+    KeyguardPinBasedInputViewController.java（PIN 乱序）；
+  - `src/components/ripple/RomAndAospPortSuite.tsx` 五卡片，挂载 `#rom-suite`
+    （导航「系统特性移植」）；适配点：lucide-react → 官方 Material Symbols 内联
+    渲染器（第 27 轮去 npm 化铁律）· effectiveRasterDpr 随 RippleEngine（第 26 轮口径）；
+  - 引擎补录：interpolators（BACK_PROGRESS 0.1,0.1,0,1 + EMPHASIZED 双段）· spring
+    （BACK_ANIMATION_SPRING 1500/0.75 = STIFFNESS_MEDIUM + LOW_BOUNCY）· shaders
+    （STRETCH/DWELL 片段着色器）· edgeStretch（AospSplineOverScroller =
+    OverScroller.java L587-965 + WebGL2StretchRenderer）· RippleEngine（dwellProgram
+    + renderDwell，DwellRippleShader.kt 真值，沿用本仓库 ProgramHandle 抽象）；
+  - 图标补录 6 枚官方字形（GitHub contents API base64）：coffee / fingerprint /
+    lock / shuffle / bolt / monitor_heart——lucide Activity 全通道查无 activity
+    字形（HTTP 404 ×4 留档），官方最近形制 = monitor_heart（心电脉冲线）。
+- **水合适配（如实标注）**：上游为纯 CSR 应用无水合环节；PIN 键盘随机初值在
+  Next.js SSG 下触发 React #418 → 首帧恒序 + 挂载后乱序（GrapheneOS 语义不变）。
+- **渲染审计与修复（用户「注意渲染」指令）**：亮/暗双模式 × 桌面/移动视口逐卡
+  截图 + canvas 像素级探针；发现 GPU Stretch 卡 dispose 后复用已销毁渲染器
+  （isReady() 误报 true → GL 静默失败）→ 主题切换后画布整块空白；双层修复
+  （组件 dispose 后置空 ref + 渲染器 dispose 置空 GL 字段使 isReady 诚实降级），
+  修复后暗色画布 396 色复现 ✓、移动端零横向溢出 ✓。
+- **验证**：tsc --noEmit 零错误 · /md3e-try 子路径冒烟 5/5 全 200 · 无头浏览器
+  水合零错误 · 三包同源同哈希 ✓（scripts/package_zips_r32.py 分阶段打包）。
+
+## 〇1、第 31 轮（合并轮）：拉平并行分叉 + Checkbox/Radio 官方动画 + PWA 化（2026-11-28）
 
 ### A. 合并方法与落位（三方逐文件核对，双方工作零丢失）
 - 真基线 = 第 28 轮归档（/tmp/zipsrc 解包，2577 文件）；对 14 个共同差异文件逐一
@@ -61,7 +99,7 @@
   子路径模拟冒烟 10/10 全 200（首页/manifest/sw/图标/对照区/字体/页脚包）·
   index.html 内联 /md3e-try/manifest.webmanifest ×2 · 三包同源同哈希 ✓
 
-## 〇1、第 30 轮扩容（细节动画三件套 + 可变字体多字体多轴，2026-11-28）
+## 〇2、第 30 轮扩容（细节动画三件套 + 可变字体多字体多轴，2026-11-28）
 
 ### A. 细节动画三件套（真实源码逐值转译，组件头注与页内标注均落真实出处）
 1. **SwipeRefreshDemo**：androidx-main `swiperefreshlayout` 联网取证——
@@ -102,7 +140,7 @@
   核实）；OPPO Sans VF 仅存于 ColorOS 系统内；阿里巴巴普惠体 3.0 仅静态字重
 - 取证档案：evidence/round30-evidence.md（6 枚字体 fvar 逐轴 + 动画常量行号）
 
-## 〇2、第 29 轮全量重考据（反推值清零）
+## 〇3、第 29 轮全量重考据（反推值清零）
 
 **取证通道**：api.github.com contents/raw（MDC-Android 1.14.0 tag、androidx/androidx androidx-main、aosp-mirror/platform_frameworks_base main + blobless sparse clone 本地全仓 grep）；raw.github / googlesource / GitHub code search 通道不可用或不稳定，均如实留档。
 
@@ -183,8 +221,8 @@
 
 ```
 md3e-try/（原 asset-drop）
-├── archives/   # 两份原始 ZIP（第 26 轮）
-├── inspect/    # 从 src ZIP 提取的关键文本（PACKAGE-INFO / 根配置 / 9 个 aosp 引擎）
+├── archives/   # 两份原始 ZIP（第 32 轮）
+├── inspect/    # 从 src ZIP 提取的关键文本（PACKAGE-INFO / 根配置 / 11 个 aosp 引擎）
 ├── MANIFEST.md
 └── README.md
 ```

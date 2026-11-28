@@ -19,12 +19,34 @@
 - 后续使用 / 二次开发本归档时请先读本节与 `PACKAGE-INFO.txt` 首部同名声明，
   防止新环境把网页版取舍误当还原基准。
 
-## 已归档（第 31 轮 · 2026-11-28 滚动更新，合并轮）
+## 已归档（第 32 轮 · 2026-11-29 滚动更新，升级拓展轮）
 
-- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 31 轮** Next.js 工程源码（合并轮：对方第 29/30 轮工作 + 本侧 Checkbox/Radio 官方动画 / PWA / wdth=25 图标，双方工作零丢失）
+- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 32 轮** Next.js 工程源码（升级拓展轮：并入上游包 aosp17-md3e-source 的 ROM 系统级移植核查套件五卡片 + romSystemModules + Dwell/Stretch 渲染依赖 + 官方图标 6 枚；第 31 轮合并成果全量保留）
 - `archives/aosp-ripple-port-web-dist.zip` — 对应 **GitHub Pages 静态导出产物**（`NEXT_EXPORT=1 NEXT_BASE_PATH=/md3e-try`，资源路径含 `/md3e-try` 前缀，解压即站点；PWA 可安装）
 
 完整清单、sha256、dist 形态变化说明与逐条考据结论见 **MANIFEST.md**。
+
+## 第 32 轮要点（升级拓展轮：并入上游包 ROM 系统级移植核查套件）
+
+用户上传上游包 `aosp17-md3e-source`（Apache-2.0）+「升级拓展」指令，本轮落地：
+
+- **ROM 系统级移植核查套件**（`#rom-suite`，导航「系统特性移植」）五卡片，全部
+  Android 源码逐值转译：① AOSP 17 预测性返回交互窗口（DefaultCrossActivityBack
+  Animation.kt：PRE_COMMIT 0.85 → POST_COMMIT 450ms EMPHASIZED 双阶段）② Pixel
+  SystemUIGoogle 屏下指纹驻留（DwellRippleShader.kt phase1=3t+0.367 / phase2=
+  7.2t×1.531）+ Auth/充电涟漪（AuthRippleController 800ms / WiredCharging 1750ms）
+  ③ Expressive QS 2×2 Bounceable 邻格挤压（shade_dimens.xml 24dp↔50dp）+ LineageOS
+  24.0 Caffeine（5/10/30min/∞）与 NetworkTraffic（4 单位格式化 + 自动隐藏阈值）+
+  GrapheneOS 17 PIN 乱序 ④ GPU StretchEffect.cpp × SplineOverScroller
+  （OverScroller.java L587-965，101 采样样条摩擦表）⑤ androidx SwipeRefresh ×
+  CircularProgressDrawable 真值（1332ms 扫描 + 216° 组旋转）
+- **渲染审计修复**（用户「注意渲染」指令）：GPU Stretch 卡 dispose 后复用已销毁
+  渲染器 → 暗色切换画布空白；双层修复（组件置空 ref + 渲染器 isReady 诚实降级）；
+  亮/暗双模式 × 桌面/移动视口逐卡截图 + canvas 像素探针复核全绿
+- **水合适配**：PIN 键盘首帧恒序、挂载后乱序（上游纯 CSR 无水合环节，
+  Next.js SSG 下随机初值触发 React #418，组件内注如实标注）
+- 端到端实测：tsc 零错误 · /md3e-try 子路径冒烟 5/5 全 200 · 水合零错误 ·
+  三包同源同哈希 ✓
 
 ## 第 31 轮要点（合并轮：拉平并行实例分叉，双方工作全部保留）
 

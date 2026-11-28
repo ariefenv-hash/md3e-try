@@ -1,10 +1,13 @@
 AOSP 涟漪移植展示 · 打包说明
 ================================================
-构建时间：2026-11-28（第 31 轮 · 合并轮）
+构建时间：2026-11-29（第 32 轮 · 升级拓展轮）
 基线：AOSP main 分支（联网取证，2026-11）· @material/web 2.5.0（pkg/ 原文内联运行，仅对照展示）
 · MDC-Android 1.14.0（tag 联网逐值核对 + AAR 离线解包）· androidx graphics-shapes /
   swiperefreshlayout / compose animation-core（androidx-main）
 · Monet CoreSpec = packages/SystemUI/monet ColorScheme.kt（aosp-mirror android-13.0.0_r1）
+· 第 32 轮新增基准：android-17.0.0_r1 CrossActivityBackAnimation.kt /
+  DwellRippleShader.kt / BounceableInfo.kt 系 + LineageOS 24.0（NetworkTraffic /
+  CaffeineTile）+ GrapheneOS 17（PIN Scrambling）——上游包 aosp17-md3e-source 并入
 
 还原基准声明（铁律 6，长期有效）
 ------------------------------------------------
@@ -21,9 +24,12 @@ androidx Compose material3 Expressive MotionTokens（0.05,0.7,0.1,1 /
 一、本包内容
 ------------------------------------------------
 1) aosp-ripple-port-web-src.zip —— Next.js 预览工程源码（可复现构建）
-   - src/        9 个 aosp 引擎文件 + springPresets + 26 个组件文件（含自研
-                 图标模块 icons/、PWA 注册组件 PwaRegister、细节动画三件套
-                 SwipeRefresh/SpringLab/CheckboxDraw）+ 官方对照 iframe
+   - src/        10 个 aosp 引擎文件（本轮新增 romSystemModules.ts）+
+                 springPresets + 27 个组件文件（本轮新增 ROM 系统级移植核查
+                 套件 RomAndAospPortSuite：Predictive Back / Pixel UDFPS
+                 驻留+Auth+充电涟漪 / Expressive QS + LineageOS + GrapheneOS /
+                 WebGL2 GPU StretchEffect × SplineOverScroller / androidx
+                 SwipeRefresh 真值）+ 官方对照 iframe
    - public/     official-md-ripple（pkg/ 原文 + vendor/ lit 3.3.2）、字体 6 枚
                  （GoogleSansFlex + roboto-flex + recursive + fraunces +
                  ResourceHanRoundedCN-VF-Subset）、PWA（manifest/sw/icons/）、
@@ -36,38 +42,28 @@ androidx Compose material3 Expressive MotionTokens（0.05,0.7,0.1,1 /
    纯静态、无 node_modules，与 gh-pages 分支同源；PWA 可安装
    （standalone 根路径与 Pages 子路径双形态均正确）。
 
-二、第 31 轮变更（合并轮：拉平并行实例分叉，双方工作全部保留）
+二、第 32 轮变更（升级拓展轮：并入上游包 ROM 系统级移植核查套件）
 ------------------------------------------------
-- 背景：并行实例已推「第 29 轮（9 引擎全量重考据：反推值清零，SystemUI 时长改
-  真实调用方取值表 1750/1500/800ms，最大扩散改 setMaxSize 调用方语义）」与
-  「第 30 轮（细节动画三件套 SwipeRefresh/SpringLab/CheckboxDraw + 可变字体
-  扩展 6 枚）」至 main/gh-pages（仓改名 asset-drop → md3e-try）；本侧含未推的
-  「Checkbox/Radio 官方动画 + 还原基准声明落库 + 去网页版核查 + PWA 化 +
-  Google Sans Flex wdth=25 图标」。本轮以对方已推送树为基底、以第 28 轮归档为
-  真基线做逐文件三方合并（14 个共同差异文件逐一定位归属，三处双改手工合并），
-  双方工作零丢失。
-- 【合并入】本侧第 29 轮工作：
-  · Checkbox 官方动画（MDC-Android 1.14.0 checkbox ASLD/AVD）：unchecked→checked
-    = 盒/勾 scale 0.6→1.0（350ms · emphasized-decelerate 0.1,0.7,0.1,1）+
-    fillAlpha 50ms linear + 勾 trimPathEnd 0→1（AOSP hwui applyTrim 语义，rAF
-    部分轮廓重建）；checked→unchecked = scale 1.0→0.6（150ms · accelerate
-    0.3,0,0.8,0.2）+ 50ms 淡出；勾↔减号 = pathData 形变 350ms；初始渲染静置
-  · Radio 官方动画（AppCompat animated-selector → AVD）：off→on 498ms 三段
-    （点 0→0→1.5→1.0 过冲 + 环 1→0.5→0.9→1.0 + 描边 2→18→2 脉冲）；on→off
-    499ms 三段反向；几何闭环 btn_radio_{on,off}_mtrl.xml；is-armed 门控
-  · AospExpressiveSwitch 小球按压 Android 双向 100ms standard、位移 250ms
-    AccelerateDecelerate（摘除网页版独有过冲缓动）
-  · 还原基准声明落库：WORKLOG 铁律 6 + README.md + pushctx 文档 + 页尾声明栏
-  · PWA 化：manifest.webmanifest（全相对 URL ./）· sw.js（scope 自解析，导航
-    network-first + 静态 SWR，跨源 CDN 不接管）· PwaRegister.tsx（仅生产注册）·
-    layout metadata（图标组 + appleWebApp + themeColor 亮暗双档）
-  · PWA 图标：Google Sans Flex 最窄字形 wdth=25（fvar 轴最小值）「M3」黑字 +
-    涟漪触点装饰（icon-512/192/32、maskable-512 安全区断言、apple-touch-180、
-    favicon.ico(16/32/48)、icon.svg 同源矢量重建；scripts/r29_pwa_icons.py）
-- 【承接对方】第 29/30 轮全部工作见其 MANIFEST/WORKLOG 记录（9 引擎重考据 /
-  细节动画三件套 / 可变字体 6 枚 / MiSans VF CDN）
-- 打包前从第 28 轮归档恢复 639 个被并行实例删减的对照区文件
-  （public/official-md-ripple/pkg/ 30+ 模块 + tsconfig.check.json）
+- 用户上传上游包 aosp17-md3e-source（「AOSP M3 Expressive · Android 17 &
+  Near-Stock ROM Port Lab」，Apache-2.0）+「升级拓展」指令；与第 31 轮合并树
+  逐文件比对后确认独有内容 = ROM 套件两文件 + 其渲染依赖，其余（AmbientBackdrop /
+  InteractiveLab / SourceInspector / aosp 引擎 8 文件）与合并树同源或更旧，
+  不做降级覆盖
+- 并入（逐字保留 + 两处通道适配，详见组件头注）：
+  · src/aosp/romSystemModules.ts（AOSP 17 Predictive Back / QS Bounceable /
+    DwellRipple 常量 + LineageOS 24.0 Caffeine/NetworkTraffic + GrapheneOS 17
+    PIN 乱序，每常量标注源文件与行号）
+  · src/components/ripple/RomAndAospPortSuite.tsx 五卡片，挂载 #rom-suite
+  · 引擎补录：interpolators（BACK_PROGRESS/EMPHASIZED）· spring
+    （BACK_ANIMATION_SPRING 1500/0.75）· shaders（STRETCH/DWELL 片段着色器）·
+    edgeStretch（AospSplineOverScroller + WebGL2StretchRenderer）·
+    RippleEngine（dwellProgram + renderDwell，DwellRippleShader.kt）
+  · 图标补录 6 枚官方字形（coffee/fingerprint/lock/shuffle/bolt/monitor_heart；
+    lucide Activity→monitor_heart 系官方替代，Material Symbols 查无 activity）
+- 水合适配：PIN 键盘首帧恒序、挂载后乱序（上游纯 CSR 无水合环节，
+  Next.js SSG 下随机初值触发 React #418，组件内注如实标注）
+- 验证：tsc --noEmit 零错误 · 静态导出通过 · /md3e-try 冒烟 5/5 全 200 ·
+  无头浏览器运行时核查（水合零错误 / 五卡片渲染 / PIN 乱序生效）
 
 三、运行
 ------------------------------------------------

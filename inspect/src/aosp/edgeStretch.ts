@@ -59,6 +59,8 @@
  *    滚动与原生 glow 阻断）+ 自管 pointer 拖拽（touch-action: none）。
  */
 
+import { STRETCH_FRAGMENT_SHADER_GLSL, VERTEX_SHADER_GLSL } from './shaders';
+
 /* ---------- 源码常量（EdgeEffect.java L98-136 + StretchEffect.cpp L188） ---------- */
 export const EDGE_STRETCH = {
   /** The natural frequency of the stretch spring (EdgeEffect.java L125) */
@@ -297,4 +299,398 @@ function sgn(v: number): number {
   if (v > 0) return 1;
   if (v < 0) return -1;
   return 0;
+}
+
+/* ---------------------------------------------------------------------------
+ * 【第 32 轮补录】以下两段自上游 aosp17-md3e-source 包 edgeStretch.ts 原样并入：
+ *   1. SplineOverScroller（OverScroller.java L587-965，101 采样三次样条摩擦表 + 物理减速）→ AospSplineOverScroller；
+ *   2. WebGL2StretchRenderer（StretchEffect.cpp SkRuntimeEffect 的 WebGL2 渲染器，
+ *      顶点着色器复用本目录 shaders.ts VERTEX_SHADER_GLSL）。为 RomAndAospPortSuite
+ *      「AOSP 17 Stretch Overscroll」卡片所需。
+ * --------------------------------------------------------------------------- */
+/* ============================================================================
+ * Android 17 OverScroller.SplineOverScroller (OverScroller.java L587-965)
+ * Exact 101-sample cubic spline friction table + physical deceleration physics
+ * ============================================================================ */
+const SPLINE_INFLEXION = 0.35;
+const SPLINE_START_TENSION = 0.5;
+const SPLINE_END_TENSION = 1.0;
+const SPLINE_P1 = SPLINE_START_TENSION * SPLINE_INFLEXION; // 0.175
+const SPLINE_P2 = 1.0 - SPLINE_END_TENSION * (1.0 - SPLINE_INFLEXION); // 0.35
+const SPLINE_NB_SAMPLES = 100;
+const SPLINE_DECELERATION_RATE = Math.log(0.78) / Math.log(0.9);
+const SCROLL_FRICTION = 0.015; // ViewConfiguration.getScrollFriction()
+
+const SPLINE_POSITION = new Float64Array(SPLINE_NB_SAMPLES + 1);
+const SPLINE_TIME = new Float64Array(SPLINE_NB_SAMPLES + 1);
+
+(() => {
+  let xMin = 0.0;
+  let yMin = 0.0;
+  for (let i = 0; i < SPLINE_NB_SAMPLES; i++) {
+    const alpha = i / SPLINE_NB_SAMPLES;
+
+    let xMax = 1.0;
+    let x = 0;
+    let coef = 0;
+    while (true) {
+      x = xMin + (xMax - xMin) / 2.0;
+      coef = 3.0 * x * (1.0 - x);
+      const tx = coef * ((1.0 - x) * SPLINE_P1 + x * SPLINE_P2) + x * x * x;
+      if (Math.abs(tx - alpha) < 1e-5) break;
+      if (tx > alpha) xMax = x;
+      else xMin = x;
+    }
+    SPLINE_POSITION[i] = coef * ((1.0 - x) * SPLINE_START_TENSION + x) + x * x * x;
+
+    let yMax = 1.0;
+    let y = 0;
+    while (true) {
+      y = yMin + (yMax - yMin) / 2.0;
+      coef = 3.0 * y * (1.0 - y);
+      const dy = coef * ((1.0 - y) * SPLINE_START_TENSION + y) + y * y * y;
+      if (Math.abs(dy - alpha) < 1e-5) break;
+      if (dy > alpha) yMax = y;
+      else yMin = y;
+    }
+    SPLINE_TIME[i] = coef * ((1.0 - y) * SPLINE_P1 + y * SPLINE_P2) + y * y * y;
+  }
+  SPLINE_POSITION[SPLINE_NB_SAMPLES] = 1.0;
+  SPLINE_TIME[SPLINE_NB_SAMPLES] = 1.0;
+})();
+
+export class AospSplineOverScroller {
+  private mStart = 0;
+  private mCurrentPosition = 0;
+  private mFinal = 0;
+  private mVelocity = 0;
+  private mCurrVelocity = 0;
+  private mStartTime = 0;
+  private mDuration = 0;
+  private mSplineDuration = 0;
+  private mSplineDistance = 0;
+  private mFinished = true;
+  private mPhysicalCoeff: number;
+  private mFlingFriction = SCROLL_FRICTION;
+
+  constructor(density = 1.0) {
+    const ppi = density * 160.0;
+    this.mPhysicalCoeff = 9.80665 * 39.37 * ppi * 0.84;
+  }
+
+  public setDensity(density: number) {
+    const ppi = density * 160.0;
+    this.mPhysicalCoeff = 9.80665 * 39.37 * ppi * 0.84;
+  }
+
+  private getSplineDeceleration(velocity: number): number {
+    return Math.log(
+      (SPLINE_INFLEXION * Math.abs(velocity)) / (this.mFlingFriction * this.mPhysicalCoeff)
+    );
+  }
+
+  public getSplineFlingDistance(velocity: number): number {
+    const l = this.getSplineDeceleration(velocity);
+    const decelMinusOne = SPLINE_DECELERATION_RATE - 1.0;
+    return (
+      this.mFlingFriction *
+      this.mPhysicalCoeff *
+      Math.exp((SPLINE_DECELERATION_RATE / decelMinusOne) * l)
+    );
+  }
+
+  public getSplineFlingDuration(velocity: number): number {
+    const l = this.getSplineDeceleration(velocity);
+    const decelMinusOne = SPLINE_DECELERATION_RATE - 1.0;
+    return Math.round(1000.0 * Math.exp(l / decelMinusOne));
+  }
+
+  private adjustDuration(start: number, oldFinal: number, newFinal: number) {
+    const oldDistance = oldFinal - start;
+    if (oldDistance === 0) return;
+    const newDistance = newFinal - start;
+    const x = Math.min(1, Math.max(0, Math.abs(newDistance / oldDistance)));
+    const index = Math.floor(SPLINE_NB_SAMPLES * x);
+    if (index < SPLINE_NB_SAMPLES) {
+      const xInf = index / SPLINE_NB_SAMPLES;
+      const xSup = (index + 1) / SPLINE_NB_SAMPLES;
+      const tInf = SPLINE_TIME[index];
+      const tSup = SPLINE_TIME[index + 1];
+      const timeCoef = tInf + ((x - xInf) / (xSup - xInf)) * (tSup - tInf);
+      this.mDuration *= timeCoef;
+    }
+  }
+
+  public fling(start: number, velocity: number, min: number, max: number, nowMs: number) {
+    this.mFinished = false;
+    this.mVelocity = velocity;
+    this.mCurrVelocity = velocity;
+    this.mDuration = 0;
+    this.mSplineDuration = 0;
+    this.mStartTime = nowMs;
+    this.mStart = start;
+    this.mCurrentPosition = start;
+
+    let totalDistance = 0;
+    if (Math.abs(velocity) > 10) {
+      const dur = this.getSplineFlingDuration(velocity);
+      this.mDuration = dur;
+      this.mSplineDuration = dur;
+      totalDistance = this.getSplineFlingDistance(velocity);
+    } else {
+      this.mFinished = true;
+      return;
+    }
+
+    this.mSplineDistance = Math.round(totalDistance * sgn(velocity));
+    this.mFinal = start + this.mSplineDistance;
+
+    if (this.mFinal < min) {
+      this.adjustDuration(this.mStart, this.mFinal, min);
+      this.mFinal = min;
+    }
+    if (this.mFinal > max) {
+      this.adjustDuration(this.mStart, this.mFinal, max);
+      this.mFinal = max;
+    }
+  }
+
+  public abort() {
+    this.mFinished = true;
+    this.mCurrVelocity = 0;
+  }
+
+  public get isFinished(): boolean {
+    return this.mFinished;
+  }
+
+  public get currVelocity(): number {
+    return this.mCurrVelocity;
+  }
+
+  public get currentPosition(): number {
+    return this.mCurrentPosition;
+  }
+
+  /**
+   * Advances SplineOverScroller by current time.
+   * Returns { active, position, hitBoundaryVelocity }.
+   */
+  public update(nowMs: number): {
+    active: boolean;
+    position: number;
+    hitBoundaryVelocity: number | null;
+  } {
+    if (this.mFinished) {
+      return { active: false, position: this.mCurrentPosition, hitBoundaryVelocity: null };
+    }
+    const currentTime = nowMs - this.mStartTime;
+    if (currentTime <= 0) {
+      return { active: this.mDuration > 0, position: this.mCurrentPosition, hitBoundaryVelocity: null };
+    }
+    if (currentTime >= this.mDuration) {
+      this.mCurrentPosition = this.mFinal;
+      const residual = this.mDuration < this.mSplineDuration ? this.mCurrVelocity : 0;
+      this.mFinished = true;
+      return {
+        active: false,
+        position: this.mCurrentPosition,
+        hitBoundaryVelocity: Math.abs(residual) > 40 ? residual : null,
+      };
+    }
+
+    const t = currentTime / Math.max(1, this.mSplineDuration);
+    const index = Math.min(SPLINE_NB_SAMPLES - 1, Math.floor(SPLINE_NB_SAMPLES * t));
+    const tInf = index / SPLINE_NB_SAMPLES;
+    const tSup = (index + 1) / SPLINE_NB_SAMPLES;
+    const dInf = SPLINE_POSITION[index];
+    const dSup = SPLINE_POSITION[index + 1];
+    const velocityCoef = (dSup - dInf) / (tSup - tInf);
+    const distanceCoef = dInf + (t - tInf) * velocityCoef;
+
+    const distance = distanceCoef * this.mSplineDistance;
+    this.mCurrVelocity =
+      this.mSplineDuration > 0
+        ? (velocityCoef * this.mSplineDistance) / (this.mSplineDuration / 1000.0)
+        : 0;
+    this.mCurrentPosition = this.mStart + distance;
+    return { active: true, position: this.mCurrentPosition, hitBoundaryVelocity: null };
+  }
+}
+
+/* ============================================================================
+ * WebGL2 GPU StretchEffect.cpp Renderer (Per-pixel non-linear SkSL texture warp)
+ * ============================================================================ */
+function compileGlShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
+  const s = gl.createShader(type);
+  if (!s) return null;
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    gl.deleteShader(s);
+    return null;
+  }
+  return s;
+}
+
+export class WebGL2StretchRenderer {
+  public readonly canvas: HTMLCanvasElement;
+  private gl: WebGL2RenderingContext | null = null;
+  private program: WebGLProgram | null = null;
+  private vao: WebGLVertexArrayObject | null = null;
+  private vbo: WebGLBuffer | null = null;
+  private texture: WebGLTexture | null = null;
+  private uniforms: Record<string, WebGLUniformLocation | null> = {};
+
+  constructor() {
+    this.canvas = document.createElement('canvas');
+    const gl = this.canvas.getContext('webgl2', {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+    });
+    if (!gl) return;
+    this.gl = gl;
+
+    const vs = compileGlShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_GLSL);
+    const fs = compileGlShader(gl, gl.FRAGMENT_SHADER, STRETCH_FRAGMENT_SHADER_GLSL);
+    if (!vs || !fs) return;
+
+    const prog = gl.createProgram();
+    if (!prog) return;
+    gl.attachShader(prog, vs);
+    gl.attachShader(prog, fs);
+    gl.linkProgram(prog);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      gl.deleteProgram(prog);
+      return;
+    }
+    this.program = prog;
+
+    const vao = gl.createVertexArray();
+    const vbo = gl.createBuffer();
+    if (!vao || !vbo) return;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+      gl.STATIC_DRAW
+    );
+    const loc = gl.getAttribLocation(prog, 'a_position');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    this.vao = vao;
+    this.vbo = vbo;
+
+    const tex = gl.createTexture();
+    if (!tex) return;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this.texture = tex;
+
+    const names = [
+      'uContentTexture',
+      'uStretchAffectedDistX',
+      'uStretchAffectedDistY',
+      'uInverseDistanceStretchedX',
+      'uInverseDistanceStretchedY',
+      'uDistanceStretchedX',
+      'uDistanceStretchedY',
+      'uDistDiffX',
+      'uDistDiffY',
+      'uScrollX',
+      'uScrollY',
+      'uOverscrollX',
+      'uOverscrollY',
+      'viewportWidth',
+      'viewportHeight',
+      'uInterpolationStrength',
+    ];
+    for (const n of names) {
+      this.uniforms[n] = gl.getUniformLocation(prog, n);
+    }
+  }
+
+  public isReady(): boolean {
+    return Boolean(this.gl && this.program && this.vao && this.texture);
+  }
+
+  public render(
+    sourceCanvas: HTMLCanvasElement,
+    overscrollX: number,
+    overscrollY: number
+  ) {
+    const gl = this.gl;
+    if (!gl || !this.program || !this.vao || !this.texture) return;
+
+    const w = Math.max(1, sourceCanvas.width);
+    const h = Math.max(1, sourceCanvas.height);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(this.program);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+    gl.uniform1i(this.uniforms.uContentTexture, 0);
+
+    // Exact StretchEffect::getShader uniform computation (StretchEffect.cpp L160-195)
+    const distStretchedX = w / (1 + Math.abs(overscrollX));
+    const distStretchedY = h / (1 + Math.abs(overscrollY));
+    const invX = 1.0 / w;
+    const invY = 1.0 / h;
+    const diffX = distStretchedX - w;
+    const diffY = distStretchedY - h;
+
+    gl.uniform1f(this.uniforms.uInterpolationStrength, EDGE_STRETCH.INTERPOLATION_STRENGTH);
+    gl.uniform1f(this.uniforms.uStretchAffectedDistX, w);
+    gl.uniform1f(this.uniforms.uStretchAffectedDistY, h);
+    gl.uniform1f(this.uniforms.uDistanceStretchedX, distStretchedX);
+    gl.uniform1f(this.uniforms.uDistanceStretchedY, distStretchedY);
+    gl.uniform1f(this.uniforms.uInverseDistanceStretchedX, invX);
+    gl.uniform1f(this.uniforms.uInverseDistanceStretchedY, invY);
+    gl.uniform1f(this.uniforms.uDistDiffX, diffX);
+    gl.uniform1f(this.uniforms.uDistDiffY, diffY);
+    gl.uniform1f(this.uniforms.uOverscrollX, overscrollX);
+    gl.uniform1f(this.uniforms.uOverscrollY, overscrollY);
+    gl.uniform1f(this.uniforms.uScrollX, 0);
+    gl.uniform1f(this.uniforms.uScrollY, 0);
+    gl.uniform1f(this.uniforms.viewportWidth, w);
+    gl.uniform1f(this.uniforms.viewportHeight, h);
+
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null);
+  }
+
+  public dispose() {
+    const gl = this.gl;
+    if (!gl) return;
+    if (this.program) gl.deleteProgram(this.program);
+    if (this.texture) gl.deleteTexture(this.texture);
+    if (this.vbo) gl.deleteBuffer(this.vbo);
+    if (this.vao) gl.deleteVertexArray(this.vao);
+    // 第 32 轮渲染审计：dispose 后置空 GL 字段，令 isReady()（gl/program/vao/
+    // texture 判真）如实降级——复用已销毁实例时走 2D 回退路径，不再静默空白
+    this.program = null;
+    this.texture = null;
+    this.vbo = null;
+    this.vao = null;
+    this.gl = null;
+  }
 }

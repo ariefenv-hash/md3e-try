@@ -508,3 +508,194 @@ vec4 main(vec2 p) {
   vec4 ripple = vec4(in_color.rgb, 1.0) * rippleAlpha;
   return mix(ripple, vec4(sparkle), sparkle * in_sparkle_strength);
 }`;
+
+/**
+ * 第 32 轮补录：Direct WebGL2 port of Android 17 AOSP StretchEffect.cpp SkRuntimeEffect shader:
+ * platform/frameworks/base/libs/hwui/effects/StretchEffect.cpp @ refs/tags/android-17.0.0_r1
+ * Performs per-pixel non-linear coordinate warp toward the overscroll anchor edge.
+ */
+export const STRETCH_FRAGMENT_SHADER_GLSL = `#version 300 es
+precision highp float;
+
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform sampler2D uContentTexture;
+uniform float uStretchAffectedDistX;
+uniform float uStretchAffectedDistY;
+uniform float uInverseDistanceStretchedX;
+uniform float uInverseDistanceStretchedY;
+uniform float uDistanceStretchedX;
+uniform float uDistanceStretchedY;
+uniform float uDistDiffX;
+uniform float uDistDiffY;
+uniform float uScrollX;
+uniform float uScrollY;
+uniform float uOverscrollX;
+uniform float uOverscrollY;
+uniform float viewportWidth;
+uniform float viewportHeight;
+uniform float uInterpolationStrength;
+
+float easeIn(float t, float d) {
+  return t * d;
+}
+
+float computeOverscrollStart(
+  float inPos,
+  float overscroll,
+  float uStretchAffectedDist,
+  float uInverseStretchAffectedDist,
+  float distanceStretched,
+  float interpolationStrength
+) {
+  float offsetPos = uStretchAffectedDist - inPos;
+  float posBasedVariation = mix(
+    1.0, easeIn(offsetPos, uInverseStretchAffectedDist), interpolationStrength
+  );
+  float stretchIntensity = overscroll * posBasedVariation;
+  return distanceStretched - (offsetPos / (1.0 + stretchIntensity));
+}
+
+float computeOverscrollEnd(
+  float inPos,
+  float overscroll,
+  float reverseStretchDist,
+  float uStretchAffectedDist,
+  float uInverseStretchAffectedDist,
+  float distanceStretched,
+  float interpolationStrength,
+  float viewportDimension
+) {
+  float offsetPos = inPos - reverseStretchDist;
+  float posBasedVariation = mix(
+    1.0, easeIn(offsetPos, uInverseStretchAffectedDist), interpolationStrength
+  );
+  float stretchIntensity = (-overscroll) * posBasedVariation;
+  return viewportDimension - (distanceStretched - (offsetPos / (1.0 + stretchIntensity)));
+}
+
+float computeOverscroll(
+  float inPos,
+  float overscroll,
+  float uStretchAffectedDist,
+  float uInverseStretchAffectedDist,
+  float distanceStretched,
+  float distanceDiff,
+  float interpolationStrength,
+  float viewportDimension
+) {
+  if (overscroll > 0.0) {
+    if (inPos <= uStretchAffectedDist) {
+      return computeOverscrollStart(
+        inPos,
+        overscroll,
+        uStretchAffectedDist,
+        uInverseStretchAffectedDist,
+        distanceStretched,
+        interpolationStrength
+      );
+    } else {
+      return distanceDiff + inPos;
+    }
+  } else if (overscroll < 0.0) {
+    float stretchAffectedDist = viewportDimension - uStretchAffectedDist;
+    if (inPos >= stretchAffectedDist) {
+      return computeOverscrollEnd(
+        inPos,
+        overscroll,
+        stretchAffectedDist,
+        uStretchAffectedDist,
+        uInverseStretchAffectedDist,
+        distanceStretched,
+        interpolationStrength,
+        viewportDimension
+      );
+    } else {
+      return -distanceDiff + inPos;
+    }
+  }
+  return inPos;
+}
+
+void main() {
+  float inU = v_uv.x * viewportWidth + uScrollX;
+  float inV = v_uv.y * viewportHeight + uScrollY;
+  float outU = computeOverscroll(
+    inU,
+    uOverscrollX,
+    uStretchAffectedDistX,
+    uInverseDistanceStretchedX,
+    uDistanceStretchedX,
+    uDistDiffX,
+    uInterpolationStrength,
+    viewportWidth
+  );
+  float outV = computeOverscroll(
+    inV,
+    uOverscrollY,
+    uStretchAffectedDistY,
+    uInverseDistanceStretchedY,
+    uDistanceStretchedY,
+    uDistDiffY,
+    uInterpolationStrength,
+    viewportHeight
+  );
+  vec2 texUv = clamp(vec2(outU / max(viewportWidth, 1.0), outV / max(viewportHeight, 1.0)), 0.0, 1.0);
+  fragColor = texture(uContentTexture, texUv);
+}`;
+
+/**
+ * 第 32 轮补录：Direct WebGL2 port of Android 17 AOSP DwellRippleShader.kt:
+ * platform/frameworks/libs/systemui @ refs/tags/android-17.0.0_r1
+ * surfaceeffects/core/src/com/android/systemui/surfaceeffects/core/dwellrippleeffect/DwellRippleShader.kt
+ */
+export const DWELL_FRAGMENT_SHADER_GLSL = `#version 300 es
+precision highp float;
+#define saturate(x) clamp(x, 0.0, 1.0)
+
+in vec2 v_uv;
+out vec4 fragColor;
+
+uniform vec2 in_origin;
+uniform float in_time;
+uniform float in_radius;
+uniform float in_blur;
+uniform vec4 in_color;
+uniform float in_phase1;
+uniform float in_phase2;
+uniform float in_distortion_strength;
+uniform vec2 u_resolution;
+
+float softCircle(vec2 uv, vec2 xy, float radius, float blur) {
+  float blurHalf = blur * 0.5;
+  float d = distance(uv, xy);
+  float safeR = max(radius, 0.0001);
+  return 1.0 - smoothstep(1.0 - blurHalf, 1.0 + blurHalf, d / safeR);
+}
+
+float softRing(vec2 uv, vec2 xy, float radius, float blur) {
+  float thickness_half = radius * 0.25;
+  float circle_outer = softCircle(uv, xy, radius + thickness_half, blur);
+  float circle_inner = softCircle(uv, xy, max(radius - thickness_half, 0.0), blur);
+  return saturate(circle_outer - circle_inner);
+}
+
+vec2 distort(vec2 p, float distort_amount_xy, float frequency) {
+  return p + vec2(sin(p.y * frequency + in_phase1),
+                  cos(p.x * frequency * -1.23 + in_phase2)) * distort_amount_xy;
+}
+
+vec4 ripple(vec2 p, float distort_xy, float frequency) {
+  vec2 p_distorted = distort(p, distort_xy, frequency);
+  float circle = softCircle(p_distorted, in_origin, in_radius * 1.2, in_blur);
+  float rippleAlpha = max(circle, softRing(p_distorted, in_origin, in_radius, in_blur)) * 0.25;
+  return vec4(in_color.rgb * in_color.a, in_color.a) * rippleAlpha;
+}
+
+void main() {
+  vec2 p = v_uv * u_resolution;
+  vec4 color1 = ripple(p, 34.0 * in_distortion_strength, 0.012);
+  vec4 color2 = ripple(p, 49.0 * in_distortion_strength, 0.018);
+  fragColor = vec4(color1.rgb + color2.rgb * (1.0 - color1.a), color1.a + color2.a * (1.0 - color1.a));
+}`;

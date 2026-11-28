@@ -63,3 +63,15 @@ export function stepSpring(
   }
   return !settled;
 }
+
+/**
+ * 第 32 轮补录：Predictive Back 预提交（Phase 1）弹簧。
+ * Android 17 CrossActivityBackAnimation.kt：
+ *   SpringForce.STIFFNESS_MEDIUM（1500f）+ SpringForce.DAMPING_RATIO_LOW_BOUNCY（0.75f）
+ * 与 androidx.compose.animation.core.Spring 预设表（见 springPresets.ts 取证注）
+ * StiffnessMedium = 1500 / DampingRatioLowBouncy = 0.75 同源。
+ */
+export const BACK_ANIMATION_SPRING: SpringConfig = {
+  stiffness: 1500,
+  dampingRatio: 0.75,
+};

@@ -4,6 +4,7 @@ import {
   STANDARD_INTERPOLATOR,
 } from './interpolators';
 import {
+  DWELL_FRAGMENT_SHADER_GLSL,
   FRAMEWORK_FRAGMENT_SHADER_GLSL,
   SYSTEMUI_FRAGMENT_SHADER_GLSL,
   VERTEX_SHADER_GLSL,
@@ -403,11 +404,26 @@ const SYSTEMUI_UNIFORM_NAMES = [
   'u_maskRadii',
 ];
 
+/** DwellRippleShader.kt 全部 uniform 名（第 32 轮补录，与着色器逐字对应） */
+const DWELL_UNIFORM_NAMES = [
+  'in_origin',
+  'in_time',
+  'in_radius',
+  'in_blur',
+  'in_color',
+  'in_phase1',
+  'in_phase2',
+  'in_distortion_strength',
+  'u_resolution',
+];
+
 export class WebGL2RippleRenderer {
   public readonly canvas: HTMLCanvasElement;
   public readonly gl: WebGL2RenderingContext | null;
   private frameworkProgram: ProgramHandle | null = null;
   private systemUiProgram: ProgramHandle | null = null;
+  /** DwellRippleShader.kt 程序（Pixel UDFPS 停留波纹，第 32 轮补录） */
+  private dwellProgram: ProgramHandle | null = null;
   private quadVao: WebGLVertexArrayObject | null = null;
   private quadVbo: WebGLBuffer | null = null;
 
@@ -433,6 +449,12 @@ export class WebGL2RippleRenderer {
       VERTEX_SHADER_GLSL,
       SYSTEMUI_FRAGMENT_SHADER_GLSL,
       SYSTEMUI_UNIFORM_NAMES
+    );
+    this.dwellProgram = createProgram(
+      gl,
+      VERTEX_SHADER_GLSL,
+      DWELL_FRAGMENT_SHADER_GLSL,
+      DWELL_UNIFORM_NAMES
     );
 
     const vao = gl.createVertexArray();
@@ -647,11 +669,68 @@ export class WebGL2RippleRenderer {
     gl.bindVertexArray(null);
   }
 
+  /**
+   * DwellRippleShader.kt 停留波纹渲染（Pixel UDFPS 指纹识别停留提示 + 充电阻底波）。
+   * 第 32 轮自上游包原样并入，适配本仓库 ProgramHandle 抽象；算式逐字一致：
+   *   radius = (1-(1-p)^3) × maxRadius（DwellRippleShader.kt 三次方缓入半径）
+   *   blur = 1→0.7 随进度收敛；phase1 = t×3.0+0.367；phase2 = t×7.2×1.531
+   */
+  public renderDwell(params: {
+    widthPx: number;
+    heightPx: number;
+    originX: number;
+    originY: number;
+    maxRadius: number;
+    progress: number;
+    elapsedMs: number;
+    distortionStrength: number;
+    color: RippleColorRGBA;
+  }) {
+    const gl = this.gl;
+    if (!gl || !this.dwellProgram || !this.quadVao) return;
+
+    const wInt = Math.max(1, Math.round(params.widthPx));
+    const hInt = Math.max(1, Math.round(params.heightPx));
+    if (this.canvas.width !== wInt || this.canvas.height !== hInt) {
+      this.canvas.width = wInt;
+      this.canvas.height = hInt;
+    }
+
+    gl.viewport(0, 0, wInt, hInt);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.quadVao);
+
+    const { program, uniforms: u } = this.dwellProgram;
+    gl.useProgram(program);
+
+    const p = Math.max(0, Math.min(1, params.progress));
+    const invP = 1 - p;
+    const inRadius = (1 - invP * invP * invP) * params.maxRadius;
+    const inBlur = 1.0 + (0.7 - 1.0) * p;
+    const timeSec = params.elapsedMs * 0.001;
+
+    gl.uniform2f(u.in_origin, params.originX, params.originY);
+    gl.uniform1f(u.in_time, timeSec);
+    gl.uniform1f(u.in_radius, inRadius);
+    gl.uniform1f(u.in_blur, inBlur);
+    gl.uniform4f(u.in_color, params.color.r, params.color.g, params.color.b, params.color.a);
+    gl.uniform1f(u.in_phase1, timeSec * 3.0 + 0.367);
+    gl.uniform1f(u.in_phase2, timeSec * 7.2 * 1.531);
+    gl.uniform1f(u.in_distortion_strength, params.distortionStrength);
+    gl.uniform2f(u.u_resolution, wInt, hInt);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.bindVertexArray(null);
+  }
+
   public dispose() {
     const gl = this.gl;
     if (!gl) return;
     if (this.frameworkProgram) gl.deleteProgram(this.frameworkProgram.program);
     if (this.systemUiProgram) gl.deleteProgram(this.systemUiProgram.program);
+    if (this.dwellProgram) gl.deleteProgram(this.dwellProgram.program);
     if (this.quadVbo) gl.deleteBuffer(this.quadVbo);
     if (this.quadVao) gl.deleteVertexArray(this.quadVao);
   }
