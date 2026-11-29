@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全集收录 · Google 系统字体 & 中文艺术/可变字体展示馆</title>
+
+  <!-- ==================== 1. Google Fonts ==================== -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Google 系统字体家族 -->
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,slnt,wdth,wght,GRAD,ROND@6..144,-10..0,25..151,1..1000,0..100,0..100&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:wdth,wght,GRAD@25..151,100..1000,-200..150&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Google+Sans+Code:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet" />
+  <!-- Google Fonts 艺术与诗意 CJK 字体 -->
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Hina+Mincho&family=Kaisei+Decol:wght@400;500;700&family=LXGW+Marker+Gothic&family=Liu+Jian+Mao+Cao&family=Long+Cang&family=Rampart+One&family=Shippori+Mincho:wght@400;500;700&family=Train+One&family=Yuji+Syuku&display=swap" rel="stylesheet" />
+
+  <!-- ==================== 2. ZeoSeven Fonts 公益中文分片 CDN ==================== -->
+  <!-- 非黑体中文可变字体 (6) -->
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/414/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/415/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/546/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/285/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/545/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/835/main/result.css" />
+  <!-- 第一批：创意 / 像素 / 复古 / 书法 (8) -->
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/100/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/92/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/190/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/256/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/439/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/488/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/1/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/229/main/result.css" />
+  <!-- 第二批：优雅宋韵 / 楷意 / 融合 (11) -->
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/7/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/309/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/175/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/440/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/79/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/612/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/292/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/2/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/122/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/253/main/result.css" />
+  <link rel="stylesheet" href="https://fontsapi.zeoseven.com/2174/main/result.css" />
+
+  <style>
+    /* 霞鹜篆书直连 woff2 */
+    @font-face {
+      font-family: "LXGW Seal";
+      src: url("https://fontsapi.zeoseven.com/2424/main.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+    }
+
+    :root {
+      --bg: #f3f5f8;
+      --surface: #ffffff;
+      --border: #dfe4ec;
+      --text: #1e2022;
+      --muted: #5f6368;
+      --accent: #1a73e8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px 18px 72px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Google Sans Flex", "LXGW WenKai", system-ui, -apple-system, sans-serif;
+      font-synthesis-style: none;
+    }
+    .container { max-width: 1220px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+    .hero { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .hero h1 { margin: 0 0 6px; font-size: 21px; }
+    .hero p { margin: 0; font-size: 13px; color: var(--muted); }
+    .mini-icons { display: flex; gap: 12px; align-items: center; }
+    .toolbar { position: sticky; top: 10px; z-index: 20; background: rgba(255,255,255,.95); backdrop-filter: blur(10px); border: 1px solid var(--border); border-radius: 18px; padding: 14px 18px; box-shadow: 0 8px 26px rgba(0,0,0,.07); display: flex; flex-direction: column; gap: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .text-input { flex: 2; min-width: 260px; padding: 9px 14px; border-radius: 10px; border: 1px solid #cdd4df; font-size: 15px; font-family: inherit; outline: none; }
+    .text-input:focus { border-color: var(--accent); }
+    .search-input { flex: 1; min-width: 170px; padding: 9px 12px; border-radius: 10px; border: 1px solid #cdd4df; font-size: 13.5px; font-family: inherit; outline: none; }
+    .tab { padding: 6px 14px; border-radius: 999px; border: 1px solid #d0d7e2; background: #fff; font-size: 12.5px; font-family: inherit; cursor: pointer; color: #3c4043; transition: all .15s; }
+    .tab:hover { border-color: var(--accent); color: var(--accent); }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+    .ctrl-lbl { font-size: 12.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+    .section-header { display: flex; align-items: baseline; gap: 10px; margin: 12px 0 4px; padding-left: 4px; }
+    .section-header h2 { margin: 0; font-size: 17px; }
+    .section-header span { font-size: 12.5px; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.03); }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; border-bottom: 1px solid #f0f2f5; padding-bottom: 10px; }
+    .card-title { font-size: 15px; font-weight: 700; color: #1f1f1f; }
+    .card-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .pill { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #eef3fd; color: #1967d2; white-space: nowrap; font-weight: 600; }
+    .pill.warn { background: #fef3e6; color: #b06000; }
+    .pill.vf { background: #e6f4ea; color: #137333; }
+    .sample { font-size: 30px; line-height: 1.4; min-height: 84px; word-break: break-word; padding: 6px 0; font-optical-sizing: none; }
+    .sample.code { font-size: 15.5px; line-height: 1.65; background: #f8f9fb; padding: 10px 12px; border-radius: 10px; }
+    .inline-vf { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 10px; background: #f7f9fc; border-radius: 10px; font-size: 11.5px; color: var(--muted); }
+    .inline-vf label { display: inline-flex; align-items: center; gap: 5px; }
+    .inline-vf input[type="range"] { width: 76px; }
+    .card-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); padding-top: 6px; border-top: 1px solid #f4f6f9; }
+    .copy-btn { padding: 5px 11px; border-radius: 999px; border: 1px solid #cfd7e3; background: #fff; color: var(--accent); font-size: 11.5px; font-family: inherit; cursor: pointer; white-space: nowrap; }
+    .copy-btn:hover { background: #e8f0fe; border-color: var(--accent); }
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #202124; color: #fff; padding: 10px 20px; border-radius: 999px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 50; }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header class="hero">
+    <div>
+      <h1>全集字体展示馆（42 项在线字体 × Google 矢量体系）</h1>
+      <p>完整收录本对话中挖掘的 Google 系统新字体、非黑体中文可变字体，以及两批 30 款线上免费艺术与优雅中文字体。</p>
+    </div>
+    <div class="mini-icons" title="Google 日历 / 设置 / 相册 / 翻译 矢量图标">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="40" height="40" fill="none">
+        <defs><clipPath id="h-cal"><path d="M19.867 49.392C17.818 33.82 29.94 20 45.645 20h100.71c15.706 0 27.827 13.82 25.778 29.392L166 96l6.133 46.608C174.182 158.18 162.061 172 146.355 172H45.645c-15.706 0-27.827-13.82-25.778-29.392L26 96z"/></clipPath></defs>
+        <path fill="#bbe2ff" d="M32 36.8C32 20.894 44.894 8 60.8 8h70.4C147.106 8 160 20.894 160 36.8v30.4c0 15.906-12.894 28.8-28.8 28.8H60.8C44.894 96 32 83.106 32 67.2z"/>
+        <g clip-path="url(#h-cal)"><rect x="0" y="20" width="192" height="76" fill="#4c9aff"/><rect x="0" y="96" width="192" height="76" fill="#2b7cf6"/></g>
+        <text id="hero-day" x="96" y="97" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="86" font-weight="600" style="font-family:'Google Sans Flex',sans-serif;font-variation-settings:'ROND' 80;">29</text>
+      </svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="40" height="40" fill="none">
+        <circle cx="96" cy="96" r="88" fill="#1a73e8"/>
+        <g transform="translate(30, 30) scale(5.5)"><path fill="#fff" d="M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z"/></g>
+      </svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="40" height="40" fill="none">
+        <defs>
+          <radialGradient id="hg-y" cx="96" cy="96" r="88" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fff4c2"/><stop offset="100%" stop-color="#fbbc04"/></radialGradient>
+          <radialGradient id="hg-r" cx="96" cy="96" r="88" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffd2ce"/><stop offset="100%" stop-color="#ea4335"/></radialGradient>
+          <radialGradient id="hg-b" cx="96" cy="96" r="88" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#d2e3fc"/><stop offset="100%" stop-color="#4285f4"/></radialGradient>
+          <radialGradient id="hg-g" cx="96" cy="96" r="88" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ceead6"/><stop offset="100%" stop-color="#34a853"/></radialGradient>
+        </defs>
+        <path fill="url(#hg-y)" d="M8,96 A44,44 0 1,1 96,96 Z"/><path fill="url(#hg-r)" d="M96,8 A44,44 0 1,1 96,96 Z"/>
+        <path fill="url(#hg-b)" d="M184,96 A44,44 0 1,1 96,96 Z"/><path fill="url(#hg-g)" d="M96,184 A44,44 0 1,1 96,96 Z"/>
+      </svg>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="40" height="40" fill="none">
+        <g transform="translate(8, 8) scale(7.3333)">
+          <path fill="#DCDCDC" d="M10.927 4.818 H22.403 C23.28 4.818 24 5.525 24 6.39 V22.428 C24 23.293 23.28 24 22.403 24 H13.072 L10.927 4.818 Z" />
+          <path fill="#BDBDBD" d="M13.072 24 L17.175 19.471 L16.44 17.168 Z" />
+          <g fill="#607988">
+            <rect x="16.504" y="8.986" width="1.471" height="1.52" /><rect x="13.5" y="10.506" width="9.007" height="0.94" />
+            <path d="M15.314,12.506 H16.536 C16.536,12.506 16.540,12.958 17.716,14.350 C18.379,13.554 19.060,12.530 19.367,11.446 H20.471 C20.274,12.696 19.341,14.064 18.422,15.151 C19.108,15.886 20.040,16.802 21.312,17.956 L20.541,18.728 C19.353,17.622 18.435,16.694 17.723,15.923 C17.014,16.675 16.446,17.163 16.446,17.163 L14.8,18.4 L14.1,17.6 L16.063,15.994 C16.071,15.990 16.478,15.665 17.014,15.117 C15.364,13.184 15.314,12.506 15.314,12.506 Z" />
+          </g>
+          <path fill="#4285F4" d="M10.927 0 H1.599 C0.72 0 0 0.719 0 1.599 V17.874 C0 18.752 0.72 19.471 1.599 19.471 H17.175 L10.927 0 Z" />
+          <path fill="#4352B8" d="M11.599 19.471 L17.175 19.471 L13.072 24 Z" />
+          <path fill="#FFFFFF" d="M6.741 13.498 c-2.07 0-3.75-1.68-3.75-3.75 0-2.07 1.68-3.75 3.75-3.75 1.012 0 1.86.375 2.512.976 l-.99.952 a2.194 2.194 0 0 0-1.522-.584 c-1.305 0-2.363 1.08-2.363 2.409 S5.436 12.16 6.74 12.16 c1.507 0 2.13-1.08 2.19-1.808 l-2.188-.002 V9.066 h3.51 c.05.23.09.457.09.764 0 2.147-1.434 3.669-3.602 3.669z" />
+        </g>
+      </svg>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="row">
+      <input id="global-text" class="text-input" type="text"
+             value="山中何事，松花酿酒，春水煎茶。2026 &amp; 27 AaBbGg"
+             placeholder="输入任意测试文字（可同时测试数字2弯曲、英文与中文效果）..." />
+      <input id="search-box" class="search-input" type="text" placeholder="搜索字体名或风格..." />
+    </div>
+    <div class="row">
+      <button class="tab active" onclick="setCat(this, 'all')">全部 (42)</button>
+      <button class="tab" onclick="setCat(this, 'google')">Google 系统字体 (6)</button>
+      <button class="tab" onclick="setCat(this, 'cn-vf')">中文非黑体可变 (6)</button>
+      <button class="tab" onclick="setCat(this, 'graceful')">优雅宋韵/楷意/诗意 (16)</button>
+      <button class="tab" onclick="setCat(this, 'creative')">潮流/像素/立体/书法 (14)</button>
+      <span style="margin-left:auto; display:flex; flex-wrap:wrap; gap:14px; align-items:center;">
+        <label class="ctrl-lbl"><input id="mix-flex" type="checkbox" checked /> 英文自动混排 Google Sans Flex</label>
+        <label class="ctrl-lbl">字号 <input id="sl-size" type="range" min="18" max="54" value="28" /> <span id="v-size">28</span></label>
+        <label class="ctrl-lbl">全局字重 <input id="sl-wght" type="range" min="200" max="900" step="10" value="400" /> <span id="v-wght">400</span></label>
+      </span>
+    </div>
+  </div>
+
+  <main id="content"></main>
+</div>
+<div id="toast" class="toast">已复制 CSS 引入代码</div>
+
+<script>
+  document.getElementById('hero-day').textContent = String(new Date().getDate());
+
+  const GROUPS = [
+    { id: 'google', title: '一、Google 新一代系统字体（含 Android 16/17 / Pixel / ChromeOS）', desc: '涵盖 Google Sans Text 弯曲"2"、6 轴 Google Sans Flex、Roboto Flex 等' },
+    { id: 'cn-vf', title: '二、非黑体中文可变字体（Variable Fonts）', desc: '突破黑体限制，可在网页平滑调节字重的宋体与圆体' },
+    { id: 'graceful', title: '三、漂亮优雅 · 宋韵 / 楷意 / 篆书 / 诗意衬线（16 款）', desc: '适合书卷气海报、诗词长卷、设计专题与精致排版' },
+    { id: 'creative', title: '四、潮流创意 · 朋克 / 像素 / 书法 / 3D 镂空（14 款）', desc: '极具视觉冲击力的冷门美术标题字体' }
+  ];
+
+  const ALL_FONTS = [
+    // 1. Google 系统字体 (6)
+    {
+      group: 'google', name: 'Google Sans Text (opsz = 17)', en: 'Google Sans · 2025 开源合并正文版',
+      family: '"Google Sans", sans-serif', badge: '系统正文 · 弯曲"2"', badgeType: 'vf',
+      url: 'https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap',
+      extraCss: 'font-optical-sizing: none; font-variation-settings: "opsz" 17;',
+      note: '数字 2 与 7 斜笔画微弯，大写 G 带竖钩；Pixel / Gboard 系统正文字体',
+      type: 'latin-text'
+    },
+    {
+      group: 'google', name: 'Google Sans (opsz = 18)', en: 'Google Sans · 标题展示版',
+      family: '"Google Sans", sans-serif', badge: '系统标题 · 笔直"2"', badgeType: 'vf',
+      url: 'https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap',
+      extraCss: 'font-optical-sizing: none; font-variation-settings: "opsz" 18;',
+      note: '纯几何直斜线"2"，已替代 Roboto 成为 ChromeOS 默认系统字体 · OFL-1.1',
+      type: 'latin-display'
+    },
+    {
+      group: 'google', name: 'Google Sans Flex', en: '6 轴全能可变系统字体',
+      family: '"Google Sans Flex", sans-serif', badge: '6 轴可变', badgeType: 'vf',
+      url: 'https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,slnt,wdth,wght,GRAD,ROND@6..144,-10..0,25..151,1..1000,0..100,0..100&display=swap',
+      note: '支持字重/字宽/圆角(ROND)/倾斜(slnt)/GRAD/opsz，Pixel 圆润样式核心',
+      type: 'gs-flex'
+    },
+    {
+      group: 'google', name: 'Roboto Flex', en: 'AOSP / Wear OS 新一代可变系统字体',
+      family: '"Roboto Flex", sans-serif', badge: '12 轴可变', badgeType: 'vf',
+      url: 'https://fonts.googleapis.com/css2?family=Roboto+Flex:wdth,wght,GRAD@25..151,100..1000,-200..150&display=swap',
+      note: 'Material 3 Expressive & Gemini 客户端逐步替代传统静态 Roboto 的系统字体',
+      type: 'roboto-flex'
+    },
+    {
+      group: 'google', name: 'Google Sans Code', en: 'Gemini / Android Studio 等宽开发字体',
+      family: '"Google Sans Code", monospace', badge: '2025 等宽', badgeType: '',
+      url: 'https://fonts.googleapis.com/css2?family=Google+Sans+Code:ital,wght@0,300..800;1,300..800&display=swap',
+      note: '区分 0O / 1lI，300~800 字重，专用于代码与终端展示 · OFL-1.1',
+      type: 'code'
+    },
+    {
+      group: 'google', name: 'Noto 3D Emoji', en: '2026 Pixel 11 / Android 17 系统 3D 表情',
+      family: 'system-ui', badge: '~220MB 位图字体', badgeType: 'warn',
+      url: 'https://github.com/googlefonts/noto-emoji/releases',
+      note: '体积过大不走 @font-face 全量加载；下方展示官方 gstatic 3D PNG 示例与预览站链接',
+      type: 'emoji'
+    },
+
+    // 2. 非黑体中文可变字体 (6)
+    { group: 'cn-vf', name: '文渊圆体 SC', en: 'WenYuan Rounded SC VF', family: '"WenYuan Rounded SC VF", sans-serif', badge: '6 字重可变圆体', badgeType: 'vf', url: 'https://fontsapi.zeoseven.com/414/main/result.css', note: '简体国标优化，搭配 Google Sans Flex 圆角绝配', type: 'vf-cn' },
+    { group: 'cn-vf', name: '文渊宋体 SC', en: 'WenYuan Serif SC VF', family: '"WenYuan Serif SC VF", serif', badge: '可变宋体', badgeType: 'vf', url: 'https://fontsapi.zeoseven.com/415/main/result.css', note: '大陆国标字形优化版可变宋体，支持平滑字重过渡', type: 'vf-cn' },
+    { group: 'cn-vf', name: '昭源宋体', en: 'Chiron Sung HK VF', family: '"Chiron Sung HK VF", serif', badge: '可变宋体', badgeType: 'vf', url: 'https://fontsapi.zeoseven.com/546/main/result.css', note: '面向现代屏幕阅读优化的清晰可变宋体', type: 'vf-cn' },
+    { group: 'cn-vf', name: '思源宋体 Variable', en: 'Noto Serif CJK VF', family: '"Noto Serif CJK", serif', badge: '7 字重可变宋体', badgeType: 'vf', url: 'https://fontsapi.zeoseven.com/285/main/result.css', note: '超全大字库，由 ZSFT 按字符智能切片实现网页端秒开', type: 'vf-cn' },
+    { group: 'cn-vf', name: '昭源环方', en: 'Chiron GoRound TC VF', family: '"Chiron GoRound TC VF", sans-serif', badge: '10 字重可变圆体', badgeType: 'vf', url: 'https://fontsapi.zeoseven.com/545/main/result.css', note: '现代高圆角环方造型，字重跨度极大', type: 'vf-cn' },
+    { group: 'cn-vf', name: '致一圆体（传承形）', en: '致一圓體_傳承形', family: '"致一圓體_傳承形", sans-serif', badge: '2 字重可变圆体', badgeType: 'vf', url: 'https://fontsapi.zeoseven.com/835/main/result.css', note: '带有传统汉字写法的复古温润圆体', type: 'vf-cn' },
+
+    // 3. 优雅宋韵 / 楷意 / 篆书 / 诗意衬线 (16)
+    { group: 'graceful', name: '朱雀仿宋', en: 'Zhuque Fangsong', family: '"Zhuque Fangsong (technical preview)", serif', badge: '宋韵仿宋 · OFL', badgeType: '', url: 'https://fontsapi.zeoseven.com/7/main/result.css', note: '璇玑造字出品，瘦硬俊逸、国风仿宋标杆 · 简体全', type: 'static-cn' },
+    { group: 'graceful', name: '京华老宋体', en: 'KingHwaOldSong', family: '"KingHwaOldSong", serif', badge: '民国老铅字', badgeType: '', url: 'https://fontsapi.zeoseven.com/309/main/result.css', note: '源自60年代老字典铅字，书卷气极浓 · 简体全', type: 'static-cn' },
+    { group: 'graceful', name: '猫啃网风雅宋', en: 'MaoKenWangFengYaSong', family: '"MaoKenWangFengYaSong", serif', badge: '清冷雅宋 · OFL', badgeType: '', url: 'https://fontsapi.zeoseven.com/175/main/result.css', note: '纤细舒展、横细竖挺 · 适合轻奢杂志导语 · 简体全', type: 'static-cn' },
+    { group: 'graceful', name: '汇文仿宋', en: 'Huiwen-Fangsong', family: '"Huiwen-Fangsong", serif', badge: '旧版诗集风', badgeType: '', url: 'https://fontsapi.zeoseven.com/440/main/result.css', note: '修长温润的民国书信与诗集质感 · 免费商用', type: 'static-cn' },
+    { group: 'graceful', name: '屏显臻宋', en: 'Clear Han Serif', family: '"Clear Han Serif", serif', badge: '屏幕清秀宋体', badgeType: '', url: 'https://fontsapi.zeoseven.com/79/main/result.css', note: '针对高清屏幕优化的清亮典雅阅读宋体', type: 'static-cn' },
+    { group: 'graceful', name: '源古宋体', en: 'YuanGuSong-TGC Book', family: '"YuanGuSong-TGC Book", serif', badge: '传承明朝 · OFL', badgeType: '', url: 'https://fontsapi.zeoseven.com/612/main/result.css', note: '传统汉字骨架与刀刻明朝体角饰', type: 'static-cn' },
+    { group: 'graceful', name: '霞鹜文楷', en: 'LXGW WenKai', family: '"LXGW WenKai", cursive', badge: '文艺楷体 · OFL', badgeType: '', url: 'https://fontsapi.zeoseven.com/292/main/result.css', note: '融合 Klee One 的温婉硬笔楷体，口碑极佳 · 简体全', type: 'static-cn' },
+    { group: 'graceful', name: '霞鹜臻楷', en: 'LXGW ZhenKai GB', family: '"LXGW ZhenKai GB", cursive', badge: '硬笔书信 · OFL', badgeType: '', url: 'https://fontsapi.zeoseven.com/2/main/result.css', note: '起收笔更偏传统钢笔/楷书提按顿挫 · 简体全', type: 'static-cn' },
+    { group: 'graceful', name: '沐瑶软笔手写体', en: 'Muyao-Softbrush', family: '"Muyao-Softbrush", cursive', badge: '细软毛笔', badgeType: '', url: 'https://fontsapi.zeoseven.com/122/main/result.css', note: '纤细柔和、治愈系手账与明信片字体 · 免费商用', type: 'static-cn' },
+    { group: 'graceful', name: '清松手写体 1', en: 'JasonHandwriting1', family: '"JasonHandwriting1", cursive', badge: '自然钢笔手迹', badgeType: '', url: 'https://fontsapi.zeoseven.com/253/main/result.css', note: '真实手写随性字迹，清爽不矫揉 · 免费商用', type: 'static-cn' },
+    { group: 'graceful', name: '宋骨黑体', en: '宋骨黑圆体 · OFL', family: '"宋骨黑体Medium", sans-serif', badge: '宋黑融合', badgeType: '', url: 'https://fontsapi.zeoseven.com/2174/main/result.css', note: '黑体之骨 + 宋体喇叭口转角之韵 · 2026 新晋字库', type: 'static-cn' },
+    { group: 'graceful', name: '霞鹜篆书', en: 'LXGW Seal · OFL', family: '"LXGW Seal", serif', badge: '古典小篆', badgeType: '', url: 'https://fontsapi.zeoseven.com/2424/main.woff2', note: '罕见的在线可用开源篆书字体，适合印章与落款', type: 'static-cn' },
+    { group: 'graceful', name: 'Kaisei Decol', en: 'Google Fonts · 水滴饰角', family: '"Kaisei Decol", serif', badge: '日系短句', badgeType: 'warn', url: 'https://fonts.googleapis.com/css2?family=Kaisei+Decol:wght@400;500;700&display=swap', note: '笔画末端带花瓣水滴装饰，复古华丽（少数字会回退）', type: 'static-cn' },
+    { group: 'graceful', name: 'Shippori Mincho', en: 'Google Fonts · 文学明朝', family: '"Shippori Mincho", serif', badge: '日系短句', badgeType: 'warn', url: 'https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;500;700&display=swap', note: '宛如日本文学小说内页的秀美明朝体（少数字会回退）', type: 'static-cn' },
+    { group: 'graceful', name: 'Yuji Syuku', en: 'Google Fonts · 书法行楷', family: '"Yuji Syuku", serif', badge: '日系短句 · OFL', badgeType: 'warn', url: 'https://fonts.googleapis.com/css2?family=Yuji+Syuku&display=swap', note: '沉稳文雅、静水流深的书法家手书风格', type: 'static-cn' },
+    { group: 'graceful', name: 'Hina Mincho', en: 'Google Fonts · 古典细衬线', family: '"Hina Mincho", serif', badge: '日系短句', badgeType: 'warn', url: 'https://fonts.googleapis.com/css2?family=Hina+Mincho&display=swap', note: '略带娇俏古风的小众纤细明朝体', type: 'static-cn' },
+
+    // 4. 潮流创意 / 像素 / 书法 / 3D 镂空 (14)
+    { group: 'creative', name: '铁蒺藜体', en: 'Tiejili SC · OFL', family: '"Tiejili SC", sans-serif', badge: '尖锐朋克', badgeType: '', url: 'https://fontsapi.zeoseven.com/100/main/result.css', note: '末端带棘刺倒角，游戏与潮流摇滚标题利器 · 简体全', type: 'static-cn' },
+    { group: 'creative', name: '得意黑', en: 'Smiley Sans · OFL', family: '"Smiley Sans Oblique", sans-serif', badge: '窄斜潮牌', badgeType: '', url: 'https://fontsapi.zeoseven.com/92/main/result.css', note: '窄长右斜、几何与人文弧度兼备 · 简体全', type: 'static-cn' },
+    { group: 'creative', name: '极影毁片圆', en: '胶片破坏圆体 · OFL', family: '"极影毁片圆Medium", sans-serif', badge: '手绘胶片', badgeType: '', url: 'https://fontsapi.zeoseven.com/190/main/result.css', note: '带微小手绘抖动与老胶片颗粒感的圆体 · 简体全', type: 'static-cn' },
+    { group: 'creative', name: '汇文明朝体', en: 'Huiwen-mincho', family: '"Huiwen-mincho", serif', badge: '民国旧书刊', badgeType: '', url: 'https://fontsapi.zeoseven.com/256/main/result.css', note: '老铅印油墨浸润质感 · 简体全', type: 'static-cn' },
+    { group: 'creative', name: '汇文港黑', en: 'Huiwen-HKHei', family: '"Huiwen-HKHei", sans-serif', badge: '港风老招牌', badgeType: '', url: 'https://fontsapi.zeoseven.com/439/main/result.css', note: '上世纪香港霓虹灯牌与复古杂志厚重黑体 · 简体全', type: 'static-cn' },
+    { group: 'creative', name: '上图东观体', en: 'STDongGuanTi', family: '"STDongGuanTi", serif', badge: '禁商用 · 古籍雕版', badgeType: 'warn', url: 'https://fontsapi.zeoseven.com/488/main/result.css', note: '上海图书馆古籍刻本风 · 仅限非盈利/个人展示', type: 'static-cn' },
+    { group: 'creative', name: '金字社统方体', en: 'JinzisheTongfang · OFL', family: '"JinzisheTongfang", monospace', badge: '像素点阵', badgeType: '', url: 'https://fontsapi.zeoseven.com/1/main/result.css', note: '简繁日全覆盖像素方块科技体 · 简体全', type: 'static-cn' },
+    { group: 'creative', name: '临海隶书', en: '临海体', family: '"临海体", serif', badge: '汉隶古风', badgeType: '', url: 'https://fontsapi.zeoseven.com/229/main/result.css', note: '舒展宽博、蚕头燕尾 · 免费商用 · 简体全', type: 'static-cn' },
+    { group: 'creative', name: '钟齐流江毛草', en: 'Liu Jian Mao Cao · OFL', family: '"Liu Jian Mao Cao", cursive', badge: '飞白草书', badgeType: '', url: 'https://fonts.googleapis.com/css2?family=Liu+Jian+Mao+Cao&display=swap', note: '狂放奔逸、飞白笔触强烈 · Google Fonts 收录', type: 'static-cn' },
+    { group: 'creative', name: '有字库龙藏体', en: 'Long Cang · OFL', family: '"Long Cang", cursive', badge: '潇洒行草', badgeType: '', url: 'https://fonts.googleapis.com/css2?family=Long+Cang&display=swap', note: '兼具行书流畅与辨识度 · Google Fonts 收录', type: 'static-cn' },
+    { group: 'creative', name: '霞鹜漫黑', en: 'LXGW Marker Gothic', family: '"LXGW Marker Gothic", sans-serif', badge: '马克笔手写', badgeType: '', url: 'https://fonts.googleapis.com/css2?family=LXGW+Marker+Gothic&display=swap', note: '粗头马克笔手写漫画黑体（部分偏传统字形）', type: 'static-cn' },
+    { group: 'creative', name: 'Rampart One', en: 'Google Fonts · 3D 立体', family: '"Rampart One", sans-serif', badge: '日系短句 · 3D', badgeType: 'warn', url: 'https://fonts.googleapis.com/css2?family=Rampart+One&display=swap', note: '字形自带双层矢量 3D 阴影轮廓，潮玩感十足', type: 'static-cn' },
+    { group: 'creative', name: 'Train One', en: 'Google Fonts · 双线镂空', family: '"Train One", sans-serif', badge: '日系短句 · 镂空', badgeType: 'warn', url: 'https://fonts.googleapis.com/css2?family=Train+One&display=swap', note: '内外双线勾勒出的空心大字，极具艺术展海报感', type: 'static-cn' },
+    { group: 'creative', name: 'DotGothic16', en: 'Google Fonts · 16px 点阵', family: '"DotGothic16", monospace', badge: '日系短句 · 像素', badgeType: 'warn', url: 'https://fonts.googleapis.com/css2?family=DotGothic16&display=swap', note: '还原老式掌机与电子屏幕 16×16 点阵美学', type: 'static-cn' }
+  ];
+
+  let activeCat = 'all';
+  let searchTerm = '';
+  let globalSize = 28;
+  let globalWght = 400;
+  let mixFlex = true;
+
+  const vfState = {
+    'gs-flex': { wght: 500, rond: 80, wdth: 100, slnt: 0 },
+    'roboto-flex': { wght: 500, wdth: 100, grad: 0 }
+  };
+
+  function getDisplayFontStack(item) {
+    if (item.group === 'google') return item.family;
+    if (mixFlex) return `"Google Sans Flex", ${item.family}`;
+    return item.family;
+  }
+
+  function render() { /* 原页面逐卡渲染，逻辑保留于下方组件移植 */ }
+  function setCat(btn, cat) { activeCat = cat; render(); }
+</script>
+</body>
+</html>

@@ -2,6 +2,19 @@
 
 > 本仓为**资源中转仓**，与 `ariefenv-hash/md3` 完全隔离。md3 本侧已停工。
 > 归档内容**原样保留、未做任何修改**。
+> **第 39 轮（2026-11-29）在线字体馆融合进可变字体游乐场**：用户单页
+> 「全集收录 · Google 系统字体 & 中文艺术/可变字体展示馆」42 项 CDN 字体
+> （Google 系统 6 / 中文非黑体可变 6 / 优雅宋韵 16 / 潮流创意 14）并入
+> `VariableFontPlayground` 所在的 `#typography` section——新增
+> `src/components/ripple/OnlineFontLibrary.tsx`（805 行：分组 tab / 搜索 /
+> 测试文字 / 字号字重滑块 / 逐卡预览 / 复制 CSS），字体 CSS 按分组懒注入、
+> 不下载二进制；滑块一律 AospExpressiveSlider。来源单页存档
+> `docs/reference/online-fonts/gallery-source.html`。原「本地 fvar 实测多轴
+> 实验室」与「CDN 在线字体馆」共用主题、互补分工。
+> 验证：tsc 零 · eslint 零 · vite build 28.48s EXIT=0（58 modules）。
+> 归档双包滚动：src 14,401,974 B / `5d408ffc3431`、dist 11,450,845 B / `0950efff407b`；
+> gh-pages `3701550`（基于 `4fe9b76` fast-forward）：新 bundle `index-IpwCCP9s.js` 649,390 B / `index-Cp_f99NA.css` 51,110 B，旧 bundle `BEZcmJi1`/`BNIJoG6S` 清除；`index.html`、`PACKAGE-INFO.txt`、页脚 `aosp-ripple-port-src.zip` 同步至 src39 14,401,974 B；`.nojekyll` 保留；逐位核验 dist 2532 文件一致 2532 / 差异 0 / 缺失 0，线上只多 `.nojekyll` + 页脚 zip；Pages build status = **built @ 3701550**（legacy · gh-pages / root）。
+>
 > **第 38 轮（2026-11-29）取舍标注全量复核落地轮**：依据 `md3e-aosp-sources`
 > README 3.8 节对 204 行 / 30 文件标注的 A~E 分类，落实六项：① `WavyCircularProgressDemo`
 > 接入 `src/aosp/materialShapes.ts` 的官方 `RoundedPolygon.star` + `Morph`，极径余弦近似退役；
@@ -51,8 +64,8 @@
 
 | 文件 | 大小 | sha256 |
 |---|---|---|
-| `archives/aosp-ripple-port-web-src.zip` | 14,390,773 B | `5f1938ea9570d617d818b822c851065640865ff42086f44c03a41105ce0915f2` |
-| `archives/aosp-ripple-port-web-dist.zip` | 11,443,286 B | `14cdbd433483d8a9eab18fa7fc05ff6bbfecbb8796a5621a5fb266b626bc5127` |
+| `archives/aosp-ripple-port-web-src.zip` | 14,401,974 B | `5d408ffc3431fd2feea20e3d5677e87111b126148dc5b252b1d3528a8c14f40e` |
+| `archives/aosp-ripple-port-web-dist.zip` | 11,450,845 B | `0950efff407b8872d22dc3a263e150ce989d55051d37615f6d0cc863253d6d2d` |
 
 两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 36 轮 src 条目 2,599（第 35 轮 2,603，−4：Next 壳文件退役 + Vite 形态新增）；dist 条目 2,533（第 35 轮 2,560，−27：Vite 产物单 bundle 化）。
 ## 〇0、第 36 轮（Vite 迁移 + 35 底板 + 全值复核轮）：迁回 Vite + MaterialShapes 35 + 全部逐值复核（2026-11-29）

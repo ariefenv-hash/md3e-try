@@ -132,3 +132,37 @@ overscroll 阻拦 / 滚轮 onRelease / reduced-motion）**原样保留**。
 - ⚠️ 浏览器级交互实测未复跑（本轮为形态文案 + WavyCircular 几何接线改动，
   证据是构建产物与部署源逐位一致，不是亲眼看过动画），如实披露。
 - 按 DISCIPLINE「先答后改」：本轮为第 38 轮取证结论的落地轮，先出报告再改源码。
+
+---
+
+## 第 39 轮（2026-11-29 · 在线字体馆融合进可变字体游乐场）
+
+> 用户提供单页「全集收录 · Google 系统字体 & 中文艺术/可变字体展示馆」，
+> 42 项可直接在线体验的字体（含 12 项可变）。按「融合进那个可变字体游乐场」
+> 的指令，不另起独立页面，而是并入 `VariableFontPlayground` 所在的
+> `#typography` section。
+
+### 落实
+
+- 新增 `src/components/ripple/OnlineFontLibrary.tsx`（805 行）：
+  `ONLINE_GROUPS` 4 组 + `ONLINE_FONTS` 42 项逐项照录（6/6/16/14），
+  41 个去重 CDN URL（含霞鹜篆书 2424 直连 woff2）。
+- 分工：原实验室管「本地内置 google/fonts ofl 原文件 + fvar 逐轴实测」，
+  本馆管「CDN 在线广覆盖」；两者共用 M3 主题，数据零重复。
+- 字体 CSS 按当前可见分组懒注入（module-level Set 去重），
+  不下载字体二进制（公益分片 CDN + 体积/授权考量）；woff2 走内联 @font-face。
+- 滑块一律 `AospExpressiveSlider`（全站禁止原生 range 默认圆点）；
+  Google Sans Flex / Roboto Flex 的 CDN 在线版专属轴滑块单列。
+- 取舍诚实标注：CDN opsz 范围与本地 fvar 实测值不同，不混用；
+  `type` 字段为移植时补的渲染分类键（原清单无）；Noto 3D Emoji 只给预览图与发布页。
+- 来源单页存档 `docs/reference/online-fonts/gallery-source.html` + README。
+
+### 验证与归档
+- tsc `--noEmit` 零错误 · eslint `--max-warnings=0` 零 ·
+  `VITE_BASE_PATH=/md3e-try/ vite build` **28.48s EXIT=0**（58 modules，
+  新 bundle `index-IpwCCP9s.js` / `index-Cp_f99NA.css`）。
+- 归档滚动与 gh-pages 部署终态见 MANIFEST 第 39 轮段。
+- ⚠️ 浏览器级交互实测未复跑（沙盒无可用浏览器），证据是构建产物与
+  部署源逐位一致 + Pages 构建成功；字体 CDN 在本环境不可达，
+  线上效果依赖用户侧网络，如实披露。
+
