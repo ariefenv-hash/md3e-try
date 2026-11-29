@@ -2,6 +2,7 @@
 
 > 本仓为**资源中转仓**，与 `ariefenv-hash/md3` 完全隔离。md3 本侧已停工。
 > 归档内容**原样保留、未做任何修改**。
+> **第 37 轮（2026-11-29）故障恢复重放轮（SwipeRefresh 时序回源 + Morph 滑条铁律回归 + 预测返回左右合一）**：上一并行会话 r37 完成后沙箱失效、修改全丢（远端停在 r36 终态）——本会话按其交付汇报逐项重建落实：①**SwipeRefreshCard 三处回源**（真值 androidx SwipeRefreshLayout.java 1454 行 + CircularProgressDrawable.java 953 行落盘 /tmp/truth/androidx/）：drag 期 rAF 逐帧 alpha 驱动（首帧 alphaP≈0 全透明根因，源码 AlphaAnimation L107/L578-585 等价回源）；to_trigger 重写=200ms 位移（L109）与 mFinishing 666ms（CPD L451-452，ANIMATION_DURATION 1332/2）并行 + applyFinishTranslation L513-527 弧收拢（startTrim→startingEndTrim−MIN，rotation→floor(starting/MAX)+1）+ 箭头保持骑弧端 + repeat 快照 L603-610 转正常轮（旧实现错置停止刷新路径 setArrowScale(1−p) L1373 + 清弧跳过 finishing 段）；触发线终点 −boxSize+64（旧 64−boxSize×0.5 差 20px 实证）。②**Morph 滑条铁律回归**：原生 range 圆点 → AospExpressiveSlider 竖条手柄（WORKLOG 第三轮硬性指令「即使是设置滑块也带手柄，绝不用默认圆点」）。③**预测返回左右合一**：删「左侧滑/右侧滑」按钮组，pointerdown 起手边动态决定镜像（edge 快照进 dragRef 同步安全，SystemUI EdgeBackGestureHandler 左右同回调语义）。④**App.tsx 修正表升级**：densityScale/0.8 方法论错误定谳（density=DisplayMetrics.java L324 运行时字段非常量；dp→px 唯一换算处 setSizeParameters CPD L148-158 KDoc "in dp"）。⑤**纪律精简落盘** DISCIPLINE.md 8 条 + WORKLOG 第 37 轮（docs/ 与工作区双落盘防沙箱失效）。验证：tsc/eslint 双零 + VITE_BASE_PATH 构建通过（浏览器级实测未复跑——上会话已实测通过同款修复，本窗为真值公式逐行对照重放，如实披露）。取代第 36 轮归档。
 > **第 36 轮（2026-11-29）归档滚动更新（Vite 迁移 + MaterialShapes 35 底板 + 全部逐值复核轮）**：用户裁决迁回 Vite + React + TS（Next App Router 壳退役，index.html/main.tsx/vite.config base，全相对 URL 子路径免注入，构建 1.2s 级）；MDC-Android 1.14.0 MaterialShapes.java 全部 35 公开形状逐值并入（官方 tag zip 原文二次核对，repeatAroundCenter 镜像算法逐行对齐，单一实现线 aosp/materialShapes.ts）+ Morph 演示卡；全部逐值复核闭环（EdgeEffect L498 ×13——套件卡 ×0.45 私改系数移除；ViewConfiguration 50–8000dp 钳制 + 40px/s 门槛退役；Switch.kt L159 FastSpatial k=800 ζ=0.6 实时弹簧 + 松手速度衔接，250ms bezier 退役；Wavy/LoadingIndicator 全值与 r35 一致无冲突）；上一轮存疑项 ×0.45 就此闭环。取代第 35 轮归档。
 > **第 35 轮（2026-11-29）归档滚动更新（近似找真值升级轮）**：用户令牌 + 「等等近似找真值升级实现」——开关小球按下涟漪偏右修复（spawn 坐标参照系统一 border-box 系，unchecked border-2 包含块偏移 2px 根因）；诚实声明①形变升级为 StretchEffect.cpp computeReverseOverscroll 逐元素源码映射（单容器 scale 线性近似退役）；②甩动回源 SplineOverScroller 真值（100 点样条全常量表，复用 edgeStretch.ts 单一实现线，边界残速→onAbsorb）；r34 Snackbar 修复随本轮一并推送。取代第 34 轮归档。
 > **第 34 轮（2026-11-29）归档滚动更新（Snackbar 大屏居中缺陷修复轮）**：Snackbar 布局居中 + 纯纵向 slide 动画回源（BaseTransientBottomBar.startSlideIn/OutAnimation 250ms FAST_OUT_SLOW_IN），根除 Tailwind v4 `translate` 属性与 keyframes `transform` 双重横向叠加（大屏动画期 −100% 自宽先偏左、结束才弹回居中）；出场滑下 250ms + 内容 fade 75ms / 进场 alpha 150ms@100ms 补齐；RadioSvg 存量 lint 错按第 33 轮 rAF 先例修。取代第 33 轮归档。
@@ -13,12 +14,12 @@
 > **第 28 轮（2026-11-22）归档滚动更新**：开关小球勾叉字形修复（图标渲染器 inline style 压类名实根因 + 真机逐像素取证定档）+ 页尾新增「还原边界 · 使用须知」。
 > **第 27 轮（2026-11-22）归档滚动更新**：在承接第 22-26 轮基础上，完成全站去 npm 化（运行时依赖收敛到 react/react-dom/next 三个；lucide-react 卸载 → Material Symbols 官方路径数据内联自研图标模块；shadcn/Radix/Prisma 死代码出库）。
 
-## 一、两份原始归档（第 36 轮）
+## 一、两份原始归档（第 37 轮）
 
 | 文件 | 大小 | sha256 |
 |---|---|---|
-| `archives/aosp-ripple-port-web-src.zip` | 14,218,069 B | `a4589085cb1e24370f09fac225d8efc862228e3e5896132e83b45d44c44fdf9e` |
-| `archives/aosp-ripple-port-web-dist.zip` | 24,880,047 B | `a79afef39e7ed8672636d054cc545f6e05eb364b23fb77789b740eb9dbd5e25f` |
+| `archives/aosp-ripple-port-web-src.zip` | 14,379,051 B | `0e90a7c0f80e1376378700be9d343707b06fc213a1479d6382c48069d5fb1640` |
+| `archives/aosp-ripple-port-web-dist.zip` | 11,432,932 B | `3b50361dfec7eea7dddda53677631d96660d3914d133cb308e1097d1e3a6e36b` |
 
 两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 36 轮 src 条目 2,599（第 35 轮 2,603，−4：Next 壳文件退役 + Vite 形态新增）；dist 条目 2,533（第 35 轮 2,560，−27：Vite 产物单 bundle 化）。
 ## 〇0、第 36 轮（Vite 迁移 + 35 底板 + 全值复核轮）：迁回 Vite + MaterialShapes 35 + 全部逐值复核（2026-11-29）
@@ -52,9 +53,9 @@
   （ty 72→5.7、X 恒 0）、全局拉伸 scale3d(1,1.032,1)+回弹归零、加载指示器形变运行中；
   console/page error 零。
 - **打包**：scripts/package_zips_r36.py——src zip 14,218,069 B / 2,599 entries / sha256
-  `a4589085cb1e24370f09fac225d8efc862228e3e5896132e83b45d44c44fdf9e`；dist zip
+  `0e90a7c0f80e1376378700be9d343707b06fc213a1479d6382c48069d5fb1640`；dist zip
   24,880,047 B / 2,533 entries / sha256
-  `a79afef39e7ed8672636d054cc545f6e05eb364b23fb77789b740eb9dbd5e25f`；VITE_BASE_PATH
+  `3b50361dfec7eea7dddda53677631d96660d3914d133cb308e1097d1e3a6e36b`；VITE_BASE_PATH
   构建通过；三包同源同哈希断言 ✓。
 - **推送终态（哈希以 git log 为准）**：main = a1d06ae（父 cea0d15）；gh-pages = 75924d5
   （父 69e3f51）；Pages built @ 75924d5；线上复测全绿（/md3e-try/ 200 · bundle 探针

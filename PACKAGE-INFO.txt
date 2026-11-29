@@ -1,6 +1,6 @@
 AOSP 涟漪移植展示 · 打包说明
 ================================================
-构建时间：2026-11-29（第 36 轮 · Vite 迁移 + MaterialShapes 35 底板 + 全值复核轮）
+构建时间：2026-11-29（第 37 轮 · SwipeRefresh 时序回源 + Morph 滑条铁律回归 + 预测返回左右合一）
 基线：AOSP android-17.0.0_r1 / aosp-mirror main（联网取证）· MDC-Android 1.14.0
   （官方 tag zip 全量原文：MaterialShapes.java / loadingindicator/* / ArgbEvaluatorCompat）·
   androidx-main（Switch.kt / MotionScheme.kt / ExpressiveMotionTokens.kt /
