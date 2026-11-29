@@ -14,6 +14,16 @@
 > **第 28 轮（2026-11-22）归档滚动更新**：开关小球勾叉字形修复（图标渲染器 inline style 压类名实根因 + 真机逐像素取证定档）+ 页尾新增「还原边界 · 使用须知」。
 > **第 27 轮（2026-11-22）归档滚动更新**：在承接第 22-26 轮基础上，完成全站去 npm 化（运行时依赖收敛到 react/react-dom/next 三个；lucide-react 卸载 → Material Symbols 官方路径数据内联自研图标模块；shadcn/Radix/Prisma 死代码出库）。
 
+> **第 37 轮部署补记（2026-11-29 11:23 · 故障恢复重放轮的漏推修复）**：main `409c1f14`
+> 已归档第 37 轮 dist.zip（11,432,932 B / 2,692 条目），但 gh-pages 仍停在 r36 `75924d5a`，
+> 线上 index.html 仍引用 `index-BpyV0d8G.js` / `index-ClVmaxZH.css`——SwipeRefresh
+> 时序回源、Morph 滑条铁律回归、预测返回左右合一三项**均未上线**。本轮补推 `5b621508`：
+> gh-pages 按 dist.zip 全量替换（dist 2,532 文件逐位一致、旧 bundle 清除、新 bundle
+> `index-B191SjrC.js` / `index-B-Qll-Li.css` 就位），页脚 `aosp-ripple-port-src.zip`
+> 同步为第 37 轮归档 14,379,051 B；Pages build #22 success / status built。
+> **纪律补记：归档轮完成 ≠ 部署完成；每轮「推送终态」行必须随卷落到当轮 HEAD，
+> 否则下一轮重放会照着旧终态再漏一次。**
+
 ## 一、两份原始归档（第 37 轮）
 
 | 文件 | 大小 | sha256 |
