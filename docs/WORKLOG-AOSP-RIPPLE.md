@@ -66,3 +66,61 @@ KDoc 明写 "in dp"，全参数 × metrics.density）；Web devicePixelRatio = �
   r36 树干净 ✓——上会话的「复活清理」无需重放（其成因是那侧沙箱 checkpoint，本侧无此问题）。
 - ⚠️ 浏览器级实测未复跑（上会话已实测通过同款修复：拖拽帧弧可见/mFinishing 箭头骑弧端/
   滑条 aria 联动/左右起手 edge 动态决定——本窗为真值公式逐行对照重放，如实披露）。
+
+---
+
+## 第 38 轮（2026-11-29 · 取舍标注全量复核落地轮）
+
+> 依据 `md3e-aosp-sources` 基线仓 README 3.8 节：对第 37 轮 src 归档扫描出的
+> **204 行 / 30 文件**「诚实缺口 / Web 适配 / ◇ / 未移植」标注逐条取证，
+> 判定真正由 Web 平台边界造成的只有 6 条，其余为假缺口、范围裁剪、
+> 取证缺口或过期声明。本轮把结论落进源码与页面文案。
+
+### 落实（六项）
+
+**① WavyCircular 接官方 Morph（实现层，非文案）**
+`WavyCircularProgressDemo.tsx` 的 `buildFlowerLut` 原用极径余弦
+`r = 22 − amp·5.5·(1−cos9θ)/2` 近似。现直接消费
+`src/aosp/materialShapes.ts`（1780 行，已逐值移植 androidx）的
+`RoundedPolygon.circle(PETALS*2, RADIUS)` ↔
+`RoundedPolygon.star(9, 22, 16.5, CornerRounding(0.35,0.4), CornerRounding(0.5))`
+构造 `FLOWER_MORPH`，`asCubics(amp)` 输出官方三次贝塞尔轮廓，
+经 `toTopClockwise` 旋转到 12 点起点后按弧长重参数化为 LUT。
+**角部圆角/smoothing 与源码同源**，「亚像素级中间态差异」标注撤销；
+LUT 只剩采样精度，不再是形状近似。
+
+**② 撤 4 处假 ◇（源码里其实有）**
+- `scrim 32%` → ✓ `dialog/res/values/tokens.xml:34 m3_comp_scrim_container_opacity`
+- `dialog 28dp` 原已 ✓（`m3_alert_dialog_corner_size`）
+- `tooltip 4dp` → ✓ `tooltip/res/values/dimens.xml:21 mtrl_tooltip_cornerSize`
+- `preset / Monochrome`「Web 端无对应来源」→ 改述为 A17
+  `ColorProvider.kt L209-298` 的 stub APK 数据源未接，属范围裁剪
+
+**③ C 类 4 处改「范围裁剪 / 接线粒度」**
+SplitButton / MaterialButtonGroup 的「涟漪未接入」（项目内
+`AospRippleSurface` + `RippleEngine.ts` 已具备、两 Demo 零 import）、
+`OVERFLOW_MODE_MENU/WRAP`（`MaterialButtonGroup.java L138/144/380/394/498` 在盘）、
+逐角弹簧、`getTextLayoutWidth()`（`MaterialButton.java L867-873` 算法可直译）——
+全部改述为演示范围/接线取舍，不再归因为网页极限。
+
+**④ D 类统一改述**
+`M3Core` / `M3Structural` 图例与 Cell note：◇ 统一为
+「源码未 token 化（值在 Java/Strategy 代码或 M3 规范，非 tokens.xml）」，
+与「确属 Web 平台适配（如 elevation 阴影）」分开表述；
+`M3Structural` 9 处「（规范默认）」全量改述。
+A 类 6 条真平台差异（DPR / Canvas.drawPath / RenderNode warp /
+overscroll 阻拦 / 滚轮 onRelease / reduced-motion）**原样保留**。
+
+**⑤ 消除自相矛盾**
+`src/aosp/edgeStretch.ts` 头注释仍写「单容器 scale 线性近似、中段偏差 <0.6%」，
+与第 35 轮展示卡「逐元素 computeReverseOverscroll 采样、不再使用 stretchScaleFor」
+打架。本轮同步到第 35 轮真值，残余差异只留「采样粒度 vs GPU 逐像素」这条真边界。
+
+**⑥ WebGL2 守卫**
+`InteractiveLab.tsx L617`「当前浏览器环境不支持 WebGL2」是降级分支文案，
+环境具备 WebGL2 时走正常着色器路径，非缺陷、非取舍，本轮不动。
+
+### 验证与归档
+- 详见本轮提交与 MANIFEST 第 38 轮段（tsc / eslint / vite build / 归档双包 /
+  gh-pages 全量替换 / Pages 构建）。
+- 按 DISCIPLINE「先答后改」：本轮为第 38 轮取证结论的落地轮，先出报告再改源码。

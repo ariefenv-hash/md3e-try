@@ -30,8 +30,10 @@
  * 【诚实声明】
  *  - 种子色为演示输入（用户可点选），非壁纸取色结果；真实种子来自
  *    ColorScheme.getSeedColors(wallpaperColors)（Quantizer + Score），Web 端无壁纸。
- *  - preset 预色（getPresetColorPreview）与单色（Monochrome）变体未纳入演示，
- *    因其输入是预置色 bundle 桩数据，Web 端无对应来源。
+ *  - preset 预色（getPresetColorPreview）与单色（Monochrome）变体未纳入演示：
+ *    A17 ColorProvider.kt L209-274 明写输入来自 stub APK 资源包
+ *    （resourcesApkProvider.getItemsFromStub），L287-298 insertMonochrome 逻辑完整。
+ *    本演示未接该资源数据源，属范围裁剪，不是「Web 端无对应来源 / 平台限制」。
  *  - withLStar 的 L* 计算与 HCT tone 在数学上同源（tone 即 L*），但通道映射路径不同
  *    （LAB a/b 保持、仅改 L），本实现按 Android ColorUtils 公式直译。
  */

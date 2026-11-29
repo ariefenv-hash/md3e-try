@@ -1,6 +1,6 @@
 AOSP 涟漪移植展示 · 打包说明
 ================================================
-构建时间：2026-11-29（第 37 轮 · SwipeRefresh 时序回源 + Morph 滑条铁律回归 + 预测返回左右合一）
+构建时间：2026-11-29（第 38 轮 · 取舍标注全量复核落地：WavyCircular 接官方 Morph / 撤假◇ / 范围裁剪改述 / edgeStretch 头注释同步）
 基线：AOSP android-17.0.0_r1 / aosp-mirror main（联网取证）· MDC-Android 1.14.0
   （官方 tag zip 全量原文：MaterialShapes.java / loadingindicator/* / ArgbEvaluatorCompat）·
   androidx-main（Switch.kt / MotionScheme.kt / ExpressiveMotionTokens.kt /
@@ -66,3 +66,18 @@ AOSP 涟漪移植展示 · 打包说明
 ------------------------------------------------
   bun install && bun run dev          # http://localhost:3000
   VITE_BASE_PATH=/md3e-try/ bun run build   # 静态产物 dist/（GitHub Pages 形态）
+
+第 38 轮落实清单（依据 md3e-aosp-sources README 3.8 节）
+------------------------------------------------
+WavyCircular 花形改由 src/aosp/materialShapes.ts 的官方
+RoundedPolygon.star(9,22,16.5,CornerRounding(0.35,0.4),CornerRounding(0.5))
++ Morph.asCubics(amp) 生成三次贝塞尔轮廓，按弧长重参数化后取段；
+极径余弦近似与「亚像素级中间态差异」标注撤销。
+scrim 0.32 / tooltip 4dp 由 ◇ 升 ✓（MDC 1.14.0 tokens/dimens 逐行取证）；
+SplitButton / MaterialButtonGroup 的「涟漪未接入」「OVERFLOW_MODE」「逐角弹簧」
+「getTextLayoutWidth」改述为范围裁剪 / 接线粒度（非网页端极限）；
+◇ 图例统一为「源码未 token 化」与「确属 Web 平台适配」两类分别标注；
+edgeStretch.ts 头注释同步第 35 轮逐元素 computeReverseOverscroll 真值。
+A 类 6 条真平台差异（DPR / Canvas.drawPath / RenderNode warp /
+overscroll 阻拦 / 滚轮 onRelease / reduced-motion）原样保留。
+

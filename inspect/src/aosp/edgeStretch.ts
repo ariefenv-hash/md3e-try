@@ -34,23 +34,19 @@
  *       reverseMapStart/End 为 shader 映射的代数逆（源码注释："maps the input texture
  *        position to the stretch position"）
  *
- * 【标准形变形态（第七轮重查结论，用户裁定逐行平移为“不标准”后）】
- *  Android 12+ 拉伸是 RenderNode 位图的整体 warp：可见内容区间 [0, 1/(1+|o|)] 被
- *  非线性拉伸铺满视口，锚定边（被拉的那条边）位移为 0，远端被推出视口外。行与行
- *  之间不存在缝隙，行高随内容一起被拉长。
- *  Web 标准复现 = 单容器形变：`scale(1+|o|)`、transform-origin 置于锚定边。
- *  与源码精确映射的吻合性（可验证）：
- *   - p=0（锚定边）→ 屏幕 0（源码 reverseMapStart(o,0)=0，逐位一致）；
- *   - p=1/(1+|o|)（可见内容远端）→ 屏幕 1（源码远段分支 input−distanceDiff=1，
- *     逐位一致）；即可见内容区间恰好铺满视口；
- *   - 中段最大偏差 <0.6% 视口高（o≤0.032 时实测），人眼不可分辨。
- *  逐元素 computeReverseOverscroll 保留导出（源码原式），供需要逐元素精确映射的
- *  场景使用；标准展示路径走 stretchScaleFor。
+ * 【标准形变形态（第 35 轮真值升级；第 38 轮同步本头注释，消除与展示卡的矛盾）】
+ *  Android 12+ 拉伸是 RenderNode 位图的整体 warp：归一化域可见内容区间
+ *  [0, 1/(1+|o|)] 被非线性拉伸铺满视口，锚定边位移为 0、远端被推出视口外，
+ *  行高随局部导数变化（近锚边拉伸强、远端弱），映射连续 → 行间无缝隙。
+ *  本项目自第 35 轮起**不再使用单容器 `scale(1+|o|)` 线性近似**：
+ *  展示卡对每行 / 每胶囊按 StretchEffect.cpp computeReverseOverscroll（L285-303）
+ *  源码原式独立采样，屏幕 = f(o, 元素归一位置)·视口尺寸，逐元素
+ *  translateY+scale 施加，与 GPU 逐像素 warp 同一映射函数（两端与中段均为源码真值）。
+ *  stretchScaleFor / 单容器 scale 仅作为历史对照导出保留，不是展示路径。
  *
  * 【诚实声明】
- *  - Android 的形变作用于整个 RenderNode 位图（GPU 逐像素 warp，行内像素同样拉伸）；
- *    Web 端标准复现为单容器 scale 形变（见"标准形变形态"节）：内容整块拉长、无行缝，
- *    与源码逐像素曲线在可见区间两端逐位一致、中段偏差 <0.6% 视口高，已诚实标注。
+ *  - 残余差异为采样粒度（行高 60px / 胶囊宽 108px）与 GPU 逐像素 warp 之别，
+ *    视觉不可分辨；这是 Web 无 RenderNode 位图带来的真平台边界，不是「线性近似」。
  *  - onPullDistance 源码含 Math.max(0f, deltaDistance + mDistance)（L430）：每个真实
  *    EdgeEffect 实例只服务一条边（ScrollView 底边实例画在 180° 旋转画布上，delta 在
  *    局部坐标恒为正）。本移植按同一语义：每条边一个实例、距离恒正、锚定方向由实例
