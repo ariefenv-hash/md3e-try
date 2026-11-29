@@ -13,6 +13,17 @@
 > 头注释同步第 35 轮逐元素 `computeReverseOverscroll` 真值，消除自相矛盾；
 > ⑥ A 类 6 条真平台边界原样保留、WebGL2 降级守卫判定为分支文案非缺口。
 > 归档双包滚动：src 14,390,773 B / `5f1938ea9570`、dist 11,443,286 B / `14cdbd433483`；
+> **第 38 轮部署终态（归档轮完成 ≠ 部署完成，本行随卷落到当轮 HEAD）**：
+> 取舍落地提交 main = `711d525`；本次补记提交为 main 当前 HEAD。
+> gh-pages = `4fe9b761`（基于 `5b621508`，fast-forward）；
+> 新 bundle `index-BEZcmJi1.js` 625,916 B / `index-BNIJoG6S.css` 49,033 B，
+> 旧 bundle `B191SjrC` / `B-Qll-Li` 清除；`.nojekyll` 保留，
+> 页脚 `aosp-ripple-port-src.zip` = src38 `14,390,773 B`。
+> 逐位核验：dist 2532 文件与 gh-pages tree 一致 2532 / 差异 0 / 缺失 0，
+> 线上多出仅 `.nojekyll` + 页脚 zip；index.html 与新构建逐字节一致。
+> Pages build status = **built** @ `4fe9b761`（legacy · gh-pages / root）。
+> 验证：tsc --noEmit 零错误 · eslint --max-warnings=0 零 ·
+> `VITE_BASE_PATH=/md3e-try/ vite build` 36.70s EXIT=0（57 modules）。
 > gh-pages 按新 dist 全量替换并同步页脚 src zip，Pages 构建核验。
 > **第 37 轮（2026-11-29）故障恢复重放轮（SwipeRefresh 时序回源 + Morph 滑条铁律回归 + 预测返回左右合一）**：上一并行会话 r37 完成后沙箱失效、修改全丢（远端停在 r36 终态）——本会话按其交付汇报逐项重建落实：①**SwipeRefreshCard 三处回源**（真值 androidx SwipeRefreshLayout.java 1454 行 + CircularProgressDrawable.java 953 行落盘 /tmp/truth/androidx/）：drag 期 rAF 逐帧 alpha 驱动（首帧 alphaP≈0 全透明根因，源码 AlphaAnimation L107/L578-585 等价回源）；to_trigger 重写=200ms 位移（L109）与 mFinishing 666ms（CPD L451-452，ANIMATION_DURATION 1332/2）并行 + applyFinishTranslation L513-527 弧收拢（startTrim→startingEndTrim−MIN，rotation→floor(starting/MAX)+1）+ 箭头保持骑弧端 + repeat 快照 L603-610 转正常轮（旧实现错置停止刷新路径 setArrowScale(1−p) L1373 + 清弧跳过 finishing 段）；触发线终点 −boxSize+64（旧 64−boxSize×0.5 差 20px 实证）。②**Morph 滑条铁律回归**：原生 range 圆点 → AospExpressiveSlider 竖条手柄（WORKLOG 第三轮硬性指令「即使是设置滑块也带手柄，绝不用默认圆点」）。③**预测返回左右合一**：删「左侧滑/右侧滑」按钮组，pointerdown 起手边动态决定镜像（edge 快照进 dragRef 同步安全，SystemUI EdgeBackGestureHandler 左右同回调语义）。④**App.tsx 修正表升级**：densityScale/0.8 方法论错误定谳（density=DisplayMetrics.java L324 运行时字段非常量；dp→px 唯一换算处 setSizeParameters CPD L148-158 KDoc "in dp"）。⑤**纪律精简落盘** DISCIPLINE.md 8 条 + WORKLOG 第 37 轮（docs/ 与工作区双落盘防沙箱失效）。验证：tsc/eslint 双零 + VITE_BASE_PATH 构建通过（浏览器级实测未复跑——上会话已实测通过同款修复，本窗为真值公式逐行对照重放，如实披露）。取代第 36 轮归档。
 > **第 36 轮（2026-11-29）归档滚动更新（Vite 迁移 + MaterialShapes 35 底板 + 全部逐值复核轮）**：用户裁决迁回 Vite + React + TS（Next App Router 壳退役，index.html/main.tsx/vite.config base，全相对 URL 子路径免注入，构建 1.2s 级）；MDC-Android 1.14.0 MaterialShapes.java 全部 35 公开形状逐值并入（官方 tag zip 原文二次核对，repeatAroundCenter 镜像算法逐行对齐，单一实现线 aosp/materialShapes.ts）+ Morph 演示卡；全部逐值复核闭环（EdgeEffect L498 ×13——套件卡 ×0.45 私改系数移除；ViewConfiguration 50–8000dp 钳制 + 40px/s 门槛退役；Switch.kt L159 FastSpatial k=800 ζ=0.6 实时弹簧 + 松手速度衔接，250ms bezier 退役；Wavy/LoadingIndicator 全值与 r35 一致无冲突）；上一轮存疑项 ×0.45 就此闭环。取代第 35 轮归档。

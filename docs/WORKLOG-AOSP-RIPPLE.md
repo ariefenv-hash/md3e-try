@@ -121,6 +121,14 @@ overscroll 阻拦 / 滚轮 onRelease / reduced-motion）**原样保留**。
 环境具备 WebGL2 时走正常着色器路径，非缺陷、非取舍，本轮不动。
 
 ### 验证与归档
-- 详见本轮提交与 MANIFEST 第 38 轮段（tsc / eslint / vite build / 归档双包 /
-  gh-pages 全量替换 / Pages 构建）。
+- tsc `--noEmit` 零错误 · eslint `--max-warnings=0` 零 ·
+  `VITE_BASE_PATH=/md3e-try/ vite build` **36.70s EXIT=0**（57 modules，
+  新 bundle `index-BEZcmJi1.js` / `index-BNIJoG6S.css`）；
+- 双归档重打包：src `14,390,773 B / 5f1938ea9570…`（testzip PASS）、
+  dist `11,443,286 B / 14cdbd433483…`（testzip PASS / 2532 文件）；
+- gh-pages `4fe9b761`：dist 2532 文件逐位一致、差异 0、缺失 0，
+  页脚 zip 与 src38 同 blob、旧 bundle 清除、`.nojekyll` 保留；
+- **Pages build status = built @ 4fe9b761**（legacy · gh-pages / root）；
+- ⚠️ 浏览器级交互实测未复跑（本轮为形态文案 + WavyCircular 几何接线改动，
+  证据是构建产物与部署源逐位一致，不是亲眼看过动画），如实披露。
 - 按 DISCIPLINE「先答后改」：本轮为第 38 轮取证结论的落地轮，先出报告再改源码。
