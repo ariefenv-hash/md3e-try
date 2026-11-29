@@ -56,6 +56,10 @@
   24,880,047 B / 2,533 entries / sha256
   `a79afef39e7ed8672636d054cc545f6e05eb364b23fb77789b740eb9dbd5e25f`；VITE_BASE_PATH
   构建通过；三包同源同哈希断言 ✓。
+- **推送终态（哈希以 git log 为准）**：main = a1d06ae（父 cea0d15）；gh-pages = 75924d5
+  （父 69e3f51）；Pages built @ 75924d5；线上复测全绿（/md3e-try/ 200 · bundle 探针
+  index-BpyV0d8G.js 200 · manifest/sw.js 200 · 线上页脚 ZIP 14,218,069 B 与 archives
+  归档 zip 逐位一致）。
 
 ## 二、内容概览（来自 PACKAGE-INFO.txt）
 
