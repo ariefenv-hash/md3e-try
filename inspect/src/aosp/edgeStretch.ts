@@ -371,14 +371,17 @@ export class AospSplineOverScroller {
   private mSplineDistance = 0;
   private mFinished = true;
   private mPhysicalCoeff: number;
+  private mDensity = 1.0;
   private mFlingFriction = SCROLL_FRICTION;
 
   constructor(density = 1.0) {
+    this.mDensity = density;
     const ppi = density * 160.0;
     this.mPhysicalCoeff = 9.80665 * 39.37 * ppi * 0.84;
   }
 
   public setDensity(density: number) {
+    this.mDensity = density;
     const ppi = density * 160.0;
     this.mPhysicalCoeff = 9.80665 * 39.37 * ppi * 0.84;
   }
@@ -422,6 +425,10 @@ export class AospSplineOverScroller {
   }
 
   public fling(start: number, velocity: number, min: number, max: number, nowMs: number) {
+    // 第 36 轮：甩动起速按 ViewConfiguration 钳制（MINIMUM_FLING_VELOCITY=50dp、
+    // MAXIMUM_FLING_VELOCITY=8000dp × density），调用方残速直传 onAbsorb
+    const clamped = Math.sign(velocity) * Math.min(Math.max(Math.abs(velocity), 50 * this.mDensity), 8000 * this.mDensity);
+    velocity = clamped;
     this.mFinished = false;
     this.mVelocity = velocity;
     this.mCurrVelocity = velocity;
@@ -495,7 +502,9 @@ export class AospSplineOverScroller {
       return {
         active: false,
         position: this.mCurrentPosition,
-        hitBoundaryVelocity: Math.abs(residual) > 40 ? residual : null,
+        // 第 36 轮：移除 Web 侧自创的 40px/s 门槛——源码（ScrollView/View.onOverscrolled）
+        // 对撞界残速一律直传 EdgeEffect.onAbsorb，无最小值过滤
+        hitBoundaryVelocity: residual,
       };
     }
 

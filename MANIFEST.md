@@ -2,6 +2,7 @@
 
 > 本仓为**资源中转仓**，与 `ariefenv-hash/md3` 完全隔离。md3 本侧已停工。
 > 归档内容**原样保留、未做任何修改**。
+> **第 36 轮（2026-11-29）归档滚动更新（Vite 迁移 + MaterialShapes 35 底板 + 全部逐值复核轮）**：用户裁决迁回 Vite + React + TS（Next App Router 壳退役，index.html/main.tsx/vite.config base，全相对 URL 子路径免注入，构建 1.2s 级）；MDC-Android 1.14.0 MaterialShapes.java 全部 35 公开形状逐值并入（官方 tag zip 原文二次核对，repeatAroundCenter 镜像算法逐行对齐，单一实现线 aosp/materialShapes.ts）+ Morph 演示卡；全部逐值复核闭环（EdgeEffect L498 ×13——套件卡 ×0.45 私改系数移除；ViewConfiguration 50–8000dp 钳制 + 40px/s 门槛退役；Switch.kt L159 FastSpatial k=800 ζ=0.6 实时弹簧 + 松手速度衔接，250ms bezier 退役；Wavy/LoadingIndicator 全值与 r35 一致无冲突）；上一轮存疑项 ×0.45 就此闭环。取代第 35 轮归档。
 > **第 35 轮（2026-11-29）归档滚动更新（近似找真值升级轮）**：用户令牌 + 「等等近似找真值升级实现」——开关小球按下涟漪偏右修复（spawn 坐标参照系统一 border-box 系，unchecked border-2 包含块偏移 2px 根因）；诚实声明①形变升级为 StretchEffect.cpp computeReverseOverscroll 逐元素源码映射（单容器 scale 线性近似退役）；②甩动回源 SplineOverScroller 真值（100 点样条全常量表，复用 edgeStretch.ts 单一实现线，边界残速→onAbsorb）；r34 Snackbar 修复随本轮一并推送。取代第 34 轮归档。
 > **第 34 轮（2026-11-29）归档滚动更新（Snackbar 大屏居中缺陷修复轮）**：Snackbar 布局居中 + 纯纵向 slide 动画回源（BaseTransientBottomBar.startSlideIn/OutAnimation 250ms FAST_OUT_SLOW_IN），根除 Tailwind v4 `translate` 属性与 keyframes `transform` 双重横向叠加（大屏动画期 −100% 自宽先偏左、结束才弹回居中）；出场滑下 250ms + 内容 fade 75ms / 进场 alpha 150ms@100ms 补齐；RadioSvg 存量 lint 错按第 33 轮 rAF 先例修。取代第 33 轮归档。
 > **第 33 轮（2026-11-29）归档滚动更新（组件单一实现收敛轮）**：第七条铁律落库（每组件一条权威实现线）；Checkbox 收敛 MdcCheckboxAvd 唯一实现（MDC 1.14.0 六迁移真值表）；SwipeRefresh 四处渲染回源修复（androidx 全常量表）；QS 磁贴三套收敛为一套；配色三合一置顶（ThemePicker 预览球根除「正方形未填满圆形容器」缺陷）；指示器去重；旧 demo 删除留痕。取代第 32 轮归档。
@@ -12,52 +13,49 @@
 > **第 28 轮（2026-11-22）归档滚动更新**：开关小球勾叉字形修复（图标渲染器 inline style 压类名实根因 + 真机逐像素取证定档）+ 页尾新增「还原边界 · 使用须知」。
 > **第 27 轮（2026-11-22）归档滚动更新**：在承接第 22-26 轮基础上，完成全站去 npm 化（运行时依赖收敛到 react/react-dom/next 三个；lucide-react 卸载 → Material Symbols 官方路径数据内联自研图标模块；shadcn/Radix/Prisma 死代码出库）。
 
-## 一、两份原始归档（第 35 轮）
+## 一、两份原始归档（第 36 轮）
 
 | 文件 | 大小 | sha256 |
 |---|---|---|
-| `archives/aosp-ripple-port-web-src.zip` | 14,231,603 B | `f35b699e7a61df524c31a302a0f6a960fb045bef7e77b18ecc37c0ee02394bab` |
-| `archives/aosp-ripple-port-web-dist.zip` | 25,122,176 B | `db81d68bbdea384fd1f97c70414800fb5bca202f27511b95d5cbc11c1a0aa40a` |
+| `archives/aosp-ripple-port-web-src.zip` | 14,218,069 B | `a4589085cb1e24370f09fac225d8efc862228e3e5896132e83b45d44c44fdf9e` |
+| `archives/aosp-ripple-port-web-dist.zip` | 24,880,047 B | `a79afef39e7ed8672636d054cc545f6e05eb364b23fb77789b740eb9dbd5e25f` |
 
-两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 35 轮 src 条目 2,603 与第 34 轮同；dist 条目 2,560 与第 34 轮同（页面内容更新：诚实声明升级 + 开关涟漪修复）。
+两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 36 轮 src 条目 2,599（第 35 轮 2,603，−4：Next 壳文件退役 + Vite 形态新增）；dist 条目 2,533（第 35 轮 2,560，−27：Vite 产物单 bundle 化）。
+## 〇0、第 36 轮（Vite 迁移 + 35 底板 + 全值复核轮）：迁回 Vite + MaterialShapes 35 + 全部逐值复核（2026-11-29）
 
-## 〇0、第 35 轮（近似找真值升级轮）：诚实声明①②回源 + 开关涟漪偏右修复（2026-11-29）
-
-- **触发**：用户两个 GitHub 令牌（r34 补推）+ 引用 StretchOverscrollDemo 诚实声明全文并指令
-  「等等近似找真值升级实现」+ 新缺陷「开关小球按下涟漪偏右」。凭据纪律：仅内联用于取证与
-  推送，不入库、不入日志、不落盘，用后即清。
-- **开关涟漪偏右修复**（AospExpressiveSwitch.tsx）：绝对定位包含块 = padding box（unchecked
-  border-2 原点比 border-box 右移 2px）而按压读数是 border-box 系；旧 spawn 数学在 padding 系
-  中心再减 inset(2px) → 触点横向 +2px（checked 无边框不显现，纵向 r26 已修横向漏修）。
-  修复 = thumbCenter 统一 border-box 系（checked?TRAVEL_MAX:TRAVEL_MIN，inset 恰与 border
-  抵消），键盘路径同口径。存量 lint 错清理 ×2（render 期 ref 写入 / effect 同步 setState，
-  r33/r34 rAF 先例修法）。
-- **近似①升级**（StretchOverscrollDemo.tsx）：形变从单容器 scale(1+|o|) 线性近似 →
-  StretchEffect.cpp L285-303 computeReverseOverscroll 逐元素源码映射采样：滚动位移容器
-  translate 承担，warp 段每行/每胶囊独立采样 translate3d+scale3d——行高随局部导数变化
-  （近锚边强、远端弱，0.7 插值），映射连续无行缝；o=0 恒等快路径不变。诚实声明①升级为
-  「与 GPU 逐像素同一映射函数，残余差异仅采样粒度（行高 60px/胶囊宽 108px）」。
-- **近似②升级**：甩动从指数衰减（FLING_FRICTION=4.2 自造）→ SplineOverScroller 真值
-  （OverScroller.java 100 点样条 · SCROLL_FRICTION=0.015 · DECELERATION_RATE=ln(0.78)/
-  ln(0.9) · INFLEXION=0.35 · 物理系数 9.80665×39.37×ppi×0.84；引擎复用 edgeStretch.ts
-  AospSplineOverScroller 单一实现线，接线而非另起炉灶，纪律 7/10）；边界残速 >40px/s →
-  onAbsorb（ScrollView 同语义）；阈值/钳位 = ViewConfiguration 50/8000dp；密度 =
-  devicePixelRatio（Web 适配标注）；ACTION_DOWN/滚轮 → abort（forceFinished 同语义）。
-  诚实声明②升级为「已回源全常量表真值」。
-- **近似③④/densityScale 复核**：③ 滚轮 120ms idle → onRelease 保留为 Web 适配
-  （Android 滚轮走 smoothScrollBy、无过滚 stretch 源码语义，声明措辞同步）；④
-  reduced-motion → TYPE_NONE 保持；density → devicePixelRatio 口径统一到样条。
-- **验证（铁律 5）**：tsc/eslint 双零错误（含 3 个存量 lint 错清理）；浏览器 1280×800：
-  开关 checked canvas 左缘 16 = TRAVEL_MAX−20 ✓ / unchecked canvas 左缘 −4、中心 16 =
-  TRAVEL_MIN = 小球中心 ✓（2px 右偏消除）；真实点击切换正常；warp 非线性梯度
-  行0 scaleY 1.03098 / 行2 1.02041 / 行8 1.0、容器纯 translate、松手 transform 清零 ✓；
-  样条甩动平滑减速精确停在 maxOffset 636px、无过冲；console / page error 零。
-- **存疑项（待批复）**：RomAndAospPortSuite.EdgeStretchCard onAbsorb 残速 ×0.45 阻尼
-  查无源码出处（疑为 density 2.625 与 CSS 像素画布尺度补偿），按纪律 9 应重构为密度
-  一致性传递原值——涉及其卡行为变更，本轮不动。
-- **打包**：scripts/package_zips_r35.py——src zip {SRC_SIZE} / 2,603 entries / sha256
-  `{SRC_SHA}`；dist zip {DIST_SIZE} / 2,560 entries / sha256 `{DIST_SHA}`；
-  NEXT_EXPORT=1 NEXT_BASE_PATH=/md3e-try 静态导出通过；三包同源同哈希断言 ✓。
+- **触发**：用户上传 Gemini 分支新包并指令「主要是把这 35 种的几何形状做进去就完事了」；
+  偏好请求裁决 ①迁回 Vite + React + TS ②全部逐值复核；备注点名上一轮「说找不到值，
+  人家随便翻翻就翻到了，很可疑」——本轮取证一律直接落盘源码原文、逐值引用行号。
+- **技术栈迁移**：Next 壳（page.tsx 7 行 + layout.tsx 132 行 + api route + next.config
+  双模式 + postcss.config）退役；index.html（fonts/@font-face/manifest/PWA 全相对 URL）
+  + main.tsx + vite.config.ts（base=VITE_BASE_PATH / @ 别名 / tailwindcss v4 插件）+
+  publicPath→import.meta.env.BASE_URL（调用点零改动）+ eslint 换 typescript-eslint +
+  react-hooks（豁免清单原样保留，双零基线不变）；.next 640 文件 + out 2559 文件清出
+  git index，.gitignore 落 dist/.next/out。
+- **MaterialShapes 35 底板**（MDC-Android 1.14.0 官方 tag zip 全量原文逐位核对）：
+  35 公开常量 CIRCLE…HEART 逐值并入 aosp/materialShapes.ts（与 Gemini 分支同源扩展段
+  收编，共享核心 diff 逐行一致）；repeatAroundCenter 镜像算法逐行对齐；MaterialShapes
+  Gallery（分类网格 + Morph 演示卡）挂入新增组件区；SourceInspector 新增 35 底板审计
+  页签；加载指示器 7 形线沿用本库 id/label（UI 文案零变化）。
+- **全部逐值复核**（真值文件：aosp-mirror main EdgeEffect/OverScroller、androidx-main
+  Switch/MotionScheme/ExpressiveMotionTokens/Wavy/Tokens/graphics-shapes 五件套）：
+  ①EdgeEffect.java L494-499 stretch onAbsorb mVelocity=velocity×13——套件卡外部 ×0.45
+  私改系数移除（双重缩放退役，上一轮 35.6 存疑项闭环）；ViewConfiguration 50–8000dp
+  钳制落入 scroller.fling、40px/s 残速门槛移除；②Switch.kt L159 FastSpatial（Expressive
+  MotionTokens L28-29 k=800 ζ=0.6）——250ms bezier 退役，实时弹簧（复用 spring.ts
+  M3_SPRING_EXPRESSIVE_FAST 单一实现线）+ 松手速度衔接 + border-box 坐标统一（命令式
+  路径 2px 偏移顺修）；③Wavy 20/40/15dp、3/1.6dp、1.0Hz 与 LoadingIndicator 7 形/650ms/
+  50+90/200-0.6/γ2.2 全值与 r35 一致无冲突；④滚轮 120ms onRelease / reduced-motion
+  TYPE_NONE 维持如实声明的 Web 适配。
+- **验证（铁律 5）**：tsc/eslint 双零；浏览器逐帧实测——Morph 路径连续形变、开关弹簧
+  ζ=0.6 回弹过冲（1200→1176.61→稳定 1178）、Snackbar 中心=视口中心且纯纵向滑动
+  （ty 72→5.7、X 恒 0）、全局拉伸 scale3d(1,1.032,1)+回弹归零、加载指示器形变运行中；
+  console/page error 零。
+- **打包**：scripts/package_zips_r36.py——src zip 14,218,069 B / 2,599 entries / sha256
+  `a4589085cb1e24370f09fac225d8efc862228e3e5896132e83b45d44c44fdf9e`；dist zip
+  24,880,047 B / 2,533 entries / sha256
+  `a79afef39e7ed8672636d054cc545f6e05eb364b23fb77789b740eb9dbd5e25f`；VITE_BASE_PATH
+  构建通过；三包同源同哈希断言 ✓。
 
 ## 二、内容概览（来自 PACKAGE-INFO.txt）
 
@@ -120,6 +118,11 @@ md3e-try/（原 asset-drop）
 ```
 
 ## 六、Pages 部署（gh-pages 分支）
+- **线上复测（2026-11-29，已推送 cea0d15 / 69e3f51，第 34+35 轮）**：Pages status=built
+  @ 69e3f51；`/md3e-try/` 200（336,006 B，r35 导出）；内容探针 3/3 命中（snackbar-slide-in /
+  computeReverseOverscroll / SplineOverScroller）；manifest.webmanifest 200 · sw.js 200 ·
+  页脚 ZIP range 探针 206 且 contents API size=14,231,603 B 与本地 src zip 一致；推送过程
+  gh-pages 首推遇 GnuTLS -110（既知 TLS 抖动口径）重试成功；令牌内联用后即清、临时克隆已删。
 
 - 站点：**https://ariefenv-hash.github.io/md3e-try/**（2026-11-28 随仓库更名迁移） · 数据源 `gh-pages / root` · legacy 模式
 - 第 29 轮 gh-pages 为 `NEXT_BASE_PATH=/md3e-try` 全量重导出（与归档 dist zip 同源）

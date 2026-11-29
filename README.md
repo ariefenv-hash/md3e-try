@@ -19,12 +19,25 @@
 - 后续使用 / 二次开发本归档时请先读本节与 `PACKAGE-INFO.txt` 首部同名声明，
   防止新环境把网页版取舍误当还原基准。
 
-## 已归档（第 35 轮 · 2026-11-29 滚动更新，近似找真值升级轮）
+## 已归档（第 36 轮 · 2026-11-29 滚动更新，Vite 迁移 + 35 底板 + 全值复核轮）
 
-- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 35 轮** Next.js 工程源码（诚实声明①②回源：形变逐元素源码映射采样 + SplineOverScroller 真值甩动；开关涟漪偏右修复；r34 Snackbar 布局居中修复随轮推送，见 MANIFEST）
-- `archives/aosp-ripple-port-web-dist.zip` — 对应 **GitHub Pages 静态导出产物**（`NEXT_EXPORT=1 NEXT_BASE_PATH=/md3e-try`，资源路径含 `/md3e-try` 前缀，解压即站点；PWA 可安装）
+- `archives/aosp-ripple-port-web-src.zip` — AOSP 涟漪移植展示 **第 36 轮** Vite + React + TS 工程源码（迁回 Vite：Next 壳退役、index.html/main.tsx/vite.config、全相对 URL；MaterialShapes 35 底板逐值并入 + Morph 演示；×0.45 私改系数移除 + ViewConfiguration 钳制 + Switch FastSpatial 实时弹簧，见 MANIFEST）
+- `archives/aosp-ripple-port-web-dist.zip` — 对应 **GitHub Pages 静态产物**（`VITE_BASE_PATH=/md3e-try/` vite build，资源路径含 `/md3e-try` 前缀，解压即站点；PWA 可安装）
 
 完整清单、sha256、dist 形态变化说明与逐条考据结论见 **MANIFEST.md**。
+
+## 第 36 轮要点（Vite 迁移 + MaterialShapes 35 底板 + 全部逐值复核轮）
+
+- **迁回 Vite**（用户裁决）：Next App Router 壳退役，恢复原生 Vite + React + TS；
+  构建分钟级 → 1.2s 级；eslint 双零基线保持
+- **35 底板**：MDC-Android 1.14.0 MaterialShapes.java 全部 35 公开形状逐值并入
+  （官方 tag zip 原文二次核对；repeatAroundCenter 镜像算法逐行对齐）+ Morph 演示卡
+- **全值复核**：EdgeEffect L498 ×13（套件卡 ×0.45 私改系数移除，上轮存疑项闭环）；
+  ViewConfiguration 50–8000dp 钳制 + 40px/s 门槛退役；Switch.kt L159 FastSpatial
+  k=800 ζ=0.6 实时弹簧 + 松手速度衔接（250ms bezier 退役）；Wavy/LoadingIndicator
+  全值与 r35 一致无冲突
+- **用户疑点闭环**：上一轮「找不到」的值全部找到并逐行落盘（13× 系数、FastSpatial
+  真值文件、20dp 波长等）
 
 ## 第 35 轮要点（近似找真值升级轮：声明①②回源 + 开关涟漪修复）
 

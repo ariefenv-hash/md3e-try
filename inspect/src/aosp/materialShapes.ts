@@ -3,7 +3,8 @@
  * Feature, FeatureMapping, FloatMapping, PolygonMeasure, Morph) and MDC-Android
  * MaterialShapes + LoadingIndicatorDrawingDelegate 7-shape morph sequence.
  *
- * 【真实源码位置（2026-11 联网逐值复核，第 29 轮）】
+ * 【真实源码位置（2026-11 联网逐值复核，第 29 轮；第 36 轮以 MDC-Android 1.14.0
+ *  官方 tag zip 全量原文 + androidx-main 原文二次逐位复核 35 预设，全部一致）】
  *  - androidx.graphics.shapes（androidx/androidx 仓库 androidx-main 分支）：
  *      graphics/graphics-shapes/src/commonMain/kotlin/androidx/graphics/shapes/
  *        Cubic.kt（circularArc L339-368：k = d·4/3·(√(2(1−cosα)) − √(1−cos²α))/(1−cosα)，
@@ -26,6 +27,17 @@
  *        COOKIE_4→OVAL，normalize 目标域 RectF(-1,-1,1,1)；LIDrawDelegate 段内进度 L120-125）
  *      LoadingIndicatorAnimatorDelegate.java（L36 DURATION=650ms / L39-40 旋转 50°+90° /
  *        L41-42 弹簧 k=200 ζ=0.6 / L123-141 旋转合成公式）
+ *
+ * 【第 36 轮 35 预设全量并入（Gemini 分支同源扩展段，逐值核对后收编）】
+ *  MaterialShapes.java（1.14.0 tag）L58-497 全部 35 个公开形状常量：
+ *  CIRCLE/SQUARE/SLANTED_SQUARE/ARCH/FAN/ARROW/SEMI_CIRCLE/OVAL/PILL/TRIANGLE/
+ *  DIAMOND/CLAM_SHELL/PENTAGON/GEM/SUNNY/VERY_SUNNY/COOKIE_4/6/7/9/12/GHOSTISH/
+ *  CLOVER_4/CLOVER_8/BURST/SOFT_BURST/BOOM/SOFT_BOOM/FLOWER/PUFFY/PUFFY_DIAMOND/
+ *  PIXEL_CIRCLE/PIXEL_TRIANGLE/BUN/HEART，全部 normalize(shape, radial=true)；
+ *  repeatAroundCenter 镜像算法（L499-539，含接缝跳过与反向角公式）逐行对齐。
+ *  加载段（7 形）沿用本库既有 id/label 实现线（UI 文案零变化）。
+ *  未并入：argbEvaluateLinear / ic_mtrl_arrow_circle / wavy 辅助（本库各有
+ *  已验证独立实现线，避免平行实现）。
  *
  * Fixes the sharp-corner / linear-segment distortion by computing exact circular
  * arc tangent lengths via Cubic.circularArc, feature-matched Morph pairs with
@@ -646,6 +658,47 @@ export class RoundedPolygon {
     return new RoundedPolygon(tempFeatures, cx, cy);
   }
 
+  static regular(
+    numVertices: number,
+    radius = 1,
+    rounding: CornerRounding = UNROUNDED_CORNER,
+    perVertexRounding?: CornerRounding[],
+    centerX = 0,
+    centerY = 0
+  ): RoundedPolygon {
+    const verts: number[] = [];
+    for (let i = 0; i < numVertices; i++) {
+      const v = radialToCartesian(radius, (Math.PI / numVertices) * 2 * i, centerX, centerY);
+      verts.push(v.x, v.y);
+    }
+    return RoundedPolygon.fromVertices(verts, rounding, perVertexRounding, centerX, centerY);
+  }
+
+  /**
+   * Exact androidx.graphics.shapes.ShapesKt.rectangle vertex order:
+   * [right, bottom, left, bottom, left, top, right, top]
+   */
+  static rectangle(
+    width = 2,
+    height = 2,
+    rounding: CornerRounding = UNROUNDED_CORNER,
+    perVertexRounding?: CornerRounding[],
+    centerX = 0,
+    centerY = 0
+  ): RoundedPolygon {
+    const left = centerX - width / 2;
+    const top = centerY - height / 2;
+    const right = centerX + width / 2;
+    const bottom = centerY + height / 2;
+    return RoundedPolygon.fromVertices(
+      [right, bottom, left, bottom, left, top, right, top],
+      rounding,
+      perVertexRounding,
+      centerX,
+      centerY
+    );
+  }
+
   static circle(numVertices = 8, radius = 1, centerX = 0, centerY = 0): RoundedPolygon {
     const theta = Math.PI / numVertices;
     const polygonRadius = radius / Math.cos(theta);
@@ -1177,40 +1230,92 @@ function normalizeToRect(
 }
 
 const CORNER_ROUND_15: CornerRounding = { radius: 0.15, smoothing: 0 };
+const CORNER_ROUND_20: CornerRounding = { radius: 0.2, smoothing: 0 };
+const CORNER_ROUND_30: CornerRounding = { radius: 0.3, smoothing: 0 };
 const CORNER_ROUND_50: CornerRounding = { radius: 0.5, smoothing: 0 };
 const CORNER_ROUND_100: CornerRounding = { radius: 1, smoothing: 0 };
 
-function createSoftBurst(): RoundedPolygon {
+const cr = (radius: number, smoothing = 0): CornerRounding => ({ radius, smoothing });
+
+function createCircle(): RoundedPolygon {
+  return RoundedPolygon.circle(10);
+}
+
+function createSquare(): RoundedPolygon {
+  return RoundedPolygon.rectangle(1, 1, CORNER_ROUND_30);
+}
+
+function createSlantedSquare(): RoundedPolygon {
   return customPolygon(
     [
-      { x: 0.193, y: 0.277, rounding: { radius: 0.053, smoothing: 0 } },
-      { x: 0.176, y: 0.055, rounding: { radius: 0.053, smoothing: 0 } },
+      { x: 0.926, y: 0.97, rounding: cr(0.189, 0.811) },
+      { x: -0.021, y: 0.967, rounding: cr(0.187, 0.057) },
     ],
-    10,
+    2,
     0.5,
     0.5,
     false
   );
 }
 
-function createCookie9(): RoundedPolygon {
-  return RoundedPolygon.star(9, 1, 0.8, CORNER_ROUND_50).transformed(rotateTransform(-90));
+function createArch(): RoundedPolygon {
+  return RoundedPolygon.regular(4, 1, UNROUNDED_CORNER, [
+    CORNER_ROUND_100,
+    CORNER_ROUND_100,
+    CORNER_ROUND_20,
+    CORNER_ROUND_20,
+  ]).transformed(rotateTransform(-135));
 }
 
-function createPentagon(): RoundedPolygon {
+function createFan(): RoundedPolygon {
   return customPolygon(
-    [{ x: 0.5, y: -0.009, rounding: { radius: 0.172, smoothing: 0 } }],
-    5,
+    [
+      { x: 1, y: 1, rounding: cr(0.148, 0.417) },
+      { x: 0, y: 1, rounding: cr(0.151, 0) },
+      { x: 0, y: 0, rounding: cr(0.148, 0) },
+      { x: 0.978, y: 0.02, rounding: cr(0.803, 0) },
+    ],
+    1,
     0.5,
     0.5,
     false
   );
+}
+
+function createArrow(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 0.892, rounding: cr(0.313, 0) },
+      { x: -0.216, y: 1.05, rounding: cr(0.207, 0) },
+      { x: 0.499, y: -0.16, rounding: cr(0.215, 1.0) },
+      { x: 1.225, y: 1.06, rounding: cr(0.211, 0) },
+    ],
+    1,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createSemiCircle(): RoundedPolygon {
+  return RoundedPolygon.rectangle(1.6, 1, UNROUNDED_CORNER, [
+    CORNER_ROUND_20,
+    CORNER_ROUND_20,
+    CORNER_ROUND_100,
+    CORNER_ROUND_100,
+  ]);
+}
+
+function createOval(): RoundedPolygon {
+  return RoundedPolygon.circle(8)
+    .transformed((x, y) => [x * 1, y * 0.64])
+    .transformed(rotateTransform(-45));
 }
 
 function createPill(): RoundedPolygon {
   return customPolygon(
     [
-      { x: 0.961, y: 0.039, rounding: { radius: 0.426, smoothing: 0 } },
+      { x: 0.961, y: 0.039, rounding: cr(0.426, 0) },
       { x: 1.001, y: 0.428, rounding: UNROUNDED_CORNER },
       { x: 1.0, y: 0.609, rounding: CORNER_ROUND_100 },
     ],
@@ -1221,15 +1326,84 @@ function createPill(): RoundedPolygon {
   );
 }
 
+function createTriangle(): RoundedPolygon {
+  return RoundedPolygon.regular(3, 1, CORNER_ROUND_20).transformed(rotateTransform(-90));
+}
+
+function createDiamond(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 1.096, rounding: cr(0.151, 0.524) },
+      { x: 0.04, y: 0.5, rounding: cr(0.159, 0) },
+    ],
+    2,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createClamShell(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.171, y: 0.841, rounding: cr(0.159, 0) },
+      { x: -0.02, y: 0.5, rounding: cr(0.14, 0) },
+      { x: 0.17, y: 0.159, rounding: cr(0.159, 0) },
+    ],
+    2,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createPentagon(): RoundedPolygon {
+  return customPolygon(
+    [{ x: 0.5, y: -0.009, rounding: cr(0.172, 0) }],
+    5,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createGem(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.499, y: 1.023, rounding: cr(0.241, 0.778) },
+      { x: -0.005, y: 0.792, rounding: cr(0.208, 0) },
+      { x: 0.073, y: 0.258, rounding: cr(0.228, 0) },
+      { x: 0.433, y: 0, rounding: cr(0.491, 0) },
+    ],
+    1,
+    0.5,
+    0.5,
+    true
+  ).transformed(rotateTransform(-90));
+}
+
 function createSunny(): RoundedPolygon {
   return RoundedPolygon.star(8, 1, 0.8, CORNER_ROUND_15);
+}
+
+function createVerySunny(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 1.08, rounding: cr(0.085, 0) },
+      { x: 0.358, y: 0.843, rounding: cr(0.085, 0) },
+    ],
+    8,
+    0.5,
+    0.5,
+    false
+  );
 }
 
 function createCookie4(): RoundedPolygon {
   return customPolygon(
     [
-      { x: 1.237, y: 1.236, rounding: { radius: 0.258, smoothing: 0 } },
-      { x: 0.5, y: 0.918, rounding: { radius: 0.233, smoothing: 0 } },
+      { x: 1.237, y: 1.236, rounding: cr(0.258, 0) },
+      { x: 0.5, y: 0.918, rounding: cr(0.233, 0) },
     ],
     4,
     0.5,
@@ -1238,11 +1412,307 @@ function createCookie4(): RoundedPolygon {
   );
 }
 
-function createOval(): RoundedPolygon {
-  return RoundedPolygon.circle(8)
-    .transformed((x, y) => [x * 1, y * 0.64])
-    .transformed(rotateTransform(-45));
+function createCookie6(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.723, y: 0.884, rounding: cr(0.394, 0) },
+      { x: 0.5, y: 1.099, rounding: cr(0.398, 0) },
+    ],
+    6,
+    0.5,
+    0.5,
+    false
+  );
 }
+
+function createCookie7(): RoundedPolygon {
+  return RoundedPolygon.star(7, 1, 0.75, CORNER_ROUND_50).transformed(rotateTransform(-90));
+}
+
+function createCookie9(): RoundedPolygon {
+  return RoundedPolygon.star(9, 1, 0.8, CORNER_ROUND_50).transformed(rotateTransform(-90));
+}
+
+function createCookie12(): RoundedPolygon {
+  return RoundedPolygon.star(12, 1, 0.8, CORNER_ROUND_50).transformed(rotateTransform(-90));
+}
+
+function createGhostish(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 0, rounding: CORNER_ROUND_100 },
+      { x: 1, y: 0, rounding: CORNER_ROUND_100 },
+      { x: 1, y: 1.14, rounding: cr(0.254, 0.106) },
+      { x: 0.575, y: 0.906, rounding: cr(0.253, 0) },
+    ],
+    1,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createClover4(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 0.074, rounding: UNROUNDED_CORNER },
+      { x: 0.725, y: -0.099, rounding: cr(0.476, 0) },
+    ],
+    4,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createClover8(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 0.036, rounding: UNROUNDED_CORNER },
+      { x: 0.758, y: -0.101, rounding: cr(0.209, 0) },
+    ],
+    8,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createBurst(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: -0.006, rounding: cr(0.006, 0) },
+      { x: 0.592, y: 0.158, rounding: cr(0.006, 0) },
+    ],
+    12,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createSoftBurst(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.193, y: 0.277, rounding: cr(0.053, 0) },
+      { x: 0.176, y: 0.055, rounding: cr(0.053, 0) },
+    ],
+    10,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createBoom(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.457, y: 0.296, rounding: cr(0.007, 0) },
+      { x: 0.5, y: -0.051, rounding: cr(0.007, 0) },
+    ],
+    15,
+    0.5,
+    0.5,
+    false
+  );
+}
+
+function createSoftBoom(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.733, y: 0.454, rounding: UNROUNDED_CORNER },
+      { x: 0.839, y: 0.437, rounding: cr(0.532, 0) },
+      { x: 0.949, y: 0.449, rounding: cr(0.439, 1.0) },
+      { x: 0.998, y: 0.478, rounding: cr(0.174, 0) },
+    ],
+    16,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createFlower(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.37, y: 0.187, rounding: UNROUNDED_CORNER },
+      { x: 0.416, y: 0.049, rounding: cr(0.381, 0) },
+      { x: 0.479, y: 0, rounding: cr(0.095, 0) },
+    ],
+    8,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createPuffy(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 0.053, rounding: UNROUNDED_CORNER },
+      { x: 0.545, y: -0.04, rounding: cr(0.405, 0) },
+      { x: 0.67, y: -0.035, rounding: cr(0.426, 0) },
+      { x: 0.717, y: 0.066, rounding: cr(0.574, 0) },
+      { x: 0.722, y: 0.128, rounding: UNROUNDED_CORNER },
+      { x: 0.777, y: 0.002, rounding: cr(0.36, 0) },
+      { x: 0.914, y: 0.149, rounding: cr(0.66, 0) },
+      { x: 0.926, y: 0.289, rounding: cr(0.66, 0) },
+      { x: 0.881, y: 0.346, rounding: UNROUNDED_CORNER },
+      { x: 0.94, y: 0.344, rounding: cr(0.126, 0) },
+      { x: 1.003, y: 0.437, rounding: cr(0.255, 0) },
+    ],
+    2,
+    0.5,
+    0.5,
+    true
+  ).transformed((x, y) => [x * 1, y * 0.742]);
+}
+
+function createPuffyDiamond(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.87, y: 0.13, rounding: cr(0.146, 0) },
+      { x: 0.818, y: 0.357, rounding: UNROUNDED_CORNER },
+      { x: 1.0, y: 0.332, rounding: cr(0.853, 0) },
+    ],
+    4,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createPixelCircle(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 0.0, rounding: UNROUNDED_CORNER },
+      { x: 0.704, y: 0.0, rounding: UNROUNDED_CORNER },
+      { x: 0.704, y: 0.065, rounding: UNROUNDED_CORNER },
+      { x: 0.843, y: 0.065, rounding: UNROUNDED_CORNER },
+      { x: 0.843, y: 0.148, rounding: UNROUNDED_CORNER },
+      { x: 0.926, y: 0.148, rounding: UNROUNDED_CORNER },
+      { x: 0.926, y: 0.296, rounding: UNROUNDED_CORNER },
+      { x: 1.0, y: 0.296, rounding: UNROUNDED_CORNER },
+    ],
+    2,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createPixelTriangle(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.11, y: 0.5, rounding: UNROUNDED_CORNER },
+      { x: 0.113, y: 0.0, rounding: UNROUNDED_CORNER },
+      { x: 0.287, y: 0.0, rounding: UNROUNDED_CORNER },
+      { x: 0.287, y: 0.087, rounding: UNROUNDED_CORNER },
+      { x: 0.421, y: 0.087, rounding: UNROUNDED_CORNER },
+      { x: 0.421, y: 0.17, rounding: UNROUNDED_CORNER },
+      { x: 0.56, y: 0.17, rounding: UNROUNDED_CORNER },
+      { x: 0.56, y: 0.265, rounding: UNROUNDED_CORNER },
+      { x: 0.674, y: 0.265, rounding: UNROUNDED_CORNER },
+      { x: 0.675, y: 0.344, rounding: UNROUNDED_CORNER },
+      { x: 0.789, y: 0.344, rounding: UNROUNDED_CORNER },
+      { x: 0.789, y: 0.439, rounding: UNROUNDED_CORNER },
+      { x: 0.888, y: 0.439, rounding: UNROUNDED_CORNER },
+    ],
+    1,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createBun(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.796, y: 0.5, rounding: UNROUNDED_CORNER },
+      { x: 0.853, y: 0.518, rounding: CORNER_ROUND_100 },
+      { x: 0.992, y: 0.631, rounding: CORNER_ROUND_100 },
+      { x: 0.968, y: 1.0, rounding: CORNER_ROUND_100 },
+    ],
+    2,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+function createHeart(): RoundedPolygon {
+  return customPolygon(
+    [
+      { x: 0.5, y: 0.268, rounding: cr(0.016, 0) },
+      { x: 0.792, y: -0.066, rounding: cr(0.958, 0) },
+      { x: 1.064, y: 0.276, rounding: CORNER_ROUND_100 },
+      { x: 0.501, y: 0.946, rounding: cr(0.129, 0) },
+    ],
+    1,
+    0.5,
+    0.5,
+    true
+  );
+}
+
+export type MaterialShapeCategory = '基础几何' | '徽章饼干' | '星芒花瓣' | '像素趣味';
+
+export interface MaterialShapeEntry {
+  id: string;
+  constantName: string;
+  label: string;
+  category: MaterialShapeCategory;
+  polygon: RoundedPolygon;
+}
+
+/**
+ * Complete 35 official Material 3 Expressive geometric shapes from MDC-Android 1.14.0
+ * MaterialShapes.java (lines 58-497), each normalized via normalize(shape, radial = true).
+ */
+export const MATERIAL_SHAPES_35: MaterialShapeEntry[] = [
+  { id: 'circle', constantName: 'CIRCLE', label: 'Circle · 正圆', category: '基础几何', polygon: normalizeToRect(createCircle()) },
+  { id: 'square', constantName: 'SQUARE', label: 'Square · 圆角方', category: '基础几何', polygon: normalizeToRect(createSquare()) },
+  { id: 'slanted_square', constantName: 'SLANTED_SQUARE', label: 'Slanted · 斜切方', category: '基础几何', polygon: normalizeToRect(createSlantedSquare()) },
+  { id: 'arch', constantName: 'ARCH', label: 'Arch · 拱门', category: '基础几何', polygon: normalizeToRect(createArch()) },
+  { id: 'fan', constantName: 'FAN', label: 'Fan · 扇形', category: '基础几何', polygon: normalizeToRect(createFan()) },
+  { id: 'arrow', constantName: 'ARROW', label: 'Arrow · 箭头', category: '基础几何', polygon: normalizeToRect(createArrow()) },
+  { id: 'semi_circle', constantName: 'SEMI_CIRCLE', label: 'SemiCircle · 半圆', category: '基础几何', polygon: normalizeToRect(createSemiCircle()) },
+  { id: 'oval', constantName: 'OVAL', label: 'Oval · 椭圆', category: '基础几何', polygon: normalizeToRect(createOval()) },
+  { id: 'pill', constantName: 'PILL', label: 'Pill · 胶囊', category: '基础几何', polygon: normalizeToRect(createPill()) },
+  { id: 'triangle', constantName: 'TRIANGLE', label: 'Triangle · 三角', category: '基础几何', polygon: normalizeToRect(createTriangle()) },
+  { id: 'diamond', constantName: 'DIAMOND', label: 'Diamond · 菱形', category: '基础几何', polygon: normalizeToRect(createDiamond()) },
+  { id: 'clam_shell', constantName: 'CLAM_SHELL', label: 'ClamShell · 贝壳', category: '徽章饼干', polygon: normalizeToRect(createClamShell()) },
+  { id: 'pentagon', constantName: 'PENTAGON', label: 'Pentagon · 五边形', category: '基础几何', polygon: normalizeToRect(createPentagon()) },
+  { id: 'gem', constantName: 'GEM', label: 'Gem · 宝石', category: '基础几何', polygon: normalizeToRect(createGem()) },
+  { id: 'sunny', constantName: 'SUNNY', label: 'Sunny · 晴日', category: '星芒花瓣', polygon: normalizeToRect(createSunny()) },
+  { id: 'very_sunny', constantName: 'VERY_SUNNY', label: 'VerySunny · 烈阳', category: '星芒花瓣', polygon: normalizeToRect(createVerySunny()) },
+  { id: 'cookie_4', constantName: 'COOKIE_4', label: 'Cookie 4 · 四瓣', category: '徽章饼干', polygon: normalizeToRect(createCookie4()) },
+  { id: 'cookie_6', constantName: 'COOKIE_6', label: 'Cookie 6 · 六瓣', category: '徽章饼干', polygon: normalizeToRect(createCookie6()) },
+  { id: 'cookie_7', constantName: 'COOKIE_7', label: 'Cookie 7 · 七瓣', category: '徽章饼干', polygon: normalizeToRect(createCookie7()) },
+  { id: 'cookie_9', constantName: 'COOKIE_9', label: 'Cookie 9 · 九瓣', category: '徽章饼干', polygon: normalizeToRect(createCookie9()) },
+  { id: 'cookie_12', constantName: 'COOKIE_12', label: 'Cookie 12 · 十二瓣', category: '徽章饼干', polygon: normalizeToRect(createCookie12()) },
+  { id: 'ghostish', constantName: 'GHOSTISH', label: 'Ghostish · 幽灵', category: '像素趣味', polygon: normalizeToRect(createGhostish()) },
+  { id: 'clover_4', constantName: 'CLOVER_4', label: 'Clover 4 · 四叶草', category: '星芒花瓣', polygon: normalizeToRect(createClover4()) },
+  { id: 'clover_8', constantName: 'CLOVER_8', label: 'Clover 8 · 八叶草', category: '星芒花瓣', polygon: normalizeToRect(createClover8()) },
+  { id: 'burst', constantName: 'BURST', label: 'Burst · 放射星', category: '星芒花瓣', polygon: normalizeToRect(createBurst()) },
+  { id: 'soft_burst', constantName: 'SOFT_BURST', label: 'SoftBurst · 柔星芒', category: '星芒花瓣', polygon: normalizeToRect(createSoftBurst()) },
+  { id: 'boom', constantName: 'BOOM', label: 'Boom · 尖芒', category: '星芒花瓣', polygon: normalizeToRect(createBoom()) },
+  { id: 'soft_boom', constantName: 'SOFT_BOOM', label: 'SoftBoom · 柔芒', category: '星芒花瓣', polygon: normalizeToRect(createSoftBoom()) },
+  { id: 'flower', constantName: 'FLOWER', label: 'Flower · 花朵', category: '星芒花瓣', polygon: normalizeToRect(createFlower()) },
+  { id: 'puffy', constantName: 'PUFFY', label: 'Puffy · 云朵', category: '像素趣味', polygon: normalizeToRect(createPuffy()) },
+  { id: 'puffy_diamond', constantName: 'PUFFY_DIAMOND', label: 'PuffyDiamond · 云菱', category: '像素趣味', polygon: normalizeToRect(createPuffyDiamond()) },
+  { id: 'pixel_circle', constantName: 'PIXEL_CIRCLE', label: 'PixelCircle · 像素圆', category: '像素趣味', polygon: normalizeToRect(createPixelCircle()) },
+  { id: 'pixel_triangle', constantName: 'PIXEL_TRIANGLE', label: 'PixelTriangle · 像素角', category: '像素趣味', polygon: normalizeToRect(createPixelTriangle()) },
+  { id: 'bun', constantName: 'BUN', label: 'Bun · 团子', category: '像素趣味', polygon: normalizeToRect(createBun()) },
+  { id: 'heart', constantName: 'HEART', label: 'Heart · 爱心', category: '像素趣味', polygon: normalizeToRect(createHeart()) },
+];
+
+const SHAPE_BY_CONST = new Map(MATERIAL_SHAPES_35.map((s) => [s.constantName, s]));
+const mustShape = (constantName: string): MaterialShapeEntry => {
+  const found = SHAPE_BY_CONST.get(constantName);
+  if (!found) throw new Error(`Missing MaterialShape ${constantName}`);
+  return found;
+};
 
 export interface LoadingShapeEntry {
   id: string;
