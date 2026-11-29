@@ -1,0 +1,68 @@
+AOSP 涟漪移植展示 · 打包说明
+================================================
+构建时间：2026-11-29（第 37 轮 · SwipeRefresh 时序回源 + Morph 滑条铁律回归 + 预测返回左右合一）
+基线：AOSP android-17.0.0_r1 / aosp-mirror main（联网取证）· MDC-Android 1.14.0
+  （官方 tag zip 全量原文：MaterialShapes.java / loadingindicator/* / ArgbEvaluatorCompat）·
+  androidx-main（Switch.kt / MotionScheme.kt / ExpressiveMotionTokens.kt /
+  WavyProgressIndicator.kt / Linear·CircularProgressIndicatorTokens.kt /
+  graphics-shapes 五件套）· @material/web 2.5.0（仅对照展示）· 上游包
+  aosp17-md3e-source（第 36 轮按工作纪律逐值核对后收编其 35 预设段）
+
+还原基准声明（铁律 6，长期有效）
+------------------------------------------------
+本包还原基准 = **AOSP / Android 17 对应源码的 Kotlin、Java 与 XML 资源文件**
+（AOSP framework / SystemUI / MDC-Android / androidx Compose material3），
+**不是 Material 网页版（@material/web）的二次改造**——网页版实现有自己的取舍，
+不作为还原依据、不引入实现；dist 里的 official-md-ripple/ 目录仅为页内
+「官方对照」区展示用素材。取值与网页版相同时必须另找 Android 侧出处证明。
+**工作纪律（第七条铁律，用户 2026-11-29 指令）**：每组件一条权威实现线；
+合并上传包必须替换而非追加；两版冲突时重新通读 Android 17 源码逐值重推、
+不在两个移植版本之间二选一；强项互补、弱实现不并入；删除留痕 git 可回溯。
+
+一、本包内容
+------------------------------------------------
+1) aosp-ripple-port-web-src.zip —— Vite + React + TypeScript 工程源码（可复现构建）
+   - src/        11 个 aosp 引擎文件（本轮 materialShapes.ts 收编 35 预设段，
+                 1780 行）+ 组件层（本轮新增 MaterialShapesGallery.tsx 35 底板
+                 网格 + Morph 演示卡；AospExpressiveSwitch.tsx 改实时弹簧）
+   - public/     official-md-ripple（pkg/ 原文 + vendor/ lit 3.3.2）、字体 6 枚、
+                 PWA（manifest/sw/icons/）、页脚内嵌源码包
+   - evidence/   MDC-Android 1.14.0 官方 AAR + tokens 取证转储 +
+                 round30-evidence.md
+   - 根配置      package.json / vite.config.ts / index.html / tsconfig.json /
+                 eslint.config.mjs / bun.lock / .gitignore
+2) aosp-ripple-port-web-dist.zip —— GitHub Pages 静态产物
+   VITE_BASE_PATH=/md3e-try/ vite build 生成（dist/），解压即站点；
+   纯静态、无 node_modules，与 gh-pages 分支同源；PWA 可安装。
+
+二、第 36 轮变更（Vite 迁移 + 35 底板 + 全值复核轮）
+------------------------------------------------
+- 技术栈迁移（用户裁决「迁回 Vite」）：Next App Router 壳退役（page.tsx 7 行 /
+  layout.tsx 132 行 / api route / next.config 双模式 / postcss.config），恢复
+  原生 Vite 形态：index.html（fonts/@font-face/manifest/PWA 元信息全相对 URL，
+  子路径部署免 basePath 注入）+ main.tsx + vite.config.ts（base / @ 别名 /
+  tailwindcss v4 插件）+ publicPath→import.meta.env.BASE_URL；eslint 换
+  typescript-eslint + react-hooks；构建 1.2s 级
+- MaterialShapes 35 底板（用户主指令）：35 公开常量逐值并入 materialShapes.ts，
+  repeatAroundCenter 镜像算法逐行对齐（含接缝跳过与反向角公式）；MaterialShapesGallery
+  （分类网格 + Morph 演示卡）挂入新增组件区；SourceInspector 新增 35 底板审计页签；
+  加载指示器 7 形线沿用本库既有 id/label（UI 文案零变化）
+- 全值复核修复：RomAndAospPortSuite 外部 ×0.45 残速私改系数移除（EdgeEffect
+  L498 源码真值 ×13，双重缩放退役）；scroller.fling 增 ViewConfiguration
+  50–8000dp 钳制、40px/s 残速门槛移除（源码无门槛）；Switch 小球 250ms bezier
+  退役改 FastSpatial 实时弹簧（k=800 ζ=0.6 + 松手速度衔接），拖拽期 unchecked
+  状态层 2px 偏移修正
+- 核对一致（无需改）：edgeStretch/globalStretch 的 ω=24.657 ζ=0.98 ×13 dampStretch
+  向量全表；SplineOverScroller 样条常量全表（0.35/0.5/1.0/0.175/0.35/100/ln 比/
+  mPhysicalCoeff）；Wavy λ 20/40/15dp、amplitude 3/1.6dp、1.0Hz；LoadingIndicator
+  7 形/650ms/50+90/200-0.6/γ2.2
+- 验证：tsc/eslint 双零；浏览器逐帧实测（1280×800）：Morph 连续形变 / 开关弹簧
+  ζ=0.6 回弹过冲后稳定 / Snackbar 中心=视口中心、纯纵向滑动 / 全局拉伸
+  scale3d(1,1.032,1)+回弹归零 / 加载指示器形变运行 / console+page error 零
+- 第 35 轮及此前全部收敛成果原样保留（QS/下拉刷新/Checkbox/配色/指示器单一
+  实现线不变）
+
+三、运行
+------------------------------------------------
+  bun install && bun run dev          # http://localhost:3000
+  VITE_BASE_PATH=/md3e-try/ bun run build   # 静态产物 dist/（GitHub Pages 形态）
