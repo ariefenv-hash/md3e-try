@@ -1,6 +1,6 @@
 AOSP 涟漪移植展示 · 打包说明
 ================================================
-构建时间：2026-11-29（第 39 轮 · 在线字体馆 42 项融合进可变字体游乐场）
+构建时间：2026-11-29（第 40 轮 · 全量核查 / 显示修复 / drop-in 自包含包）
 基线：AOSP android-17.0.0_r1 / aosp-mirror main（联网取证）· MDC-Android 1.14.0
   （官方 tag zip 全量原文：MaterialShapes.java / loadingindicator/* / ArgbEvaluatorCompat）·
   androidx-main（Switch.kt / MotionScheme.kt / ExpressiveMotionTokens.kt /
@@ -90,4 +90,21 @@ overscroll 阻拦 / 滚轮 onRelease / reduced-motion）原样保留。
 VariableFontPlayground.tsx 挂到 #typography section 下方，与
 「本地 fvar 实测多轴实验室」共用主题、互补分工。
 来源单页存档：docs/reference/online-fonts/gallery-source.html。
+
+第 40 轮落实清单（全量核查 + 显示修复 + drop-in）
+------------------------------------------------
+显示：① 带箭头加载圈箭头对齐（arcRadius 回源）；
+② 几何加载圈形状索引钳制，消除 overshoot 造成的尖角反复跳变；
+③ 主题色圆盘四象限四色全展示（colors[1] 不再丢弃）；
+④ QS 图标/文本 bounce 补齐 334ms 两段 easing + 激活图标圆角 16dp。
+核查：动画取值逐值回源（A17 / MDC 1.14.0 / androidx），考证表见
+docs/audits/2026-11-29-r40-motion-tokens-verification.md；
+资源圆体释义；字体游乐场轴区四组重排（全部轴显示、手柄样式不变）。
+新增：drop-in/ 自包含包（复制一个子目录即可 import）；
+DISCIPLINE.md 全量核查新纪律。
+补充：全量核查扫出并清零 4 处「定义了没消费」常量
+（BACK_ANIM_STIFFNESS/DAMPING、INACTIVE_ICON_CORNER_RADIUS_DP、
+BOUNCE_SIZE_DP）；预提交弹簧阻尼 0.75 → 1.0 回源修正；
+标准 tile 与 Caffeine tile 的 QS 圆角/scaleX/文本 bounce 全部常量化。
+核查结果：import 0 不可解析 / drop-in 0 残留 / 常量 0 零消费。
 
