@@ -166,3 +166,81 @@ overscroll 阻拦 / 滚轮 onRelease / reduced-motion）**原样保留**。
   部署源逐位一致 + Pages 构建成功；字体 CDN 在本环境不可达，
   线上效果依赖用户侧网络，如实披露。
 
+---
+
+## 第 40 轮（2026-11-29 · 全量核查 + 显示问题修复 + drop-in 自包含包）
+
+> 用户指令：md3e-try 不再耗时间，全量核查尤其修复显示问题；一次全部解决。
+> 按新纪律「提改动时对被改动板块直接全量核查」执行：被改动板块的取值、
+> 真源行号、依赖、导出、构建、归档、Pages 一次跑完。
+
+### 显示问题（逐项定位到真因，非目测调参）
+
+1. **带箭头加载圈的箭头不对齐** —— 真源 `CircularProgressDrawable.draw()
+   L694/L700-703` 的 `arcRadius = mRingCenterRadius + mStrokeWidth/2`；
+   原实现 `ctx.arc` 误用 `mRingCenterRadius`，而 `drawTriangle` 的 translate
+   已按 arcRadius 算，箭头浮在弧外侧 `strokeWidth/2`。统一为 `arcRadius`。
+2. **几何加载圈圆角突变尖角且频繁变** —— 逐帧探针证明 `asCubics()` 连续、
+   无尖角、首尾缝隙 0，排除数学层；真因是 Web `stepSpring`（半隐式欧拉，
+   ζ=0.6）overshoot 让 `floor(value)` 形状索引在整数边界 ±1 反复跳。
+   形状基准改为单调 `morphFactorTarget-1` + `clamp` 段内进度，
+   **旋转仍用原始 spring.value 保留果冻感**，差异如实标注。
+3. **主题色圆盘丢一色** —— A17 `ColorOptionIconView.kt L30/L124-142` 是
+   四象限；原实现只画 3 块，`colors[1]` 从未消费。改为四色全展示；
+   外圈是 `L145-160` 独立 strokeColor，非第五色。
+4. **QS 图标放大不完整** —— `ICON_BOUNCE_SCALE=1.1` 已消费，但
+   `transition-transform` 未指定时长（Tailwind 150ms ≠ 源码 334ms），
+   且 `TEXT_BOUNCE_SCALE=1.06` 定义了没被读取。按 A17 两段 keyframes
+   （167ms 放大 / 167ms 回弹，BounceStart/EndEasing）补齐；
+   激活图标圆角 14 → 源码 16dp。
+
+### 深挖与考证
+
+- 动画取值逐值回源 A17 / MDC 1.14.0 / androidx：650ms、k=200 ζ=0.6、
+  0.01、50°/90°、7 形序列、1332ms、216°、箭头 10×5 / 12×6、
+  ring 7.5/11、stroke 2.5/3、QS 1.1 / 1.06 / 334ms / 两段 easing / 16dp。
+  完整表见 `docs/audits/2026-11-29-r40-motion-tokens-verification.md`。
+- 新增真源副本 `CircularProgressDrawable.java`（androidx，本轮按需拉取）。
+- **资源圆体释义**：`Resource Han Rounded CN VF` = CyanoHao 基于思源黑体
+  做的圆体衍生，v1.910 / OFL / CFF2，双轴 wght+ROND、33 命名实例；
+  "资源圆体"是上游仓库名直译，中文习惯称「思源圆体」。已补进组件注释。
+- **字体游乐场重排**：轴滑块按「中英联动 / 英文专属 / 中文专属 / 预览」
+  四组独立栅格全部展开（md 2 列、xl 3 列），不再挤在单一 2 列里被压窄；
+  一律保持 `AospExpressiveSlider` 带手柄样式，未换原生 range。
+
+### drop-in（新应用成本压到最低）
+
+新增仓库根 `drop-in/`：11 引擎 + 26 组件 + 2 图标 + 1 路径助手 + index.ts
++ README + example.tsx，**只重写 import 路径、无任何第二份实现**。
+新项目只需创建一个子目录、整体复制过去即可 `import from './drop-in'`；
+不依赖 npm 图标包、不依赖 Vite alias、不依赖主仓其他文件。
+边界（Tailwind / `import.meta.env.BASE_URL` / 排除 App+PwaRegister）如实写在 README。
+
+### 新纪律
+
+`DISCIPLINE.md`：提改动时对被改动板块请直接全量核查（取值→真源行号→
+依赖→导出→构建→归档→gh-pages→Pages 一次跑完）。
+
+### 全量核查扫出的 4 个「定义了没消费」（同一轮一次解决）
+
+按新纪律扫 `aosp/` 常量表与渲染层，命中 4 处，逐一处理而非留半截：
+
+- `PREDICTIVE_BACK_AOSP17.BACK_ANIM_STIFFNESS(1500)` /
+  `BACK_ANIM_DAMPING(1.0)` 定义了但 `spring.ts` 的
+  `BACK_ANIMATION_SPRING` 另硬编码 `dampingRatio=0.75`——那是
+  **post-commit fling** 的 `DAMPING_RATIO_LOW_BOUNCY`，被误用到了
+  **pre-commit** 阶段（A17 预提交为 `NO_BOUNCY=1.0`）。改为从
+  `PREDICTIVE_BACK_AOSP17` 单一真源派生，两常量同时被消费，取值冲突消除。
+- `QS_TILE_AOSP17.INACTIVE_ICON_CORNER_RADIUS_DP(50)` 未被读取，两处
+  QS 图标都硬编码 `999` / `14`：标准 tile 与 Caffeine tile 全部改为常量
+  （激活 16 / 未激活 50）。
+- `QS_TILE_AOSP17.BOUNCE_SIZE_DP(8)` 未被读取，`scaleX` 硬编码
+  `1.04 / 0.96`：改为 `8/200`（InfiniteGrid 典型 tile 宽 200dp）派生，
+  两个渲染分支共用同一换算。
+- `TEXT_BOUNCE_SCALE(1.06)` 已在上一节补齐；Caffeine tile 的文本
+  bounce 与图标 easing 同步补齐。
+
+复扫结果：主仓 import 不可解析 0 · drop-in 残留别名 0 ·
+drop-in 与主仓去 import 后差异 0 · aosp 常量零消费 0 ·
+5 项本轮反例消费检查全 ✅。
+
