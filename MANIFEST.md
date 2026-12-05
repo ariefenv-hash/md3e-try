@@ -211,3 +211,10 @@ md3e-try/（原 asset-drop）
 
 - 第 18 轮 gh-pages 提交 `eda2f02`（3,223 文件）；已被第 21 轮导出全量替换
 - 第 18 轮取证通道矩阵：`raw.github` / `api.github` / WebFetch / `dl.google.com` AAR 可用；`googlesource` 阻断；第 21 轮新增 codeload tarball（通道 F）与 jsdelivr 双 CDN（通道 G）定论
+
+
+## Wavy Circular C1 终态修复（2026-12-05）
+- 根因：活动弧使用 Morph LUT 的折线采样，折点相对圆角特征滑动；Hermite 二次拟合仍保留重采样，不是官方 Cubic。
+- 终态：直接保存并裁切 Morph.asCubics() 原生 Cubic，弧长只用于定位与 t 反解，输出 6 位小数 C 命令。
+- 验证：tsc/eslint/build 通过；Chrome+Playwright 100 帧 C1 maxJoin 0.00°~0.01°、>6° 跳变 0/99；离散曲率 >6° 跳变 0/99；旧线上分别 65/99 与 75/99。
+- 同步：main 归档 zip、drop-in 根文件、gh-pages 部署产物一并更新。

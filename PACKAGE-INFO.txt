@@ -108,3 +108,12 @@ BOUNCE_SIZE_DP）；预提交弹簧阻尼 0.75 → 1.0 回源修正；
 标准 tile 与 Caffeine tile 的 QS 圆角/scaleX/文本 bounce 全部常量化。
 核查结果：import 0 不可解析 / drop-in 0 残留 / 常量 0 零消费。
 
+
+
+================================================================
+Wavy Circular C1 终态修复（2026-12-05）
+================================================================
+- WavyCircular 活动弧改为直接裁切 Morph.asCubics() 原生 Cubic 子段，输出 6 位小数 C 命令。
+- 真 Chrome + Playwright 连续 100 帧：WavyCircular C1 maxJoin 0.00°~0.01°，帧间 >6° 跳变 0/99，离散曲率跳变 0/99，L=0/C=41。
+- WavyLinear 同板块全量核查：L=0，C1 maxJoin 1.82° 稳定，无跳变。
+- 详见 docs/audits/2026-12-05-wavy-circular-c1.md。

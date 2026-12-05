@@ -1,0 +1,29 @@
+{
+  "tag": "native-final",
+  "url": "http://127.0.0.1:5202/",
+  "targets": {
+    "wavy-circular": {
+      "validFrames": 100,
+      "maxJoinMin": 0.0010739335628551165,
+      "maxJoinMax": 0.0057799619573525845,
+      "maxJoinAvg": 0.0012527070056575604,
+      "frameJumpsGt6": 0,
+      "lCommands": 0,
+      "cCommands": 41,
+      "joins": 40,
+      "sampleD": "M 17.206521 -6.498185 C 17.452140 -6.350683, 17.697758 -6.203181, 17.943376 -6.055680 C 19.023016 -5.407320, 20.102656 -4.758961, 21.182297 "
+    },
+    "wavy-linear": {
+      "validFrames": 100,
+      "maxJoinMin": 1.8192980802005176,
+      "maxJoinMax": 1.8192980802153447,
+      "maxJoinAvg": 1.8192980802028003,
+      "frameJumpsGt6": 0,
+      "lCommands": 0,
+      "cCommands": 512,
+      "joins": 511,
+      "sampleD": "M 2.00 4.99 C 2.19 5.09, 2.75 5.42, 3.13 5.62 C 3.51 5.82, 3.89 6.01, 4.29 6.19 C 4.68 6.37, 5.07 6.55, 5.47 6.70 C 5.87 6.86, 6.28 7.01, 6."
+    }
+  },
+  "pageerrors": []
+}

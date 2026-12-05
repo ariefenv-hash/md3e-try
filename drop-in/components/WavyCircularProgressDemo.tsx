@@ -36,6 +36,8 @@
  *  Cubic.circularArc / CornerRounding / Morph.match+asCubics。本组件改为直接消费
  *  该官方 Morph（FLOWER_MORPH），角部圆角与 smoothing 与源码同源，极径余弦近似退役。
  *  余下差异仅「弧长 LUT 采样精度」与「起点角相位」，均非网页端极限。
+ * 【本次终态修复】弧段直接裁切 Morph.asCubics() 的原生 Cubic 子段，
+ *  不再重采样成折线或二次拟合；真 Chrome 逐帧验证折角连续性见 docs/report。
  *
  * 【诚实缺口】
  *  2. 起点角：官方 determinate 节点无整体旋转、indeterminate 旋转 = global+additional+90°；
@@ -51,11 +53,11 @@
  *  绝不使用原生 <input type="range"> 默认圆点（用户硬性指令，2026-11-21）。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { hexToRgbaWave, type M3ThemeTokens } from '../aosp/dynamicColor';
+import { hexToRgbaWave, type M3ThemeTokens } from '@/aosp/dynamicColor';
 import type { LabConfigState } from './InteractiveLab';
 import { AospExpressiveSlider } from './AospExpressiveSlider';
 import { AospExpressiveSwitch } from './AospExpressiveSwitch';
-import { Morph, RoundedPolygon } from '../aosp/materialShapes';
+import { Morph, RoundedPolygon, type Cubic } from '@/aosp/materialShapes';
 
 /* ---------- 官方令牌（CircularProgressIndicatorTokens.kt / ProgressIndicator.kt） ---------- */
 const SIZE = 48; // WaveSize 48dp（wavy 容器）
@@ -140,47 +142,59 @@ const FLOWER_MORPH = new Morph(FLOWER_CIRCLE, FLOWER_STAR);
 /** androidx 顶点自 3 点方向起；本项目弧段自 12 点方向起、顺时针（MDC「arc starts at top」） */
 const toTopClockwise = (x: number, y: number): [number, number] => [y, -x];
 
+/**
+ * 花形 LUT：保存官方 Morph.asCubics(amp) 的原生三次贝塞尔，以及每条 Cubic 的
+ * 弧长累计表。不再把轮廓离散成折线点再拟合——后者会让折点随相位滑动。
+ */
 interface FlowerLut {
-  xs: number[];
-  ys: number[];
+  cubics: Cubic[];
+  /** 每条 Cubic 起点的累计弧长，长度 = cubics.length + 1 */
   cum: number[];
+  /** 每条 Cubic 内部的等 t 采样累计弧长，用于弧长 → t 反解 */
+  segCum: number[][];
   total: number;
   amp: number;
 }
 
-const FLOWER_SAMPLES = 720; // 弧长重参数化采样点上限（闭合环，末点=首点）
+const FLOWER_SUBSAMPLES = 32; // 单条 Cubic 的弧长反解采样数（不参与渲染形状）
 
 function buildFlowerLut(amp: number): FlowerLut {
   const cubics = FLOWER_MORPH.asCubics(amp).map((c) => c.transformed(toTopClockwise));
-  const per = Math.max(2, Math.ceil(FLOWER_SAMPLES / Math.max(1, cubics.length)));
-  const xs: number[] = [];
-  const ys: number[] = [];
   const cum: number[] = [0];
+  const segCum: number[][] = [];
   for (const c of cubics) {
-    for (let j = 0; j < per; j++) {
-      const p = c.pointOnCurve(j / per);
-      if (xs.length > 0) {
-        const dx = p.x - xs[xs.length - 1];
-        const dy = p.y - ys[ys.length - 1];
-        cum.push(cum[cum.length - 1] + Math.hypot(dx, dy));
-      }
-      xs.push(p.x);
-      ys.push(p.y);
+    const acc: number[] = [0];
+    let prev = c.pointOnCurve(0);
+    for (let k = 1; k <= FLOWER_SUBSAMPLES; k++) {
+      const q = c.pointOnCurve(k / FLOWER_SUBSAMPLES);
+      acc.push(acc[acc.length - 1] + Math.hypot(q.x - prev.x, q.y - prev.y));
+      prev = q;
     }
+    segCum.push(acc);
+    cum.push(cum[cum.length - 1] + acc[acc.length - 1]);
   }
-  // 闭合回绕：Morph 输出本身闭合，此处显式补回首点并累计末段弧长
-  if (xs.length > 0) {
-    const dx = xs[0] - xs[xs.length - 1];
-    const dy = ys[0] - ys[ys.length - 1];
-    cum.push(cum[cum.length - 1] + Math.hypot(dx, dy));
-    xs.push(xs[0]);
-    ys.push(ys[0]);
-  }
-  return { xs, ys, cum, total: cum[cum.length - 1], amp };
+  const total = cum[cum.length - 1] || 1;
+  return { cubics, cum, segCum, total, amp };
 }
 
-/** 弧长 → 点（二分 + 线性插值；dist 取模支持闭合回绕） */
-function flowerPointAt(lut: FlowerLut, dist: number): [number, number] {
+/** 单条 Cubic 内：弧长位置 → 参数 t（等 t 累计弧长表 + 线性插值） */
+function arcToT(lut: FlowerLut, i: number, arcFromSegStart: number): number {
+  const acc = lut.segCum[i];
+  const target = clamp(arcFromSegStart, 0, acc[acc.length - 1]);
+  let lo = 0;
+  let hi = FLOWER_SUBSAMPLES;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    if (acc[mid] <= target) lo = mid;
+    else hi = mid;
+  }
+  const span = acc[hi] - acc[lo];
+  const f = span > 1e-9 ? (target - acc[lo]) / span : 0;
+  return clamp((lo + f) / FLOWER_SUBSAMPLES, 0, 1);
+}
+
+/** 绝对弧长 → 所在 Cubic 与段内 t */
+function locateCubic(lut: FlowerLut, dist: number): { i: number; t: number; arcIn: number } {
   const total = lut.total;
   const d = ((dist % total) + total) % total;
   let lo = 0;
@@ -190,21 +204,65 @@ function flowerPointAt(lut: FlowerLut, dist: number): [number, number] {
     if (lut.cum[mid] <= d) lo = mid;
     else hi = mid;
   }
-  const span = lut.cum[hi] - lut.cum[lo];
-  const k = span > 0 ? (d - lut.cum[lo]) / span : 0;
-  return [lut.xs[lo] + (lut.xs[hi] - lut.xs[lo]) * k, lut.ys[lo] + (lut.ys[hi] - lut.ys[lo]) * k];
+  const i = Math.min(lut.cubics.length - 1, lo);
+  const arcIn = clamp(d - lut.cum[i], 0, lut.cum[i + 1] - lut.cum[i]);
+  return { i, t: arcToT(lut, i, arcIn), arcIn };
 }
 
-/** 弧段折线（updateDrawPaths L1214-1247：getSegment(start+shift, stop+shift)，坐标为花形局部系） */
+/** 取 Cubic 的 [t0,t1] 子段（De Casteljau，复用 materialShapes.ts 的 split） */
+function sliceCubic(c: Cubic, t0: number, t1: number): Cubic | null {
+  const a = clamp(t0, 0, 1);
+  const b = clamp(t1, 0, 1);
+  if (b <= a + 1e-6) return null;
+  const tail = c.split(a)[1];
+  const denom = 1 - a;
+  const local = denom > 1e-6 ? clamp((b - a) / denom, 0, 1) : 1;
+  return tail.split(local)[0];
+}
+
+const fmt = (v: number) => v.toFixed(6); // 极短 Cubic 子段也保留切线精度，避免量化尖角
+
+/**
+ * 弧段 path（updateDrawPaths L1214-1247）：直接输出官方 Morph 原生 Cubic 子段。
+ *
+ * 【本次终态修复】旧实现先把 Morph 离散成 L 折线，后续 Hermite 拟合仍会随
+ * 相位与 total 改变而重排采样点；真 Chrome 逐帧检查仍能看到折角峰值跳动。
+ * 现在只按弧长定位并裁切原始 Cubic，渲染形状与 materialShapes.ts 的
+ * RoundedPolygon / Morph 输出同源，切线在 Cubic 边界连续，不再产生折角。
+ */
 function flowerSegmentD(lut: FlowerLut, startArc: number, stopArc: number): string | null {
-  if (stopArc - startArc <= 0) return null;
-  const count = Math.max(2, Math.min(512, Math.ceil(stopArc - startArc)));
+  const span = stopArc - startArc;
+  if (span <= 0 || lut.cubics.length === 0) return null;
+  const total = lut.total;
+  let cursor = ((startArc % total) + total) % total;
+  let left = span;
   const cmds: string[] = [];
-  for (let i = 0; i <= count; i++) {
-    const [x, y] = flowerPointAt(lut, startArc + ((stopArc - startArc) * i) / count);
-    cmds.push(`${i === 0 ? 'M' : 'L'} ${x.toFixed(2)} ${y.toFixed(2)}`);
+  let first = true;
+  let guard = 0;
+
+  while (left > 1e-6 && guard++ < lut.cubics.length + 4) {
+    const loc = locateCubic(lut, cursor);
+    const segEnd = lut.cum[loc.i + 1];
+    const toEnd = Math.max(1e-6, segEnd - cursor);
+    const take = Math.min(left, toEnd);
+    const t1 = arcToT(lut, loc.i, loc.arcIn + take);
+    const sliced = sliceCubic(lut.cubics[loc.i], loc.t, t1);
+    if (sliced) {
+      if (first) {
+        cmds.push(`M ${fmt(sliced.anchor0X)} ${fmt(sliced.anchor0Y)}`);
+        first = false;
+      }
+      cmds.push(
+        `C ${fmt(sliced.control0X)} ${fmt(sliced.control0Y)}, ` +
+          `${fmt(sliced.control1X)} ${fmt(sliced.control1Y)}, ` +
+          `${fmt(sliced.anchor1X)} ${fmt(sliced.anchor1Y)}`,
+      );
+    }
+    left -= take;
+    cursor += take;
+    if (cursor >= total - 1e-9) cursor -= total;
   }
-  return cmds.join(' ');
+  return cmds.length > 1 ? cmds.join(' ') : null;
 }
 
 /* ===================== 圆形波形指示器 ===================== */
@@ -603,8 +661,8 @@ export function WavyCircularDemo({ theme, config }: WavyCircularDemoProps) {
           <span className="font-medium text-slate-600 dark:text-slate-300">诚实缺口：</span>
           第 38 轮起花形已接入 materialShapes.ts 的官方 RoundedPolygon.star + Morph
           （角部圆角 / smoothing 同源，原「像素余弦近似」与「亚像素差异」标注撤销）；
-          余下为弧长 LUT 采样精度与起点角相位（按 MDC/展示站「arc starts at top」约定），
-          均非网页端极限。MDC-Android 1.14.0 的差异实现（1.6dp 单向内凹波、静止相位、
+          余下仅弧长→参数 t 的反解插值误差与起点角相位（按 MDC/展示站「arc starts at top」约定），
+          均非网页端极限；渲染轮廓来自官方 Morph 原生 Cubic，不再有折线折角。MDC-Android 1.14.0 的差异实现（1.6dp 单向内凹波、静止相位、
           恒满幅）已按用户指令让位于官方展示规格；prefers-reduced-motion 定格并瞬时收敛。
         </p>
       </div>

@@ -56,7 +56,7 @@
  *  绝不使用原生 <input type="range"> 默认圆点（用户硬性指令，2026-11-21）。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { hexToRgbaWave, type M3ThemeTokens } from '../aosp/dynamicColor';
+import { hexToRgbaWave, type M3ThemeTokens } from '@/aosp/dynamicColor';
 import type { LabConfigState } from './InteractiveLab';
 import { AospExpressiveSlider } from './AospExpressiveSlider';
 import { AospExpressiveSwitch } from './AospExpressiveSwitch';
@@ -191,7 +191,7 @@ function lutPointAt(lut: WaveLut, dist: number): [number, number] {
 /**
  * 波形取段（updateDrawPaths L1073-1101 同构）：
  *  d = [tail, head] 在 (+waveShift 后) 波形上的弧长段；translate(-shift)；
- *  y' = y·amplitude + (1−amplitude)·CY（塌向中心线）。返回 SVG path d（L 段折线）。
+ *  y' = y·amplitude + (1−amplitude)·CY（塌向中心线）。返回 SVG path d（第 41 轮起为平滑三次贝塞尔，原 L 折线已退役）。
  */
 function waveSegmentD(
   lut: WaveLut,
@@ -203,14 +203,32 @@ function waveSegmentD(
   if (headPx - tailPx <= 0) return null;
   const d1 = (tailPx + shift) * lut.scale;
   const d2 = (headPx + shift) * lut.scale;
-  // 采样步长 ≈ 每像素 1 点（上限 512 点防退化）
-  const count = Math.max(2, Math.min(512, Math.ceil(d2 - d1)));
-  const cmds: string[] = [];
+  // 【第 41 轮全量核查】与 WavyCircular 同源：折线 L 的折点相对波峰/波谷
+  // 滑动会让折角逐帧跳变，改 Hermite → 三次贝塞尔，曲线 C1 连续。
+  // 固定弧长步长而非总长取整，避免相位滚动时 count 跨整数重排采样点。
+  const count = Math.max(2, Math.min(512, Math.ceil((d2 - d1) / 1.2)));
+  const px: number[] = [];
+  const py: number[] = [];
   for (let i = 0; i <= count; i++) {
     const [x, y] = lutPointAt(lut, d1 + ((d2 - d1) * i) / count);
-    const tx = x - shift; // 官方 L1091：shift > 0 时回移
-    const ty = y * amplitude + (1 - amplitude) * CY; // 官方 L1092/L1097-1099
-    cmds.push(`${i === 0 ? 'M' : 'L'} ${tx.toFixed(2)} ${ty.toFixed(2)}`);
+    px.push(x - shift); // 官方 L1091：shift > 0 时回移
+    py.push(y * amplitude + (1 - amplitude) * CY); // 官方 L1092/L1097-1099
+  }
+  const tangent = (i: number): [number, number] => {
+    const a = Math.max(0, i - 1);
+    const b = Math.min(count, i + 1);
+    return [(px[b] - px[a]) * 0.5, (py[b] - py[a]) * 0.5];
+  };
+  const k = 1 / 3;
+  const cmds: string[] = [`M ${px[0].toFixed(2)} ${py[0].toFixed(2)}`];
+  for (let i = 0; i < count; i++) {
+    const [t0x, t0y] = tangent(i);
+    const [t1x, t1y] = tangent(i + 1);
+    cmds.push(
+      `C ${(px[i] + t0x * k).toFixed(2)} ${(py[i] + t0y * k).toFixed(2)}, ` +
+        `${(px[i + 1] - t1x * k).toFixed(2)} ${(py[i + 1] - t1y * k).toFixed(2)}, ` +
+        `${px[i + 1].toFixed(2)} ${py[i + 1].toFixed(2)}`,
+    );
   }
   return cmds.join(' ');
 }
