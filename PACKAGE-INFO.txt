@@ -131,3 +131,24 @@ Wavy Circular C1 终态修复（2026-12-05）
   drop-in 与主仓去 import 后 37/37 逐字一致；第 40 轮四项常量消费全绿；
   tsc 0 / eslint 0 / VITE_BASE_PATH=/md3e-try/ vite build RC=0；
   修复前 3 错 → 修复后 Vite 宿主 0 错、裸宿主按 README 替换后 0 错。
+
+================================================================
+第 42 轮 · drop-in 全量核查收口（2026-12-06）
+================================================================
+- `drop-in/lib/publicPath.ts` 改宿主无关：Vite BASE_URL → <base href> → 空前缀；
+  裸宿主 TS2339 修复前 1 错 → 修复后 tsc 0 / vite build 0；Vite 部署取值逐值等价。
+- 新增零依赖自检 `drop-in/verify.mjs`：43 文件 / 149 个相对 import /
+  39 条聚合导出 / 0 悬空 / 0 别名 / 0 孤岛；复制到新项目后
+  `node src/drop-in/verify.mjs` 即可验。
+- `drop-in/` 43 → 44 文件；publicPath 三份、verify.mjs 两份、README 两份逐字一致。
+- 归档：aosp-ripple-port-web-src.zip 2813 → 2814 条目，
+  2814 条目（最终字节数 / sha256 见仓库根 MANIFEST.md 第 42 轮终态行）；
+  仅 3 处内容变化 + 1 处新增，
+  其余 2810 条目解压内容逐字节一致；testzip() 通过。
+- dist 静态产物未改（publicPath 在 Vite 形态下等价；整包重建尝试卡在
+  Tailwind v4 扫描 2769 文件，按不强等口径保留原 bundle 并如实留口）。
+- gh-pages 页脚 aosp-ripple-port-src.zip 与 PACKAGE-INFO.txt 同步至本轮终态。
+- 验证：Chrome 153 + Playwright 两仓合计 27 断言全绿，
+  含「只复制 drop-in 到全新项目」的裸宿主（SVG 加载指示器 /
+  自定义 role=slider / 零原生 range / 键盘联动 34%→35%）。
+- 完整报告：docs/audits/2026-12-06-r42-dropin-final.md。

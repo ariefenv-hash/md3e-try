@@ -1,0 +1,168 @@
+{
+  "checks": [
+    {
+      "k": "md1/site 渲染",
+      "ok": true,
+      "extra": {
+        "len": 226723
+      }
+    },
+    {
+      "k": "md1/site header",
+      "ok": true
+    },
+    {
+      "k": "md1/site SVG 图标",
+      "ok": true
+    },
+    {
+      "k": "md1/site 零 lucide 类名",
+      "ok": true
+    },
+    {
+      "k": "md1/site 切 md2",
+      "ok": true
+    },
+    {
+      "k": "md1/site 切 md1",
+      "ok": true
+    },
+    {
+      "k": "md1/site 明暗切换",
+      "ok": true,
+      "extra": {
+        "from": "light"
+      }
+    },
+    {
+      "k": "md1/site 原生 dialog",
+      "ok": true
+    },
+    {
+      "k": "md1/site 零外链",
+      "ok": true,
+      "extra": {
+        "ext": []
+      }
+    },
+    {
+      "k": "md1/site 零请求失败",
+      "ok": true,
+      "extra": {
+        "fail": []
+      }
+    },
+    {
+      "k": "md1/site 零 JS 错误",
+      "ok": true,
+      "extra": {
+        "errs": []
+      }
+    },
+    {
+      "k": "md1/bare 聚合导出",
+      "ok": true,
+      "extra": {
+        "txt": "md1,md2|function|function"
+      }
+    },
+    {
+      "k": "md1/bare 内联图标渲染",
+      "ok": true
+    },
+    {
+      "k": "md1/bare 原生 dialog",
+      "ok": true
+    },
+    {
+      "k": "md1/bare 组件挂载",
+      "ok": true
+    },
+    {
+      "k": "md1/bare 零外链",
+      "ok": true,
+      "extra": {
+        "ext": []
+      }
+    },
+    {
+      "k": "md1/bare 零请求失败",
+      "ok": true,
+      "extra": {
+        "fail": []
+      }
+    },
+    {
+      "k": "md1/bare 零 JS 错误",
+      "ok": true,
+      "extra": {
+        "errs": []
+      }
+    },
+    {
+      "k": "md3e/bare 挂点渲染",
+      "ok": true
+    },
+    {
+      "k": "md3e/bare publicPath 宿主无关",
+      "ok": true,
+      "extra": {
+        "baseTxt": "x|function"
+      }
+    },
+    {
+      "k": "md3e/bare 加载指示器 SVG 渲染",
+      "ok": true,
+      "extra": {
+        "svgs": 1
+      }
+    },
+    {
+      "k": "md3e/bare 自定义滑块渲染",
+      "ok": true,
+      "extra": {
+        "sliders": 1
+      }
+    },
+    {
+      "k": "md3e/bare 零原生 range（纪律）",
+      "ok": true
+    },
+    {
+      "k": "md3e/bare 滑块可交互联动",
+      "ok": true,
+      "extra": {
+        "now": "size35%\n35%\nx|function"
+      }
+    },
+    {
+      "k": "md3e/bare 零外链",
+      "ok": true,
+      "extra": {
+        "ext": []
+      }
+    },
+    {
+      "k": "md3e/bare 零请求失败",
+      "ok": true,
+      "extra": {
+        "fail": []
+      }
+    },
+    {
+      "k": "md3e/bare 零 JS 错误",
+      "ok": true,
+      "extra": {
+        "errs": []
+      }
+    }
+  ],
+  "errors": [],
+  "shots": [
+    "/data/workspace/r45/shots/r51-md1-site.png",
+    "/data/workspace/r45/shots/r51-md1-bare.png",
+    "/data/workspace/r45/shots/r51-md3e-bare.png"
+  ],
+  "ok": true,
+  "checkedAt": "2026-12-06T06:20:46.760Z"
+}

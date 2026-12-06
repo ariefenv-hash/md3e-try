@@ -34,8 +34,11 @@ import { M3LoadingIndicator, AospExpressiveSlider, VariableFontPlayground } from
 
 - **样式**：组件用 Tailwind 原子类表达布局/深浅色；宿主需提供 Tailwind（v4 亦可）。
   设计系统本体（色板、圆角、动效、SVG 路径）全部在 `aosp/` 里，与 Tailwind 解耦。
-- **`lib/publicPath.ts`** 用到 `import.meta.env.BASE_URL`，属 Vite 语义；
-  非 Vite 宿主可直接把它替换成 `''`，其余文件零改动。
+- **`lib/publicPath.ts` 已宿主无关（第 51 轮）**：Vite 构建期读 `BASE_URL`，
+  非 Vite 宿主自动退回 `<base href>` 再退回空前缀，webpack / esbuild / tsc 裸编译 /
+  `file://` 均零改动，不再需要手工替换。
+- **复制后自检**：`node src/drop-in/verify.mjs`（零依赖，随包携带），
+  检查 import 闭合 / 别名残留 / 聚合导出 / 孤岛文件，失败即退出码 1。
 - **不打包**：`App.tsx`（主应用壳）与 `PwaRegister.tsx`（SW 注册）刻意排除，
   它们属于站点装配层，不是可复用组件。
 - **来源**：所有文件由 `src/` 原样拷贝 + 仅重写 import 路径（`@/aosp/*` →

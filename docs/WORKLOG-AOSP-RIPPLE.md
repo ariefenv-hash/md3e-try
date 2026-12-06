@@ -251,3 +251,17 @@ drop-in 与主仓去 import 后差异 0 · aosp 常量零消费 0 ·
 裸宿主「复制即用」经修复前/后对照编译实证（TS2307 ×3 → 0 错）。
 归档口径补记：src.zip 内 `drop-in/` 是平级顶层目录（非 `aosp-ripple-port-web-src/` 子目录），
 与主仓根双份必须一起换，只改仓库根会留半截状态。
+
+## 第 42 轮（2026-12-06 · 两仓 drop-in 全量核查收口）
+按用户「两个仓库的 drop-in 工作都做好」指令，对 `drop-in/` 43 文件全量核查：
+149 个相对 import 全解析 / `@/` 0 / 外部图标包 0 / 39 条聚合导出目标全在 / 孤岛 0。
+唯一未达标项是 `lib/publicPath.ts` 裸读 `import.meta.env.BASE_URL` 导致
+裸宿主 `TS2339`——原 README 把它写成「非 Vite 宿主手工替换」的边界，
+但那不是网页端极限，本轮改为运行时探测清零（Vite 下取值逐值等价）。
+新增零依赖自检 `drop-in/verify.mjs`；README 边界段同步改写。
+双份纪律：publicPath 三份 / verify.mjs 两份 / README 两份逐字一致；
+`src.zip` 2813→2814 条目，仅 3 处内容变化 + 1 处新增，其余 2810 条目
+解压内容逐字节一致。修复前 `TS2339` ×1 → 修复后裸宿主 `tsc` 0 / `vite build` 0。
+浏览器：Chrome 153 + Playwright 两仓 27 断言全绿。
+未改 dist（重建尝试卡在 Tailwind v4 扫描，按不强等口径保留原 bundle，如实留口）。
+详见 `docs/audits/2026-12-06-r42-dropin-final.md`。

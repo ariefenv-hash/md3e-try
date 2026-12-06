@@ -15,6 +15,23 @@
 > 验证：tsc 零 · eslint 零 · vite build EXIT=0。
 > 归档双包滚动：src 14,691,713 B / `80fecc0c5c84`、dist 11,451,878 B / `c1f476a118c2`；
 > gh-pages `ee2bec1`（基于 `3701550` fast-forward）：新 bundle `index-Bagjdpx9.js` 651,311 B / `index-Bp_c5nPn.css` 51,278 B，旧 bundle `IpwCCP9s`/`Cp_f99NA` 清除；`index.html`、`PACKAGE-INFO.txt`、页脚 `aosp-ripple-port-src.zip` 同步至 src40 14,691,713 B（包内含 `drop-in/` 43 文件）；`.nojekyll` 保留；逐位核验 dist 2532 文件一致 2532 / 差异 0 / 缺失 0，线上只多 `.nojekyll` + 页脚 zip；Pages build status = **built @ ee2bec1**（legacy · gh-pages / root）。
+
+> **第 42 轮（2026-12-06）· 两仓 drop-in 全量核查收口**：
+> ① `drop-in/lib/publicPath.ts` 改宿主无关（Vite BASE_URL → `<base href>` → 空前缀），
+>    裸宿主 `TS2339` 修复前 1 错 → 修复后 `tsc` 0 / `vite build` 0；
+> ② 新增零依赖自检 `drop-in/verify.mjs`（43 文件 / 149 import / 39 导出 / 0 悬空 / 0 别名 / 0 孤岛）；
+> ③ `publicPath` 三份、`verify.mjs` 两份、README 两份逐字一致；
+> ④ `src.zip` 重打包 2813 → **2814 条目**（新增 verify.mjs），仅 3 处内容变化，
+>    其余 **2810 条目解压内容逐字节一致**，`14568154 B` / `3892e0ded9e20efc`；
+> ⑤ gh-pages 页脚 `aosp-ripple-port-src.zip` 同步至新 src.zip，`PACKAGE-INFO.txt` 同源；
+> ⑥ Chrome 153 + Playwright 两仓合计 **27 断言全绿**（含「只复制 drop-in 到全新项目」
+>    的裸宿主：SVG 加载指示器 / 自定义 role=slider / 零原生 range / 键盘联动 34%→35%）。
+> ⑦ **未改 dist 静态产物**：publicPath 在 Vite 部署形态下取值逐值等价；
+>    本轮曾尝试整包重建 dist，Tailwind v4 扫描 2769 文件停在转换阶段，
+>    按「不强等」口径保留原 bundle 并如实留口（见 R42 报告 §五）。
+> 完整报告 `docs/audits/2026-12-06-r42-dropin-final.md`；
+> 证据 `docs/verify-r51-browser.json`（MD1 仓）/ 截图 `r51-md3e-bare.png`。
+
 >
 > **第 39 轮（2026-11-29）在线字体馆融合进可变字体游乐场**：用户单页
 > 「全集收录 · Google 系统字体 & 中文艺术/可变字体展示馆」42 项 CDN 字体
