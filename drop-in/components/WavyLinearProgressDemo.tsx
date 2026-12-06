@@ -56,7 +56,7 @@
  *  绝不使用原生 <input type="range"> 默认圆点（用户硬性指令，2026-11-21）。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { hexToRgbaWave, type M3ThemeTokens } from '@/aosp/dynamicColor';
+import { hexToRgbaWave, type M3ThemeTokens } from '../aosp/dynamicColor';
 import type { LabConfigState } from './InteractiveLab';
 import { AospExpressiveSlider } from './AospExpressiveSlider';
 import { AospExpressiveSwitch } from './AospExpressiveSwitch';

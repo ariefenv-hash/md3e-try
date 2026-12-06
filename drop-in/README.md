@@ -20,8 +20,9 @@ your-project/
 # 1. 复制（本目录就是全部，不需要再挑文件）
 cp -r drop-in/ your-project/src/drop-in
 
-# 2. 依赖只需 react（图标、弹簧、HCT、渐变、SVG 全是内联实现）
-npm i react
+# 2. 依赖只需 react / react-dom（图标、弹簧、HCT、渐变、SVG 全是内联实现；
+#    AmbientBackdrop 用 react-dom 的 createPortal 挂到 body）
+npm i react react-dom
 
 # 3. 直接用
 import { M3LoadingIndicator, AospExpressiveSlider, VariableFontPlayground } from './drop-in';

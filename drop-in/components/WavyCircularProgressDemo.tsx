@@ -53,11 +53,11 @@
  *  绝不使用原生 <input type="range"> 默认圆点（用户硬性指令，2026-11-21）。
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { hexToRgbaWave, type M3ThemeTokens } from '@/aosp/dynamicColor';
+import { hexToRgbaWave, type M3ThemeTokens } from '../aosp/dynamicColor';
 import type { LabConfigState } from './InteractiveLab';
 import { AospExpressiveSlider } from './AospExpressiveSlider';
 import { AospExpressiveSwitch } from './AospExpressiveSwitch';
-import { Morph, RoundedPolygon, type Cubic } from '@/aosp/materialShapes';
+import { Morph, RoundedPolygon, type Cubic } from '../aosp/materialShapes';
 
 /* ---------- 官方令牌（CircularProgressIndicatorTokens.kt / ProgressIndicator.kt） ---------- */
 const SIZE = 48; // WaveSize 48dp（wavy 容器）

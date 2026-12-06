@@ -78,8 +78,8 @@
 
 | 文件 | 大小 | sha256 |
 |---|---|---|
-| `archives/aosp-ripple-port-web-src.zip` | 14,691,713 B | `80fecc0c5c84896d8145f6e01eee6b508ac8db96cf12a2d8a0baf7d7bc6efac7` |
-| `archives/aosp-ripple-port-web-dist.zip` | 11,451,878 B | `c1f476a118c21f16245544e589cfecdf28ac31fa5b225a78951cc7ad597128b7` |
+| `archives/aosp-ripple-port-web-src.zip` | 14,697,110 B | `d7eeee419921d51b0f0a5a61cf459c031f0a7de220e5916fc1ac390a6b676919` |
+| `archives/aosp-ripple-port-web-dist.zip` | 11,453,794 B | `41b0d0ccdf5596a72d4a7f167b2e44356d1504df73f258976a91009079ea8b2f` |
 
 两份均通过 `zipfile.testzip()` 完整性校验（无损坏条目）；**三包同源同哈希**：dist 内嵌页脚 ZIP（`aosp-ripple-port-src.zip`）= 归档 src zip = `download/` 同名包（脚本断言校验）。第 36 轮 src 条目 2,599（第 35 轮 2,603，−4：Next 壳文件退役 + Vite 形态新增）；dist 条目 2,533（第 35 轮 2,560，−27：Vite 产物单 bundle 化）。
 ## 〇0、第 36 轮（Vite 迁移 + 35 底板 + 全值复核轮）：迁回 Vite + MaterialShapes 35 + 全部逐值复核（2026-11-29）
@@ -218,3 +218,22 @@ md3e-try/（原 asset-drop）
 - 终态：直接保存并裁切 Morph.asCubics() 原生 Cubic，弧长只用于定位与 t 反解，输出 6 位小数 C 命令。
 - 验证：tsc/eslint/build 通过；Chrome+Playwright 100 帧 C1 maxJoin 0.00°~0.01°、>6° 跳变 0/99；离散曲率 >6° 跳变 0/99；旧线上分别 65/99 与 75/99。
 - 同步：main 归档 zip、drop-in 根文件、gh-pages 部署产物一并更新。
+
+## 第 41 轮 · drop-in 别名回潮修复（2026-12-06 · 全量核查收口）
+- 根因：`35b4c892` 同步 Wavy 原生 Cubic 时把主仓 `@/aosp/*` 拷进 drop-in，
+  漏「仅重写 import 路径」一步；裸宿主编译 `TS2307` ×3。
+- 修复：WavyCircularProgressDemo 2 处 / WavyLinearProgressDemo 1 处改回相对路径；
+  README 依赖口径补 react-dom（AmbientBackdrop createPortal）；**零取值改动**。
+- 归档滚动：src 14,697,110 B / `d7eeee419921d51b…`（2813 条目，仅 3 条变化，
+  包内平级 `drop-in/` 43 文件与仓库根逐字节一致、`@/aosp/` 残留 0）；
+  dist 11,453,794 B / `41b0d0ccdf5596a7…` 不含 drop-in，原样保留。
+- gh-pages `befbb215a4`：页脚 `aosp-ripple-port-src.zip` 同步至 14,697,110 B、
+  `PACKAGE-INFO.txt` 与 main 同源；bundle 不含 drop-in、未动；`.nojekyll` 保留。
+  Pages build status = **built @ befbb215a4**（legacy · gh-pages / root）。
+- 核查：import 未解析 0 / `@/` 残留 0 / 聚合导出缺失 0；drop-in 与主仓去 import
+  后 37/37 逐字一致；第 40 轮四项常量消费全绿；`tsc --noEmit` 0 /
+  `eslint . --max-warnings=0` 0 / `VITE_BASE_PATH=/md3e-try/ vite build` RC=0；
+  修复前 3 错 → 修复后 Vite 宿主 0 错、裸宿主按 README 整行替换后 0 错。
+- 观察项（未改）：`inspect/src/aosp/spring.ts` 仍是第 36 轮旧快照，属历史核查
+  定位，不在第 40 轮「双份」口径内。
+

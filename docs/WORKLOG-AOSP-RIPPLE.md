@@ -244,3 +244,10 @@ overscroll 阻拦 / 滚轮 onRelease / reduced-motion）**原样保留**。
 drop-in 与主仓去 import 后差异 0 · aosp 常量零消费 0 ·
 5 项本轮反例消费检查全 ✅。
 
+## 第 41 轮（2026-12-06 · drop-in 全量核查收口）
+仅修 import 路径与 README 口径，零取值改动、零第二份实现。
+按 DISCIPLINE 八段链跑完：取值（不涉及）→ 依赖闭合 0 → 双份 37/37 →
+常量消费 4/4 → tsc/eslint/build 三绿 → 归档双包 → gh-pages → Pages built 终态回填。
+裸宿主「复制即用」经修复前/后对照编译实证（TS2307 ×3 → 0 错）。
+归档口径补记：src.zip 内 `drop-in/` 是平级顶层目录（非 `aosp-ripple-port-web-src/` 子目录），
+与主仓根双份必须一起换，只改仓库根会留半截状态。

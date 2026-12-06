@@ -117,3 +117,17 @@ Wavy Circular C1 终态修复（2026-12-05）
 - 真 Chrome + Playwright 连续 100 帧：WavyCircular C1 maxJoin 0.00°~0.01°，帧间 >6° 跳变 0/99，离散曲率跳变 0/99，L=0/C=41。
 - WavyLinear 同板块全量核查：L=0，C1 maxJoin 1.82° 稳定，无跳变。
 - 详见 docs/audits/2026-12-05-wavy-circular-c1.md。
+
+================================================================
+第 41 轮 · drop-in 别名回潮修复（2026-12-06）
+================================================================
+- 根因：35b4c892 同步 Wavy 原生 Cubic 时把主仓 @/aosp/* 拷进 drop-in，
+  漏「仅重写 import 路径」一步；裸宿主编译 TS2307 ×3。
+- 修复：WavyCircularProgressDemo 2 处 / WavyLinearProgressDemo 1 处改回相对路径；
+  README 依赖口径补 react-dom（AmbientBackdrop createPortal）。
+- 归档：src zip 内平级 drop-in/ 43 文件同步替换，零 @/ 残留；
+  gh-pages 页脚 aosp-ripple-port-src.zip 同步至 14,697,110 B。
+- 核查：import 未解析 0 / @/ 残留 0 / 聚合导出缺失 0；
+  drop-in 与主仓去 import 后 37/37 逐字一致；第 40 轮四项常量消费全绿；
+  tsc 0 / eslint 0 / VITE_BASE_PATH=/md3e-try/ vite build RC=0；
+  修复前 3 错 → 修复后 Vite 宿主 0 错、裸宿主按 README 替换后 0 错。
