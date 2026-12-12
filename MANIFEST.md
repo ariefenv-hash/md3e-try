@@ -2,6 +2,21 @@
 
 > 本仓为**资源中转仓**，与 `ariefenv-hash/md3` 完全隔离。md3 本侧已停工。
 > 归档内容**原样保留、未做任何修改**。
+> **第 43 轮（2026-12-13）配色方案选择 4 → 10 变体（与 sandtrix-vite 第 11 轮同源）**：
+> ① MCU 全量 6 变体（monochromatic/rainbow/fidelity/content/fruit_salad/cmf）按
+>    `material-color-utilities @ e7dd2e6` 的 `ColorSpec2021.java L1283-1466` 与
+>    `SchemeCmf.java L54-90` 逐值接进 `buildSchemePalettes`；
+> ② `McuTemperatureCache` / `McuDislikeAnalyzer` 逐值重写（`temperature_cache.ts` /
+>    `dislike_analyzer.ts`），供 FIDELITY 补色、CONTENT 邻色第三色；
+> ③ `THEME_STYLE_SPECS` / `THEME_STYLE_LABELS` / `STYLE_ORDER` 扩至 10，
+>    四象限预览卡由 4 → 10（grid 自动换行，布局未改）；
+> ④ `inspect/src/aosp/` 镜像同步；drop-in 仍 44 文件；A13 四风格基线数值一字未动；
+> ⑤ 交叉验证 195+5 已标注差异/0 失败 · 温度 10/10 · 预览 200/200；
+> ⑥ 两仓真源 sha：`656c95576bc5e340…` / `64c7f5aa2a3cf6e8…`；
+> ⑦ 第 40/33 轮「rainbow/fruit_salad 不并入」的判据在头注中改写为已消除。
+> 注：本轮只改 `drop-in/` 与 `inspect/` 源码及文档，`archives/` 双包与 gh-pages
+> 静态导出**未重建**（沿用既有轮次产物），故「归档内容原样保留」仍成立。
+>
 > **第 40 轮（2026-11-29）全量核查 + 显示修复 + drop-in 自包含包**：
 > ① 箭头对齐（`ctx.arc` 半径统一到真源 `arcRadius = centerRadius + strokeWidth/2`）；
 > ② 几何加载圈形状索引钳制，消除弹簧 overshoot 造成的「圆角突变尖角且频繁变」

@@ -3,6 +3,31 @@
 独立仓库，与 `ariefenv-hash/md3` 完全隔离；md3 本侧已停工，不再改动任何文件与分支。
 **2026-11-28 起仓库更名：`ariefenv-hash/asset-drop` → `ariefenv-hash/md3e-try`**（GitHub 自动重定向旧地址；Pages 站点迁至 https://ariefenv-hash.github.io/md3e-try/ ，dist 已按 `/md3e-try` 前缀重新构建）。
 
+## 第 43 轮（2026-12-13）· 配色方案选择 4 → 10 变体（与 sandtrix-vite 第 11 轮同源）
+
+- **限制消除**：第 40/33 轮头注记「上游包 `STYLE_ORDER` 另有 rainbow/fruit_salad
+  二风格，本仓 `buildM3Theme` 未接线，按工作纪律不并入（避免可点但全站主题不切换的
+  假演示）」。本轮把 MCU 全量 6 变体接进调色板引擎后，该判据不再成立。
+- **真源**：`material-color-utilities @ e7dd2e6`（Apache-2.0）
+  `java/dynamiccolor/ColorSpec2021.java L1283-1466`（5 个 palette 的 Variant 分支）、
+  `java/scheme/SchemeCmf.java L54-90`（SPEC_2026 自定义 palette）、
+  `typescript/temperature/temperature_cache.ts` / `dislike/dislike_analyzer.ts`
+  （FIDELITY 补色 / CONTENT 邻色第三色）。
+- **改动**：`drop-in/aosp/dynamicColor.ts`（`ThemeVariant` 扩 10、6 个 palette 分支、
+  `McuTemperatureCache` 逐值重写）、`drop-in/aosp/monetStyleSpec.ts`（`THEME_STYLE_SPECS`
+  与 `THEME_STYLE_LABELS` 扩 10）、`drop-in/components/AmbientBackdrop.tsx`
+  （`STYLE_ORDER` 4 → 10，预览卡自动换行）；`inspect/src/aosp/` 两份真源镜像同步。
+  **drop-in 文件数仍为 44**，未新增文件。
+- **前 4 项基线一字未动**：A13 `ColorScheme.kt L136-186` 的 TONAL_SPOT / SPRITZ /
+  VIBRANT / EXPRESSIVE 数值保留；已知口径差异（VIBRANT a1：A13 MaxOut 130 vs MCU 200）
+  写进分支注释，不悄悄统一。
+- **交叉验证**：5 种子 × 10 变体 × 4 角色的 palette hue/chroma 195 通过 + 5 处已标注
+  基线差异 + 0 失败；温度第三色 10/10；预览圆四色 200/200 逐 hex 一致。
+- **两仓同源**：`dynamicColor.ts` sha256 `656c95576bc5e340…`、
+  `monetStyleSpec.ts` `64c7f5aa2a3cf6e8…`，sandtrix-vite 与实验田三处检出逐位相同。
+- CMF 仅移植 palette 定义（2026 角色 tone 映射未接），属明确范围裁剪；未复制任何
+  ColorBlendr GPL-3.0 源码。详见 `docs/audits/2026-12-13-r43-color-scheme-variants.md`。
+
 ## 还原基准声明（铁律 6 · 用户 2026-11-28 指令，长期有效）
 
 > 「声明不是复刻网页版，网页版也有取舍，请直接按照 AOSP，安卓 17 版本的源码来
