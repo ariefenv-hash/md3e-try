@@ -1,5 +1,9 @@
 # asset-drop（已更名 **md3e-try**）· 资源文件中转仓
 
+> ⛔ **提改动前先读根目录 [`形状库与加载器滥用禁令.md`](形状库与加载器滥用禁令.md)**：
+> M3E 35 形状库只作按钮 / 头像 / hero 等元素自身底板，不是背景墙纸；
+> 形变只在交互时发生；秒开场景禁用多重形变加载器。与 `DISCIPLINE.md` 全量核查纪律配套。
+
 独立仓库，与 `ariefenv-hash/md3` 完全隔离；md3 本侧已停工，不再改动任何文件与分支。
 **2026-11-28 起仓库更名：`ariefenv-hash/asset-drop` → `ariefenv-hash/md3e-try`**（GitHub 自动重定向旧地址；Pages 站点迁至 https://ariefenv-hash.github.io/md3e-try/ ，dist 已按 `/md3e-try` 前缀重新构建）。
 
