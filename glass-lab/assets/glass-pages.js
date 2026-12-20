@@ -25,9 +25,9 @@
     mod
   ));
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js
+  // ../.p4deps/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js"(exports) {
+    "../.p4deps/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = Symbol.for("react.portal");
@@ -477,9 +477,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js
+  // ../.p4deps/node_modules/react/index.js
   var require_react = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js"(exports, module) {
+    "../.p4deps/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -489,9 +489,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js
+  // ../.p4deps/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "../.p4deps/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -762,9 +762,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js
+  // ../.p4deps/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js"(exports, module) {
+    "../.p4deps/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -774,9 +774,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js
+  // ../.p4deps/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "../.p4deps/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React31 = require_react();
       function formatProdErrorMessage(code) {
@@ -931,9 +931,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js
+  // ../.p4deps/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js"(exports, module) {
+    "../.p4deps/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -957,9 +957,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js
+  // ../.p4deps/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "../.p4deps/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React31 = require_react();
@@ -14503,9 +14503,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js
+  // ../.p4deps/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js"(exports, module) {
+    "../.p4deps/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14529,9 +14529,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js
+  // ../.p4deps/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "../.p4deps/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
@@ -14559,9 +14559,9 @@
     }
   });
 
-  // ../../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js
+  // ../.p4deps/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js"(exports, module) {
+    "../.p4deps/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -32868,6 +32868,44 @@ Animatable.animateTo(target, spring(
       frost: st.frost
     };
     const flavor = DESSERT_FLAVORS[st.variant];
+    const [openMenu, setOpenMenu] = (0, import_react29.useState)(null);
+    const appearance = resolveDessertAppearance(theme, st.material, "control", dessert);
+    const fill = appearance?.syrup ?? theme.surfaceContainerHigh;
+    const chip = (active = false) => ({
+      appearance: "none",
+      WebkitAppearance: "none",
+      fontFamily: "inherit",
+      backgroundColor: active ? theme.primaryContainer : fill,
+      color: active ? theme.onPrimaryContainer : theme.onSurface,
+      border: `1px solid ${theme.outline}`,
+      borderRadius: 12,
+      padding: "4px 10px",
+      fontSize: 12,
+      cursor: "pointer"
+    });
+    const menuBox = (open) => ({
+      position: "absolute",
+      top: "100%",
+      left: 0,
+      zIndex: 20,
+      marginTop: 4,
+      minWidth: 200,
+      maxHeight: 264,
+      overflowY: "auto",
+      padding: 4,
+      backgroundColor: fill,
+      border: `1px solid ${theme.outline}`,
+      borderRadius: 12,
+      boxShadow: "0 8px 24px rgba(0,0,0,0.18)",
+      visibility: open ? "visible" : "hidden"
+    });
+    const optionStyle = (active) => ({
+      ...chip(active),
+      border: "none",
+      display: "block",
+      width: "100%",
+      textAlign: "left"
+    });
     (0, import_react29.useEffect)(() => {
       window.__tasting = {
         setMaterial: (material) => setSt((s) => ({ ...s, material })),
@@ -32892,23 +32930,16 @@ Animatable.animateTo(target, spring(
         state: () => st
       };
     }, [st]);
-    const bar = /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px" }, children: [
+    const bar = /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { "data-tasting-bar": true, style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "10px 12px" }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { style: { fontSize: 13, color: theme.onSurface }, children: [
         "\u8C03\u8BD5\u6761 \xB7 ",
         MODES.map((m) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
           "button",
           {
+            type: "button",
             "data-tasting-mode": m,
             onClick: () => setSt((s) => ({ ...s, material: m })),
-            style: {
-              marginLeft: 6,
-              padding: "3px 9px",
-              borderRadius: 8,
-              border: "1px solid " + theme.outline,
-              background: st.material === m ? theme.primaryContainer : "transparent",
-              color: st.material === m ? theme.onPrimaryContainer : theme.onSurface,
-              cursor: "pointer"
-            },
+            style: { ...chip(st.material === m), marginLeft: 6 },
             children: m
           },
           m
@@ -32917,70 +32948,96 @@ Animatable.animateTo(target, spring(
       /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
         "button",
         {
+          type: "button",
           "data-tasting-dark": true,
           onClick: () => setSt((s) => ({ ...s, dark: !s.dark })),
-          style: {
-            padding: "3px 9px",
-            borderRadius: 8,
-            border: "1px solid " + theme.outline,
-            background: "transparent",
-            color: theme.onSurface,
-            cursor: "pointer"
-          },
+          style: chip(),
           children: st.dark ? "Dark" : "Light"
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
-        "select",
-        {
-          "data-tasting-variant": true,
-          value: st.variant,
-          onChange: (e) => setSt((s) => ({ ...s, variant: e.target.value })),
-          style: {
-            padding: "3px 6px",
-            borderRadius: 8,
-            border: "1px solid " + theme.outline,
-            background: theme.surface,
-            color: theme.onSurface
-          },
-          children: VARIANTS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("option", { value: v, children: [
-            DESSERT_FLAVORS[v].name,
-            DESSERT_FLAVORS[v].paletteOnly ? "\uFF08\u4EC5 palette\uFF09" : ""
-          ] }, v))
-        }
-      ),
-      /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
-        "select",
-        {
-          "data-tasting-wallpaper": true,
-          value: st.wallpaper,
-          onChange: (e) => setSt((s) => ({ ...s, wallpaper: Number(e.target.value) })),
-          style: {
-            padding: "3px 6px",
-            borderRadius: 8,
-            border: "1px solid " + theme.outline,
-            background: theme.surface,
-            color: theme.onSurface
-          },
-          children: WALLPAPERS.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("option", { value: i, children: w.label }, w.id))
-        }
-      ),
-      ["sweetness", "thickness", "frost"].map((k) => /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("label", { style: { fontSize: 12, color: theme.onSurface }, children: [
-        k,
-        " ",
-        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
-          "input",
+      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { "data-tasting-variant": true, style: { position: "relative" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+          "button",
           {
-            "data-tasting-slider": k,
-            type: "range",
-            min: DESSERT_RANGES[k][0],
-            max: DESSERT_RANGES[k][1],
-            step: 0.05,
-            value: st[k],
-            onChange: (e) => setSt((s) => ({ ...s, [k]: Number(e.target.value) }))
+            type: "button",
+            style: chip(),
+            "aria-haspopup": "listbox",
+            onClick: () => setOpenMenu((o) => o === "variant" ? null : "variant"),
+            children: [
+              flavor.name,
+              flavor.paletteOnly ? "\uFF08\u4EC5 palette\uFF09" : "",
+              " \u25BE"
+            ]
           }
-        )
-      ] }, k)),
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { role: "listbox", "aria-label": "HCT \u53E3\u5473", style: menuBox(openMenu === "variant"), children: VARIANTS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+          "button",
+          {
+            type: "button",
+            role: "option",
+            "aria-selected": st.variant === v,
+            "data-tasting-option": v,
+            style: optionStyle(st.variant === v),
+            onClick: () => {
+              setSt((s) => ({ ...s, variant: v }));
+              setOpenMenu(null);
+            },
+            children: [
+              DESSERT_FLAVORS[v].name,
+              DESSERT_FLAVORS[v].paletteOnly ? "\uFF08\u4EC5 palette\uFF09" : ""
+            ]
+          },
+          v
+        )) })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { "data-tasting-wallpaper": true, style: { position: "relative" }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+          "button",
+          {
+            type: "button",
+            style: chip(),
+            "aria-haspopup": "listbox",
+            onClick: () => setOpenMenu((o) => o === "wallpaper" ? null : "wallpaper"),
+            children: [
+              wall.label,
+              " \u25BE"
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { role: "listbox", "aria-label": "\u58C1\u7EB8\u9884\u8BBE", style: menuBox(openMenu === "wallpaper"), children: WALLPAPERS.map((w, i) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+          "button",
+          {
+            type: "button",
+            role: "option",
+            "aria-selected": st.wallpaper === i,
+            "data-tasting-option": w.id,
+            style: optionStyle(st.wallpaper === i),
+            onClick: () => {
+              setSt((s) => ({ ...s, wallpaper: i }));
+              setOpenMenu(null);
+            },
+            children: w.label
+          },
+          w.id
+        )) })
+      ] }),
+      ["sweetness", "thickness", "frost"].map((k) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { "data-tasting-slider": k, style: { width: 168, display: "grid", gridTemplateColumns: "168px" }, children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+        AospExpressiveSliderGlass,
+        {
+          ...bag,
+          theme,
+          accentHex: theme.primary,
+          label: k,
+          value: st[k],
+          min: DESSERT_RANGES[k][0],
+          max: DESSERT_RANGES[k][1],
+          step: 0.05,
+          unit: "",
+          size: "xs",
+          compact: true,
+          onChange: (v) => setSt((s) => ({ ...s, [k]: v }))
+        }
+      ) }, k)),
       /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
         "span",
         {
