@@ -16,7 +16,24 @@
  * 【性能契约 · 严禁降采样】位移图始终按 (w*dpr, h*dpr) 全分辨率烘焙一次，
  * 缓存键含 dpr；省开销靠「一次烘焙 + 同尺寸共享 + 静止零 filter +
  * 仅交互态激活 + 视口裁剪 + filter region 收紧」，绝不缩小位图再放大。
+ *
+ * 【T0 容器级一场】可选 `field` 把多个成员形状在采样前做 smin 平滑并集，
+ * 输出唯一一张位移图（缓存键含组合指纹，LRU 64 不变）；无 field 时热循环
+ * 与 Step 1–3 完全同路径，保证既有产物逐位一致。数学层见 containerField.ts。
  */
+import { fieldFingerprint, fieldGradient, smoothstep } from './containerField';
+
+/** 容器成员形状（坐标与位图同尺度：物理像素）。由 GlassFieldScope 注册 */
+export interface FieldShape { x: number; y: number; w: number; h: number; radius: number }
+
+/** 容器级单一共享位移场：一次合并 pass 供全组 lens 采样，不做吸附/引力状态机 */
+export interface GlassField {
+  members: FieldShape[];
+  /** 反应开始范围（CSS px），不是合并距离阈值 */
+  spacing: number;
+  /** 对应 glassEffectUnion：无视距离归入同一形状 */
+  union: boolean;
+}
 
 export interface GlassGeometry {
   /** 边缘折射带宽度（CSS px），对应 feDisplacementMap scale */
@@ -36,6 +53,8 @@ export interface GlassGeometry {
   refractionScale?: number;
   /** 高光柔和度 / 内阴影扩散（甜品 frost） */
   frostScale?: number;
+  /** 容器级合并场（T0）；未给时烘焙路径与 Step 1–3 逐位一致 */
+  field?: GlassField;
 }
 
 export interface GlassComponentSpec extends GlassGeometry {
@@ -57,7 +76,7 @@ export const GLASS_TIERS: Record<GlassComponentSpec['tier'], GlassGeometry> = {
  * ① 位移图烘焙 —— 全分辨率、一次、可共享
  * ------------------------------------------------------------------------- */
 
-interface BakedMap {
+export interface BakedMap {
   url: string;
   width: number;   // 位图物理像素
   height: number;  // 位图物理像素
@@ -70,9 +89,10 @@ interface BakedMap {
 export const MAP_CACHE_LIMIT = 64;
 const mapCache = new Map<string, BakedMap>();
 
-/** 缓存键含 dpr、全部几何与外观/模式因子：同尺寸不同档位或口味不误共享，绝不含"降采样倍数" */
+/** 缓存键含 dpr、全部几何、外观/模式因子与容器组合指纹：同尺寸不同口味/成员不误共享，绝不含"降采样倍数" */
 function mapKey(w: number, h: number, dpr: number, g: GlassGeometry): string {
-  return [w, h, dpr, g.bezel, g.refraction, g.frost, g.specular, g.radius, g.appearanceKey ?? ''].join('|');
+  return [w, h, dpr, g.bezel, g.refraction, g.frost, g.specular, g.radius,
+    g.appearanceKey ?? '', fieldFingerprint(g.field)].join('|');
 }
 
 /** Map 插入序即 LRU 序：命中刷新到队尾，超限时淘汰队首（纯数据位图，已建 filter 不依赖缓存表） */
@@ -116,6 +136,9 @@ export function bakeDisplacementMap(
 
   const bezelPx = g.bezel * dpr;
   const radiusPx = Math.min(g.radius * dpr, Math.min(pw, ph) / 2);
+  // T0：容器级一场。无 field 时走下面原有单形状热循环（与 Step 1–3 逐位一致）；
+  // 有 field 时全部成员在采样前 smin 求并，颈部由合并场的梯度自然产生。
+  const field = g.field && g.field.members.length ? g.field : undefined;
 
   // 分块烘焙：位图物理尺寸仍严格 = CSS × DPR（零降采样），
   // 只是把 createImageData 的峰值内存从「整幅」压到「64 行」，避免超大面板 OOM。
@@ -126,23 +149,38 @@ export function bakeDisplacementMap(
     const data = img.data;
     for (let py = y0; py < y0 + rows; py++) {
       for (let px = 0; px < pw; px++) {
-        // rounded-rect 有符号距离（内部为负）
-        const qx = Math.max(Math.abs(px - pw / 2) - (pw / 2 - radiusPx), 0);
-        const qy = Math.max(Math.abs(py - ph / 2) - (ph / 2 - radiusPx), 0);
-        const qlen = Math.sqrt(qx * qx + qy * qy);
-        const dist = qlen - radiusPx;
         let nx = 0;
         let ny = 0;
         let amp = 0;
-        if (dist < 0 && dist > -bezelPx) {
-          // 边缘带内：入射角随深度线性增大，折射偏折按 sin 关系压缩
-          const depth = -dist / bezelPx;          // 0(最外) → 1(最内)
-          const sinI = 1 - depth;
-          const sinT = Math.min(0.99, sinI / 1.5); // 空气→玻璃近似 n=1.5
-          amp = (Math.sqrt(1 - sinT * sinT) - Math.sqrt(1 - sinI * sinI)) * g.refraction * dpr;
-          const len = qlen || 1;
-          nx = ((px - pw / 2) >= 0 ? 1 : -1) * (qx / len);
-          ny = ((py - ph / 2) >= 0 ? 1 : -1) * (qy / len);
+        if (field) {
+          // 宽 epsilon 中心差分：避开中轴 1px 零折射线；法线即合并场的梯度
+          const q = fieldGradient(px, py, field, bezelPx);
+          if (q.dist < 0 && q.dist > -bezelPx) {
+            const depth = -q.dist / bezelPx;        // 0(最外) → 1(最内)
+            const sinI = 1 - depth;
+            const sinT = Math.min(0.99, sinI / 1.5);
+            amp = (Math.sqrt(1 - sinT * sinT) - Math.sqrt(1 - sinI * sinI)) * g.refraction * dpr;
+            // C1 淡出：内四分之一带内平滑归零，与平坦内部相接处不撕出可见环
+            amp *= smoothstep(1.0, 0.75, depth);
+            nx = q.nx;
+            ny = q.ny;
+          }
+        } else {
+          // rounded-rect 有符号距离（内部为负）—— Step 1–3 原路径，逐位保留
+          const qx = Math.max(Math.abs(px - pw / 2) - (pw / 2 - radiusPx), 0);
+          const qy = Math.max(Math.abs(py - ph / 2) - (ph / 2 - radiusPx), 0);
+          const qlen = Math.sqrt(qx * qx + qy * qy);
+          const dist = qlen - radiusPx;
+          if (dist < 0 && dist > -bezelPx) {
+            // 边缘带内：入射角随深度线性增大，折射偏折按 sin 关系压缩
+            const depth = -dist / bezelPx;          // 0(最外) → 1(最内)
+            const sinI = 1 - depth;
+            const sinT = Math.min(0.99, sinI / 1.5); // 空气→玻璃近似 n=1.5
+            amp = (Math.sqrt(1 - sinT * sinT) - Math.sqrt(1 - sinI * sinI)) * g.refraction * dpr;
+            const len = qlen || 1;
+            nx = ((px - pw / 2) >= 0 ? 1 : -1) * (qx / len);
+            ny = ((py - ph / 2) >= 0 ? 1 : -1) * (qy / len);
+          }
         }
         const i = ((py - y0) * pw + px) * 4;
         data[i] = Math.max(0, Math.min(255, 128 + nx * amp * 127 / Math.max(1, bezelPx)));
@@ -273,6 +311,44 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
   defs.appendChild(node);
   baseScales.set(id, scale);
   filterRegistry.set(key, { id, node, refs: 1 });
+  return id;
+}
+
+/**
+ * T0 容器树重绑：只改既有 <filter> 的 feImage href / 尺寸与 blur / scale，
+ * 绝不新建节点、绝不重复 canvas 烘焙。组合指纹变化（成员移动后重注册）走这里，
+ * 因此 <filter> DOM 节点数不随主题/组合切换次数增长。
+ */
+export function rebindGlassFilter(id: string, map: BakedMap, g: GlassGeometry): boolean {
+  if (!id || !map.url || typeof document === 'undefined') return false;
+  const filter = document.getElementById(id);
+  const img = filter?.querySelector('feImage');
+  if (!img) return false;
+  img.setAttribute('href', map.url);
+  img.setAttribute('width', String(map.cssWidth));
+  img.setAttribute('height', String(map.cssHeight));
+  const blur = filter?.querySelector('feGaussianBlur');
+  if (blur) blur.setAttribute('stdDeviation', String(g.frost * 2));
+  setFilterScale(id, g.refraction * (g.refractionScale ?? 1));
+  baseScales.set(id, g.refraction * (g.refractionScale ?? 1));
+  return true;
+}
+
+/** 容器级唯一 filter：一个容器一棵树，成员共享；组合变化只重绑不新建 */
+export function ensureContainerFilter(g: GlassGeometry, map: BakedMap): string {
+  const scale = g.refraction * (g.refractionScale ?? 1);
+  const key = ['field', g.bezel, g.refraction, g.frost, g.specular, g.appearanceKey ?? ''].join('|');
+  const hit = filterRegistry.get(key);
+  if (hit) { rebindGlassFilter(hit.id, map, g); return hit.id; }
+  const root = registryRoot();
+  if (!root || !map.url) return '';
+  const defs = root.querySelector('defs');
+  if (!defs) return '';
+  const id = `md3e-glass-field-${++seq}`;
+  const node = buildFilterTree(id, map, g, scale);
+  defs.appendChild(node);
+  baseScales.set(id, scale);
+  filterRegistry.set(key, { id, node, refs: 1 });   // 容器独占引用，成员不另行注册
   return id;
 }
 
@@ -503,6 +579,9 @@ export function glassSurfaceStyle(
     backgroundColor: look.mode === 'matte' ? 'transparent'
       : look.mode === 'dessert' && look.syrup ? look.syrup
       : `rgba(255,255,255,${(spec.frost * 0.05).toFixed(3)})`,
+    // T3 速度形变：只作用于玻璃覆盖层（兄弟层），组件本体 padding-box 几何 0px 偏移；
+    // 变量由 motionWarp 命令式写入，静止态全部缺省 → 变换退化为 identity 且无 rAF。
+    transform: 'scale(var(--md3e-warp-sx, 1), var(--md3e-warp-sy, 1)) skew(var(--md3e-warp-skew, 0deg))',
     transition: 'backdrop-filter 140ms linear',
   };
   const active: GlassCSSVars = {};

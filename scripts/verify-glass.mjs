@@ -22,6 +22,10 @@ const idx = read('drop-in/index.ts');
 const README = read('drop-in/README.md');
 const dessert = read('drop-in/glass/dessertTheme.ts');
 const spring = read('drop-in/glass/opticsSpring.ts');
+const fieldMath = read('drop-in/glass/containerField.ts');
+const fieldScope = read('drop-in/glass/GlassFieldScope.tsx');
+const warp = read('drop-in/glass/motionWarp.ts');
+const glassIdx = read('drop-in/glass/index.ts');
 
 // ① 逐组件覆盖：26 条规格 ↔ 26 个 Glass 导出
 const specNames = [...specs.matchAll(/spec\('([^']+)'/g)].map((m) => m[1]);
@@ -48,7 +52,9 @@ ok(README.includes('glass-lab'), 'drop-in README 已标注分支增量');
 // ③ 严禁降采样（用户明确要求）
 const forbidden = ['downsample', 'downScale', 'scale(0.', '* 0.5)', 'quality', 'lowRes', 'renderScale'];
 const all = [kernel, hoc, scope, specs, wrapped, dessert, spring].join('\n');
-const codeOnly = all.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+const clean = (x) => x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+const codeOnly = clean(all);
+const codeAll = clean([all, fieldMath, fieldScope, warp].join('\n'));
 for (const f of forbidden) ok(!all.toLowerCase().includes(f.toLowerCase()), '无降采样手法：' + f);
 ok(/bakeDisplacementMap\(rect\.width, rect\.height, dpr, spec\)/.test(hoc), '按真实 CSS 尺寸 × DPR 烘焙');
 ok(/const dpr = window\.devicePixelRatio \|\| 1;/.test(hoc) && !/Math\.min\([^)]*devicePixelRatio/.test(hoc),
@@ -185,6 +191,51 @@ ok(/\.\.\/liquid-glass-lab\//.test(pg) && /id="unified"/.test(pg) && /data-pages
 ok(/红线审计|色散|@\/ 别名|循环依赖/.test(read(UL + 'README.md')),
   '合并说明含红线审计与修复记录（诚实标注冲突）');
 ok(/scripts\/unified-lab\/build\.cjs/.test(read('docs/GLASS-LAB.md')), '文档记录合并口径');
+
+// ⑩ Step 4 · 择优整合（容器级单一共享位移场 / 颈部融合 / 速度形变）
+ok(existsSync(join(ROOT, 'drop-in/glass/containerField.ts')) &&
+   existsSync(join(ROOT, 'drop-in/glass/GlassFieldScope.tsx')) &&
+   existsSync(join(ROOT, 'drop-in/glass/motionWarp.ts')), 'Step 4 三新模块齐备');
+for (const f of ['export function smin', 'export function sdfRoundedRect', 'export function mergedSdf',
+                 'export function fieldGradient', 'export function smoothstep', 'export function fieldFingerprint',
+                 'export function fieldBlendK']) {
+  ok(f.split(' ').slice(2).every((_, i) => true) && fieldMath.includes(f), '数学层导出：' + f.slice(17));
+}
+ok(/IQ polynomial smooth minimum/.test(fieldMath) && /k = 2 × spacing|field.spacing \* 2/.test(fieldMath),
+  'smin 平滑并集与 k = 2×spacing（C 层标注）');
+ok(/clamp\(bezelPx \* 0\.3, 1, 16\)|Math.max\(1, Math.min\(16, bezelPx \* 0\.3\)\)/.test(fieldMath),
+  '宽 epsilon 中心差分（避开中轴 1px 零折射线）');
+ok(/smoothstep\(1\.0, 0\.75, depth\)/.test(kernel) && /C1 淡出/.test(kernel),
+  '合并场与平坦内部 C1 淡出，不撕出可见环');
+ok(!/attract|magnetic|snap|pullToward|gravity/i.test(clean(fieldMath)) &&
+   /不做吸附\/引力状态机|不建邻居吸引位移弹簧/.test(fieldMath + fieldScope),
+  '不做吸附/引力状态机（诚实口径）');
+ok(/paths start to blend/.test(fieldScope), 'A 层官方措辞标注（非 metaball/gooey）');
+ok(/fieldFingerprint\(g\.field\)/.test(kernel), '组合指纹纳入位移图缓存键（LRU 64 不变）');
+ok(/export function ensureContainerFilter/.test(kernel) && /export function rebindGlassFilter/.test(kernel),
+  '容器级唯一 filter 树 + 只重绑不新建');
+ok(/refs: 1/.test(kernel) && /容器独占引用/.test(kernel), '容器树引用独占，成员不重复注册');
+ok(/FIELD_MEMBER_CAP/.test(fieldMath) && /与活动透镜数分开计数|活动透镜数分开计数/.test(fieldMath),
+  '融合组成员数与活动透镜数分开计数');
+ok(/data-md3e-glass-field-k/.test(fieldScope) && /spacing \* 2/.test(fieldScope),
+  '--lq-merge-k 语义（k = 2×spacing）可观测');
+ok(/useGlassFieldActions/.test(hoc) && /useGlassFieldState/.test(hoc) && /inField/.test(hoc),
+  'HOC 接入容器场（成员共享唯一 filterId/位图）');
+ok(/syncMembers/.test(hoc) && /松手后重建合并场，非每帧/.test(hoc),
+  '拖拽冻结合并场、松手重注册（每帧不 setState）');
+ok(/createMotionWarp/.test(hoc) && /setProperty\('--md3e-warp-/.test(warp) && !/setState/.test(clean(warp)),
+  '速度形变命令式写 CSS 变量，绝不 setState');
+ok(/M3_SPRING_EXPRESSIVE_FAST/.test(warp) && /stepSpring/.test(warp), '形变只读复用 A 层弹簧');
+ok(/收敛即停|一个字节都不再写/.test(warp) && /clear\(\)/.test(warp), '收敛立即停 rAF 且清空变量');
+ok(/prefersReducedMotion\(\)/.test(warp), '减弱动态时形变层 no-op');
+ok(/var\(--md3e-warp-sx, 1\)/.test(kernel) && /只作用于玻璃覆盖层/.test(kernel),
+  '形变施加在覆盖层：组件本体 padding-box 几何 0px 偏移');
+ok(!/linear-gradient|radial-gradient|conic-gradient/.test(codeAll), 'Step 4 仍为零 CSS 渐变');
+ok(!/dispersion/i.test(codeAll), 'Step 4 仍为零色散默认');
+ok(glassIdx.includes("export * from './containerField'") &&
+   glassIdx.includes("export * from './GlassFieldScope'") &&
+   glassIdx.includes("export * from './motionWarp'"), '玻璃层聚合导出含三新模块');
+ok(/D 层 Web 光学材质增强/.test(fieldMath) && /不是 AOSP/.test(fieldMath), 'Step 4 D 层诚实标注');
 
 // ⑥ 文档齐备
 ok(existsSync(join(ROOT, 'docs/GLASS-LAB.md')), '分支规整化文档存在');

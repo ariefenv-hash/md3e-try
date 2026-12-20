@@ -49,6 +49,8 @@ import {
   type GlassSurfaceLook,
 } from './liquidGlassKernel';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
+import { useGlassFieldActions, useGlassFieldState } from './GlassFieldScope';
+import { createMotionWarp, type MotionWarpHandle } from './motionWarp';
 
 export interface GlassifiedProps {
   /** 显式关闭该实例的玻璃（等同 matte，用于 A/B 对照或性能兜底） */
@@ -73,6 +75,10 @@ export function withLiquidGlass<P extends object>(
   const Wrapped: React.FC<P & GlassifiedProps> = (props) => {
     const { glassOff, glassSpec, glassMaterial, glassTheme, glassDessert, ...rest } = props as P & GlassifiedProps;
     const scope = useLiquidGlassScope();
+    // T0：容器级单一共享位移场。处于 GlassFieldScope 内时，成员不再各自建树，
+    // 只读容器下发的唯一 filterId / 位图；拖拽期间冻结合并场、只做速度形变。
+    const fieldActions = useGlassFieldActions();
+    const fieldState = useGlassFieldState();
     const theme = glassTheme ?? scope.theme;
     const opts = { ...(scope.dessert ?? {}), ...(glassDessert ?? {}) } as Partial<DessertOptions>;
     const clamped = clampDessertOptions(opts);
@@ -83,6 +89,7 @@ export function withLiquidGlass<P extends object>(
     // 甜品模式缺主题令牌时诚实回落到中性液态玻璃，绝不硬编码糖果色
     if (mode === 'dessert' && !theme) mode = 'liquid';
 
+    const inField = Boolean(fieldState && mode !== 'matte');
     const appearance = resolveDessertAppearance(theme, mode, baseSpec.tier, clamped);
     const spec: GlassComponentSpec = {
       ...baseSpec,
@@ -108,10 +115,13 @@ export function withLiquidGlass<P extends object>(
     const [active, setActive] = useState(false);
     const [ready, setReady] = useState(false);
     const [slotId, setSlotId] = useState('');
+    const layerRef = useRef<HTMLDivElement | null>(null);
+    const warpRef = useRef<MotionWarpHandle | null>(null);
 
     // ① 尺寸测量 → 全分辨率烘焙 → 共享 filter（idle 预烘焙，不占交互关键路径）
     useEffect(() => {
       if (mode === 'matte') return;              // 零滤镜零染色，原貌对照
+      if (inField) return;                       // 容器内由容器场统一供图
       const host = hostRef.current;
       if (!host) return;
       let cancelled = false;
@@ -142,12 +152,42 @@ export function withLiquidGlass<P extends object>(
         springRef.current?.stop();
         springRef.current = null;
         if (slotIdRef.current) { releaseSpringSlot(slotIdRef.current); slotIdRef.current = ''; }
-        if (filterRef.current) { releaseGlassFilter(filterRef.current); filterRef.current = ''; }
+        if (!inField && filterRef.current) { releaseGlassFilter(filterRef.current); filterRef.current = ''; }
         releaseLens(tokenRef.current);
         setReady(false);
       };
-    }, [mode, spec.appearanceKey, spec.bezel, spec.refraction, spec.frost, spec.specular,
+    }, [mode, inField, spec.appearanceKey, spec.bezel, spec.refraction, spec.frost, spec.specular,
         spec.radius, spec.refractionScale, spec.frostScale]);
+
+    // ①-b 容器级共享场：注册成员 + 只读容器下发的唯一 filterId / 位图（非每帧）
+    useEffect(() => {
+      if (!inField) return;
+      const host = hostRef.current;
+      const layer = layerRef.current;
+      if (!host) return;
+      warpRef.current = createMotionWarp(layer);
+      fieldActions.registerMember(tokenRef.current, host);
+      return () => {
+        fieldActions.unregisterMember(tokenRef.current);
+        warpRef.current?.stop();
+        warpRef.current = null;
+        springRef.current?.stop();
+        springRef.current = null;
+        if (slotIdRef.current) { releaseSpringSlot(slotIdRef.current); slotIdRef.current = ''; }
+        releaseLens(tokenRef.current);   // 容器树为容器独占引用，成员不释放
+        setReady(false);
+      };
+    }, [inField, fieldActions]);
+
+    useEffect(() => {
+      if (!inField || !fieldState?.filterId || !fieldState.map) return;
+      filterRef.current = fieldState.filterId;
+      mapRef.current = fieldState.map;
+      springRef.current = createOpticalSpring(filterRef.current,
+        spec.refraction * (spec.refractionScale ?? 1));
+      setReady(true);
+    }, [inField, fieldState?.filterId, fieldState?.map?.url,
+        spec.refraction, spec.refractionScale]);
 
     // ② 视口裁剪：离屏只卸引用，不缩小或重建位图
     useEffect(() => {
@@ -210,6 +250,8 @@ export function withLiquidGlass<P extends object>(
 
     const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const release = useCallback(() => {
+      warpRef.current?.settle();
+      if (inField) fieldActions.syncMembers();  // 松手后重建合并场，非每帧
       const spring = springRef.current;
       if (spring && mode !== 'matte' && slotIdRef.current) {
         spring.release(finishRelease);         // settle 后归还槽位并释放 lens
@@ -217,7 +259,7 @@ export function withLiquidGlass<P extends object>(
         if (releaseTimer.current) clearTimeout(releaseTimer.current);
         releaseTimer.current = setTimeout(() => { spring.stop(); finishRelease(); }, 700);
       } else finishRelease();
-    }, [mode, finishRelease]);
+    }, [mode, finishRelease, inField, fieldActions]);
 
     const style = glassSurfaceStyle(spec, slotId || filterRef.current, look);
 
@@ -235,6 +277,7 @@ export function withLiquidGlass<P extends object>(
         style={style.host}
         onPointerEnter={enter}
         onPointerDown={press}
+        onPointerMove={(e) => warpRef.current?.sample(e.clientX, e.clientY, e.timeStamp)}
         onFocusCapture={enter}
         onPointerLeave={release}
         onPointerUp={release}
@@ -243,6 +286,7 @@ export function withLiquidGlass<P extends object>(
       >
         <Component {...(rest as P)} />
         <div
+          ref={layerRef}
           aria-hidden="true"
           data-md3e-glass-layer={active ? 'refracting' : 'resting'}
           style={{ ...style.layer.rest, ...(active ? style.layer.active : {}) }}

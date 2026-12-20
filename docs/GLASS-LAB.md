@@ -421,3 +421,75 @@ CSS 10 处 `url(/fonts/…)` → `url(../fonts/…)`；`index.html` 的 `/assets
 
 **诚实留口**：该线含色散与径向渐变、依赖构建期 npm 包，不代表本分支 D 层红线口径，
 仅作视觉对照与独立展示；CSS 为 Tailwind 编译副本，主站重构样式需同步刷新；真机与跨引擎未验证。
+
+---
+
+# 11. Step 4：择优整合（容器级单一共享位移场 / 颈部融合 / 速度形变）
+
+基线 `glass-lab @ aa8d744`。按「先分解后执行」的 T0–T4 顺序落地，用户明确裁决
+**不做吸附态状态机**：官方只有 `paths start to blend` / `merge the shapes` /
+`morph apart or together`，未找到 pull / snap / attract / magnetic；真机液滴感来自
+共享距离场平滑并集后间隙里长出颈部（视觉重心内移），几何位置不变。故把「离散
+状态机」换成「连续场」，不建邻居吸引弹簧与碰撞/抖动仲裁。
+
+## 11.1 交叉选用结果
+
+| 来源（证据层） | 借了什么 | 没搬什么 |
+| --- | --- | --- |
+| `samasante/liquid-glass` MIT ★707（C） | `useLensWobble` 速度形变语义、motion value 命令式写入、`BROWSERS.md` 三模式分流语义、WebKit cache-busting 思路 | 包形态 / React peer / 默认色散与 sheen、glow |
+| `iyinchao/liquid-glass-studio` MIT ★904（C） | `sdf.glsl` 的 IQ polynomial `smin`、宽 epsilon 中心差分梯度、Spring 形状参数 | WebGL2/WebGPU 全屏画布、默认色散、React/Leva/pnpm |
+| `LiquidGlassAvaloniaUI` MIT ★158（C） | 融合组成员上限（8）与活动透镜数分开计数、静止零 active shader、一屏一份 backdrop | SKSL/Skia 管线、私有着色器数值 |
+| `gentpan/liquidglass` / dindbOS 适配器（C） | 移动只移 filter region、预算/静默期/降档四件套（记为下一轮工程纪律） | 整包与组件语义 |
+| `liquid-glass-optical-spec`（C，文档站） | C1 `smoothstep` 淡出、`k = 2×spacing` | — |
+| Apple `GlassEffectContainer`（A） | `spacing` 是反应开始范围、`union` 语义、静止融合不等式判据 | 无（只作语义对齐，不冒充官方数值） |
+
+## 11.2 落地拆解
+
+- **T0 材质真源收敛**：`containerField.ts`（纯计算：smin / 精确圆角矩形 SDF /
+  宽 epsilon 梯度 / C1 淡出 / 组合指纹）＋ `GlassFieldScope.tsx`（一个容器一棵树、
+  成员注册与 idle 重建、组合变化只 `rebindGlassFilter` 重绑 href 不新建节点）＋
+  `liquidGlassKernel.ts` 最小扩 `field` / `ensureContainerFilter` / `rebindGlassFilter`
+  与缓存键组合指纹。**无 field 时热循环与 Step 1–3 完全同路径**，既有产物逐位一致。
+- **T1 静止态正确性**：容器暴露 `data-md3e-glass-field-k`（`k = 2×spacing`）、
+  `spacing` / `union` / 成员数；甜度/厚度/霜度自定 dial 与 `cmf` 仅 palette 标注原样保留。
+- **T2 按压力学**：沿用既有 `opticsSpring` + 上限 3 槽位池，本轮未改；并发隔离由 E 组复验。
+- **T3 速度形变**：`motionWarp.ts`，Pointer 速度矢量 → squash/stretch/skew，rAF 只写
+  `--md3e-warp-*` 到玻璃覆盖层（组件本体 padding-box 几何 0px 偏移）；收敛即停并
+  清空变量；`prefers-reduced-motion` 整层 no-op。
+- **T4 融合颈部**：成员 SDF 在采样前一次 `smin` 求并，颈部是合并场梯度的副产品；
+  不手绘、不关键帧、无吸附状态机；`FIELD_MEMBER_CAP=8` 与 `activeLensCap=3` 分开计数。
+
+改动仅限 `drop-in/glass/`（3 新 + 4 最小扩展）与 `scripts/` 独立测试资产；
+**43 个原有 `drop-in/` 文件逐字节 0 差异**，`drop-in/index.ts` 聚合口径未动。
+
+## 11.3 验证数字
+
+| 项 | 结果 |
+| --- | --- |
+| 分支闸门 | **121 项全绿**（92 原有 + 29 新增） |
+| `drop-in/verify.mjs` | 54 文件 / 209 相对 import / 40 聚合导出 / 0 悬空·别名·孤岛 |
+| `tsc --noEmit --strict` | **0 错** |
+| Step 4 真 Chrome | **43 通过 / 0 失败** |
+| 回归 | Step 2 运行时 **234/0**、Step 3 运行时 **48/0** |
+| 容器 | 5 成员共享唯一 `filterId`；静止 `backdrop-filter` = 0；`filterDom` 1 ≤ 7；缓存 1→3→5 ≤ 64 |
+| 颈部可证伪 | 大间隙 `+30.00` 不闭合 / 小间隙 `-13.00` 闭合；`k=2×spacing`=60/80；C1 淡出生效 |
+| 组合变化 | 新位图 + 原容器树不变（只重绑 href）、filter DOM 不增长 |
+| 并发按压 | 2 个不同槽位、忙碌槽位 2 ≤ 3、松手 100% 释放 |
+| 几何 | matte vs dessert delta **严格 0px**（含核心节点与 border/padding） |
+| 26 同屏 | 静止活跃滤镜 0、lens ≤3、`filterDom` ≤7、缓存 ≤64 |
+| 触控 390×844 DPR=3 | 双指 + `pointercancel` 全释放；PNG 头严格 `CSS × DPR` |
+
+## 11.4 诚实留口
+
+1. **三模式分流未实装引擎**：samasante 的 DOM / `refract={node}` / `src|draw` 分流、
+   Safari/Firefox 背景副本逐帧成本只作语义与决策表记录；本轮跨引擎仍为 Chromium
+   强制分支模拟，`webkit` / `firefox` 内核未安装、未真机实跑。
+2. **纯 SVG `feDisplacementMap` 下 smin 的可承受度未实测**：成员一动整图失效，
+   本轮以「拖拽冻结合并场 + 松手重注册」规避；重建频率、LRU 组合指纹命中率、
+   C1 系数与闭合间隙比例须逐版本真机标定。
+3. `--md3e-warp-edge`（边缘折射增厚）变量已产出，尚未接入 `feDisplacementMap` 的
+   scale 通道；当前只消费 sx/sy/skew 三变量，避免与槽位弹簧 +20% 脉冲重复建模。
+4. iOS Safari / Android Chrome 真触控手感、折叠屏/刘海/手势导航、26 同屏 React
+   首次提交长任务（>50ms 来自原组件，非玻璃烘焙）仍需真机与上层渐进挂载评估。
+5. `spacing` 默认值 40、`k=2×spacing`、成员上限 8、宽 epsilon `clamp(bezel×0.3,1,16)`
+   均为 C 层实现假设，不是 Apple 官方数值；全部标为 D 层 Web 光学材质增强。

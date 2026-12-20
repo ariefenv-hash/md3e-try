@@ -12,3 +12,7 @@ export * from './withLiquidGlass';
 export * from './wrapped';
 export * from './dessertTheme';
 export * from './opticsSpring';
+// Step 4（择优整合）：容器级单一共享位移场 / 颈部融合 / 速度形变
+export * from './containerField';
+export * from './GlassFieldScope';
+export * from './motionWarp';
