@@ -19,14 +19,14 @@ function bundle() {
   fs.mkdirSync(OUT, { recursive: true });
   fs.mkdirSync(SHOTS, { recursive: true });
   execFileSync(ESBUILD, [
-    path.join(ROOT, 'scripts/dessert-tasting/entry.tsx'),
+    path.join(ROOT, 'scripts/dessert-tasting/main.tsx'),
     '--bundle', '--format=iife', '--jsx=automatic',
     `--outfile=${OUT}/bundle.js`, '--loader:.tsx=tsx',
     '--define:process.env.NODE_ENV="production"',
   ], { stdio: 'pipe' });
   fs.writeFileSync(path.join(OUT, 'index.html'),
     fs.readFileSync(path.join(ROOT, 'scripts/dessert-tasting/index.html'), 'utf8')
-      .replace('./entry.tsx', './bundle.js'));
+      .replace('./main.tsx', './bundle.js'));
 }
 
 const server = http.createServer((req, res) => {

@@ -10,7 +10,6 @@
  * 零渐变（壁纸与糖浆底均为纯色/半透明 rgba 或 color-mix 派生）、零降采样、零 npm 运行时依赖。
  */
 import React, { useEffect, useMemo, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import { buildM3Theme, hexToRgbaWave, type M3ThemeTokens, type ThemeVariant } from '../../drop-in/aosp/dynamicColor';
 import { DEFAULT_LAB_CONFIG } from '../../drop-in/components/InteractiveLab';
 import { LiquidGlassScope } from '../../drop-in/glass/LiquidGlassScope';
@@ -82,7 +81,8 @@ function props(theme: M3ThemeTokens, dark: boolean) {
   };
 }
 
-function App() {
+/** 试吃台主体：既供本地 Vite dev/build 独立挂载，也供 glass-pages 原版布局壳复用 */
+export function TastingApp() {
   const [st, setSt] = useState<TastingState>(DEFAULT_TASTING);
   const theme = useMemo(() => buildM3Theme(SEED, st.variant, st.dark), [st.variant, st.dark]);
   const bag = useMemo(() => props(theme, st.dark), [theme, st.dark]);
@@ -184,4 +184,3 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);

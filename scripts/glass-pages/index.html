@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Glass Lab · 甜品玻璃实验室（glass-lab 分支）</title>
+    <meta
+      name="description"
+      content="glass-lab 分支展示页：三态液态/甜品玻璃、10 种 HCT 口味、弹簧驱动光学与 26 组件压测。D 层 Web 光学材质增强，非 AOSP 源码真值。"
+    />
+    <meta name="keywords" content="Liquid Glass, Dessert Glass, Material Design 3, Expressive, HCT, glass-lab" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0B0B10" />
+    <!-- 与原版同站的字体 / 图标资源，一律相对 URL（部署在 /md3e-try/glass-lab/ 下） -->
+    <link rel="icon" href="../favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+    <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" sizes="180x180" />
+    <link rel="preconnect" href="https://fontsapi.zeoseven.com" />
+    <link rel="stylesheet" href="https://fontsapi.zeoseven.com/414/main/result.css" />
+    <link rel="stylesheet" href="https://fontsapi.zeoseven.com/415/main/result.css" />
+    <link rel="stylesheet" href="https://fontsapi.zeoseven.com/285/main/result.css" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/misans@5.0.0/lib/Normal/MiSansVF.min.css" />
+    <link rel="preload" href="../fonts/GoogleSansFlex.ttf" as="font" type="font/ttf" crossorigin />
+    <style>@font-face{font-family:Google Sans Flex;src:url(../fonts/GoogleSansFlex.ttf)format("truetype-variations"),url(../fonts/GoogleSansFlex.ttf)format("truetype");font-weight:1 1000;font-stretch:25% 151%;font-style:normal;font-optical-sizing:auto;font-display:swap}@font-face{font-family:Roboto Flex;src:url(../fonts/roboto-flex.ttf)format("truetype-variations"),url(../fonts/roboto-flex.ttf)format("truetype");font-weight:100 1000;font-stretch:25% 151%;font-optical-sizing:auto;font-style:normal;font-display:swap}@font-face{font-family:Recursive;src:url(../fonts/recursive.ttf)format("truetype-variations"),url(../fonts/recursive.ttf)format("truetype");font-weight:300 1000;font-optical-sizing:auto;font-style:normal;font-display:swap}@font-face{font-family:Fraunces;src:url(../fonts/fraunces.ttf)format("truetype-variations"),url(../fonts/fraunces.ttf)format("truetype");font-weight:100 900;font-style:normal;font-display:swap}@font-face{font-family:Resource Han Rounded CN VF;src:url(../fonts/ResourceHanRoundedCN-VF-Subset.woff2)format("woff2-variations"),url(../fonts/ResourceHanRoundedCN-VF-Subset.woff2)format("woff2");font-weight:200 900;font-style:normal;font-display:swap}</style>
+    <!-- 原版 Tailwind v4 编译产物的同站副本：布局类名 1:1 复用，零改写零重复样式 -->
+    <link rel="stylesheet" href="./assets/index-DQSsSasI.css" />
+    <!-- 试吃台嵌入外层布局后的唯一微调：背景副本由 fixed 改 absolute，
+         只铺满试吃台容器，不越过顶栏 / hero 区（布局与原版同构） -->
+    <style>#tasting #md3e-glass-backdrop { position: absolute !important; }</style>
+  </head>
+  <body class="antialiased bg-background text-foreground">
+    <div id="root"></div>
+    <script type="module" src="./assets/glass-pages.js"></script>
+  </body>
+</html>

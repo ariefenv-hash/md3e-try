@@ -347,3 +347,33 @@ B 刚按下）会把 `feDisplacementMap.scale` 互相踩踏。
 4. 26 同屏时 4 条 >50ms 长任务（原组件 React 提交）是否需在上层做渐进挂载；
 5. 槽位池同规格重绑 `feImage` 时，Safari 按 filter id 缓存要换新 id 的已知行为
    （LiquiKit GLASS.md `Cross-browser notes`）尚未在真内核验证。
+
+---
+
+# 9. 附页：Glass Lab Pages（按原版 UI 布局稍改）
+
+用户追加需求「再配一个 pages，按照原版 UI 布局稍微改一下」。做法：
+
+- **布局 1:1 沿用原版 `src/components/ripple/App.tsx` 的 Top Bar Contract**：sticky 顶栏三区
+  （wordmark / 简洁单行导航 / 1 个深色模式 action）、`main.mx-auto.max-w-7xl.px-6.py-10.space-y-16`、
+  hero 区、表格区、footer 四栏；样式复用原版 Tailwind v4 编译产物的**同站副本**，零重复样式。
+- **只做「稍微改一下」**：文案与导航换成玻璃实验室口径；顶栏去掉 `backdrop-blur-md`
+  （贴合玻璃层静止零 `backdrop-filter` 契约，改 `bg-white/90 dark:bg-slate-950/90`）；
+  主区 `#tasting` 直接嵌入 `scripts/dessert-tasting` 的 `TastingApp`（调试条同源）。
+  页面级一条 `<style>` 把试吃台背景副本由 `fixed` 改 `absolute`，避免铺满视口盖住 hero。
+- **部署**：现有 Pages 站点新增子路径 `glass-lab/`，**gh-pages 原有文件零改写**，
+  仅在 gh-pages 分支新增 3 个文件（`index.html` + `assets/glass-pages.js` + CSS 副本）。
+  地址：`https://ariefenv-hash.github.io/md3e-try/glass-lab/`
+- **源码资产**（glass-lab 分支 `scripts/glass-pages/`）：`entry.tsx`、`index.html`、
+  `build.cjs`、`verify.cjs`、`README.md`；构建输出到 gh-pages 工作树的新目录。
+  为此把试吃台自挂载拆到 `main.tsx`，`entry.tsx` 仅导出 `TastingApp` 供复用，
+  `capture-tasting.cjs` 与 `index.html` 同步指向 `main.tsx`（**14 张截图矩阵回归通过**）。
+
+**本地真 Chrome 验证**：顶栏 / wordmark / 5 条导航 / `max-w-7xl` 主区 / hero / 4 栏 footer 结构齐备；
+试吃台 3 态 + 10 口味 + 3 滑块可用；深色按钮与试吃台明暗同步；静止活跃
+`backdrop-filter` = 0、`<filter>` 6 ≤ 7、JS 错误 0。闸门 85 项、`verify.mjs`、`tsc`、
+截图矩阵、试吃台 `vite build` 全部回归通过。
+
+**诚实留口**：CSS 副本与主站 hash 产物同源，主站若重构样式需同步刷新副本；
+字体 / 图标仍走主站 `../fonts`、`../icons` 相对路径；CDN 字体与主站一致（受限网络下
+会回落系统字体，不影响布局与玻璃功能）。
