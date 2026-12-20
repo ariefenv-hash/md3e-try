@@ -105,13 +105,14 @@ export function bakeDisplacementMap(
   const hit = mapCache.get(key);
   if (hit) { touchMap(key, hit); return hit; }
 
+  const bakeStart = (typeof performance !== 'undefined' ? performance.now() : 0);
   const pw = Math.max(1, Math.round(w * dpr));
   const ph = Math.max(1, Math.round(h * dpr));
   const canvas = document.createElement('canvas');
   canvas.width = pw;
   canvas.height = ph;
   const ctx = canvas.getContext('2d');
-  if (!ctx) return { url: '', width: pw, height: ph, cssWidth: w, cssHeight: h, dpr };
+  if (!ctx) { pushBakeTiming(performance.now() - bakeStart); return { url: '', width: pw, height: ph, cssWidth: w, cssHeight: h, dpr }; }
 
   const bezelPx = g.bezel * dpr;
   const radiusPx = Math.min(g.radius * dpr, Math.min(pw, ph) / 2);
@@ -128,7 +129,8 @@ export function bakeDisplacementMap(
         // rounded-rect 有符号距离（内部为负）
         const qx = Math.max(Math.abs(px - pw / 2) - (pw / 2 - radiusPx), 0);
         const qy = Math.max(Math.abs(py - ph / 2) - (ph / 2 - radiusPx), 0);
-        const dist = Math.hypot(qx, qy) - radiusPx;
+        const qlen = Math.sqrt(qx * qx + qy * qy);
+        const dist = qlen - radiusPx;
         let nx = 0;
         let ny = 0;
         let amp = 0;
@@ -138,7 +140,7 @@ export function bakeDisplacementMap(
           const sinI = 1 - depth;
           const sinT = Math.min(0.99, sinI / 1.5); // 空气→玻璃近似 n=1.5
           amp = (Math.sqrt(1 - sinT * sinT) - Math.sqrt(1 - sinI * sinI)) * g.refraction * dpr;
-          const len = Math.hypot(qx, qy) || 1;
+          const len = qlen || 1;
           nx = ((px - pw / 2) >= 0 ? 1 : -1) * (qx / len);
           ny = ((py - ph / 2) >= 0 ? 1 : -1) * (qy / len);
         }
@@ -152,11 +154,20 @@ export function bakeDisplacementMap(
     ctx.putImageData(img, 0, y0);
   }
   const baked: BakedMap = { url: canvas.toDataURL('image/png'), width: pw, height: ph, cssWidth: w, cssHeight: h, dpr };
+  pushBakeTiming(performance.now() - bakeStart);
   touchMap(key, baked);
   return baked;
 }
 
 export function bakedMapCount(): number { return mapCache.size; }
+
+/** 64 行分块烘焙耗时（ms，仅真实烘焙，不含缓存命中）；供压测读取分布，上限 128 条 */
+const bakeTimings: number[] = [];
+export function getBakeTimings(): number[] { return [...bakeTimings]; }
+function pushBakeTiming(ms: number): void {
+  bakeTimings.push(ms);
+  if (bakeTimings.length > 128) bakeTimings.shift();
+}
 export function clearBakedMaps(): void { mapCache.clear(); }
 
 /* ---------------------------------------------------------------------------
@@ -196,17 +207,8 @@ function filterKey(g: GlassGeometry, map: BakedMap): string {
  * 取得（或复用）一个共享 filter id。不同组件只要规格与位图尺寸一致就复用同一个，
  * 避免「每个组件一棵 filter 树」——这是 Liqui Design filterRegistry 的核心省钱点。
  */
-export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
-  const scale = g.refraction * (g.refractionScale ?? 1);
-  const key = filterKey(g, map);
-  const hit = filterRegistry.get(key);
-  if (hit) { hit.refs++; return hit.id; }
-  const root = registryRoot();
-  if (!root || !map.url) return '';
-  const defs = root.querySelector('defs');
-  if (!defs) return '';
-
-  const id = `md3e-glass-${++seq}`;
+/** 构造一棵 filter 树：静态档位树与弹簧槽位共用同一构造，位图 href 来自共享缓存（不重复烘焙） */
+function buildFilterTree(id: string, map: BakedMap, g: GlassGeometry, scale: number): SVGElement {
   const filter = document.createElementNS(SVG_NS, 'filter');
   filter.setAttribute('id', id);
   // filter region 只覆盖 lens 自身（+10% 余量），不铺满视口
@@ -249,9 +251,28 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
   merge.appendChild(n2);
 
   filter.append(image, disp, blur, merge);
-  defs.appendChild(filter);
+  return filter;
+}
+
+/**
+ * 取得（或复用）一个共享 filter id。不同组件只要规格与位图尺寸一致就复用同一个，
+ * 避免「每个组件一棵 filter 树」——这是 Liqui Design filterRegistry 的核心省钱点。
+ */
+export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
+  const scale = g.refraction * (g.refractionScale ?? 1);
+  const key = filterKey(g, map);
+  const hit = filterRegistry.get(key);
+  if (hit) { hit.refs++; return hit.id; }
+  const root = registryRoot();
+  if (!root || !map.url) return '';
+  const defs = root.querySelector('defs');
+  if (!defs) return '';
+
+  const id = `md3e-glass-${++seq}`;
+  const node = buildFilterTree(id, map, g, scale);
+  defs.appendChild(node);
   baseScales.set(id, scale);
-  filterRegistry.set(key, { id, node: filter, refs: 1 });
+  filterRegistry.set(key, { id, node, refs: 1 });
   return id;
 }
 
@@ -266,6 +287,69 @@ export function releaseGlassFilter(id: string): void {
 
 export function glassFilterCount(): number { return filterRegistry.size; }
 
+/* ---------------------------------------------------------------------------
+ * ②-b 可变弹簧 <filter> 槽位池（Step 3 · 消灭多实例按压 scale 串味）
+ * ---------------------------------------------------------------------------
+ * 问题：同档位多实例共享 1 棵静态 filter 树时，两个实例同时按压（或 A 回弹中
+ * B 刚按下）会彼此覆盖 feDisplacementMap.scale。
+ * 解法：**位图（dataURL / feImage）继续严格全分辨率共享，槽位池不做任何
+ * 重复 canvas 烘焙**；只借出独立 <filter> 节点并指向同一份缓存位图，
+ * 仅改该槽位的 scale。池上限 = activeLensCap(3)，与 4 棵静态档位树相加，
+ * 总 <filter> DOM 节点硬上限 <= 4 + 3 = 7。
+ * ------------------------------------------------------------------------- */
+
+/** 固定上限 = activeLensCap，超出时安全降级回共享静态树（不抛错、不超 cap） */
+export const SPRING_SLOT_CAP = 3;
+
+interface SpringSlot { id: string; node: SVGElement; busy: boolean; base: number; }
+const springSlots: SpringSlot[] = [];
+let slotSeq = 0;
+
+/**
+ * 借出一个独立弹簧槽位并绑定对应缓存位图。
+ * 返回 '' 表示池满 → HOC 安全降级到静态 hover 态（不产生 scale 脉冲）。
+ */
+export function acquireSpringSlot(g: GlassGeometry, map: BakedMap): string {
+  if (!map.url) return '';
+  let slot = springSlots.find((x) => !x.busy);
+  if (!slot) {
+    if (springSlots.length >= SPRING_SLOT_CAP) return '';   // 超容量安全降级
+    const root = registryRoot();
+    const defs = root?.querySelector('defs');
+    if (!defs) return '';
+    const id = `md3e-glass-spring-${++slotSeq}`;
+    const base = g.refraction * (g.refractionScale ?? 1);
+    const node = buildFilterTree(id, map, g, base);
+    defs.appendChild(node);
+    slot = { id, node, busy: false, base };
+    springSlots.push(slot);
+    baseScales.set(id, base);
+  }
+  slot.busy = true;
+  slot.base = g.refraction * (g.refractionScale ?? 1);
+  // 只重绑共享缓存位图（href / 尺寸）与基准 scale，绝不重新烘焙 canvas
+  slot.node.querySelector('feImage')?.setAttribute('href', map.url);
+  slot.node.querySelector('feImage')?.setAttribute('width', String(map.cssWidth));
+  slot.node.querySelector('feImage')?.setAttribute('height', String(map.cssHeight));
+  setFilterScale(slot.id, slot.base);
+  baseScales.set(slot.id, slot.base);
+  return slot.id;
+}
+
+/** 归还槽位：scale 归位，节点留在固定池内复用（DOM 节点数不增长） */
+export function releaseSpringSlot(id: string): void {
+  const slot = springSlots.find((x) => x.id === id);
+  if (!slot) return;
+  slot.busy = false;
+  setFilterScale(slot.id, slot.base);
+}
+
+export function springSlotCount(): number { return springSlots.length; }
+export function springSlotBusyCount(): number { return springSlots.filter((x) => x.busy).length; }
+/** 总 <filter> DOM 节点数（静态共享树 + 弹簧槽位），硬上限 7 */
+export function filterDomCount(): number { return filterRegistry.size + springSlots.length; }
+
+
 /* --- 弹簧驱动光学的命令式接口：只改 SVG 属性，不触发 React 渲染 --- */
 const baseScales = new Map<string, number>();
 
@@ -276,7 +360,8 @@ export function getFilterBaseScale(filterId: string): number {
 
 /**
  * 命令式更新 feDisplacementMap 的 scale。供 rAF 弹簧循环每帧调用，
- * 直接写 DOM 属性，绝不 setState。共享 filter 树的同规格实例同步轻微变厚，仍受活跃 lens 上限约束。
+ * 直接写 DOM 属性，绝不 setState。Step 3 起只作用于借出的独立弹簧槽位，
+ * 共享静态档位树保持基准 scale 不变，多实例按压互不串味。
  */
 export function setFilterScale(filterId: string, scale: number): boolean {
   if (!filterId || typeof document === 'undefined') return false;
@@ -303,6 +388,9 @@ export function glassDebug() {
     bakedMaps: mapCache.size,
     filters: filterRegistry.size,
     filterRefs: [...filterRegistry.values()].reduce((s, v) => s + v.refs, 0),
+    springSlots: springSlots.length,
+    springBusy: springSlots.filter((x) => x.busy).length,
+    filterDom: filterRegistry.size + springSlots.length,
   };
 }
 

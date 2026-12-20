@@ -51,7 +51,8 @@ const all = [kernel, hoc, scope, specs, wrapped, dessert, spring].join('\n');
 const codeOnly = all.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 for (const f of forbidden) ok(!all.toLowerCase().includes(f.toLowerCase()), '无降采样手法：' + f);
 ok(/bakeDisplacementMap\(rect\.width, rect\.height, dpr, spec\)/.test(hoc), '按真实 CSS 尺寸 × DPR 烘焙');
-ok(/Math\.min\(window\.devicePixelRatio \|\| 1, 2\)/.test(hoc), 'DPR 原样取用（上限 2 为设备封顶，非缩放）');
+ok(/const dpr = window\.devicePixelRatio \|\| 1;/.test(hoc) && !/Math\.min\([^)]*devicePixelRatio/.test(hoc),
+  'DPR 原样取用（3× 设备亦不封顶、非缩放）');
 ok(/canvas\.width = pw/.test(kernel) && /Math\.round\(w \* dpr\)/.test(kernel), '位图物理尺寸 = CSS 尺寸 × DPR');
 
 // ④ 性能契约 9 条（都不靠降采样）
@@ -130,6 +131,37 @@ ok(/D 层 Web 光学材质增强/.test(dessert) && /不是 AOSP/.test(dessert), 
 ok(existsSync(join(ROOT, 'scripts/glass-runtime-demo.tsx')), '26 组件运行时/48 块压测演示入口存在');
 ok(existsSync(join(ROOT, 'scripts/verify-glass-runtime.cjs')), '真 Chrome + Playwright 运行时脚本存在');
 
+// ⑧ Step 3 · 可变槽位池 / 26 同屏 / 触控 / 试吃台契约
+ok(/export const SPRING_SLOT_CAP = 3/.test(kernel), '弹簧槽位池固定上限 = 3（activeLensCap）');
+ok(/springSlots\.length >= SPRING_SLOT_CAP\) return ''/.test(kernel), '池满安全降级（不抛错、不超 cap）');
+ok(/filterDomCount/.test(kernel) && /filterRegistry\.size \+ springSlots\.length/.test(kernel),
+  '总 <filter> DOM 上限 = 4 静态 + 3 槽位 <= 7');
+const slotBody = kernel.slice(kernel.indexOf('export function acquireSpringSlot'), kernel.indexOf('export function releaseSpringSlot'));
+ok(!/bakeDisplacementMap/.test(slotBody) && /setAttribute\('href', map\.url\)/.test(slotBody),
+  '槽位只重绑共享缓存位图，零重复 canvas 烘焙');
+ok(/buildFilterTree/.test(kernel) && /const node = buildFilterTree/.test(kernel),
+  '静态树与槽位共用同一 filter 树构造（不推翻 Step 1 注册表）');
+ok(/releaseSpringSlot/.test(hoc) && /slotIdRef/.test(hoc) && /slotId \|\| filterRef\.current/.test(hoc),
+  'HOC 按压借槽、回弹归还并切回静态树');
+ok(/data-md3e-glass-spring-slot/.test(hoc), '槽位 ID 可观测（并发断言用）');
+ok(/setTimeout\(cb, 0\)/.test(spring), '弹簧 settle 回调移出 rAF 帧（循环内零 setState）');
+ok(/const dpr = window\.devicePixelRatio \|\| 1;/.test(hoc), 'DPR 原样取用（3× 设备严格 CSS × DPR）');
+ok(/getBakeTimings/.test(kernel) && /pushBakeTiming/.test(kernel), '64 行分块烘焙耗时可统计');
+ok(/Math\.sqrt\(qx \* qx \+ qy \* qy\)/.test(kernel), 'SDF 热循环优化（不改变位图分辨率）');
+ok(/forceBackdropFallback/.test(scope) && /data-md3e-glass-fallback/.test(scope),
+  'Safari/Firefox 背景副本强制回落分支可验证');
+ok(existsSync(join(ROOT, 'scripts/verify-glass-step3.cjs')), 'Step 3 运行时/并发/触控/跨引擎脚本存在');
+ok(existsSync(join(ROOT, 'scripts/capture-tasting.cjs')), '对照截图矩阵脚本存在');
+ok(existsSync(join(ROOT, 'scripts/dessert-tasting/entry.tsx')) &&
+   existsSync(join(ROOT, 'scripts/dessert-tasting/vite.config.ts')) &&
+   existsSync(join(ROOT, 'scripts/dessert-tasting/index.html')), '试吃台 Vite dev/build 三件套齐备');
+ok(/data-tasting-variant/.test(read('scripts/dessert-tasting/entry.tsx')) &&
+   /未接 2026 角色 tone 映射|仅 palette/.test(read('scripts/dessert-tasting/entry.tsx')),
+  '试吃台 10 口味选择器且 cmf 标明仅 palette');
+ok(/\['sweetness', 'thickness', 'frost'\]/.test(read('scripts/dessert-tasting/entry.tsx')) &&
+   /data-tasting-slider/.test(read('scripts/dessert-tasting/entry.tsx')),
+  '试吃台甜度/厚度/霜度三实时滑块');
+
 // ⑥ 文档齐备
 ok(existsSync(join(ROOT, 'docs/GLASS-LAB.md')), '分支规整化文档存在');
 
@@ -138,4 +170,4 @@ if (errs.length) {
   errs.forEach((e) => console.error('     - ' + e));
   process.exit(1);
 }
-console.log(`  ✅ glass-lab 闸门 · ${pass} 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 甜品玻璃契约`);
+console.log(`  ✅ glass-lab 闸门 · ${pass} 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 槽位池 / 甜品玻璃契约`);

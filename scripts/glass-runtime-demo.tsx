@@ -13,6 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { buildM3Theme, hexToRgbaWave, type M3ThemeTokens, type ThemeVariant } from '../drop-in/aosp/dynamicColor';
+import { AmbientBackdrop } from '../drop-in/components/AmbientBackdrop';
 import { DEFAULT_LAB_CONFIG } from '../drop-in/components/InteractiveLab';
 import { LiquidGlassScope } from '../drop-in/glass/LiquidGlassScope';
 import {
@@ -25,6 +26,8 @@ import { GLASS_COMPONENT_SPECS, glassSpecFor } from '../drop-in/glass/componentS
 import {
   GLASS_TIERS,
   MAP_CACHE_LIMIT,
+  SPRING_SLOT_CAP,
+  getBakeTimings,
   activeLensCount,
   glassDebug,
   getGlassPerfPolicy,
@@ -37,7 +40,7 @@ const VARIANTS: ThemeVariant[] = [
   'rainbow', 'fidelity', 'content', 'fruit_salad', 'cmf',
 ];
 
-type PageMode = 'solo' | 'geom' | 'stress';
+type PageMode = 'solo' | 'geom' | 'stress' | 'all26' | 'concurrency' | 'fallback';
 
 function commonProps(theme: M3ThemeTokens, dark: boolean): Record<string, unknown> {
   const wave = hexToRgbaWave(theme.primary, 0.26);
@@ -65,6 +68,7 @@ const probe = {
   setPage: (_p: PageMode) => {},
   setSolo: (_i: number) => {},
   setGlassOff: (_b: boolean) => {},
+  setWallpaper: (_i: number) => {},
 };
 declare global { interface Window { __glassProbe: typeof probe & { ready: boolean } } }
 
@@ -75,18 +79,21 @@ function App() {
   const [page, setPage] = useState<PageMode>('solo');
   const [solo, setSolo] = useState(0);
   const [glassOff, setGlassOff] = useState(false);
+  const [wallpaper, setWallpaper] = useState(0);
 
   const theme = useMemo(() => buildM3Theme(SEED, variant, dark), [variant, dark]);
   const bag = useMemo(() => commonProps(theme, dark), [theme, dark]);
 
   useEffect(() => {
     window.__glassProbe = {
-      setVariant, setDark, setMaterial, setPage, setSolo, setGlassOff, ready: true,
+      setVariant, setDark, setMaterial, setPage, setSolo, setGlassOff, setWallpaper, ready: true,
     };
   }, []);
 
+  const wallpapers = [theme.surfaceContainerLow, theme.primaryContainer, theme.tertiaryContainer];
   const scope = (
-    <LiquidGlassScope theme={theme} material={material} backdrop={dark ? '#12131a' : '#f4f1fa'}>
+    <LiquidGlassScope theme={theme} material={material} backdrop={wallpapers[wallpaper % 3]}
+      forceBackdropFallback={page === 'fallback'} noBackdrop={page === 'fallback'}>
       {page === 'solo' && (() => {
         const C = GLASSIFIED_COMPONENTS[solo];
         return (
@@ -130,12 +137,57 @@ function App() {
           })}
         </div>
       )}
+      {page === 'all26' && (
+        <div data-probe-page="all26" id="all26-list" style={{ padding: 20 }}>
+          {/* AmbientBackdrop 壁纸：真实组件，铺底纯色 surface（零渐变、零外链资产） */}
+          <div data-probe-wallpaper="ambient" style={{ position: 'relative', height: 40 }}>
+            <AmbientBackdrop {...(bag as never)} />
+          </div>
+          {GLASSIFIED_COMPONENTS.map((C, i) => (
+            // 固定尺寸窗口：同档位同外观同尺寸 → 4 棵静态共享树（+ 3 弹簧槽位 <= 7）
+            <div key={i} data-probe-item={i} data-probe-name={C.displayName}
+                 style={{ width: 320, height: 150, overflow: 'hidden', marginBottom: 12 }}>
+              <C {...(bag as never)} glassOff={glassOff}
+                 glassSpec={{ ...GLASS_TIERS[glassSpecFor(C.displayName?.replace(/^LiquidGlass\(|\)$/g, '') ?? '').tier] }} />
+            </div>
+          ))}
+        </div>
+      )}
+      {page === 'concurrency' && (
+        <div data-probe-page="concurrency" style={{ padding: 20, display: 'flex', gap: 24 }}>
+          {['a', 'b', 'c'].map((k, i) => {
+            const C = [AospExpressiveSwitchGlass, AospExpressiveSliderGlass, AospExpressiveSwitchGlass][i];
+            return (
+              <div key={k} id={`conc-${k}`} data-probe-conc={k}
+                   style={{ width: 240, height: 150, overflow: 'hidden' }}>
+                <C {...(bag as never)} glassSpec={{ ...GLASS_TIERS.control }} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {page === 'fallback' && (
+        <div data-probe-page="fallback" style={{ padding: 20 }}>
+          <div style={{ width: 320, height: 150, overflow: 'hidden' }}>
+            <AospExpressiveSwitchGlass {...(bag as never)} />
+          </div>
+        </div>
+      )}
     </LiquidGlassScope>
   );
 
   return (
     <>
-      <div data-probe-state={`${variant}|${dark ? 'd' : 'l'}|${material}|${page}|${solo}|${glassOff ? 'off' : 'on'}`} />
+      {/* 压测页固定宿主盒尺寸：使同档位同外观共享 4 棵静态树（位图仍全分辨率） */}
+      <style>{`
+        #all26-list > [data-probe-item] > [data-md3e-glass] {
+          width: 320px !important; height: 150px !important; overflow: hidden !important;
+        }
+        [data-probe-conc] > [data-md3e-glass] {
+          width: 240px !important; height: 150px !important; overflow: hidden !important;
+        }
+      `}</style>
+      <div data-probe-state={`${variant}|${dark ? 'd' : 'l'}|${material}|${page}|${solo}|${glassOff ? 'off' : 'on'}|${wallpaper}`} />
       <div id="probe-stats" />
       {scope}
     </>
@@ -153,6 +205,7 @@ Object.assign(probe, {
 (window as unknown as { __glassStats: () => unknown }).__glassStats = () => ({
   debug: glassDebug(), lenses: activeLensCount(), policy: getGlassPerfPolicy(),
   mapCacheLimit: MAP_CACHE_LIMIT, variants: VARIANTS.length, count: GLASSIFIED_COMPONENTS.length,
+  springSlotCap: SPRING_SLOT_CAP, bakeMs: getBakeTimings(),
 });
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -31,7 +31,7 @@ export interface OpticalSpringHandle {
 }
 
 /**
- * 为一个共享 filter id 创建弹簧句柄。
+ * 为一个 filter id 创建弹簧句柄（Step 3 起由 HOC 传入独立弹簧槽位 id）。
  * 静止时不启动任何循环；只有 press() 才拉起 rAF，settle 后自动收束。
  */
 export function createOpticalSpring(filterId: string, explicitBase?: number): OpticalSpringHandle {
@@ -53,7 +53,8 @@ export function createOpticalSpring(filterId: string, explicitBase?: number): Op
       last = 0;
       const cb = settledCb;
       settledCb = null;
-      cb?.();               // 一次性回调（HOC 里是一次 setState，不在每帧）
+      // 回调移出 rAF 帧：rAF 循环内只写 SVG 属性，setState / 槽位归还走 timer
+      if (cb) setTimeout(cb, 0);
       return;
     }
     raf = requestAnimationFrame(loop);

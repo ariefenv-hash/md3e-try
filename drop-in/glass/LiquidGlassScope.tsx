@@ -50,6 +50,8 @@ export interface LiquidGlassScopeProps {
   theme?: M3ThemeTokens;
   /** 甜度/厚度/霜度（安全范围由 clampDessertOptions 保证） */
   dessert?: Partial<DessertOptions>;
+  /** 强制走 Safari/Firefox 背景副本回落分支（跨引擎验证用；即使 noBackdrop 也渲染副本） */
+  forceBackdropFallback?: boolean;
 }
 
 export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
@@ -60,27 +62,30 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
   material = 'liquid',
   theme,
   dessert,
+  forceBackdropFallback = false,
 }) => {
   useEffect(() => {
     if (policy) setGlassPerfPolicy(policy);
   }, [policy]);
 
+  const useBackdrop = forceBackdropFallback || !noBackdrop;
   const value = useMemo<GlassScopeValue>(() => ({
     policy: getGlassPerfPolicy(),
-    backdropId: noBackdrop ? '' : 'md3e-glass-backdrop',
+    backdropId: useBackdrop ? 'md3e-glass-backdrop' : '',
     material,
     theme,
     dessert,
-  }), [noBackdrop, material, theme, dessert]);
+  }), [useBackdrop, material, theme, dessert]);
 
   return (
     <GlassScopeContext.Provider value={value}>
       <div
         data-md3e-glass-scope="true"
         data-md3e-glass-material={material}
+        data-md3e-glass-fallback={forceBackdropFallback ? 'forced' : undefined}
         style={{ position: 'relative', isolation: 'isolate', minHeight: '100%' }}
       >
-        {!noBackdrop && (
+        {useBackdrop && (
           <div
             id="md3e-glass-backdrop"
             aria-hidden="true"

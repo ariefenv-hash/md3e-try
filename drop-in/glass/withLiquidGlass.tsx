@@ -19,6 +19,8 @@
  *     且全局 activeLensCap 限流，超出配额回落到静止外观（视觉不塌陷）；
  *   · IntersectionObserver 在离屏时释放 filter 引用（不缩小位图）；
  *   · 状态只在「静止 ↔ 折射」切换时 setState，弹簧循环绝不 setState。
+ * 【Step 3 槽位池】按压时从固定上限 3 的独立 <filter> 槽位池借 1 个，重绑共享
+ *   缓存位图（零重复烘焙）后只改该槽位 scale；回弹归还，池满安全降级静态树。
  * 【几何零偏移】包装层无 border / padding / margin；糖霜边一律 box-shadow: inset。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -32,12 +34,15 @@ import {
 import { useLiquidGlassScope } from './LiquidGlassScope';
 import {
   acquireLens,
+  acquireSpringSlot,
   bakeDisplacementMap,
   ensureGlassFilter,
   getGlassPerfPolicy,
   glassSurfaceStyle,
+  prefersReducedMotion,
   prefersReducedTransparency,
   releaseGlassFilter,
+  releaseSpringSlot,
   releaseLens,
   schedulePrewarm,
   type GlassComponentSpec,
@@ -97,9 +102,12 @@ export function withLiquidGlass<P extends object>(
     const tokenRef = useRef(`lens-${++tokenSeq}`);
     const filterRef = useRef('');
     const springRef = useRef<OpticalSpringHandle | null>(null);
+    const mapRef = useRef<ReturnType<typeof bakeDisplacementMap> | null>(null);
+    const slotIdRef = useRef('');
     const visibleRef = useRef(true);
     const [active, setActive] = useState(false);
     const [ready, setReady] = useState(false);
+    const [slotId, setSlotId] = useState('');
 
     // ① 尺寸测量 → 全分辨率烘焙 → 共享 filter（idle 预烘焙，不占交互关键路径）
     useEffect(() => {
@@ -111,9 +119,10 @@ export function withLiquidGlass<P extends object>(
         if (cancelled) return;
         const rect = host.getBoundingClientRect();
         if (rect.width < 2 || rect.height < 2) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        // 关键：dpr 原样传入，不做任何 0.5 / 0.75 降采样
+        const dpr = window.devicePixelRatio || 1;
+        // 关键：dpr 原样传入（含 3× 移动设备），不做任何 0.5 / 0.75 降采样
         const map = bakeDisplacementMap(rect.width, rect.height, dpr, spec);
+        mapRef.current = map;                  // 槽位重绑用同一份共享缓存位图
         const id = ensureGlassFilter(spec, map);
         if (filterRef.current === id) {
           releaseGlassFilter(id);       // 抵消本次重复注册，保持单实例仅 1 个 ref
@@ -132,6 +141,7 @@ export function withLiquidGlass<P extends object>(
         ro.disconnect();
         springRef.current?.stop();
         springRef.current = null;
+        if (slotIdRef.current) { releaseSpringSlot(slotIdRef.current); slotIdRef.current = ''; }
         if (filterRef.current) { releaseGlassFilter(filterRef.current); filterRef.current = ''; }
         releaseLens(tokenRef.current);
         setReady(false);
@@ -148,6 +158,8 @@ export function withLiquidGlass<P extends object>(
         visibleRef.current = e.isIntersecting;
         if (!e.isIntersecting) {
           springRef.current?.stop();
+          if (slotIdRef.current) { releaseSpringSlot(slotIdRef.current); slotIdRef.current = ''; }
+          setSlotId('');
           releaseLens(tokenRef.current);
           setActive(false);
         }
@@ -175,22 +187,39 @@ export function withLiquidGlass<P extends object>(
       setActive(false);                                     // 一次性 setState，非每帧
     }, []);
 
+    // 归还槽位并切回静态树（或随 leave() 卸载 backdrop-filter: none）
+    const finishRelease = useCallback(() => {
+      if (slotIdRef.current) { releaseSpringSlot(slotIdRef.current); slotIdRef.current = ''; }
+      setSlotId('');
+      leave();
+    }, [leave]);
+
     const press = useCallback(() => {
       // 弹簧仅在 acquireLens 成功且非 matte 时生效；rAF 循环只写 SVG 属性
-      if (tryEnter()) springRef.current?.press();
-    }, [tryEnter]);
+      if (!tryEnter()) return;
+      if (prefersReducedMotion()) return;       // 无障碍：跳过脉冲，不借槽
+      const map = mapRef.current;
+      const id = map ? acquireSpringSlot(spec, map) : '';
+      if (!id) return;                          // 池满：安全降级到共享静态树 hover 态
+      slotIdRef.current = id;
+      setSlotId(id);                            // 一次性 setState（交互切换，非每帧）
+      springRef.current?.stop();
+      springRef.current = createOpticalSpring(id);
+      springRef.current.press();
+    }, [tryEnter, spec]);
+
     const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const release = useCallback(() => {
       const spring = springRef.current;
-      if (spring && mode !== 'matte') {
-        spring.release(leave); // settle 后按既有策略释放 lens 回静止态
+      if (spring && mode !== 'matte' && slotIdRef.current) {
+        spring.release(finishRelease);         // settle 后归还槽位并释放 lens
         // 保底：重组件低帧率下弹簧可能迟迟不 settle，一次性兜底释放，绝不每帧 setState
         if (releaseTimer.current) clearTimeout(releaseTimer.current);
-        releaseTimer.current = setTimeout(() => { spring.stop(); leave(); }, 700);
-      } else leave();
-    }, [mode, leave]);
+        releaseTimer.current = setTimeout(() => { spring.stop(); finishRelease(); }, 700);
+      } else finishRelease();
+    }, [mode, finishRelease]);
 
-    const style = glassSurfaceStyle(spec, filterRef.current, look);
+    const style = glassSurfaceStyle(spec, slotId || filterRef.current, look);
 
     return (
       <div
@@ -201,7 +230,8 @@ export function withLiquidGlass<P extends object>(
         data-md3e-glass-flavor={appearance?.flavor}
         data-md3e-glass-state={active ? 'refracting' : 'resting'}
         data-md3e-glass-ready={ready ? '1' : '0'}
-        data-md3e-glass-filter={filterRef.current || undefined}
+        data-md3e-glass-filter={slotId || filterRef.current || undefined}
+        data-md3e-glass-spring-slot={slotId || undefined}
         style={style.host}
         onPointerEnter={enter}
         onPointerDown={press}

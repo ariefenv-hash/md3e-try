@@ -251,3 +251,99 @@ filter 引用泄漏：`idle`/`Resize` 重复 `build` 时抵消多余 ref，保�
 接进站点装配层做全页 A/B 对照截图；与 HCT 十方案 / `AospRippleSurface` 做
 「甜品玻璃」三层融合实验；按真机结果调 `activeLensCap` 与档位几何（**仍不降采样**）；
 决定本分支长期实验线或规整后合入 main（合入需重建 44 文件基线与归档包）。
+
+---
+
+# 8. Step 3 · 收官打磨（槽位池 / 26 同屏 / 试吃台 / 跨引擎触控）
+
+基线：Step 2 `326114d`。仅 `glass-lab` 增量，`main` / `gh-pages` / `archives/` /
+`inspect/src/aosp/` 未动。Step 1 的 36 条、Step 2 的 32 条闸门断言全部保留。
+
+## 8.1 核心修复：可变 `<filter>` 槽位池
+
+**问题**：Step 2 同档位多实例共享 1 棵静态 filter 树，两个实例同时按压（或 A 回弹中
+B 刚按下）会把 `feDisplacementMap.scale` 互相踩踏。
+
+**做法**（不降采样、不破坏共享位图）：
+
+- 抽出 `buildFilterTree(id, map, g, scale)`，静态档位树与槽位共用同一构造；
+  **Step 1 的 filterRegistry / 位图烘焙内核未推翻重写**。
+- 新增 `SPRING_SLOT_CAP = 3`（= `activeLensCap`）的固定槽位池 `springSlots`：
+  按压时 `acquireSpringSlot(g, map)` 借 1 个独立 `<filter>` 并**只重绑共享缓存位图的
+  `href` / 尺寸**（零重复 canvas 烘焙），弹簧只改该槽位的 `scale`；
+  收敛归还 `releaseSpringSlot()` 切回静态树或随 `leave()` 卸载 `backdrop-filter: none`；
+  池满返回 `''` 安全降级到共享静态树 hover 态。
+- 总 `<filter>` DOM 硬上限 = **4 静态档位树 + 3 槽位 = 7**；
+  `glassDebug()` 新增 `springSlots / springBusy / filterDom`，`filterDomCount()` 供闸门读取。
+- HOC 按压借槽（`data-md3e-glass-spring-slot` 可观测），`opticsSpring` 的 settle 回调
+  改为 `setTimeout(cb, 0)` 移出 rAF 帧，**rAF 循环内零 setState**；
+  离屏 / 卸载路径也归还槽位。
+- DPR 上限 2 去掉，改为 `window.devicePixelRatio || 1` 原样取用：
+  3× 设备下 PNG 头仍严格 = `CSS × DPR`，不做任何封顶式缩放。
+- 烘焙热循环 `Math.hypot` → `Math.sqrt(qx²+qy²)` 复用长度；
+  新增 `getBakeTimings()` 记录真实烘焙耗时（不含缓存命中），供压测读分布。
+
+## 8.2 新增 / 改动文件（均在 `glass-lab` 增量边界内）
+
+| 文件 | 变化 |
+| --- | --- |
+| `drop-in/glass/liquidGlassKernel.ts` | +~95 行：`buildFilterTree`、槽位池、烘焙耗时、LRU 调试信息 |
+| `drop-in/glass/withLiquidGlass.tsx` | +~30 行：借槽/归还/DPR/`data-md3e-glass-spring-slot` |
+| `drop-in/glass/opticsSpring.ts` | 1 行：settle 回调移出 rAF 帧 |
+| `drop-in/glass/LiquidGlassScope.tsx` | +6 行：`forceBackdropFallback` 强制回落分支 |
+| `scripts/verify-glass.mjs` | 68 → **85 项**（+17 条 Step 3 契约） |
+| `scripts/glass-runtime-demo.tsx` | 新增 `all26` / `concurrency` / `fallback` 三页与壁纸预设 |
+| `scripts/verify-glass-step3.cjs` | 新增 ~370 行桌面/触控/跨引擎验证 |
+| `scripts/dessert-tasting/` | 新增 5 文件：`entry.tsx` / `index.html` / `vite.config.ts` / `package.json` / `README.md` |
+| `scripts/capture-tasting.cjs` | 新增：14 张对照截图矩阵 |
+| `docs/GLASS-LAB.md` | 本章 |
+
+`drop-in/index.ts` 的 `export * from './glass'` 聚合口径与 `drop-in/components/*`、
+`drop-in/aosp/*` 全部原样；**43 个原有文件继续 0 差异**。
+
+## 8.3 验证数字（桌面 Chrome 实测）
+
+| 项 | 结果 |
+| --- | --- |
+| 分支闸门 | **85/85**（Step 1 36 + Step 2 32 + Step 3 17） |
+| `drop-in/verify.mjs` | 51 文件 / 198 相对 import / 40 聚合导出 / 0 悬空·0 别名·0 孤岛 |
+| `tsc --noEmit --strict` | **0 错** |
+| Step 2 运行时回归 | **234/0**，p50 16.7 / p95 16.7ms |
+| Step 3 运行时 | **48/0** |
+| 26 组件同屏 | 静止活跃滤镜 **0**；`<filter>` **4**；烘焙 **6 次 <=64**，p50 5.8 / p95 26.1ms；交互期 >50ms 长任务 **0**；`maxLens 2 <= 3`；Heap 10.8 → 12.0 → 15.0 MB |
+| 双实例并发 | 两实例 filter ID **不同**、各 scale 落在 +15~25%；A 回弹期间 B scale 波动 `< base×0.02`、槽位 ID 全程不变；池满 3 槽 / filter ≤ 7；全部归还零泄漏 |
+| 移动端 390×844 / DPR=3 / hasTouch | 双指并发按压触发弹簧；`pointercancel` 后 lens 与 busy 槽位 **100% 归零**；PNG 头严格 `CSS × DPR`；单块烘焙 p95 111.4ms（PNG 编码主体）、无 OOM |
+| 回落分支 | `data-md3e-glass-fallback="forced"`、背景副本结构完整、DOM 节点数稳定（无死循环）、交互可正常释放 |
+| 跨引擎 | `webkit` / `firefox` **均未安装** → 仅 Chromium 强制分支模拟，**未真内核实跑** |
+| 试吃台 | `vite build` 通过（691.07 KB / gzip 212.01 KB，Vite 500KB 警告如实保留） |
+| 截图矩阵 | **14 张 2× PNG**，JS 错误 0 |
+
+**诚实留口**：26 个重型画廊同屏的 React 首次提交与 bundle 求值产生 4 条 >50ms 长任务
+（max 724ms），DPR=3 下 17 条；它们来自**原组件本身的渲染成本**，不是玻璃层烘焙
+（烘焙 p95 26.1ms / DPR3 单块 111.4ms）。控制台 60 条资源 404 噪声来自原组件既有
+在线字体 / 预设图外链。
+
+## 8.4 试吃台与对照截图矩阵
+
+试吃台：`scripts/dessert-tasting/`（`npx vite --config scripts/dessert-tasting/vite.config.ts`）。
+顶栏三态 / 明暗 / 10 口味（`cmf` 标明仅 palette）/ 甜度·厚度·霜度三滑块 / 3 壁纸预设；
+主区 Switch · Slider · MaterialButtonGroup · SplitButton · Floating Bar / Card 对照。
+壁纸为 HCT 令牌**纯色底**（对应 `AmbientBackdrop` 三预设语义），零渐变、零图片资产。
+
+截图输出：`/data/workspace/glass-step3-shots/`（14 张），不在仓库、不在 `main`：
+
+- 三态 × 明暗：`matte/light`、`liquid/light`、`dessert/light`、`matte/dark`、`liquid/dark`、`dessert/dark`
+- 四口味实拍：`dessert-expressive`（撞色马卡龙）/ `dessert-vibrant`（浓郁果汁）/
+  `dessert-tonal_spot`（海盐清透）/ `dessert-monochromatic`（纯净冰晶）
+- 瞬态特写：`switch-rest` vs `switch-press`、`slider-rest` vs `slider-press`
+  （`+20%` scale，像素差 maxdiff 3 / 12，折射变化克制，供人眼判断糖浆果冻 vs 浑浊塑料感）
+
+## 8.5 最终留口（仍需真机人工把关）
+
+1. iOS Safari / Firefox 下 `LiquidGlassScope` 背景副本真内核帧率与
+   `backdrop-filter: url(#…)` 回落（本轮仅 Chromium 强制分支模拟）；
+2. Android Chrome 真触控的弹簧按压手感与 `pointercancel` 频率、多指并发下共享槽位池观感；
+3. 折叠屏 / 刘海 / 三键 vs 手势导航，以及 DPR=3 大面板 PNG 编码 111ms 的主观卡顿；
+4. 26 同屏时 4 条 >50ms 长任务（原组件 React 提交）是否需在上层做渐进挂载；
+5. 槽位池同规格重绑 `feImage` 时，Safari 按 filter id 缓存要换新 id 的已知行为
+   （LiquiKit GLASS.md `Cross-browser notes`）尚未在真内核验证。
