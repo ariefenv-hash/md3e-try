@@ -393,15 +393,9 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
         data-md3e-glass-tier={tier}
         data-md3e-glass-mode={mode}
         data-md3e-glass-state={isRefracting ? 'refracting' : 'resting'}
-        data-lg-no-clip="1"
         data-md3e-glass-filter={currentFilterId || undefined}
-        className={className}
+        className={`overflow-hidden ${className}`}
         style={{
-          // overflow:clip 不创建滚动容器/BFC；24px clip-margin 留给 thumb 拉伸与状态层，
-          // 既不被隐形容器截断，也不让装饰层撑出横向滚动
-          overflow: 'clip',
-          overflowClipMargin: '24px',
-          minWidth: 0,   // clip 不建 BFC，需显式允许 flex/grid 子项收缩（否则窄屏撑出横向滚动）
           ...surfaceStyle.host,
           ...(mode === 'matte' && theme
             ? {

@@ -29,9 +29,9 @@
     mod
   ));
 
-  // ../../../../../tmp/tscheck/node_modules/scheduler/cjs/scheduler.production.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -302,9 +302,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/scheduler/index.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/scheduler/index.js"(exports, module) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -314,9 +314,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/cjs/react.production.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/cjs/react.production.js"(exports) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal");
@@ -766,9 +766,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/index.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js
   var require_react = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/index.js"(exports, module) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -778,9 +778,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom.production.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React30 = require_react();
       function formatProdErrorMessage(code) {
@@ -935,9 +935,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/index.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/index.js"(exports, module) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -961,9 +961,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom-client.production.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React30 = require_react();
@@ -14505,9 +14505,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/client.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/client.js"(exports, module) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14531,9 +14531,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/cjs/react-jsx-runtime.production.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment");
@@ -14561,9 +14561,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/jsx-runtime.js
+  // ../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/jsx-runtime.js"(exports, module) {
+    "../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -18434,16 +18434,9 @@ void main() {
           "data-md3e-glass-tier": tier,
           "data-md3e-glass-mode": mode,
           "data-md3e-glass-state": isRefracting ? "refracting" : "resting",
-          "data-lg-no-clip": "1",
           "data-md3e-glass-filter": currentFilterId || void 0,
-          className,
+          className: `overflow-hidden ${className}`,
           style: {
-            // overflow:clip 不创建滚动容器/BFC；24px clip-margin 留给 thumb 拉伸与状态层，
-            // 既不被隐形容器截断，也不让装饰层撑出横向滚动
-            overflow: "clip",
-            overflowClipMargin: "24px",
-            minWidth: 0,
-            // clip 不建 BFC，需显式允许 flex/grid 子项收缩（否则窄屏撑出横向滚动）
             ...surfaceStyle.host,
             ...mode === "matte" && theme ? {
               backgroundColor: tier === "card" || tier === "control" ? theme.surfaceContainerLow : theme.surfaceContainer,
@@ -18585,8 +18578,8 @@ void main() {
       const bottomEdge = isDark ? "rgba(0,0,0,0.34)" : "rgba(15,23,42,0.10)";
       return {
         backgroundColor: hexWithAlpha(hex, effectiveAlpha),
-        // 静止态不常驻 backdrop-filter：折射由 GlassSurface 交互态的容器级 filter 承担，
-        // 避免全站 100+ 元素叠 blur 导致「点一下整个区域发糊」
+        backdropFilter: `blur(${blurPx}px) saturate(${sat2})`,
+        WebkitBackdropFilter: `blur(${blurPx}px) saturate(${sat2})`,
         boxShadow: `inset 0 1px 1px ${topGlow}, inset 0 -1px 1px ${bottomEdge}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08})`
       };
     };
@@ -18599,6 +18592,8 @@ void main() {
       const edgeShade = isDark ? "rgba(0,0,0,0.36)" : "rgba(15,23,42,0.10)";
       return {
         backgroundColor: hexWithAlpha(hex, alpha),
+        backdropFilter: `blur(${Math.max(6, blurPx - 2)}px) saturate(${sat2})`,
+        WebkitBackdropFilter: `blur(${Math.max(6, blurPx - 2)}px) saturate(${sat2})`,
         boxShadow: `inset 0 1px 1.5px ${edgeLight}, inset 0 -1px 1.5px ${edgeShade}`
       };
     };
@@ -29550,7 +29545,7 @@ void main() {
     const [playingMedia, setPlayingMedia] = (0, import_react22.useState)(true);
     const [liked, setLiked] = (0, import_react22.useState)(false);
     const stageAreaRef = (0, import_react22.useRef)(null);
-    const [puckPos, setPuckPos] = (0, import_react22.useState)({ x: 78, y: 24 });
+    const [puckPos, setPuckPos] = (0, import_react22.useState)({ x: 50, y: 46 });
     const dragState = (0, import_react22.useRef)({
       active: false,
       pointerId: -1
@@ -29563,15 +29558,14 @@ void main() {
       return found ? found.src : withBasePath("/wallpapers/wallpaper_pixel_botanical_1795891822621.jpg");
     }, [backdropKind]);
     const handlePuckDown = (e) => {
-      e.stopPropagation();
       dragState.current = { active: true, pointerId: e.pointerId };
       e.currentTarget.setPointerCapture(e.pointerId);
     };
     const handlePuckMove = (e) => {
       if (!dragState.current.active || !stageAreaRef.current) return;
       const rect = stageAreaRef.current.getBoundingClientRect();
-      const xPct = Math.max(18, Math.min(82, (e.clientX - rect.left) / rect.width * 100));
-      const yPct = Math.max(20, Math.min(80, (e.clientY - rect.top) / rect.height * 100));
+      const xPct = Math.max(10, Math.min(90, (e.clientX - rect.left) / rect.width * 100));
+      const yPct = Math.max(14, Math.min(86, (e.clientY - rect.top) / rect.height * 100));
       setPuckPos({ x: xPct, y: yPct });
     };
     const handlePuckUp = (e) => {
@@ -29858,13 +29852,10 @@ void main() {
         "div",
         {
           ref: stageAreaRef,
-          className: "relative rounded-[28px] border p-5 sm:p-8 min-h-[540px] flex flex-col justify-between gap-6",
+          className: "relative overflow-hidden rounded-[28px] border p-5 sm:p-8 min-h-[540px] flex flex-col justify-between gap-6",
           style: {
             borderColor: theme.outlineVariant,
-            boxShadow: SHADOW.level2,
-            overflow: "clip",
-            overflowClipMargin: "96px",
-            minWidth: 0
+            boxShadow: SHADOW.level2
           },
           children: [
             backdropVisual,
@@ -35287,7 +35278,6 @@ Animatable.animateTo(target, spring(
     const [dessert, setDessert] = (0, import_react31.useState)(DESSERT_DEFAULTS);
     const [backdropKind, setBackdropKind] = (0, import_react31.useState)("botanical");
     const [suiteTab, setSuiteTab] = (0, import_react31.useState)("interactive");
-    const [demoPick, setDemoPick] = (0, import_react31.useState)("dessert");
     const setStretchTarget = useGlobalStretchOverscroll();
     const theme = (0, import_react31.useMemo)(() => resolveTheme(config, isDark), [config, isDark]);
     const activeVariant = config.themeVariant ?? DESSERT_DEMO_VARIANT;
@@ -35549,7 +35539,7 @@ Animatable.animateTo(target, spring(
                             refraction: "always",
                             surfaceTint: hexWithAlpha(theme.surface, isDark ? 0.28 : 0.34),
                             className: "p-5 cursor-pointer",
-                            onClick: () => setDemoPick(mode),
+                            onClick: () => setMaterial(mode),
                             style: {
                               boxShadow: SHADOW.level2
                             },
@@ -35563,7 +35553,7 @@ Animatable.animateTo(target, spring(
                                     children: title
                                   }
                                 ),
-                                demoPick === mode && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+                                material === mode && /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
                                   "span",
                                   {
                                     className: "font-mono text-[11px] font-semibold",

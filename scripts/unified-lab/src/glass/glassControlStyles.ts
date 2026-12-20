@@ -55,8 +55,8 @@ export function resolveGlassControlStyle(
       : 'rgba(15,23,42,0.10)';
     return {
       backgroundColor: hexWithAlpha(hex, effectiveAlpha),
-      // 静止态不常驻 backdrop-filter：折射由 GlassSurface 交互态的容器级 filter 承担，
-      // 避免全站 100+ 元素叠 blur 导致「点一下整个区域发糊」
+      backdropFilter: `blur(${blurPx}px) saturate(${sat})`,
+      WebkitBackdropFilter: `blur(${blurPx}px) saturate(${sat})`,
       boxShadow: `inset 0 1px 1px ${topGlow}, inset 0 -1px 1px ${bottomEdge}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08})`,
     };
   };
@@ -70,6 +70,8 @@ export function resolveGlassControlStyle(
     const edgeShade = isDark ? 'rgba(0,0,0,0.36)' : 'rgba(15,23,42,0.10)';
     return {
       backgroundColor: hexWithAlpha(hex, alpha),
+      backdropFilter: `blur(${Math.max(6, blurPx - 2)}px) saturate(${sat})`,
+      WebkitBackdropFilter: `blur(${Math.max(6, blurPx - 2)}px) saturate(${sat})`,
       boxShadow: `inset 0 1px 1.5px ${edgeLight}, inset 0 -1px 1.5px ${edgeShade}`,
     };
   };

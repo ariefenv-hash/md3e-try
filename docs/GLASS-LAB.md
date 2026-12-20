@@ -496,35 +496,27 @@ CSS 10 处 `url(/fonts/…)` → `url(../fonts/…)`；`index.html` 的 `/assets
 
 ---
 
-# 12. 回看原始压缩包：统一实验室 UI 细节复核与修复
+# 12. 按用户裁决：用原始压缩包顶替当前所有产物
 
-用户回看 `md3e-liquid-glass-lab-package.tar.gz.txt`（17MB，55 个 src 文件）后指出四点细节问题。
-三方对照（原包 `src/` ↔ 收编 `scripts/unified-lab/src/` ↔ 线上 `liquid-glass-lab/assets/index-merged.js`）
-在真 Chrome 153 上全部复现，**与浏览器内核版本无关**，是 UI 实现缺陷；此前把「跨引擎/内核」当留口的口径作废。
+用户回看 `/data/inputs/md3e-liquid-glass-lab-package.tar.gz.txt` 后裁决：
+「直接使用上传的压缩包顶替掉当前的所有产物，不再逐项改动」。此前围绕统一实验室
+（`scripts/unified-lab/` + gh-pages `liquid-glass-lab/`）做的收编后增量修补**整体回退**，
+`scripts/unified-lab/` 整目录还原到合并轮 `aa8d744` 的状态，线上 `assets/index-merged.js`
+还原到 `f6733cf8`；`liquid-glass-lab/` 的 CSS、index.html、fonts / icons / wallpapers 本就
+与压缩包 `dist/` 同源，未动。
 
-包里确实存在一批 UI 修改：新增 `glassControlStyles.ts` 把半透明 + `backdrop-filter` + `inset` 高光
-注入 26 个组件本体；`App.tsx` 用 `M3SegmentedGroup` 分 5 个工作区（可取，保留）；新增
-`OpticalRefractionStage.tsx` 含可拖拽 Optical Lens 圆盘与悬浮胶囊栏；`GlassSurface.tsx` 强制
-`overflow-hidden`；`index.css` 的 specular `pointer-events:none` 与明暗双图（可取，保留）。
-`dist` CSS 与收编 CSS 去字体 URL 后逐字节相同，无「打包后才有的隐藏 UI 修改」。
+**还原后状态 = 压缩包 + 两项部署必需适配**（不改动任何 UI / 样式 / 光学逻辑）：
+- 5 处 `from '../glass'` 聚合导入改直连文件，切断 `wrapped → ComponentGallery` 循环依赖
+  （原包 `dist/assets/index-Cl9M1GZ9.js` 直接放会白屏：
+  `Cannot read properties of undefined (reading 'displayName')`）；
+- CSS 字体 URL 相对化、index.html 入口相对 URL，保证 `/md3e-try/liquid-glass-lab/` 子路径零 404。
+除此之外 55 个 `src/` 文件与压缩包逐字节一致；`scripts/unified-lab/build.cjs` 可 `--rebuild`
+逐字节复现线上 JS。
 
-| 症状 | 实测 | 根因 |
-| --- | --- | --- |
-| 开关被隐形容器截断 | 40×40 状态层与 24↔28dp thumb 被两层祖先 `overflow-hidden` 压住 | `GlassSurface` 强制 `overflow-hidden` + 舞台容器 `overflow-hidden` |
-| 圆形折射玻璃组件拖不动 | 圆盘 `176×176` / `(50%,46%)` / `z-index:25` 压在开关滑块卡上；拖到边缘被裁；`pointerdown` 冒泡进 `triggerPress` 抢 `acquireLens` 配额；点过别处滚动后 viewport y=−193 | 光学台 puck 位置 + 冒泡 + 舞台裁剪 |
-| 点击其他处整片模糊 | 101 个 DOM 常驻 `backdrop-filter`；点三态卡 `setMaterial` 全局切换 → 101→3→102、`<filter>` 15→2→16 | 三态卡全局材质切换 + 常驻强模糊 |
-| 排版乱 | 窄屏存在横向溢出隐患 | `overflow-hidden` 改 `clip` 后 `min-width:auto` 撑宽（已补 `minWidth:0`） |
+**因此上一轮记录的四点 UI 细节（隐形容器截断 / 圆形圆盘拖不动 / 点击整片模糊 / 排版乱）
+随顶替原样回来**，属用户明确接受的基线状态，本轮不擅自修补。`d9b6277` 的临时修补仍在
+git 历史中可查，但不再是交付产物。
 
-**修复（只在 `scripts/unified-lab/src/`，红线区零改写）**：三态卡改局部 `demoPick`，全局材质仍由光学台
-`onMaterialChange` 唯一承担；`surfaceTint`/`frostedTrack` 去掉常驻 `backdropFilter`，折射交回
-`GlassSurface` 交互态容器级 filter，`lensThumb` 小圆点局部 blur 保留；容器改 `overflow: clip` +
-clip-margin（GlassSurface 24px / 舞台 96px）+ `minWidth:0`；puck 默认 `(78%,24%)`、`stopPropagation()`、
-拖动范围 18~82 / 20~80。`--rebuild` 从修复后源码重新打包 IIFE，产物同步回 `assets/index-merged.js`。
-
-**修复前 → 后**：静止 `bf` 101→16；点卡后 16→16→16、`<filter>` 15→15→16；开关祖先截断 2 层→0
-（`cut:false`）；圆盘可拖至 `left:82%;top:79%` 不被裁；390×844 `scrollWidth` 390→390；
-滑块拖动 1→1.35 未回潮；JS 错误 0 / 请求失败 0。闸门 121 项、`verify.mjs`、`tsc --strict`、
-Step 4 运行时 43/0、Step 2/3 回归均全绿。
-
-口径：该线仍为独立视觉对照资产（含色散/渐变/构建期依赖），43 文件与 `drop-in/glass/` 未动；
-真机与 `lensThumb` 圆盘观感仍需人工把关。详见工作区 `统一实验室UI细节复核与修复.md`。
+未动范围：`main` / `gh-pages` 其它文件、`glass-lab/` 附页与试吃台、`drop-in/` 43 个原有文件
+以及 `drop-in/glass/` 的 Step 1–4 成果（属另一条线）。闸门、`verify.mjs`、`tsc --strict`、
+Step 2/3/4 运行时回归仍全绿；43 文件基线 0 差异。

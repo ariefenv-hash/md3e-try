@@ -108,8 +108,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
 
   // 可拖拽光学折射圆盘（Optical Magnifier Puck）位置（百分比偏移）
   const stageAreaRef = useRef<HTMLDivElement | null>(null);
-  // 默认落在舞台右上空白区，不再压在开关/滑块卡上（用户反馈：奇怪的圆形玻璃组件拖不动）
-  const [puckPos, setPuckPos] = useState<{ x: number; y: number }>({ x: 78, y: 24 });
+  const [puckPos, setPuckPos] = useState<{ x: number; y: number }>({ x: 50, y: 46 });
   const dragState = useRef<{ active: boolean; pointerId: number }>({
     active: false,
     pointerId: -1,
@@ -125,7 +124,6 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
   }, [backdropKind]);
 
   const handlePuckDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();   // 不让内层 GlassSurface.triggerPress 抢占 acquireLens 配额
     dragState.current = { active: true, pointerId: e.pointerId };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -133,9 +131,8 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
   const handlePuckMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragState.current.active || !stageAreaRef.current) return;
     const rect = stageAreaRef.current.getBoundingClientRect();
-    // 收紧到 18~82 / 20~80：176px 圆盘在容器边缘也不被裁，避免「拖到边上像拖不动」
-    const xPct = Math.max(18, Math.min(82, ((e.clientX - rect.left) / rect.width) * 100));
-    const yPct = Math.max(20, Math.min(80, ((e.clientY - rect.top) / rect.height) * 100));
+    const xPct = Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100));
+    const yPct = Math.max(14, Math.min(86, ((e.clientY - rect.top) / rect.height) * 100));
     setPuckPos({ x: xPct, y: yPct });
   };
 
@@ -380,13 +377,10 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
       {/* 2. 光学折射展示舞台：可拖拽透镜 + MD3e 控件矩阵 + 悬浮胶囊工具栏 */}
       <div
         ref={stageAreaRef}
-        className="relative rounded-[28px] border p-5 sm:p-8 min-h-[540px] flex flex-col justify-between gap-6"
+        className="relative overflow-hidden rounded-[28px] border p-5 sm:p-8 min-h-[540px] flex flex-col justify-between gap-6"
         style={{
           borderColor: theme.outlineVariant,
           boxShadow: SHADOW.level2,
-          overflow: 'clip',
-          overflowClipMargin: '96px',
-          minWidth: 0,
         }}
       >
         {backdropVisual}
