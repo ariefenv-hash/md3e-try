@@ -32821,6 +32821,7 @@ Animatable.animateTo(target, spring(
     ["#compare", "\u4E09\u6001\u5BF9\u7167"],
     ["#contract", "\u6027\u80FD\u5951\u7EA6"],
     ["#limits", "\u9A8C\u8BC1\u7559\u53E3"],
+    ["../liquid-glass-lab/", "\u7EDF\u4E00\u5B9E\u9A8C\u5BA4"],
     ["#about", "\u5173\u4E8E\u672C\u9875"]
   ];
   function App() {
@@ -32948,6 +32949,28 @@ Animatable.animateTo(target, spring(
             ] }, a)) })
           ] }) })
         ] }),
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("section", { id: "unified", className: "scroll-mt-24 space-y-4", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "max-w-3xl space-y-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("h2", { className: "font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white", children: "\u7EDF\u4E00\u5B9E\u9A8C\u5BA4 \xB7 MD3e \xD7 Liquid Glass Lab" }),
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("p", { className: "text-sm leading-relaxed text-slate-600 dark:text-slate-300", children: [
+            "\u5408\u5E76\u8FDB\u672C\u7AD9\u7684\u7B2C\u4E8C\u6761\u5B9E\u9A8C\u7EBF\uFF1A\u628A\u73BB\u7483\u6750\u8D28\u505A\u6210",
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("b", { children: "\u539F\u751F\u5BB9\u5668\u57FA\u5143" }),
+            "\uFF08GlassSurface\uFF09\u3001 \u5E26 Snell \u6298\u5C04\u821E\u53F0\u4E0E\u5206\u680F\u5957\u4EF6\uFF0C\u9759\u6001\u4EA7\u7269\u5DF2\u90E8\u7F72\u5728\u540C\u7AD9",
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("code", { className: "mx-1 font-mono text-xs", children: "liquid-glass-lab/" }),
+            "\u5B50\u8DEF\u5F84\u3002 \u8BE5\u7EBF\u542B\u8272\u6563\u4E0E\u5F84\u5411\u6E10\u53D8\u3001\u4F9D\u8D56\u6784\u5EFA\u671F npm \u5305\uFF0C",
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("b", { children: "\u4E0D\u5E76\u5165\u672C\u5206\u652F\u7684\u7EA2\u7EBF\u81EA\u5305\u542B\u5C42" }),
+            "\uFF0C \u4EC5\u4F5C\u4E3A\u72EC\u7ACB\u5C55\u793A\u8D44\u4EA7\u6536\u7F16\uFF1B\u4E24\u5957\u5B9E\u9A8C\u5BA4\u5165\u53E3\u5728\u672C\u9875\u5BFC\u822A\u4E0E\u9875\u811A\u4E92\u901A\u3002"
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+            "a",
+            {
+              href: "../liquid-glass-lab/",
+              "data-pages-unified": true,
+              style: { backgroundColor: theme.primary, color: theme.onPrimary },
+              className: "inline-flex items-center rounded-lg px-4 py-2 text-xs font-medium hover:opacity-90 transition-opacity",
+              children: "\u6253\u5F00\u7EDF\u4E00\u5B9E\u9A8C\u5BA4 \u2192"
+            }
+          )
+        ] }) }),
         /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("section", { id: "limits", className: "scroll-mt-24 space-y-4", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "max-w-3xl space-y-2", children: [
           /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("h2", { className: "font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white", children: "\u9A8C\u8BC1\u7559\u53E3 \xB7 \u771F\u673A\u4EBA\u5DE5\u628A\u5173" }),
           /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("p", { className: "text-sm leading-relaxed text-slate-600 dark:text-slate-300", children: [
@@ -32973,6 +32996,8 @@ Animatable.animateTo(target, spring(
         /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "border-t border-slate-200 dark:border-slate-800 py-8", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-4 px-6 text-xs text-slate-500 dark:text-slate-400", children: [
           /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { children: "Liquid glass layer ported with MIT-semantic reference \xB7 HCT tokens from AOSP / MDC-Android" }),
           /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "flex flex-wrap items-center gap-4", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("a", { href: "../liquid-glass-lab/", style: { color: theme.primary }, className: "font-medium hover:underline whitespace-nowrap", children: "\u7EDF\u4E00\u5B9E\u9A8C\u5BA4" }),
+            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
             /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("a", { href: "../", style: { color: theme.primary }, className: "font-medium hover:underline whitespace-nowrap", children: "\u8FD4\u56DE\u539F\u7248\u4E3B\u7AD9" }),
             /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
             /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "font-mono", children: "cap 3 \xB7 4+3 filters \xB7 LRU 64 \xB7 no dispersion" })
