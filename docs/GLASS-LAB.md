@@ -520,3 +520,87 @@ git 历史中可查，但不再是交付产物。
 未动范围：`main` / `gh-pages` 其它文件、`glass-lab/` 附页与试吃台、`drop-in/` 43 个原有文件
 以及 `drop-in/glass/` 的 Step 1–4 成果（属另一条线）。闸门、`verify.mjs`、`tsc --strict`、
 Step 2/3/4 运行时回归仍全绿；43 文件基线 0 差异。
+
+---
+
+# 13. 融合总规划 P0 + P1 执行记录（2026-12-20）
+
+按用户「开始吧，需要注意折射，因为这么多的组件需要上这个效果，性能开销肯定不小」，
+落地 `docs/FUSION-PLAN.md` 的 P0（控制面）与 P1（本体接通唯一折射场）。
+基线 `glass-lab @ 82e88e2`、`gh-pages 070f02f`；`main` 未动。
+
+## 13.1 为什么这样解决折射开销
+
+原包 `glassControlStyles` 给每个本体各叠一层 `blur() saturate()`，而
+`feDisplacementMap` 位移图归外层 `GlassSurface` 独占；同时 `GlassSurface` 默认
+`refraction='always'`、内核 `activeLensCap=16`，静止态上百个组件各自执行一次滤镜。
+**26+ 组件全上折射的正确做法不是逐组件加滤镜，而是收敛成一份共享场。**
+
+**真 Chrome 软合成实测（决定了最终架构，不是拍脑袋）**：
+
+| 方案 | p50 | 结论 |
+| --- | --- | --- |
+| 全屏 `backdrop-filter: blur+url(#…)` | 166~398ms | 从 16.7ms 掉约 10 倍，弃用 |
+| 局部但引用**全屏大位图** `url(#…)` | 548ms | 位图尺寸才是关键，弃用 |
+| 96 个小面积纯 blur | **16.7ms** | 便宜，用作静止态 |
+| 3 个**小尺寸位图** `blur+url(#…)` | 33.3ms | 可接受，用作交互态 |
+
+因此最终不是「全站唯一一张全屏位移图」，而是**按尺寸共享的少量小位图 +
+同一套折射契约**（这是物理约束：不同尺寸的组件折射几何本就不同）：
+
+1. 桥**不烘焙全屏位图、不渲染全屏滤镜层**；`filterIdFor(el)` 按元素尺寸
+   惰性调用 `bakeDisplacementMap` + `ensureGlassFilter`，同尺寸本体共享同一张
+   位移图与同一棵 filter 树（kernel 的 mapKey / filterKey 缓存命中），
+   零重复烘焙；`filterIds` 映射在卸载时统一 `releaseGlassFilter`。
+2. 本体 `surfaceTint / frostedTrack / lensThumb` 静止态为
+   `var(--md3e-control-glass-active, blur(Npx) saturate(1.28))` —— **每个组件
+   都有玻璃模糊**，且静止零 `url(#…)` 折射活跃；边缘折射质感由 HCT 派生的
+   inset 糖霜高光边与 GlassSurface 既有静态烘焙高光位图提供。
+3. 交互态由**事件委托 + 命令式写 CSS 变量**把该本体升级为
+   `blur + url(#小位图)`，模糊与边缘折射在同一滤镜串里一次完成；
+   独立预算 `activeControlLenses` cap=3（不与 GlassSurface 抢名额），
+   离屏由 IntersectionObserver 归还。每帧不 setState、不重建位图。
+4. 模块求值期 `setGlassPerfPolicy({activeLensCap:3})` 收敛原包
+   `refraction='always'` 的静止活跃透镜；弹簧槽位池、LRU 64、idle 预烘焙、
+   视口裁剪、零色散默认全部继承。
+
+**最终帧数据**：静止释放后 `p50=16.7ms / 21 帧`；连续 hover + 滚屏且
+≤3 个本体折射时 `p50=50ms / p95=83.4ms / >50ms 占 2/12`（headless 软合成，
+真机 GPU 仍待实测）；`<filter>` 树 16 棵按几何档位共享，不随 96 本体膨胀。
+
+## 13.2 色彩与零渐变
+
+（下条的「本体静止零滤镜」按 13.1 实测结论修正为「静止小 blur、零 url 折射」，
+桥与本体样式的契约因此更贴「所有组件至少玻璃模糊 + 边缘折射」的要求。）
+
+`lensThumb` 原有的 `linear-gradient(155deg, …)` 已删除。糖浆底、糖霜高光边、
+次表面内晕全部只读 `resolveDessertAppearance()` → `M3ThemeTokens` / HCT 10 变体，
+用纯色 / `hexWithAlpha` / `box-shadow: inset` 表达；高光 0px 布局占位，
+Switch `52×32dp` 与 Slider `4×44dp` 的 `padding-box` 几何不变；对比度护栏与
+明暗琥珀偏色由外观解析给出；scrim 静态 `black@0.34`、error 静态色不变。
+
+## 13.3 契约唯一、两侧同构（对规划 §5 的执行修正）
+
+规划写的是「`drop-in/glass/` 唯一实现线」，但统一实验室是**自包含交付包**、
+drop-in 是哈希锁增量包，两者不能互相引包（否则会打进第二份 kernel，造成两套
+filter 注册表各管各的）。故执行中调整为**契约唯一、两侧同构薄层**：
+`scripts/unified-lab/src/glass/controlBridge.tsx` 负责实际渲染，
+`drop-in/glass/controlBridge.ts` 只导出同一组契约常量与只读外观入口，
+由 `scripts/verify-fusion.mjs` 逐项断言两侧一致。这是保证 G3 整体可控的必要修正。
+
+## 13.4 回退点
+
+P0：`docs/FUSION-PLAN.md` / `scripts/verify-fusion.mjs` / `docs/GLASS-LAB.md §13`
+均为新增，删除即回退。
+P1：`scripts/unified-lab/src/glass/{controlBridge.ts,glassControlStyles.ts,
+LiquidGlassScope.tsx}` 与 `drop-in/glass/controlBridge.ts`（+ `index.ts` 一行导出）
+可成对还原到 `82e88e2`；`build.cjs --rebuild` 可逐字节重建线上 JS。
+
+## 13.5 留口
+
+- `webkit` / `firefox` 内核未安装，跨引擎仍为 Chromium 强制分支模拟；
+  共享场层在 Safari/Firefox 回落纯模糊，副本折射由既有 `GlassSurface` 负责。
+- 统一实验室内核沿用原包位移图策略（大面板 `dispScale=0.5`、DPR 上限 2），
+  与 drop-in 侧「零降采样、PNG 头严格 CSS × DPR」口径不同，不混写为同一结论。
+- 26 同屏首次提交长任务来自原组件 React 求值，非桥烘焙；真机触控手感、
+  折叠屏与多指并发仍需人工把关。

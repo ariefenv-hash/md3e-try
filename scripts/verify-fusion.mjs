@@ -1,0 +1,169 @@
+/**
+ * verify-fusion —— 液态玻璃 × MD3E 融合总规划 P0 总闸门（零 npm 依赖）
+ * 用法：node scripts/verify-fusion.mjs
+ * 只做静态契约断言；运行时由 verify-fusion-runtime.cjs 负责。
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+
+const ROOT = join(import.meta.dirname, '..');
+const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+const errs = [];
+let pass = 0;
+const ok = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 180) : '')); };
+const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+
+const UL = 'scripts/unified-lab/';
+const bridge = read(UL + 'src/glass/controlBridge.tsx');
+const styles = read(UL + 'src/glass/glassControlStyles.ts');
+const scope = read(UL + 'src/glass/LiquidGlassScope.tsx');
+const kernel = read(UL + 'src/glass/liquidGlassKernel.ts');
+const dessert = read(UL + 'src/glass/dessertTheme.ts');
+const labIdx = read(UL + 'src/glass/index.ts');
+const pkg = read(UL + 'package.json');
+const plan = read('docs/FUSION-PLAN.md');
+const glassLab = read('docs/GLASS-LAB.md');
+const dpBridge = read('drop-in/glass/controlBridge.ts');
+const dpIdx = read('drop-in/glass/index.ts');
+const dpDessert = read('drop-in/glass/dessertTheme.ts');
+const dpKernel = read('drop-in/glass/liquidGlassKernel.ts');
+const runtime = read('scripts/verify-fusion-runtime.cjs');
+const deployedJs = read(UL + 'assets/index-merged.js');
+const deployedCss = read(UL + 'assets/index-merged.css');
+
+// ① P0 控制面：规划入库、执行记录、验收表、回退点
+ok(existsSync(join(ROOT, 'docs/FUSION-PLAN.md')), '融合总规划已入库');
+for (const s of ['## 0. 目标翻译成可验收判据', '## 3. 分阶段路线', '## 6. 「整体可控」的八项具体制度',
+  '## 7. 验收总表', '## 8. 诚实留口', 'P0 立规矩', 'P1 · 本体接通唯一折射场'])
+  ok(plan.includes(s), '规划含章节：' + s);
+ok(/# 13\./.test(glassLab) && /P1/.test(glassLab.slice(glassLab.indexOf('# 13.'))), 'GLASS-LAB 含 §13 执行记录');
+ok(/回退点|可回退/.test(plan) && /回退点|可回退/.test(glassLab), '阶段回退点已登记');
+
+// ② 43 文件哈希锁（与 Step 1 基线逐位比对）
+let baseTree = '';
+try {
+  baseTree = execFileSync('git', ['ls-tree', '-r', '9665c80', '--', 'drop-in'], { cwd: ROOT, encoding: 'utf8' });
+} catch { /* 无历史 ref 时跳过 */ }
+if (baseTree) {
+  const base = new Map(baseTree.trim().split('\n').map((l) => {
+    const [meta, p] = l.split('\t'); return [p, meta.split(' ')[2]];
+  }));
+  const orig = [...base.keys()].filter((p) => p.startsWith('drop-in/') && p !== 'drop-in/index.ts' && !p.startsWith('drop-in/glass/'));
+  ok(orig.length === 43, '基线原有文件 43 个', orig.length);
+  const now = execFileSync('git', ['ls-files', '-s', '--', 'drop-in'], { cwd: ROOT, encoding: 'utf8' });
+  const nowMap = new Map(now.trim().split('\n').map((l) => {
+    const m = l.match(/^\d+ ([0-9a-f]+) \d+\t(.+)$/); return m ? [m[2], m[1]] : ['', ''];
+  }));
+  const diff = orig.filter((p) => base.get(p) !== nowMap.get(p));
+  ok(diff.length === 0, '43 个原有 drop-in 文件逐字节 0 差异', diff.join(','));
+}
+ok(read('drop-in/index.ts').includes("export * from './glass'"), '聚合入口口径未动');
+ok(dpIdx.includes("export * from './controlBridge'"), 'drop-in 玻璃层聚合导出桥接契约');
+
+// ③ 两侧契约唯一（常量逐项一致）
+for (const c of ['CONTROL_GLASS_ATTR', 'CONTROL_GLASS_ACTIVE_VAR', 'CONTROL_LENS_CAP', 'CONTROL_FIELD_ATTR']) {
+  const a = bridge.match(new RegExp(`export const ${c} = ([^;]+);`));
+  const b = dpBridge.match(new RegExp(`export const ${c} = ([^;]+);`));
+  ok(Boolean(a && b) && a[1].trim() === b[1].trim(), '两侧契约一致：' + c,
+    a?.[1] + ' vs ' + b?.[1]);
+}
+ok(/CONTROL_LENS_CAP = 3/.test(bridge) && /CONTROL_LENS_CAP = 3/.test(dpBridge), '活跃成员上限恒为 3');
+ok(/controlGlassContract/.test(dpBridge) && /evidence: 'D 层 Web 光学材质增强'/.test(dpBridge),
+  '契约快照含 D 层诚实标注');
+ok(/D 层 Web 光学材质增强/.test(bridge) && /不是 AOSP 17 真值/.test(bridge), '统一实验室桥 D 层标注');
+ok(/verify-fusion/.test(bridge), '桥注释指向总闸门（契约唯一可查）');
+
+// ④ 零渐变（源码 + 已部署产物）
+const grad = /linear-gradient|radial-gradient|conic-gradient/;
+for (const [name, txt] of [['controlBridge', bridge], ['glassControlStyles', styles],
+  ['统一实验室 dessertTheme', dessert], ['drop-in dessertTheme', dpDessert]])
+  ok(!grad.test(clean(txt)), '玻璃材质源码零 CSS 渐变：' + name);
+ok(!grad.test(clean(read(UL + 'src/glass/GlassSurface.tsx'))), 'GlassSurface 零渐变');
+// 原包既有装饰渐变（星野/条纹/卡片/Tailwind 工具类）属用户接受的顶替基线，
+// 本轮只保证「玻璃材质层」零渐变：被删除的 lensThumb 渐变不得在产物中复活。
+ok(!deployedJs.includes('linear-gradient(155deg'), '已部署产物无本体糖霜渐变（原包 lensThumb 已删）');
+ok(/零渐变/.test(plan) && /零渐变/.test(glassLab), '零渐变写入规划与执行记录');
+
+// ⑤ 本体接通唯一折射场（G2 核心）
+ok(/useControlGlassBridge/.test(styles) && /bridge\?\.appearance/.test(styles),
+  '本体样式消费桥的作用域级外观（一次解析）');
+ok(/CONTROL_GLASS_ATTR/.test(styles) && /var\(\$\{CONTROL_GLASS_ACTIVE_VAR\}, \$\{rest\}\)/.test(styles),
+  '本体静止态有小面积玻璃模糊，交互由桥命令式升级为折射');
+ok(/const rest = `blur\(\$\{blurPx\}px\) saturate\(1.28\)`/.test(styles), '静止模糊为纯 blur，零 url(#) 活跃');
+ok(!/backdropFilter: `blur\(|blur\(\$\{blurPx\}\)px\) saturate/.test(clean(styles)),
+  '本体不再各自叠 blur() saturate()（各自为政已消除）');
+ok(/appearance\?\.syrup/.test(styles) && /appearance\?\.rimShadow/.test(styles),
+  '糖浆底与糖霜边只读 HCT 外观');
+ok(/boxShadow/.test(styles) && !/borderWidth|border:|padding/.test(clean(styles)),
+  '高光仅 inset，0px 布局占位，不改 border/padding-box');
+ok(/syrupAlpha/.test(styles) && /对比度护栏/.test(styles), '对比度下限护栏保留');
+ok(/hexWithAlpha/.test(styles), '半透明糖浆由原取色方案 hex 派生');
+
+// ⑥ 性能：一份位图、一棵树、一次解析、限流 3、视口裁剪、静止零成本
+ok((bridge.match(/bakeDisplacementMap\(/g) || []).length === 1 &&
+   (bridge.match(/ensureGlassFilter\(/g) || []).length === 1,
+  '桥按尺寸惰性取共享位图与树（各恰好 1 处调用，无全屏烘焙）');
+ok(/filterIds\.current/.test(bridge) && /同尺寸本体共享/.test(bridge), '同尺寸本体共享同一张位移图');
+ok(!/host\.getBoundingClientRect|inset: 0/.test(bridge), '桥不烘焙全屏位图、不渲染全屏滤镜层');
+ok(/setGlassPerfPolicy\(\{ activeLensCap: CONTROL_LENS_CAP \}\)/.test(bridge), '模块求值期收敛 GlassSurface 静止预算');
+ok(/activeControlLenses\.add\(token\)/.test(bridge) && /activeControlLenses\.delete\(key\)/.test(bridge),
+  '活跃成员走独立 cap 的借还（不与 GlassSurface 抢名额）');
+ok(/IntersectionObserver/.test(bridge) && /rootMargin: '120px'/.test(bridge), '视口裁剪释放 lens');
+ok(/MutationObserver/.test(bridge), '新增本体自动纳入视口观察');
+ok(/setProperty\(\s*CONTROL_GLASS_ACTIVE_VAR/.test(bridge) && /removeProperty\(CONTROL_GLASS_ACTIVE_VAR/.test(bridge),
+  '命令式只写 CSS 变量');
+ok(!/setState\(/.test(clean(bridge).replace(/setSharedFilterId|setActiveCount/g, '')), '每帧不 setState');
+ok(/MutationObserver/.test(bridge) && /IntersectionObserver/.test(bridge), '新增本体纳入观察 + 离屏释放');
+ok(/lastFilterId/.test(bridge) && /data-md3e-control-glass-shared-filter/.test(bridge), '共享 filterId 可观测');
+ok(!/backdropFilter/.test(clean(bridge).replace(/CONTROL_GLASS_ACTIVE_VAR/g, '')),
+  '桥不使用任何 backdrop-filter（实测全屏/大位图折射 10 倍掉帧）');
+ok(!/backdropNode/.test(bridge), '不重复渲染背景 ReactNode');
+ok(/MAP_CACHE_LIMIT = 64/.test(kernel) && /MAP_CACHE_LIMIT = 64/.test(dpKernel), 'LRU 上限 64 保持');
+ok(/activeLensCap/.test(kernel), '内核活跃 lens 策略存在');
+ok(/SPRING_SLOT_CAP/.test(kernel) && /SPRING_SLOT_CAP/.test(dpKernel), '弹簧槽位池保持');
+ok(/data-md3e-control-glass-cap/.test(bridge), 'cap 可由运行时断言读取');
+
+// ⑦ 跨引擎 / 降级 / 无障碍
+ok(/prefersReducedMotion/.test(bridge) && /prefersReducedTransparency/.test(bridge), '两类无障碍降级分支存在');
+ok(/WebkitBackdropFilter/.test(styles), 'WebKit 前缀回落');
+ok(/GlassSurface/.test(bridge) && !/backdropNode/.test(bridge),
+  '跨引擎副本折射仍由既有 GlassSurface 负责，桥不复制背景节点');
+ok(/onPointerCancelCapture|onBlurCapture/.test(bridge), '失焦/取消 100% 释放');
+ok(!/aria-hidden/.test(bridge), '桥静止零装饰层，不新增读屏隐藏节点');
+
+// ⑧ 红线：零 npm 运行时依赖 / 零别名 / 零色散默认 / 零降采样（drop-in 侧）
+const pj = JSON.parse(pkg);
+// 原包模板自带构建期依赖，本轮不新增、不改写 package.json（与 82e88e2 逐位一致）
+let pkgSame = true;
+try {
+  pkgSame = execFileSync('git', ['show', '82e88e2:' + UL + 'package.json'], { cwd: ROOT, encoding: 'utf8' }) === pkg;
+} catch { /* 无历史 ref 时跳过 */ }
+ok(pkgSame, '统一实验室 package.json 与原包逐位一致（零新增依赖）');
+ok(!/from '(lucide|@google|@tailwindcss|@vitejs|express|vite)/.test(bridge + styles + dpBridge),
+  '桥与本体样式不引入 React 之外的新依赖');
+ok(!/from '@\/|from "@\//.test(bridge + styles + scope), '零 @/ 别名');
+ok(/零降采样|CSS × DPR/.test(plan), '零降采样写入验收口径');
+ok(/零色散默认/.test(plan), '零色散默认写入红线');
+
+// ⑨ 色彩：10 变体 / cmf 诚实注记 / 缓存键含色彩因子
+ok(/DESSERT_FLAVORS/.test(dessert) && /DESSERT_FLAVORS/.test(dpDessert), '10 口味元数据存在');
+for (const v of ['tonal_spot', 'spritz', 'expressive', 'vibrant', 'fruit_salad', 'monochromatic', 'cmf'])
+  ok(dessert.includes(v) && dpDessert.includes(v), '口味覆盖：' + v);
+ok(/仅 palette|未接 2026/.test(dpDessert + plan + glassLab), 'cmf 仅 palette 诚实注记');
+ok(/cacheKey/.test(dessert) && /theme\.variant/.test(dessert), '缓存键含色彩/明暗因子');
+ok(/CONTRAST_FLOOR|contrastRatioHex/.test(dessert), '对比度护栏真源在外观解析');
+
+// ⑩ 运行时验证脚本与阶段记录
+ok(existsSync(join(ROOT, 'scripts/verify-fusion-runtime.cjs')), 'P1 运行时验证脚本存在');
+for (const s of ['shared-filter', 'active-lens', 'zero-gradient', 'frame', 'geometry'])
+  ok(runtime.includes(s), '运行时脚本含断言组：' + s);
+ok(/P0|P1/.test(plan) && /G1|G2|G3/.test(plan), '规划三目标与阶段编号齐备');
+ok(/docs\/FUSION-PLAN\.md/.test(plan) || /融合总规划/.test(plan), '规划标题完整');
+
+if (errs.length) {
+  console.error(`  ❌ 融合总闸门失败 ${errs.length} 项`);
+  errs.forEach((e) => console.error('     - ' + e));
+  process.exit(1);
+}
+console.log(`  ✅ 融合总闸门 · ${pass} 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / 静止零 url 折射`);

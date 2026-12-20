@@ -5,6 +5,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import type { M3ThemeTokens } from '../aosp/dynamicColor';
 import type { DessertOptions, GlassMaterial } from './dessertTheme';
+import { ControlGlassBridge } from './controlBridge';
 import {
   DEFAULT_GLASS_PERF,
   getGlassPerfPolicy,
@@ -87,7 +88,13 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
         style={style}
       >
         {backdropNode}
-        {children}
+        <ControlGlassBridge
+          theme={theme}
+          material={material}
+          dessert={dessert}
+        >
+          {children}
+        </ControlGlassBridge>
       </div>
     </GlassScopeContext.Provider>
   );

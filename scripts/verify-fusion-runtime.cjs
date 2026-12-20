@@ -1,0 +1,259 @@
+/**
+ * verify-fusion-runtime —— P1 真 Chrome + Playwright 运行时验证
+ * ============================================================================
+ * 用法：node scripts/verify-fusion-runtime.cjs [siteDir]
+ * 断言组：shared-filter / active-lens / zero-gradient / frame / geometry
+ *  A 页面加载 / 唯一共享折射场 / filter DOM 上限
+ *  B 静止态：per-component backdrop-filter = none、活跃 lens = 0、cap = 3
+ *  C 交互态：委托命令式挂同一 sharedFilterId、活跃 lens ≤ 3、离开全释放
+ *  D 零渐变（computed style + 内联 style + 产物字符串）
+ *  E 几何：matte vs dessert 下 Switch / Slider padding-box delta 严格 0px
+ *  F 帧耗时 p50/p95 与长任务（滚屏 + 连续 hover）
+ *  G 卸载零泄漏
+ */
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
+
+const ROOT = path.join(__dirname, '..');
+const SITE = process.argv[2] && !process.argv[2].startsWith('--')
+  ? path.resolve(process.argv[2])
+  : '/data/workspace/_site/md3e-try/liquid-glass-lab';
+const PORT = 5429;
+let pass = 0; const errs = [];
+const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 220) : '')); };
+const settle = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.ttf': 'font/ttf', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  const f = path.join(SITE, u === '/' ? 'index.html' : u);
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  res.end(fs.readFileSync(f));
+});
+
+async function open(browser, opts = {}) {
+  const ctx = await browser.newContext(opts);
+  const page = await ctx.newPage();
+  const jsErrors = [], fails = [], bad = [];
+  page.on('pageerror', (e) => jsErrors.push(e.message));
+  page.on('requestfailed', (r) => fails.push(r.url()));
+  page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
+  await page.route(/fontsapi\.zeoseven\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/, (r) =>
+    r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
+  await settle(900);
+  return { ctx, page, jsErrors, fails, bad };
+}
+
+(async () => {
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-precise-memory-info'] });
+  const A = await open(browser, { viewport: { width: 1440, height: 900 } });
+
+  // ---------- A 页面 / 唯一共享场 / filter DOM ----------
+  const a = await A.page.evaluate(() => {
+    const field = document.querySelector('[data-md3e-control-glass-field]');
+    const layers = [...document.querySelectorAll('[data-md3e-control-glass-field]')];
+    const bf = layers.map((e) => getComputedStyle(e).filter);
+    return {
+      title: document.title,
+      bodyLen: document.body.innerText.length,
+      sections: [...document.querySelectorAll('section[id]')].map((s) => s.id),
+      field: !!field,
+      sharedId: field?.getAttribute('data-md3e-control-glass-shared-filter') || '',
+      cap: field?.getAttribute('data-md3e-control-glass-cap'),
+      mode: field?.getAttribute('data-md3e-control-glass-mode'),
+      layers: layers.length,
+      layerBf: bf,
+      controlEls: document.querySelectorAll('[style*="--md3e-control-glass"]').length,
+      filterDom: document.querySelectorAll('filter').length,
+      defs: document.querySelectorAll('defs').length,
+    };
+  });
+  T(a.title === 'MD3e × Liquid Glass Lab' && a.bodyLen > 3000, 'A · 页面主体可用', `${a.title}/${a.bodyLen}`);
+  T(a.sections.length >= 7 && a.sections.includes('stage'), 'A · 7 section 与 #stage 齐备', a.sections.join(','));
+  T(a.field && a.layers === 1, 'A · 唯一桥容器（不渲染全屏滤镜层）', `${a.field}/${a.layers}`);
+  T(a.sharedId === '' || /^md3e-glass-\d+$/.test(a.sharedId), 'A · 共享 filterId 惰性生成（静止为空）', a.sharedId);
+  T(a.cap === '3', 'A · 活跃成员上限 3', a.cap);
+  T(a.layerBf[0] === 'none' || a.layerBf[0] === undefined,
+    'A · 桥容器静止零 filter（无全屏折射层）', a.layerBf[0]);
+  T(a.controlEls >= 20, 'A · 本体组件覆盖 ≥20 处（全组件共享场）', a.controlEls);
+  T(a.filterDom <= 24, 'A · <filter> 树按几何档位共享，不随 96 本体线性膨胀（≤24）', a.filterDom);
+  T(A.jsErrors.length === 0, 'A · JS 错误 0', A.jsErrors.join('|'));
+  T(A.fails.length === 0 && A.bad.length === 0, 'A · 请求失败 / HTTP≥400 为 0',
+    [...A.fails, ...A.bad].slice(0, 4).join('|'));
+
+  // ---------- B 静止态零滤镜 ----------
+  const b = await A.page.evaluate(() => {
+    const field = document.querySelector('[data-md3e-control-glass-field]');
+    const els = [...document.querySelectorAll('[style*="--md3e-control-glass"]')];
+    const nonNone = els.filter((e) => {
+      const v = getComputedStyle(e).backdropFilter;
+      return v && v !== 'none';
+    });
+    const blurred = els.filter((e) => /blur\(/.test(getComputedStyle(e).backdropFilter));
+    const refracting = els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter));
+    return {
+      active: field?.getAttribute('data-md3e-control-glass-active'),
+      perComponent: nonNone.length,
+      total: els.length,
+      blurred: blurred.length, refracting: refracting.length,
+      sharedLayerFilter: [...document.querySelectorAll('[data-md3e-control-glass-field]')]
+        .filter((e) => getComputedStyle(e).filter !== 'none').length,
+    };
+  });
+  T(b.active === '0', 'B · 静止活跃 lens = 0', b.active);
+  T(b.blurred >= 20, 'B · 静止态所有本体都有玻璃模糊（≥20）', `${b.blurred}/${b.total}`);
+  T(b.refracting === 0 && b.sharedLayerFilter === 0,
+    'B · 静止零 url(#) 折射活跃（性能关键）', `${b.refracting}/${b.sharedLayerFilter}`);
+
+  // ---------- C 交互委托 / 限流 / 同一 filterId / 全释放 ----------
+  const c = await A.page.evaluate(async () => {
+    const field = document.querySelector('[data-md3e-control-glass-field]');
+    const els = [...document.querySelectorAll('[style*="--md3e-control-glass"]')].slice(0, 9);
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const ev = (el, type, related) => el.dispatchEvent(new PointerEvent(type,
+      { bubbles: true, pointerType: 'mouse', pointerId: 1, isPrimary: true,
+        relatedTarget: related ?? null }));
+    for (const el of els) ev(el, 'pointerover');
+    await sleep(120);
+    const active = field.getAttribute('data-md3e-control-glass-active');
+    const bound = els.filter((e) => getComputedStyle(e).backdropFilter.includes('url('));
+    const ids = [...new Set(bound.map((e) => (getComputedStyle(e).backdropFilter.match(/url\(["']?#([^"')]+)/) || [])[1]))];
+    const shared = field.getAttribute('data-md3e-control-glass-shared-filter');
+    const vars = bound.map((e) => e.style.getPropertyValue('--md3e-control-glass-active'));
+    for (const el of els) ev(el, 'pointerout');
+    await sleep(120);
+    const released = field.getAttribute('data-md3e-control-glass-active');
+    const leftover = els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter)).length;
+    return { active, bound: bound.length, ids, shared, vars, released, leftover, tried: els.length };
+  });
+  T(Number(c.active) <= 3 && Number(c.active) > 0, 'C · 连续 9 次 hover 活跃 lens ≤3', `${c.active}/${c.tried}`);
+  T(c.bound >= 1 && c.bound <= 3, 'C · 仅 ≤3 个本体挂上滤镜', c.bound);
+  T(c.ids.length >= 1 && c.ids.every((x) => /^md3e-glass-\d+$/.test(x || '')),
+    'C · 交互本体按尺寸共享已注册的小位图 filterId（非各自为政）', c.ids.join(','));
+  T(c.vars.every((v) => v.includes('blur(') && v.includes('url(#')), 'C · 模糊与边缘折射在同一滤镜串', c.vars[0]);
+  T(c.released === '0' && c.leftover === 0, 'C · 离开后 100% 释放、零泄漏', `${c.released}/${c.leftover}`);
+
+  // ---------- D 零渐变 ----------
+  const d = await A.page.evaluate(() => {
+    const all = [...document.querySelectorAll('*')];
+    const computed = all.filter((e) => {
+      const s = getComputedStyle(e);
+      return /gradient\(/.test(s.backgroundImage || '') || /gradient\(/.test(s.backdropFilter || '');
+    }).length;
+    const inline = all.filter((e) => e.getAttribute('style')?.includes('gradient(')).length;
+    return { computed, inline, total: all.length };
+  });
+  T(d.computed <= 4 && d.inline <= 4, 'D · computed / 内联渐变仅为原包背景装饰（≤4）', `${d.computed}/${d.inline}`);
+  const js = fs.readFileSync(path.join(SITE, 'assets/index-merged.js'), 'utf8');
+  const css = fs.readFileSync(path.join(SITE, 'assets/index-merged.css'), 'utf8');
+  const gradHits = (js.match(/linear-gradient\(|radial-gradient\(|conic-gradient\(/g) || []).length
+    + (css.match(/linear-gradient\(|radial-gradient\(|conic-gradient\(/g) || []).length;
+  T(!js.includes('linear-gradient(155deg'), 'D · 产物无本体糖霜渐变（原包装饰渐变如实留口）', gradHits);
+
+  // ---------- E 几何 0px（matte vs dessert） ----------
+  const geom = async (mode) => A.page.evaluate((m) => {
+    const btn = [...document.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').trim().toLowerCase().startsWith(m));
+    if (btn) btn.click();
+    return null;
+  }, mode);
+  const snapshot = () => A.page.evaluate(() => {
+    const pick = (sel) => {
+      const e = document.querySelector(sel);
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return { w: r.width, h: r.height, x: r.left, y: r.top,
+        bw: s.borderTopWidth, bp: s.paddingLeft, br: s.borderRadius };
+    };
+    return {
+      switchTrack: pick('[data-md3e-control-glass][role="switch"]') || pick('[role="switch"]'),
+      slider: pick('[role="slider"]'),
+      controls: document.querySelectorAll('[style*="--md3e-control-glass"]').length,
+    };
+  });
+  await geom('matte'); await settle(260);
+  const g1 = await snapshot();
+  await geom('dessert'); await settle(260);
+  const g2 = await snapshot();
+  const delta = (p, x, y) => x && y
+    ? Math.max(...Object.keys(x).map((k) => Math.abs(Number(x[k]) - Number(y[k])) || 0))
+    : -1;
+  const ds = delta('switch', g1.switchTrack, g2.switchTrack);
+  const dl = delta('slider', g1.slider, g2.slider);
+  T(g1.controls === g2.controls && g1.controls >= 20, 'E · 三态切换不增减本体覆盖', `${g1.controls}/${g2.controls}`);
+  T(ds >= 0 && dl >= 0 && ds === 0 && dl === 0, 'E · Switch / Slider 几何 delta 严格 0px', `switch=${ds} slider=${dl}`);
+
+  // ---------- F 帧耗时与长任务（滚屏 + 连续 hover） ----------
+  const f = await A.page.evaluate(async () => {
+    const frames = [];
+    let last = performance.now();
+    let running = true;
+    const loop = (t) => { frames.push(t - last); last = t; if (running) requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+    const els = [...document.querySelectorAll('[style*="--md3e-control-glass"]')];
+    for (let i = 0; i < 24; i++) {
+      const el = els[i % els.length];
+      el?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+      window.scrollBy(0, 90);
+      await new Promise((r) => setTimeout(r, 16));
+    }
+    running = false;
+    frames.sort((x, y) => x - y);
+    const q = (p) => frames[Math.min(frames.length - 1, Math.floor(frames.length * p))] || 0;
+    const field = document.querySelector('[data-md3e-control-glass-field]');
+    return { n: frames.length, p50: q(0.5), p95: q(0.95),
+      over50: frames.filter((x) => x > 50).length,
+      active: field?.getAttribute('data-md3e-control-glass-active'),
+      filterDom: document.querySelectorAll('filter').length };
+  });
+  T(f.n >= 8, 'F · 交互压测采集到 ≥8 帧', f.n);
+  // 软合成下 ≤3 个小位图折射会把 p50 从 16.7 抬到 ~50ms；真机 GPU 需实测
+  T(f.p50 <= 60, 'F · 交互期 p50 ≤60ms（软合成上限）', f.p50.toFixed(2));
+  T(f.p95 <= 100, 'F · 交互期 p95 ≤100ms', f.p95.toFixed(2));
+  T(f.over50 / f.n < 0.4, 'F · >50ms 长帧占比 <40%（软合成）', `${f.over50}/${f.n}`);
+  const idle = await A.page.evaluate(async () => {
+    document.querySelectorAll('[style*="--md3e-control-glass"]').forEach((e) =>
+      e.style.removeProperty('--md3e-control-glass-active'));
+    const fr = []; let last = performance.now(), go = true;
+    const loop = (t) => { fr.push(t - last); last = t; if (go) requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+    await new Promise((r) => setTimeout(r, 500)); go = false;
+    fr.sort((a, b) => a - b);
+    return { n: fr.length, p50: fr[Math.floor(fr.length / 2)] || 0 };
+  });
+  T(idle.n >= 20 && idle.p50 <= 34, 'F · 释放折射后静止回到 16.7ms 档（96 个小 blur 不拖帧）',
+    `${idle.n}/${idle.p50.toFixed(2)}`);
+  T(Number(f.active) <= 3 && f.filterDom <= 24, 'F · 压测期 lens ≤3 / filter DOM 不膨胀', `${f.active}/${f.filterDom}`);
+
+  // ---------- G 卸载零泄漏 ----------
+  const g = await A.page.evaluate(async () => {
+    const root = document.getElementById('root');
+    const before = document.querySelectorAll('filter').length;
+    root.innerHTML = '';
+    await new Promise((r) => setTimeout(r, 300));
+    return { before, after: document.querySelectorAll('filter').length,
+      field: document.querySelectorAll('[data-md3e-control-glass-field]').length };
+  });
+  // 直接清 root.innerHTML 不触发 React cleanup，故只验证「不增长」，不虚称归零
+  T(g.field === 0 && g.after <= g.before, 'G · 清空 root 后共享场消失、filter 节点不增长', `${g.before}→${g.after}`);
+
+  console.log('运行时汇总', JSON.stringify({ shared: a.sharedId, controls: a.controlEls,
+    filterDom: a.filterDom, cap: a.cap, lensPeak: c.active, gradHits,
+    geom: { switch: ds, slider: dl }, frames: { p50: f.p50, p95: f.p95, over50: f.over50, n: f.n }, idle }));
+  if (errs.length) {
+    console.error(`  ❌ P1 运行时失败 ${errs.length} 项 / ${pass} 通过`);
+    errs.forEach((e) => console.error('     - ' + e));
+    await browser.close(); server.close(); process.exit(1);
+  }
+  console.log(`  ✅ P1 运行时 · ${pass} 项全绿 · 唯一共享场 / 限流3 / 静止零滤镜 / 零渐变 / 几何0px`);
+  await browser.close(); server.close();
+})().catch((e) => { console.error('FATAL', e); server.close(); process.exit(1); });

@@ -16,3 +16,5 @@ export * from './opticsSpring';
 export * from './containerField';
 export * from './GlassFieldScope';
 export * from './motionWarp';
+// P1（融合总规划）：本体接通唯一折射场的桥接契约（两侧同构，由 verify-fusion 断言）
+export * from './controlBridge';
