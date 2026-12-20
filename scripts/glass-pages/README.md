@@ -19,6 +19,9 @@ cd /tmp/md3e_pages && git add glass-lab && git commit && git push
 产物：`glass-lab/index.html` + `glass-lab/assets/glass-pages.js`（IIFE，esbuild 打包）+ 主站
 Tailwind CSS 的同站副本。字体 / 图标走 `../fonts` `../icons` 相对路径，无新增图片资产。
 
-**口径**：甜品玻璃为 D 层 Web 光学材质增强，非 AOSP 17 源码真值；色值只读派生自
+**口径**：调试条三滑块 / 三态 / 明暗 / 两组下拉一律由组件填充样式渲染
+（`AospExpressiveSliderGlass` + `resolveDessertAppearance` 派生的 HCT 糖浆填充），
+零原生 `input[type=range]` / `<select>` / 默认按钮外观；三滑块等宽共享同一 filter，
+`<filter>` DOM 守住 ≤7 预算。甜品玻璃为 D 层 Web 光学材质增强，非 AOSP 17 源码真值；色值只读派生自
 `buildM3Theme`；零渐变、零硬编码糖果色 HEX、零降采样、零 npm 运行时依赖。
 CSS 副本与主站 hash 产物同源，主站若重构样式需同步刷新该副本（诚实留口）。

@@ -264,6 +264,21 @@ ok(/feDisplacementMap/.test(ulKernel) && /feDisplacementMap/.test(dpKernel),
 ok(/backdropFilter/.test(styles) && /CONTROL_GLASS_ACTIVE_VAR/.test(styles),
   'P4 本体静止 blur 与交互折射通道保留');
 
+
+// ⑰ 界面控件一律组件填充样式，而非浏览器默认（P4 后用户裁决）
+const tastingBar = read('scripts/dessert-tasting/entry.tsx');
+const ulSlider = read(UL + 'src/components/AospExpressiveSlider.tsx');
+const ulApp = read(UL + 'src/App.tsx');
+ok(!/type="range"|<select\b/.test(tastingBar) && /AospExpressiveSliderGlass/.test(tastingBar) &&
+   /resolveDessertAppearance/.test(tastingBar) && /appearance: 'none'/.test(tastingBar),
+  '试吃台调试条零原生 range / 下拉，滑块与按钮全由组件填充样式渲染');
+ok(/glass\.lensThumb/.test(ulSlider) && /glass\.frostedTrack/.test(ulSlider) &&
+   /glass\.surfaceTint/.test(ulSlider),
+  '主站滑块 thumb / track / tooltip 三处全走 glassControlStyles 组件样式');
+ok(!/type="range"|<select\b/.test(ulApp), '主站 App 零浏览器默认滑块与下拉');
+ok(/data-tasting-slider=[{]k[}]/.test(tastingBar) && /gridTemplateColumns/.test(tastingBar),
+  '调试条三滑块等宽共享同一张组件位图 / filter（不撑破 filter DOM 预算）');
+
 // ⑩ 运行时验证脚本与阶段记录
 ok(existsSync(join(ROOT, 'scripts/verify-fusion-runtime.cjs')), 'P1 运行时验证脚本存在');
 for (const s of ['shared-filter', 'active-lens', 'zero-gradient', 'frame', 'geometry'])

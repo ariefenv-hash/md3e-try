@@ -840,3 +840,23 @@ M3 弹簧与速度形变、HCT 唯一色源与对比度护栏、静止零 url �
 4. 本轮曾因临时工具目录被清空导致 `/tmp/tscheck` 依赖缺失与 TypeScript 版本回落，
    在 HEAD 基线上复现出 25 条 `TS2741` 既有债（43 哈希锁文件内），恢复 5.9.3 后归零；
    该债与本轮代码无关，如实登记，不修改 43 文件。
+
+### 16.5 后续裁决：界面控件一律组件填充样式，而非默认
+
+用户追加要求「界面的所有滑块等都应用组件填样式，而非默认」。盘点结论：主站
+`scripts/unified-lab/src` 本就零原生 `range` / `<select>`，滑块的 thumb、track、tooltip
+三处全部读 `glassControlStyles`（`lensThumb` / `frostedTrack` / `surfaceTint`）；
+唯一残留浏览器默认外观的是 **试吃台调试条**（附页内嵌，线上可见）：3 个
+`input[type=range]`、2 个 `<select>`、三态/明暗原生按钮。
+
+- 三滑块 → `AospExpressiveSliderGlass` 组件自绘（drop-in 侧 wrapped 真源，不改 43 锁文件）；
+  wrapper 用 `display:grid` 固定 168px 使三者**共享同一张位图 / 同一 filterId**，
+  `<filter>` DOM 回落 7（守住「≤7」预算，未扩新线）。
+- 10 口味 / 3 壁纸 → 组件化填充下拉（`role=listbox` + `[data-tasting-option]`），
+  零原生下拉与默认箭头/白底；三态/明暗按钮 `appearance: none`。
+- 填充色只读 `resolveDessertAppearance(...).syrup` + HCT 容器令牌，零自造色值、
+  零渐变、零硬编码糖果色 HEX。
+- 判据落地：附页真 Chrome 运行时新增 `nativeRange=0` / `nativeSelect=0` /
+  `componentSliders=3` / `defaultButtons=0` / `filterDom=7` 断言；
+  `verify-fusion.mjs` ⑰ 组、`verify-glass.mjs`、总编排红线、`verify-p4-sites.cjs`
+  同步加静态契约；截图矩阵 19 张按新调试条重出。

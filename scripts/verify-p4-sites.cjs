@@ -91,7 +91,20 @@ if (exists(SHOTS)) {
   T(false, 'P4 · 截图矩阵目录存在（node scripts/capture-tasting.cjs 生成）', SHOTS);
 }
 
-/* ⑤ UI 源码零高光宣称 */
+/* ⑤ UI 控件零默认外观：滑块/下拉/按钮一律组件填充样式 */
+const tasting = read(abs('scripts/dessert-tasting/entry.tsx'));
+T(!/type="range"|<select\b/.test(tasting), 'P4 · 试吃台零原生滑块 / 下拉');
+T(/AospExpressiveSliderGlass/.test(tasting) && /resolveDessertAppearance/.test(tasting) &&
+  /appearance: 'none'/.test(tasting), 'P4 · 调试条滑块与按钮由组件 + HCT 外观填充渲染');
+if (exists(pageJs)) {
+  const s = read(pageJs);
+  // esbuild 的 .map 只在产物里留一处属性名；3 个节点由附页运行时 verify.cjs 断言
+  T(!/type:\s*"range"/.test(s) && /"data-tasting-slider":\s*k/.test(s) &&
+    /AospExpressiveSliderGlass|AospExpressiveSlider/.test(s),
+    'P4 · 附页产物滑块由组件渲染，零原生 range');
+}
+
+/* ⑥ UI 源码零高光宣称 */
 const uiSrc = ['scripts/unified-lab/src/App.tsx',
   'scripts/unified-lab/src/components/OpticalRefractionStage.tsx',
   'scripts/glass-pages/entry.tsx', 'scripts/dessert-tasting/entry.tsx']

@@ -1,24 +1,24 @@
 # 融合实验田 · 完整自动化测试报告
 
-> 生成：2026-12-20T09:01:46.008Z · 基线 `glass-lab @ 8d43141` · 站点 `liquid-glass-lab/`
+> 生成：2026-12-20T09:48:53.067Z · 基线 `glass-lab @ 8edfe05` · 站点 `liquid-glass-lab/`
 > 由 `scripts/verify-fusion-suite.cjs` 一键生成；headless 软合成帧数据不等于真机 GPU。
 
 ## 1. 执行命令与结果
 
 | 步骤 | 命令 | 结果 | 耗时 |
 | --- | --- | --- | --- |
-| 融合总闸门（P0+P2 契约） | `node scripts/verify-fusion.mjs` | ✅ 通过 | 1.4s |
+| 融合总闸门（P0+P2 契约） | `node scripts/verify-fusion.mjs` | ✅ 通过 | 1.2s |
 | glass-lab 分支闸门 | `node scripts/verify-glass.mjs` | ✅ 通过 | 5.4s |
-| drop-in 自包含自检 | `node drop-in/verify.mjs` | ✅ 通过 | 9.4s |
-| TypeScript --strict 增量检查 | `ln -sfn /tmp/tscheck/node_modules node_modules` | ✅ 通过 | 4.5s |
-| P1+P2 运行时（真 Chrome） | `node scripts/verify-fusion-runtime.cjs` | ✅ 通过 | 12.3s |
-| Step 2 运行时 / 48 块压测 | `node scripts/verify-glass-runtime.cjs` | ✅ 通过 | 72.3s |
-| Step 3 运行时 / 26 同屏 + 触控 | `node scripts/verify-glass-step3.cjs` | ✅ 通过 | 37.0s |
-| Step 4 运行时 / 容器场 | `node scripts/verify-glass-step4.cjs` | ✅ 通过 | 16.7s |
-| P3 全场景压测与样式检查 | `node scripts/verify-fusion-scenarios.cjs --json=/tmp/fusion-scenarios.js` | ✅ 通过 | 52.8s |
-| P4 站点统一与零伪高光验收 | `node scripts/verify-p4-sites.cjs` | ✅ 通过 | 1.3s |
+| drop-in 自包含自检 | `node drop-in/verify.mjs` | ✅ 通过 | 5.3s |
+| TypeScript --strict 增量检查 | `ln -sfn /tmp/tscheck/node_modules node_modules` | ✅ 通过 | 10.3s |
+| P1+P2 运行时（真 Chrome） | `node scripts/verify-fusion-runtime.cjs` | ✅ 通过（重试 1 次） | 24.8s |
+| Step 2 运行时 / 48 块压测 | `node scripts/verify-glass-runtime.cjs` | ✅ 通过 | 104.4s |
+| Step 3 运行时 / 26 同屏 + 触控 | `node scripts/verify-glass-step3.cjs` | ✅ 通过 | 38.8s |
+| Step 4 运行时 / 容器场 | `node scripts/verify-glass-step4.cjs` | ✅ 通过 | 14.7s |
+| P3 全场景压测与样式检查 | `node scripts/verify-fusion-scenarios.cjs --json=/tmp/fusion-scenarios.js` | ✅ 通过 | 52.1s |
+| P4 站点统一与零伪高光验收 | `node scripts/verify-p4-sites.cjs` | ✅ 通过 | 0.4s |
 
-**合计 10/10 步通过 · 总耗时 215.5s**
+**合计 10/10 步通过 · 总耗时 258.2s**
 
 ## 2. 静态红线扫描
 
@@ -38,8 +38,10 @@
 - ✅ 部署 CSS / JS 零高光层规则与烘焙高光位图
 - ✅ 站点 UI 文案零高光效果宣称（允许「零伪高光」声明）
 - ✅ 零伪高光判据已纳入运行时与全场景压测
+- ✅ 试吃台零原生滑块/下拉，填充样式只读 HCT 外观
+- ✅ 附页运行时已断言三滑块组件化、零默认控件
 
-**16/16 条通过**
+**18/18 条通过**
 
 ## 3. 全场景压测与样式检查
 
@@ -49,8 +51,8 @@
 - `<filter>` DOM：2~25（按档位共享 + 槽位池，不随本体膨胀）
 - HCT on-surface/surface 对比度下限：14.34
 - 活跃 lens 峰值：3 ≤ cap 3
-- 交互期帧 p50（软合成观察值）：min/med/max = 16.70/16.70/116.70 ms
-- 交互期帧 p95（软合成观察值）：min/med/max = 16.60/50.00/183.40 ms
+- 交互期帧 p50（软合成观察值）：min/med/max = 16.70/33.30/100.00 ms
+- 交互期帧 p95（软合成观察值）：min/med/max = 16.70/83.30/183.30 ms
 - 释放折射后静止帧 p50：min/med/max = 16.70/16.70/16.70 ms（桌面主口径 16.7ms；软合成观察上限 50ms）
 - 静止零折射（折射层/活跃 lens 全归还）：14/14 · 静止 p50 ≤34ms：14/14
 - 静止收敛二次采样：max attempts = 1（软合成瞬时抖动如实记录，判据不放宽）
@@ -60,12 +62,12 @@
 ### 融合总闸门（P0+P2 契约）
 
 ```
-✅ 融合总闸门 · 217 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / P2 官方特色 9 项有落点
+✅ 融合总闸门 · 221 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / P2 官方特色 9 项有落点
 ```
 ### glass-lab 分支闸门
 
 ```
-✅ glass-lab 闸门 · 121 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 槽位池 / 甜品玻璃契约
+✅ glass-lab 闸门 · 122 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 槽位池 / 甜品玻璃契约
 ```
 ### drop-in 自包含自检
 
@@ -80,22 +82,24 @@
 ### P1+P2 运行时（真 Chrome）
 
 ```
-P4 零伪高光 {"rest":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0},"pressed":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0}} | 运行时汇总 {"shared":"","controls":96,"filterDom":16,"cap":"3","lensPeak":"1","gradHits":11,"geom":{"switch":0,"slider":0},"frames":{"p50":33.29999999999973,"p95":100,"over50":3,"n":9},"idle":{"n":46,"p50":16.699999999999818}} |   ✅ P1+P2 运行时 · 52 项全绿 · 
+P4 零伪高光 {"rest":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0},"pressed":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0}} | 运行时汇总 {"shared":"","controls":96,"filterDom":16,"cap":"3","lensPeak":"1","gradHits":11,"geom":{"switch":0,"slider":0},"frames":{"p50":50,"p95":116.70000000000027,"over50":3,"n":8},"idle":{"n":44,"p50":16.699999999999818}} |   ✅ P1+P2 运行时 · 52 项全绿 · 
 ```
+
+首次失败留痕：`  ❌ P1 运行时失败 1 项 / 51 通过 |      - F · 交互期 p95 ≤130ms（headless 软合成波动） · 150.10`
 ### Step 2 运行时 / 48 块压测
 
 ```
-玻璃化运行时/压测 · 234 通过 / 0 失败 |   （资源 404 噪声 18 条，来自原组件既有在线字体/预设图外链；不计入玻璃层缺陷） |   数字：26 组件 × 3 态 = 78 组；hover 52/52；PNG 51/51；48 块 filter 5；maxLens 1；p50 16.7ms / p95 16.7ms；缓存上限 64 / 终态 64
+玻璃化运行时/压测 · 234 通过 / 0 失败 |   （资源 404 噪声 17 条，来自原组件既有在线字体/预设图外链；不计入玻璃层缺陷） |   数字：26 组件 × 3 态 = 78 组；hover 52/52；PNG 51/51；48 块 filter 5；maxLens 1；p50 16.7ms / p95 16.8ms；缓存上限 64 / 终态 64
 ```
 ### Step 3 运行时 / 26 同屏 + 触控
 
 ```
-  （资源 404 噪声 59 条，来自原组件既有在线字体/预设图外链） |   Step 3 收官验证 · 48 通过 / 0 失败 |   数字：26 同屏 mount 1559ms / 长任务 4 条(>50ms 4) / filter 4 / maxLens 2 / 并发槽位 2→3 / 烘焙 p95 36.5ms / DPR3 PNG 6 张 / 跨引擎 webkit:未装 firefox:未装
+  （资源 404 噪声 61 条，来自原组件既有在线字体/预设图外链） |   Step 3 收官验证 · 48 通过 / 0 失败 |   数字：26 同屏 mount 1050ms / 长任务 4 条(>50ms 4) / filter 4 / maxLens 2 / 并发槽位 2→3 / 烘焙 p95 30.6ms / DPR3 PNG 6 张 / 跨引擎 webkit:未装 firefox:未装
 ```
 ### Step 4 运行时 / 容器场
 
 ```
-Step 4 择优整合验证 · 43 通过 / 0 失败 |   数字：容器 filterDom 1 / 缓存 1·3·5 / 并发槽位 2 / 几何 delta 0px / 颈部宽窄 30.00→-13.00 |   （控制台噪声 10 条，来自原组件既有在线字体外链）
+Step 4 择优整合验证 · 43 通过 / 0 失败 |   数字：容器 filterDom 1 / 缓存 1·3·5 / 并发槽位 2 / 几何 delta 0px / 颈部宽窄 30.00→-13.00 |   （控制台噪声 8 条，来自原组件既有在线字体外链）
 ```
 ### P3 全场景压测与样式检查
 
@@ -105,7 +109,7 @@ Step 4 择优整合验证 · 43 通过 / 0 失败 |   数字：容器 filterDom 
 ### P4 站点统一与零伪高光验收
 
 ```
-✅ P4 站点统一验收 · 26 项全绿 · 真源逐字节同源 / 三站零伪高光 / 截图矩阵 19 张
+✅ P4 站点统一验收 · 29 项全绿 · 真源逐字节同源 / 三站零伪高光 / 截图矩阵 19 张
 ```
 
 ## 5. 诚实留口

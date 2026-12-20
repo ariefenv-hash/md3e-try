@@ -167,6 +167,11 @@ ok(/data-tasting-variant/.test(read('scripts/dessert-tasting/entry.tsx')) &&
 ok(/\['sweetness', 'thickness', 'frost'\]/.test(read('scripts/dessert-tasting/entry.tsx')) &&
    /data-tasting-slider/.test(read('scripts/dessert-tasting/entry.tsx')),
   '试吃台甜度/厚度/霜度三实时滑块');
+const tastingBar = read('scripts/dessert-tasting/entry.tsx');
+ok(!/type="range"|<select\b/.test(tastingBar) &&
+   /AospExpressiveSliderGlass/.test(tastingBar) && /resolveDessertAppearance/.test(tastingBar) &&
+   /appearance: 'none'/.test(tastingBar) && /data-tasting-option/.test(tastingBar),
+  '调试条零默认控件：三滑块/下拉/按钮全由组件填充样式渲染（填充色只读 HCT 外观）');
 
 // ⑨ 合并收编：统一实验室独立资产 / 循环依赖修复 / 入口互通
 const UL = 'scripts/unified-lab/';

@@ -125,6 +125,14 @@ R(!/Specular Catch|法线光照高光|糖霜高光边|色散高光层|烘焙高�
 R(/specularNodes/.test(read('scripts/verify-fusion-scenarios.cjs')) &&
   /零伪高光/.test(read('scripts/verify-fusion-runtime.cjs')),
   '零伪高光判据已纳入运行时与全场景压测');
+// P4 后：界面控件一律走组件填充样式，而非浏览器默认控件
+const tastingSrc = read('scripts/dessert-tasting/entry.tsx');
+R(!/type="range"|<select\b/.test(tastingSrc) && /AospExpressiveSliderGlass/.test(tastingSrc) &&
+  /resolveDessertAppearance/.test(tastingSrc) && /appearance: 'none'/.test(tastingSrc),
+  '试吃台零原生滑块/下拉，填充样式只读 HCT 外观');
+R(/componentSliders/.test(read('scripts/glass-pages/verify.cjs')) &&
+  /nativeRange/.test(read('scripts/glass-pages/verify.cjs')),
+  '附页运行时已断言三滑块组件化、零默认控件');
 for (const r of redlines) console.log(`${r.ok ? '✅' : '❌'} redline  ${r.name}${r.detail ? ' · ' + r.detail : ''}`);
 
 /* ---------- 报告 ---------- */

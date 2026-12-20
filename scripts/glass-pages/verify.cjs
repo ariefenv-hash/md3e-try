@@ -32,8 +32,12 @@ const r=await p.evaluate(()=>({
   tasting:!!document.querySelector('[data-tasting-root]'),
   sliders:document.querySelectorAll('[data-tasting-slider]').length,
   modes:document.querySelectorAll('[data-tasting-mode]').length,
-  variants:document.querySelectorAll('[data-tasting-variant] option').length,
+  variants:document.querySelectorAll('[data-tasting-variant] [data-tasting-option]').length,
   glassHosts:document.querySelectorAll('[data-md3e-glass]').length,
+  nativeRange:document.querySelectorAll('input[type="range"]').length,
+  nativeSelect:document.querySelectorAll('select').length,
+  componentSliders:document.querySelectorAll('[data-tasting-slider] [data-md3e-glass="AospExpressiveSlider"]').length,
+  defaultButtons:[...document.querySelectorAll('[data-tasting-bar] button')].filter(b=>getComputedStyle(b).appearance!=='none').length,
   restBF:[...document.querySelectorAll('[data-md3e-glass-layer]')].filter(e=>getComputedStyle(e).backdropFilter!=='none').length,
   filterDom:document.querySelectorAll('#md3e-liquid-glass-registry filter').length,
   unifiedNav:[...document.querySelectorAll('nav a')].filter(a=>a.getAttribute('href')==='../liquid-glass-lab/').length,
@@ -75,6 +79,7 @@ console.log('统一实验室 JS 错误:',e2.length,e2.slice(0,2),'请求失败:'
 await p2.screenshot({path:'/data/workspace/liquid-glass-lab-preview.png',fullPage:false});
 await b.close();s.close();
 if(errs.length||!r.tasting||r.sliders!==3||r.modes!==3||r.variants!==10||r.restBF!==0||r.filterDom>7||
+   r.nativeRange||r.nativeSelect||r.componentSliders!==3||r.defaultButtons||
    r.unifiedNav!==1||r.unifiedCta!=='../liquid-glass-lab/'||!r.unifiedSection||
    e2.length||failed.length||http4xx.length||!u.header||!u.hasStage)process.exit(1);
 })().catch(e=>{console.error('FATAL',e);s.close();process.exit(1)});
