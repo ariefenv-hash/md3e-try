@@ -17131,23 +17131,23 @@ void main() {
     return out;
   }
   var DESSERT_FLAVORS = {
-    tonal_spot: { name: "\u6D77\u76D0\u6E05\u900F", enName: "Tonal Spot", note: "\u514B\u5236\u8F7B\u971C\uFF0C\u4E3B\u8272\u900F\u5982\u8584\u76D0", tint: 0.85, rim: 1 },
-    spritz: { name: "\u82CF\u6253\u6C14\u6CE1", enName: "Spritz", note: "\u4EAE\u8FB9\u8F7B\u5FEB\uFF0C\u6C14\u6CE1\u611F\u9AD8\u5149", tint: 0.8, rim: 1.1 },
-    vibrant: { name: "\u6D53\u90C1\u679C\u6C41", enName: "Vibrant", note: "\u7CD6\u6D46\u539A\u6DA6\u3001\u8272\u5F69\u9971\u548C", tint: 1.15, rim: 1 },
-    expressive: { name: "\u649E\u8272\u9A6C\u5361\u9F99", enName: "Expressive", note: "\u7CD6\u971C\u8FB9\u5FAE\u6DF7 Tertiary \u540C\u8272\u9636", tint: 1, rim: 1.15, blendTertiary: true },
-    monochromatic: { name: "\u7EAF\u51C0\u51B0\u6676", enName: "Monochrome", note: "\u96F6\u5F69\u5EA6\uFF0C\u4EC5\u660E\u6697\u6298\u5149", tint: 0.72, rim: 1.05 },
-    rainbow: { name: "\u8679\u5F69\u8F6F\u7CD6", enName: "Rainbow", note: "\u591A\u8272\u9636\u540C\u6E90\uFF0C\u901A\u900F\u6298\u5C04", tint: 0.95, rim: 1.1 },
-    fidelity: { name: "\u539F\u5473\u7126\u7CD6", enName: "Fidelity", note: "\u5FE0\u5B9E\u79CD\u5B50\u4E3B\u8272\uFF0C\u5C11\u4FEE\u9970", tint: 0.92, rim: 0.92 },
-    content: { name: "\u5185\u5BB9\u5976\u76D6", enName: "Content", note: "\u53D6\u5185\u5BB9\u8272\u4E3A\u5E95\uFF0C\u67D4\u8FB9\u6298\u5C04", tint: 0.96, rim: 0.96 },
-    fruit_salad: { name: "\u70ED\u5E26\u7409\u7483", enName: "Fruit Salad", note: "\u6B21\u8272\u9636\u6D3B\u8DC3\uFF0C\u900F\u5149\u611F\u5F3A", tint: 1.08, rim: 1.12 },
-    cmf: { name: "CMF \u8272\u677F\u7A3F", enName: "CMF Palette", note: "\u4EC5 palette \u5B9A\u4E49\uFF08\u5B9E\u9A8C\u53D8\u4F53\uFF09", tint: 0.88, rim: 0.95, paletteOnly: true }
+    tonal_spot: { name: "\u6D77\u76D0\u6E05\u900F", enName: "Tonal Spot", note: "\u514B\u5236\u8F7B\u971C\uFF0C\u4E3B\u8272\u900F\u5982\u8584\u76D0", tint: 0.85 },
+    spritz: { name: "\u82CF\u6253\u6C14\u6CE1", enName: "Spritz", note: "\u8F7B\u5FEB\u900F\u4EAE\uFF0C\u6C14\u6CE1\u611F\u6298\u5C04", tint: 0.8 },
+    vibrant: { name: "\u6D53\u90C1\u679C\u6C41", enName: "Vibrant", note: "\u7CD6\u6D46\u539A\u6DA6\u3001\u8272\u5F69\u9971\u548C", tint: 1.15 },
+    expressive: { name: "\u649E\u8272\u9A6C\u5361\u9F99", enName: "Expressive", note: "\u649E\u8272\u540C\u8272\u9636\uFF0C\u6298\u5C04\u6D3B\u8DC3", tint: 1 },
+    monochromatic: { name: "\u7EAF\u51C0\u51B0\u6676", enName: "Monochrome", note: "\u96F6\u5F69\u5EA6\uFF0C\u4EC5\u660E\u6697\u6298\u5149", tint: 0.72 },
+    rainbow: { name: "\u8679\u5F69\u8F6F\u7CD6", enName: "Rainbow", note: "\u591A\u8272\u9636\u540C\u6E90\uFF0C\u901A\u900F\u6298\u5C04", tint: 0.95 },
+    fidelity: { name: "\u539F\u5473\u7126\u7CD6", enName: "Fidelity", note: "\u5FE0\u5B9E\u79CD\u5B50\u4E3B\u8272\uFF0C\u5C11\u4FEE\u9970", tint: 0.92 },
+    content: { name: "\u5185\u5BB9\u5976\u76D6", enName: "Content", note: "\u53D6\u5185\u5BB9\u8272\u4E3A\u5E95\uFF0C\u67D4\u8FB9\u6298\u5C04", tint: 0.96 },
+    fruit_salad: { name: "\u70ED\u5E26\u7409\u7483", enName: "Fruit Salad", note: "\u6B21\u8272\u9636\u6D3B\u8DC3\uFF0C\u900F\u5149\u611F\u5F3A", tint: 1.08 },
+    cmf: { name: "CMF \u8272\u677F\u7A3F", enName: "CMF Palette", note: "\u4EC5 palette \u5B9A\u4E49\uFF08\u5B9E\u9A8C\u53D8\u4F53\uFF09", tint: 0.88, paletteOnly: true }
   };
   var DESSERT_DEMO_VARIANT = "expressive";
   var TIER_RECIPES = {
-    ambient: { source: "surfaceContainerHigh", syrup: 0.14, rim: 0.42, bleed: 0.5 },
-    panel: { source: "surfaceContainerHigh", syrup: 0.22, rim: 0.52, bleed: 0.65 },
-    card: { source: "primaryContainer", syrup: 0.26, rim: 0.68, bleed: 1 },
-    control: { source: "primaryContainer", syrup: 0.24, rim: 0.78, bleed: 1.1 }
+    ambient: { source: "surfaceContainerHigh", syrup: 0.14 },
+    panel: { source: "surfaceContainerHigh", syrup: 0.22 },
+    card: { source: "primaryContainer", syrup: 0.26 },
+    control: { source: "primaryContainer", syrup: 0.24 }
   };
   function rgbOf(hex) {
     const a = argbFromHex(hex);
@@ -17155,14 +17155,6 @@ void main() {
   }
   function rgba(rgb, alpha) {
     return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha.toFixed(3)})`;
-  }
-  function mixRgb(a, b, ratioB) {
-    const k = 1 - ratioB;
-    return [
-      Math.round(a[0] * k + b[0] * ratioB),
-      Math.round(a[1] * k + b[1] * ratioB),
-      Math.round(a[2] * k + b[2] * ratioB)
-    ];
   }
   function mixHex(over, under, alpha) {
     const a = rgbOf(over);
@@ -17178,27 +17170,12 @@ void main() {
     const recipe = TIER_RECIPES[tier];
     const dark = theme.isDark;
     const tintRGB = rgbOf(theme[recipe.source]);
-    const baseRimRGB = rgbOf(dark ? theme.primary : theme.primaryContainer);
-    const tertiaryRGB = rgbOf(dark ? theme.tertiary : theme.tertiaryContainer);
-    const rimRGB = flavor.blendTertiary ? mixRgb(baseRimRGB, tertiaryRGB, 0.35) : baseRimRGB;
-    const rimStrength = Math.min(1.4, recipe.rim * flavor.rim);
     let syrupAlpha = Math.min(0.68, recipe.syrup * flavor.tint * opt.sweetness * (dark ? 0.92 : 0.88));
     for (let i = 0; i < 6; i++) {
       const composite = mixHex(theme[recipe.source], theme.surface, syrupAlpha);
       if (contrastRatioHex(theme.onSurface, composite) >= CONTRAST_FLOOR) break;
       syrupAlpha = Math.min(0.84, syrupAlpha + 0.06);
     }
-    const rimAlpha = Math.min(0.88, rimStrength * 0.56);
-    const bleedAlpha = Math.min(0.42, rimStrength * 0.16 * opt.frost);
-    const bleedPx = Math.max(2, Math.round(recipe.bleed * 10 * opt.frost));
-    const rim = rgba(rimRGB, rimAlpha);
-    const bleed = rgba(rimRGB, bleedAlpha);
-    const darkEdge = rgba(rgbOf(theme.inverseSurface), dark ? 0.22 : 0.12);
-    const rimShadow = [
-      `inset 0 0 0 1px ${rim}`,
-      `inset 0 ${Math.round(bleedPx / 3)}px ${bleedPx}px ${bleed}`,
-      `inset 0 -1px 0 ${darkEdge}`
-    ].join(", ");
     const cacheKey = [
       mode,
       tier,
@@ -17206,7 +17183,6 @@ void main() {
       dark ? "d" : "l",
       theme[recipe.source],
       syrupAlpha.toFixed(3),
-      rimAlpha.toFixed(3),
       opt.sweetness.toFixed(2),
       opt.thickness.toFixed(2),
       opt.frost.toFixed(2),
@@ -17220,11 +17196,7 @@ void main() {
       flavor: flavor.name,
       syrup: rgba(tintRGB, syrupAlpha),
       syrupAlpha,
-      rimShadow,
-      bleed,
-      rimAlpha,
       tintRGB,
-      rimRGB,
       refractionScale: opt.thickness,
       frostScale: opt.frost,
       dispersion: opt.dispersion,
@@ -17487,10 +17459,10 @@ void main() {
 
   // src/glass/liquidGlassKernel.ts
   var GLASS_TIERS = {
-    control: { bezel: 12, refraction: 18, frost: 0.14, specular: 0.9, radius: 999, profile: "convex", dispersion: 0.08 },
-    card: { bezel: 20, refraction: 28, frost: 0.24, specular: 0.85, radius: 28, profile: "squircle", dispersion: 0.1 },
-    panel: { bezel: 24, refraction: 32, frost: 0.34, specular: 0.72, radius: 28, profile: "squircle", dispersion: 0.06 },
-    ambient: { bezel: 28, refraction: 36, frost: 0.42, specular: 0.55, radius: 0, profile: "squircle", dispersion: 0 }
+    control: { bezel: 12, refraction: 18, frost: 0.14, radius: 999, profile: "convex", dispersion: 0.08 },
+    card: { bezel: 20, refraction: 28, frost: 0.24, radius: 28, profile: "squircle", dispersion: 0.1 },
+    panel: { bezel: 24, refraction: 32, frost: 0.34, radius: 28, profile: "squircle", dispersion: 0.06 },
+    ambient: { bezel: 28, refraction: 36, frost: 0.42, radius: 0, profile: "squircle", dispersion: 0 }
   };
   var supportsBackdropRefraction = (() => {
     if (typeof window === "undefined" || typeof CSS === "undefined") return false;
@@ -17575,8 +17547,7 @@ void main() {
       g.radius,
       g.profile ?? "squircle",
       g.corner ?? "squircle",
-      g.finish ?? "classic",
-      g.specular.toFixed(2)
+      g.finish ?? "classic"
     ].join("|");
   }
   function touchMap(key, value) {
@@ -17588,7 +17559,6 @@ void main() {
       mapCache.delete(oldest);
     }
   }
-  var sat = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
   function bakeDisplacementMap(cssWidth, cssHeight, dpr, g) {
     const w = Math.max(2, Math.round(cssWidth));
     const h = Math.max(2, Math.round(cssHeight));
@@ -17643,86 +17613,8 @@ void main() {
         dispCtx.putImageData(img, 0, y0);
       }
     }
-    const sw = Math.round(w * safeDpr);
-    const sh = Math.round(h * safeDpr);
-    const sbx = w / 2 - effectiveRadius;
-    const sby = h / 2 - effectiveRadius;
-    const lightCanvas = document.createElement("canvas");
-    const darkCanvas = document.createElement("canvas");
-    lightCanvas.width = darkCanvas.width = sw;
-    lightCanvas.height = darkCanvas.height = sh;
-    const lCtx = lightCanvas.getContext("2d");
-    const dCtx = darkCanvas.getContext("2d");
-    let specularLightUrl = "";
-    let specularDarkUrl = "";
-    if (lCtx && dCtx) {
-      const lImg = lCtx.createImageData(sw, sh);
-      const dImg = dCtx.createImageData(sw, sh);
-      const reach = Math.min(5, Math.max(1.5, Math.min(w, h) * 0.04));
-      const halfPx = 0.5 / safeDpr;
-      const devPx = 1 / safeDpr;
-      const band = (sd, depth) => Math.max(0, Math.min(sd + halfPx, 0) - Math.max(sd - halfPx, -depth)) / devPx;
-      const cosLight = Math.cos(1.12);
-      const cosDiffuse = Math.cos(0.72);
-      const isPrism = g.finish === "prism";
-      const angleRad = (isPrism ? -28 : 0) * Math.PI / 180;
-      const lx = Math.sin(angleRad);
-      const ly = -Math.cos(angleRad);
-      const writePixel = (out, idx, specAmt, diffuseAmt, shadeBase, specScale, diffScale, glint = 0) => {
-        const highlight = sat(specAmt * specScale + diffuseAmt * diffScale + glint);
-        const shade = sat(shadeBase);
-        const alpha = highlight + shade * (1 - highlight);
-        if (alpha <= 2e-3) return;
-        const val = Math.min(specScale * highlight / alpha, 1);
-        const v = Math.round(val * 255);
-        out[idx] = v;
-        out[idx + 1] = v;
-        out[idx + 2] = v;
-        out[idx + 3] = Math.round(sat(alpha) * 255);
-      };
-      for (let y = 0; y < sh; y++) {
-        for (let x = 0; x < sw; x++) {
-          const px = (x + 0.5) / safeDpr - w / 2;
-          const py = (y + 0.5) / safeDpr - h / 2;
-          surfaceField(px, py, sbx, sby, effectiveRadius, round, field);
-          const sd = field.sd;
-          if (sd > halfPx || sd < -(reach + 2)) continue;
-          const idx = (y * sw + x) * 4;
-          const hlBand = band(sd, 1.15);
-          const line = band(sd, devPx);
-          const inner = -sd - 1.15;
-          const glow = inner <= 0 ? 0 : Math.pow(sat(1 - inner / reach), 1.45);
-          const hairline = line * 0.24;
-          if (isPrism) {
-            const lit = field.nx * lx + field.ny * ly;
-            const facing = sat(lit);
-            const away = sat(-lit);
-            const specAmt = sat(Math.pow(facing, 1.1) * 1.15) * hlBand;
-            const diffuseAmt = Math.pow(facing, 2) * 0.14 * glow;
-            const rim = Math.pow(away, 1.2) * line * 0.52;
-            writePixel(lImg.data, idx, specAmt, diffuseAmt, Math.max(rim, hairline), 1, 1);
-            writePixel(dImg.data, idx, specAmt, diffuseAmt, rim * 1.25, 0.92, 0.65, hairline * 0.85);
-          } else {
-            const vertical = Math.abs(field.nx * lx + field.ny * ly);
-            const directional = Math.pow(sat((vertical - cosLight) / (1 - cosLight)), 1.2);
-            const diffuseDir = Math.pow(sat((vertical - cosDiffuse) / (1 - cosDiffuse)), 1.2);
-            const specAmt = directional * hlBand;
-            const diffuseAmt = diffuseDir * 0.55 * glow;
-            const edgeShade = line * 0.42;
-            writePixel(lImg.data, idx, specAmt, diffuseAmt, Math.max(edgeShade, hairline), 1, 1);
-            writePixel(dImg.data, idx, specAmt, diffuseAmt, edgeShade * 1.25, 0.85, 0.58, hairline * 0.85);
-          }
-        }
-      }
-      lCtx.putImageData(lImg, 0, 0);
-      dCtx.putImageData(dImg, 0, 0);
-      specularLightUrl = lightCanvas.toDataURL("image/png");
-      specularDarkUrl = darkCanvas.toDataURL("image/png");
-    }
     const baked = {
       url: dispCanvas.toDataURL("image/png"),
-      specularLightUrl,
-      specularDarkUrl,
       width: dw,
       height: dh,
       cssWidth: w,
@@ -18007,7 +17899,6 @@ void main() {
     const host = {
       "--md3e-glass-bezel": `${spec.bezel}px`,
       "--md3e-glass-frost": String(spec.frost),
-      "--md3e-glass-specular": String(spec.specular),
       "--md3e-glass-radius": borderRadius,
       position: "relative",
       borderRadius,
@@ -18018,9 +17909,8 @@ void main() {
       inset: "0",
       pointerEvents: "none",
       borderRadius,
-      boxShadow: look.mode === "matte" ? "none" : look.mode === "dessert" && look.rimShadow ? look.rimShadow : `inset 0 0 0 1px rgba(255,255,255,${(spec.specular * 0.36).toFixed(3)}), inset 0 1px 2px rgba(255,255,255,${(spec.specular * 0.25).toFixed(3)})`,
       backgroundColor: look.mode === "matte" ? "transparent" : look.mode === "dessert" && look.syrup ? look.syrup : `rgba(255,255,255,${(spec.frost * 0.14).toFixed(3)})`,
-      transition: "background-color 180ms ease, box-shadow 180ms ease"
+      transition: "background-color 180ms ease"
     };
     const active = {};
     if (filterId && look.mode !== "matte" && supportsBackdropRefraction) {
@@ -18036,12 +17926,11 @@ void main() {
   var WARP_BRIDGE_LIMITS = Object.freeze({
     speedRef: 1.6,
     stretch: 0.16,
-    skewDeg: 4,
-    edge: 0.25
+    skewDeg: 4
   });
   function createMotionWarpBridge() {
     const items = /* @__PURE__ */ new Map();
-    const vars = ["--md3e-warp-sx", "--md3e-warp-sy", "--md3e-warp-skew", "--md3e-warp-edge"];
+    const vars = ["--md3e-warp-sx", "--md3e-warp-sy", "--md3e-warp-skew"];
     const clear = (el2) => vars.forEach((v) => el2.style.removeProperty(v));
     const stop = (el2, it) => {
       it.pressed = false;
@@ -18063,14 +17952,9 @@ void main() {
       const sx = dir === 0 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5 : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
       const sy = dir === 1 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5 : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
       const skew = k * WARP_BRIDGE_LIMITS.skewDeg * (it.vx >= 0 ? 1 : -1);
-      const edge = Math.min(
-        WARP_BRIDGE_LIMITS.edge,
-        Math.abs(k) * speed * WARP_BRIDGE_LIMITS.edge * 4
-      );
       el2.style.setProperty(vars[0], sx.toFixed(4));
       el2.style.setProperty(vars[1], sy.toFixed(4));
       el2.style.setProperty(vars[2], skew.toFixed(3) + "deg");
-      el2.style.setProperty(vars[3], edge.toFixed(3));
       const done = !running && !it.pressed && Math.abs(it.s.value - 1) < 1e-3;
       if (done) {
         it.raf = 0;
@@ -18537,7 +18421,6 @@ void main() {
       bezel: ownBezel,
       refractionStrength,
       frost: ownFrost,
-      specular: ownSpecular,
       dispersion: ownDispersion,
       profile: ownProfile,
       corner: ownCorner = "squircle",
@@ -18574,7 +18457,6 @@ void main() {
         bezel: ownBezel ?? baseTier.bezel,
         refraction: refractionStrength ?? baseTier.refraction,
         frost: ownFrost ?? baseTier.frost,
-        specular: ownSpecular ?? baseTier.specular,
         radius: ownRadius ?? baseTier.radius,
         profile: ownProfile ?? baseTier.profile ?? "squircle",
         corner: ownCorner,
@@ -18587,7 +18469,6 @@ void main() {
       const look = {
         mode,
         syrup: appearance?.syrup,
-        rimShadow: appearance?.rimShadow,
         frost: appearance?.frostScale ?? opts.frost
       };
       const hostRef = (0, import_react4.useRef)(null);
@@ -18669,8 +18550,7 @@ void main() {
         spec.profile,
         spec.corner,
         spec.finish,
-        spec.dispersion,
-        spec.specular
+        spec.dispersion
       ]);
       (0, import_react4.useEffect)(() => {
         if (mode === "matte" || refraction === "never" || !getGlassPerfPolicy().viewportCulling) {
@@ -18884,32 +18764,6 @@ void main() {
                 }
               }
             ),
-            mode !== "matte" && bakedMap && spec.specular > 0 && /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(import_jsx_runtime3.Fragment, { children: [
-              bakedMap.specularLightUrl && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                "span",
-                {
-                  "aria-hidden": "true",
-                  className: "md3e-glass-specular md3e-glass-specular--light",
-                  style: {
-                    backgroundImage: `url(${bakedMap.specularLightUrl})`,
-                    opacity: isDarkTheme ? 0 : spec.specular,
-                    zIndex: 2
-                  }
-                }
-              ),
-              bakedMap.specularDarkUrl && /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(
-                "span",
-                {
-                  "aria-hidden": "true",
-                  className: "md3e-glass-specular md3e-glass-specular--dark",
-                  style: {
-                    backgroundImage: `url(${bakedMap.specularDarkUrl})`,
-                    opacity: isDarkTheme ? spec.specular : 0,
-                    zIndex: 2
-                  }
-                }
-              )
-            ] }),
             /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(NestedGlassContext.Provider, { value: true, children: /* @__PURE__ */ (0, import_jsx_runtime3.jsx)("div", { className: `relative z-3 ${contentClassName}`, children }) })
           ]
         }
@@ -18932,7 +18786,6 @@ void main() {
     const isDark = theme?.isDark ?? false;
     const frostScale = Math.max(0.25, Math.min(1.6, dessert?.frost ?? 1));
     const blurPx = Math.round((isDessert ? 12 : 10) * frostScale);
-    const rimShadow = appearance?.rimShadow ?? (isDark ? "inset 0 1px 1px rgba(255,255,255,0.22), inset 0 -1px 1px rgba(0,0,0,0.34)" : "inset 0 1px 1px rgba(255,255,255,0.62), inset 0 -1px 1px rgba(15,23,42,0.10)");
     const syrupAlpha = appearance?.syrupAlpha ?? 0.56;
     const surfaceTint = (hex, alpha = 0.56, _rimAlpha = 0.42) => {
       if (!isGlass) return { backgroundColor: hex };
@@ -18940,10 +18793,7 @@ void main() {
       return {
         ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
         backgroundColor: appearance?.syrup ?? hexWithAlpha(hex, effectiveAlpha),
-        // P2：--md3e-warp-edge 由速度形变桥命令式写入，驱动 inset 糖霜边的扩散，
-        // 形成「边缘折射增厚」的视觉等价；不写 filter scale，避免与弹簧脉冲抢写。
-        boxShadow: `${rimShadow}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08}), inset 0 0 calc(var(--md3e-warp-edge, 0) * 16px) ${appearance?.bleed ?? "rgba(255,255,255,0.18)"}`,
-        "--md3e-warp-edge-boost": "1"
+        boxShadow: `0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08})`
       };
     };
     const frostedTrack = (hex, alpha = 0.28) => {
@@ -18951,7 +18801,7 @@ void main() {
       return {
         ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
         backgroundColor: appearance ? hexWithAlpha(hex, Math.max(alpha, syrupAlpha * 0.5)) : hexWithAlpha(hex, alpha),
-        boxShadow: `${rimShadow}, inset 0 0 calc(var(--md3e-warp-edge, 0) * 12px) ${appearance?.bleed ?? "rgba(255,255,255,0.18)"}`
+        boxShadow: "none"
       };
     };
     const lensThumb = (baseHex, opts) => {
@@ -18959,11 +18809,10 @@ void main() {
       const pressed = Boolean(opts?.pressed);
       const isChecked = opts?.isChecked ?? true;
       const body = appearance ? hexWithAlpha(baseHex, pressed ? 0.46 : isChecked ? 0.62 : 0.5) : hexWithAlpha(baseHex, pressed ? 0.42 : 0.72);
-      const specular = isDark ? "inset 0 1.5px 1.5px rgba(255,255,255,0.52), inset 0 -1.5px 2px rgba(0,0,0,0.38)" : "inset 0 1.5px 1.5px rgba(255,255,255,0.88), inset 0 -1.5px 2px rgba(15,23,42,0.18)";
       return {
         ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
         backgroundColor: body,
-        boxShadow: `${specular}, 0 2px 8px rgba(0,0,0,${pressed ? 0.28 : 0.18})`
+        boxShadow: `0 2px 8px rgba(0,0,0,${pressed ? 0.28 : 0.18})`
       };
     };
     return {
@@ -19759,7 +19608,7 @@ void main() {
                   width: `${handleWidth}px`,
                   height: `${effectiveHandleHeight}px`,
                   ...glass.isGlass ? glass.lensThumb(activePrimary, { pressed: isPressed, isChecked: true }) : { backgroundColor: activePrimary },
-                  boxShadow: isFocused ? `0 0 0 3px ${hexWithAlpha(activePrimary, 0.35)}` : glass.isGlass ? `inset 0 1px 1px rgba(255,255,255,0.82), 0 2px 6px rgba(0,0,0,0.22)` : void 0
+                  boxShadow: isFocused ? `0 0 0 3px ${hexWithAlpha(activePrimary, 0.35)}` : glass.isGlass ? `0 2px 6px rgba(0,0,0,0.22)` : void 0
                 },
                 className: "pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 rounded-full"
               }
@@ -30002,7 +29851,7 @@ void main() {
                     /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: "03. feDisplacementMap R/G/B" }),
                     /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: "04. HCT Primary Container" }),
                     /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: "05. Corner Shape Spring" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: "06. Perimeter Specular Catch" })
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { children: "06. True Perimeter Refraction" })
                   ]
                 }
               ),
@@ -30379,7 +30228,6 @@ void main() {
                     bezel: 28,
                     refractionStrength: 38,
                     frost: 0.02,
-                    specular: 0.95,
                     dispersion: Math.max(0.08, dessert.dispersion),
                     refraction: "always",
                     className: "h-36 w-36 sm:h-44 sm:w-44 flex items-center justify-center select-none",
@@ -35794,7 +35642,7 @@ Animatable.animateTo(target, spring(
                         children: [
                           "\u5C06 AOSP Android 17 / MDC 1.14.0 \u7684\u52A8\u6001\u53D6\u8272\u3001WebGL2 \u6D9F\u6F2A\u4E0E\u5F39\u7C27\u7269\u7406\uFF0C\u4E0E\u57FA\u4E8E Snell \u6298\u5C04\u5B9A\u5F8B\u7684\u66F2\u9762\u8FB9\u7F18\u4F4D\u79FB\u573A\uFF08",
                           /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("code", { className: "font-mono text-xs", children: "feDisplacementMap" }),
-                          "\uFF09\u548C\u8272\u6563\u9AD8\u5149\u5C42\u878D\u4E3A\u4E00\u4F53\u3002\u5168\u7AD9\u6240\u6709\u8868\u5355\u3001\u83DC\u5355\u3001\u6ED1\u5757\u3001\u5F00\u5173\u4E0E\u6309\u94AE\u5747\u91C7\u7528\u539F\u751F MD3e \u7EC4\u4EF6\u5B9E\u73B0\u3002"
+                          "\uFF09\u548C\u53EF\u9009 RGB \u4E09\u901A\u9053\u8272\u6563\u68F1\u955C\u878D\u4E3A\u4E00\u4F53\u3002\u5168\u7AD9\u6240\u6709\u8868\u5355\u3001\u83DC\u5355\u3001\u6ED1\u5757\u3001\u5F00\u5173\u4E0E\u6309\u94AE\u5747\u91C7\u7528\u539F\u751F MD3e \u7EC4\u4EF6\u5B9E\u73B0\u3002"
                         ]
                       }
                     )
@@ -35835,7 +35683,7 @@ Animatable.animateTo(target, spring(
                       "\uFF08\u4E2D\u6027\u6E05\u900F\u5149\u5B66\u900F\u955C\uFF09\u4E0E",
                       " ",
                       /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("code", { className: "font-mono text-xs", children: "Dessert" }),
-                      "\uFF08Monet HCT \u7CD6\u6D46\u7740\u8272 + \u540C\u8272\u7CFB\u7CD6\u971C\u9AD8\u5149\u8FB9\uFF09\u3002"
+                      "\uFF08Monet HCT \u7CD6\u6D46\u7740\u8272 + \u771F\u5B9E\u8FB9\u7F18\u6298\u5C04\uFF09\u3002"
                     ] })
                   ] }),
                   /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
@@ -35875,7 +35723,7 @@ Animatable.animateTo(target, spring(
                           [
                             "liquid",
                             "Liquid \xB7 \u6E05\u900F\u5149\u5B66\u73BB\u7483",
-                            "Snell \u5411\u5FC3\u4F4D\u79FB\u573A + \u6CD5\u7EBF\u9AD8\u5149\u63CF\u8FB9\uFF0C\u65E0\u67D3\u8272\u538B\u6697\uFF0C\u6700\u5927\u7A0B\u5EA6\u4FDD\u7559\u80CC\u666F\u5F2F\u6298\u3002"
+                            "Snell \u5411\u5FC3\u4F4D\u79FB\u573A\uFF0C\u65E0\u67D3\u8272\u538B\u6697\u3001\u65E0\u4F2A\u9AD8\u5149\u88C5\u9970\uFF0C\u6700\u5927\u7A0B\u5EA6\u4FDD\u7559\u80CC\u666F\u5F2F\u6298\u3002"
                           ],
                           [
                             "dessert",
@@ -36058,9 +35906,9 @@ Animatable.animateTo(target, spring(
                                 "\u4FEE\u6B63\u5728\u7EBF\u7248\u5411\u5916\u91C7\u6837\u6D82\u62B9\u4E0E SourceGraphic \u8986\u76D6\u6298\u5C04\u7684\u95EE\u9898\uFF0C\u8FB9\u7F18\u5F62\u6210\u771F\u5B9E\u805A\u5149\u5F2F\u6298\u3002"
                               ],
                               [
-                                "\u6CD5\u7EBF\u5149\u7167\u9AD8\u5149\u63CF\u8FB9",
-                                "Light / Dark \u53CC\u56FE PNG \xB7 \u8D85\u692D\u5706 |x|\u2074+|y|\u2074=r\u2074",
-                                "\u9876/\u5E95\u5F27\u53D7\u5149\u9AD8\u5149\u4E0E\u4FA7\u8FB9 1px \u73BB\u7483\u5012\u89D2\u968F\u4E3B\u9898\u660E\u6697\u77AC\u5207\uFF0C\u4E0D\u5360\u7528\u4EFB\u4F55\u76D2\u6A21\u578B\u8FB9\u6846\u5BBD\u5EA6\u3002"
+                                "\u6309\u5C3A\u5BF8\u5171\u4EAB\u5C0F\u4F4D\u79FB\u56FE",
+                                "\u540C\u5C3A\u5BF8\u672C\u4F53\u5171\u7528\u4E00\u5F20 PNG \xB7 LRU 64",
+                                "\u9759\u6B62\u96F6 url \u6298\u5C04\u3001\u4EA4\u4E92\u6001 cap=3 \u9650\u6D41\uFF1B\u7EDD\u4E0D\u70D8\u7119\u5168\u5C4F\u4F4D\u56FE\u6216\u4F2A\u9AD8\u5149\u88C5\u9970\u5C42\u3002"
                               ],
                               [
                                 "\u4E09\u901A\u9053\u68F1\u955C\u8272\u6563",
@@ -36106,7 +35954,7 @@ Animatable.animateTo(target, spring(
                     ] }),
                     /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-1.5", children: [
                       /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Optical Liquid Glass" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u91C7\u7528 Snell \u6298\u5C04\u7387\u5256\u9762\u3001\u8D85\u692D\u5706\u6709\u7B26\u53F7\u8DDD\u79BB\u573A\u4E0E\u53CC\u5411\u9AD8\u5149\u5012\u89D2\u70D8\u7119\uFF0C\u7ED3\u5408\u7CD6\u6D46\u7740\u8272\u5BF9\u6BD4\u5EA6\u62A4\u680F\u3002" })
+                      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u91C7\u7528 Snell \u6298\u5C04\u7387\u5256\u9762\u3001\u8D85\u692D\u5706\u6709\u7B26\u53F7\u8DDD\u79BB\u573A\u4E0E 64 \u884C\u5206\u5757\u4F4D\u79FB\u56FE\u70D8\u7119\uFF0C\u7ED3\u5408\u7CD6\u6D46\u7740\u8272\u5BF9\u6BD4\u5EA6\u62A4\u680F\u3002" })
                     ] }),
                     /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-1.5", children: [
                       /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Zero Default Controls" }),
