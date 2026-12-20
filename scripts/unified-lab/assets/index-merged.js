@@ -18635,11 +18635,6 @@ void main() {
             spec.refraction * (spec.refractionScale ?? 1)
           );
           setReady(true);
-          if (refraction === "always") {
-            if (acquireLens(tokenRef.current)) {
-              setActive(true);
-            }
-          }
         };
         if (refraction === "always") build();
         else schedulePrewarm(build);
@@ -18686,9 +18681,6 @@ void main() {
         const io = new IntersectionObserver(
           ([entry]) => {
             if (entry.isIntersecting) {
-              if (refraction === "always" && ready && filterRef.current) {
-                if (acquireLens(tokenRef.current)) setActive(true);
-              }
             } else {
               springRef.current?.stop();
               if (slotIdRef.current) {
@@ -18745,11 +18737,9 @@ void main() {
           slotIdRef.current = "";
         }
         setSlotId("");
-        if (refraction !== "always") {
-          releaseLens(tokenRef.current);
-          setActive(false);
-        }
-      }, [refraction]);
+        releaseLens(tokenRef.current);
+        setActive(false);
+      }, []);
       const triggerPress = (0, import_react4.useCallback)(() => {
         if (mode === "matte" || refraction === "never" || !ready) return;
         if (!acquireLens(tokenRef.current)) return;

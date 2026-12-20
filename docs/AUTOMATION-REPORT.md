@@ -1,0 +1,107 @@
+# 融合实验田 · 完整自动化测试报告
+
+> 生成：2026-12-20T07:42:17.044Z · 基线 `glass-lab @ 6a1752b` · 站点 `liquid-glass-lab/`
+> 由 `scripts/verify-fusion-suite.cjs` 一键生成；headless 软合成帧数据不等于真机 GPU。
+
+## 1. 执行命令与结果
+
+| 步骤 | 命令 | 结果 | 耗时 |
+| --- | --- | --- | --- |
+| 融合总闸门（P0+P2 契约） | `node scripts/verify-fusion.mjs` | ✅ 通过 | 0.7s |
+| glass-lab 分支闸门 | `node scripts/verify-glass.mjs` | ✅ 通过 | 0.7s |
+| drop-in 自包含自检 | `node drop-in/verify.mjs` | ✅ 通过 | 5.9s |
+| TypeScript --strict 增量检查 | `ln -sfn /tmp/tscheck/node_modules node_modules` | ✅ 通过 | 4.3s |
+| P1+P2 运行时（真 Chrome） | `node scripts/verify-fusion-runtime.cjs` | ✅ 通过 | 12.2s |
+| Step 2 运行时 / 48 块压测 | `node scripts/verify-glass-runtime.cjs` | ✅ 通过 | 99.1s |
+| Step 3 运行时 / 26 同屏 + 触控 | `node scripts/verify-glass-step3.cjs` | ✅ 通过 | 40.2s |
+| Step 4 运行时 / 容器场 | `node scripts/verify-glass-step4.cjs` | ✅ 通过 | 14.8s |
+| P3 全场景压测与样式检查 | `node scripts/verify-fusion-scenarios.cjs --json=/tmp/fusion-scenarios.js` | ✅ 通过 | 57.3s |
+
+**合计 9/9 步通过 · 总耗时 236.4s**
+
+## 2. 静态红线扫描
+
+- ✅ 玻璃材质源码零 CSS 渐变
+- ✅ 零硬编码糖果色 HEX（仅允许静态 error / 黑白）
+- ✅ 活跃成员上限恒为 3
+- ✅ LRU 缓存上限 64
+- ✅ 两侧 D 层诚实标注
+- ✅ cmf 仅 palette 注记
+- ✅ 零 @/ 别名
+- ✅ 无障碍降级分支存在
+- ✅ 静止零全屏滤镜层
+- ✅ package.json 与原包逐位一致（零新增依赖）
+- ✅ 已部署产物无本体糖霜渐变
+
+**11/11 条通过**
+
+## 3. 全场景压测与样式检查
+
+- 场景组：5（S1 桌面组合矩阵 / S2 移动 DPR3 触控 / S3 降级 / S4 视口矩阵 / S5 主题连切）
+- 样式审计：14 次 · 压测：14 次 · 断言 297 项
+- 本体覆盖：0~187（matte 原貌态为 0 标记）
+- `<filter>` DOM：2~26（按档位共享 + 槽位池，不随本体膨胀）
+- HCT on-surface/surface 对比度下限：14.34
+- 活跃 lens 峰值：3 ≤ cap 3
+- 交互期帧 p50（软合成观察值）：min/med/max = 16.70/33.40/99.90 ms
+- 交互期帧 p95（软合成观察值）：min/med/max = 16.60/83.30/233.20 ms
+- 释放折射后静止帧 p50：min/med/max = 16.70/16.70/16.70 ms（桌面主口径 16.7ms；软合成观察上限 50ms）
+- 静止零折射（折射层/活跃 lens 全归还）：14/14 · 静止 p50 ≤34ms：14/14
+- 静止收敛二次采样：max attempts = 1（软合成瞬时抖动如实记录，判据不放宽）
+
+## 4. 各步骤末行摘录
+
+### 融合总闸门（P0+P2 契约）
+
+```
+✅ 融合总闸门 · 160 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / P2 官方特色 9 项有落点
+```
+### glass-lab 分支闸门
+
+```
+✅ glass-lab 闸门 · 121 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 槽位池 / 甜品玻璃契约
+```
+### drop-in 自包含自检
+
+```
+✅ drop-in 自检 · 55 文件 · 213 个相对 import · 40 条聚合导出 · 0 悬空 / 0 别名 / 0 孤岛 · 宿主无关
+```
+### TypeScript --strict 增量检查
+
+```
+
+```
+### P1+P2 运行时（真 Chrome）
+
+```
+P2 汇总 {"springSlots":["md3e-glass-spring-1","md3e-glass-spring-2","md3e-glass-spring-3"],"scales":[24.38,24.38,24.38],"distinct":3,"released":"0","warpDuring":4,"warpAfter":0,"reduced":"reduced","engine":"refract","frostedSeen":true,"silence":"80"} | 运行时汇总 {"shared":"","controls":96,"filterDom":16,"cap":"3","lensPeak":"1","gradHits":11,"geom":{"switch":0,"slider":0},"frames":{"p50":66.599999999999
+```
+### Step 2 运行时 / 48 块压测
+
+```
+玻璃化运行时/压测 · 234 通过 / 0 失败 |   （资源 404 噪声 19 条，来自原组件既有在线字体/预设图外链；不计入玻璃层缺陷） |   数字：26 组件 × 3 态 = 78 组；hover 52/52；PNG 51/51；48 块 filter 5；maxLens 1；p50 16.7ms / p95 16.7ms；缓存上限 64 / 终态 64
+```
+### Step 3 运行时 / 26 同屏 + 触控
+
+```
+  （资源 404 噪声 80 条，来自原组件既有在线字体/预设图外链） |   Step 3 收官验证 · 48 通过 / 0 失败 |   数字：26 同屏 mount 1368ms / 长任务 4 条(>50ms 4) / filter 4 / maxLens 2 / 并发槽位 2→3 / 烘焙 p95 31.0ms / DPR3 PNG 6 张 / 跨引擎 webkit:未装 firefox:未装
+```
+### Step 4 运行时 / 容器场
+
+```
+Step 4 择优整合验证 · 43 通过 / 0 失败 |   数字：容器 filterDom 1 / 缓存 1·3·5 / 并发槽位 2 / 几何 delta 0px / 颈部宽窄 30.00→-13.00 |   （控制台噪声 11 条，来自原组件既有在线字体外链）
+```
+### P3 全场景压测与样式检查
+
+```
+  静止零折射 14/14 · 静止 p50≤34ms 14/14 · 二次收敛 max=1 |   报告 → /tmp/fusion-scenarios.json |   ✅ 场景压测与样式检查 · 297 项全绿
+```
+
+## 5. 诚实留口
+
+1. `webkit` / `firefox` 内核未安装，跨引擎结论仅 Chromium 强制分支模拟 + 契约扫描；真机 GPU 帧率、iOS Safari / Android Chrome 触控弹簧手感、折叠屏仍需人工把关。
+2. `tsc` 用 `--noImplicitAny false` 绕过 43 哈希锁内 `drop-in/aosp/materialShapes.ts:511` 的既有 TS7022 债；其余 `--strict` 项不变。
+3. 原包 11 处装饰渐变（星野 / 条纹 / 卡片 / Tailwind 工具类）按顶替基线保留；玻璃材质层零渐变。
+4. 原组件在线字体外链 404 为既有噪声，运行时脚本已路由桩化并排除计数。
+5. 交互期 p50 在 headless 软合成下受 ≤3 个小位图折射 + 滚屏影响波动明显；硬契约是静止态回到 16.7ms 档、cap≤3、filter DOM 不膨胀。
+6. 统一实验室内核沿用原包位移图策略（大面板 `dispScale=0.5`、DPR≤2），与 drop-in 侧「零降采样 / PNG 头 = CSS×DPR」口径不同，不混写为同一结论。

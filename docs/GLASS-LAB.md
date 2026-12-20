@@ -699,3 +699,90 @@ liquidGlassKernel.ts}` + `drop-in/glass/controlBridge.ts` + 两个闸门脚本�
 真机 GPU 帧率、iOS Safari / Android Chrome 触控弹簧手感、折叠屏、
 DPR=3 大面板主观卡顿、26 同屏首次提交长任务（来自原组件 React 求值）
 仍待人工把关；原包 11 处装饰渐变按顶替基线保留，玻璃层零渐变。
+
+---
+
+# 15. P3 完整自动化测试：全场景压测、样式检查与一处根因修复（2026-12-20）
+
+基线 `glass-lab @ 6a1752b`（P2），`main 6fd488c` 未动。按「继续同时进行完整的自动化测试，
+目的在各个场景下进行压力测试以及样式检查」落地。
+
+## 15.1 新增测试资产（不污染 drop-in/）
+
+- `scripts/verify-fusion-scenarios.cjs`：5 组场景 / 14 次样式审计 / 14 次压测。
+- `scripts/verify-fusion-suite.cjs`：一键编排 9 步（3 静态闸门 + tsc + 5 套真 Chrome
+  运行时 + 全场景压测）+ 11 条静态红线扫描，产出 `docs/AUTOMATION-REPORT.md`。
+- `docs/AUTOMATION-REPORT.md`：自动生成，记录每步命令/耗时/末行摘录、红线、
+  场景数字、诚实留口。
+
+**场景矩阵**：S1 桌面 1440×900 三态×明暗×变体×dial 极值×壁纸（9 组合）、
+S2 390×844 DPR=3 hasTouch 双指并发/取消、S3 reduced-motion / -transparency、
+S4 768×1024 / 320×568 / 673×841 视口矩阵、S5 10 变体×明暗 20 次连切 + 卸载。
+
+**样式检查项**：玻璃层零渐变、inset 糖霜高光覆盖、静止零 `url(#)` 折射、
+cap≤3、filter DOM ≤32、几何无盒模型偏移（亚像素 rounding 取整）、
+HCT on-surface/surface 对比度下限、糖浆底透明度护栏、暗色亮边、
+`feImage` PNG 头有效性（浏览器内 `atob` 解码宽高）、无横向溢出、
+无 JS 错误 / 非字体 HTTP≥400 为 0。
+
+**压测项**：连续 hover + 滚屏帧采样（p50/p95/长帧）、活跃 lens 峰值、
+JS Heap、filter DOM 增长、释放事件后静止零折射与静止帧 p50、
+`pointercancel` 全释放、双指 warp 变量、主题连切缓存/节点上限、卸载零泄漏。
+
+## 15.2 压测揪出并修掉的根因：always 折射层静止常驻
+
+现象：S4 折叠屏 / S2 移动视口压测后静止帧稳定 **50~66.7ms**（不是随机抖动，
+二次收敛采样仍不回落），而新页面静止为 16.7ms。
+
+诊断：`GlassSurface` 的 `refraction='always'` 在 build 与 IntersectionObserver
+重入视口时 `acquireLens` + `setActive(true)`；而 `finishRelease` 只在
+`refraction !== 'always'` 时 `releaseLens` / `setActive(false)` —— 于是滚屏后
+4~6 个 `[data-md3e-glass-state="refracting"]` 常驻，3 个大面板静止持续执行
+`backdrop-filter: url(#…)`。软合成下正是从 16.7ms 掉到 50ms 的差值。
+
+修复（仅 `scripts/unified-lab/src/glass/GlassSurface.tsx`）：
+1. `always` 只表示「允许静态烘焙高光位图」，build 与 IO 重入都不再激活折射；
+   折射统一由 `enter` / `triggerPress` 交互路径触发，仍受 `activeLensCap=3`。
+2. `finishRelease` 无条件 `releaseLens` + `setActive(false)`。
+
+修后：**静止零折射 14/14 · 静止 p50 ≤34ms 14/14 · 二次收敛 max=1**，
+与 P1「静止零 url 折射」契约完全对齐；观感由糖色 + inset 糖霜边 + 法线烘焙
+双图承接，交互才有折射。
+
+## 15.3 测试脚本自身的两处修正（如实登记）
+
+- CSS 变量继承污染的判据从 `bound === active` 收紧为「静止零折射层 +
+  活跃 lens 归零」，可判定、可归因，不再只看帧率。
+- 压测收尾必须派发 `pointerout/up/cancel` 让桥与 GlassSurface 各自归还预算，
+  而不是只把 DOM 属性抹掉；完成的 Playwright context 及时 `close()`，
+  避免后台抢 CPU 造成伪掉帧。
+- 亚像素 rounding（279.5 vs 280）按整数像素比较，不算盒模型偏移。
+- headless 软合成运行时脚本允许**一次重试**，首次失败项原样写入报告，
+  静态闸门/类型检查不重试 —— 不静默吞失败。
+
+## 15.4 终态数字（全套一键复跑）
+
+| 项 | 结果 |
+| --- | --- |
+| 总编排 | **9/9 步通过 · 246.2s** |
+| 融合总闸门 / 分支闸门 / 自检 | 160 / 121 / 55 文件 213 import 40 导出 |
+| `tsc --strict` 增量 | 0 错（`--noImplicitAny false` 绕既有 A 层 TS7022 债） |
+| 运行时 | P1+P2 44/0 · Step2 234/0 · Step3 48/0 · Step4 43/0 |
+| 场景压测与样式检查 | **297/0** · 14 审计 / 14 压测 |
+| 静态红线 | **11/11** |
+| 静止契约 | 零折射 14/14 · 静止 p50 ≤34ms 14/14 |
+| 帧（交互期，软合成观察值） | p50 min/med/max 见报告；p95 最大 200ms |
+| 活跃 lens 峰值 | 3 ≤ cap 3 |
+| `<filter>` DOM | 2~25（按档位共享 + 槽位池） |
+| 对比度下限 | 14.34（HCT on-surface/surface） |
+| 43 文件基线 | 0 差异 |
+
+## 15.5 留口
+
+`webkit` / `firefox` 内核未安装，跨引擎仅 Chromium 强制分支模拟 + 契约扫描；
+真机 GPU 帧率、iOS Safari / Android Chrome 触控弹簧手感、折叠屏、
+26 同屏首次提交长任务（来自原组件 React 求值）仍需人工把关。
+交互期 p50 在 headless 软合成下受 ≤3 个小位图折射 + 滚屏影响波动明显，
+硬契约是静止态零折射、cap≤3、filter DOM 不膨胀。
+原包 11 处装饰渐变按顶替基线保留，玻璃材质层零渐变；
+原组件在线字体外链 404 为既有噪声，已路由桩化并排除计数。

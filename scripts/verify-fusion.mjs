@@ -35,6 +35,9 @@ const dpSpring = read('drop-in/glass/opticsSpring.ts');
 const ulSpring = read(UL + 'src/glass/opticsSpring.ts');
 const dpWarp = read('drop-in/glass/motionWarp.ts');
 const ulKernel = read(UL + 'src/glass/liquidGlassKernel.ts');
+const scenarios = read('scripts/verify-fusion-scenarios.cjs');
+const ulSurface = read(UL + 'src/glass/GlassSurface.tsx');
+const suite = read('scripts/verify-fusion-suite.cjs');
 const deployedJs = read(UL + 'assets/index-merged.js');
 const deployedCss = read(UL + 'assets/index-merged.css');
 
@@ -233,6 +236,31 @@ ok(existsSync(join(ROOT, 'scripts/verify-fusion-runtime.cjs')), 'P1 运行时验
 for (const s of ['shared-filter', 'active-lens', 'zero-gradient', 'frame', 'geometry'])
   ok(runtime.includes(s), '运行时脚本含断言组：' + s);
 ok(/P0|P1/.test(plan) && /G1|G2|G3/.test(plan), '规划三目标与阶段编号齐备');
+
+// ⑮ P3 全场景压测与样式检查 / 总编排
+ok(existsSync(join(ROOT, 'scripts/verify-fusion-scenarios.cjs')) &&
+   existsSync(join(ROOT, 'scripts/verify-fusion-suite.cjs')), 'P3 场景脚本与总编排存在');
+for (const s of ['S1', 'S2', 'S3', 'S4', 'S5'])
+  ok(scenarios.includes(s), 'P3 场景组覆盖：' + s);
+for (const s of ['styleAudit', 'assertAudit', 'stress', 'assertStress', 'setMaterial', 'setDark',
+  'setSelectByIndex', 'setSliderEnd', 'hasTouch', 'deviceScaleFactor', 'reducedMotion',
+  'pointercancel', 'overflowX', 'png'])
+  ok(scenarios.includes(s), 'P3 场景脚本含能力：' + s);
+ok(/--noImplicitAny false/.test(suite) && /materialShapes\.ts:511/.test(suite),
+  'P3 总编排如实标注 tsc 既有债口径');
+for (const s of ['verify-fusion.mjs', 'verify-glass.mjs', 'drop-in/verify.mjs',
+  'verify-fusion-runtime.cjs', 'verify-glass-runtime.cjs', 'verify-glass-step3.cjs',
+  'verify-glass-step4.cjs', 'verify-fusion-scenarios.cjs'])
+  ok(suite.includes(s), 'P3 总编排纳入步骤：' + s);
+ok(/docs\/AUTOMATION-REPORT\.md/.test(suite), 'P3 总编排产出自动化报告');
+// P3 压测根因修复：always 静止不激活折射 + 松手必归还 lens
+ok(/静止态不激活|不再在静止态/.test(ulSurface) && /P3 压测修复/.test(ulSurface),
+  'P3 GlassSurface 静止不激活 always 折射（有据可查）');
+ok(/releaseLens\(tokenRef\.current\);\s*\n\s*setActive\(false\);/.test(ulSurface) &&
+  !/if \(refraction !== 'always'\)/.test(ulSurface),
+  'P3 always 松手必归还 lens 与 active（静止 50ms 掉帧根因已修）');
+ok(/refractingRest/.test(scenarios) && /静止零 url 折射/.test(scenarios),
+  'P3 场景脚本断言静止零折射（可判据，非仅帧率观察）');
 ok(/docs\/FUSION-PLAN\.md/.test(plan) || /融合总规划/.test(plan), '规划标题完整');
 
 if (errs.length) {

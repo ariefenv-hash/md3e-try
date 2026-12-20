@@ -212,14 +212,14 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
         );
         setReady(true);
 
-        if (refraction === 'always') {
-          if (acquireLens(tokenRef.current)) {
-            setActive(true);
-          }
-        }
+        // 【P3 压测修复】always 只表示「允许静态烘焙高光位图」，不再在静止态
+        // acquireLens 持续挂 url(#…)：滚屏后多个大面板重入视口会让 3 个
+        // 静止折射常驻，软合成从 16.7ms 掉到 66.7ms。折射统一由 enter/press
+        // 交互路径触发（仍受 activeLensCap=3 约束），静止态只留糖色 + inset
+        // 高光边 + 法线烘焙双图，与 P1「静止零 url 折射」契约一致。
       };
 
-      // 立即同步或微任务预热首帧，保证首次可见即折射
+      // 立即同步或微任务预热首帧（只烘焙位图与静态高光，不激活滤镜）
       if (refraction === 'always') build();
       else schedulePrewarm(build);
 
@@ -269,9 +269,7 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       const io = new IntersectionObserver(
         ([entry]) => {
           if (entry.isIntersecting) {
-            if (refraction === 'always' && ready && filterRef.current) {
-              if (acquireLens(tokenRef.current)) setActive(true);
-            }
+            // 静止重入视口不激活折射：由 enter/press 的交互路径负责
           } else {
             springRef.current?.stop();
             if (slotIdRef.current) {
@@ -333,11 +331,12 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
         slotIdRef.current = '';
       }
       setSlotId('');
-      if (refraction !== 'always') {
-        releaseLens(tokenRef.current);
-        setActive(false);
-      }
-    }, [refraction]);
+      // 【P3 压测修复】静止态不激活折射后，always 也必须在松手/失焦时归还
+      // lens 与 active 状态；原实现只在非 always 下释放，导致 always 面板
+      // 的折射层常驻（静止 50ms 软合成掉帧的真正根因）。
+      releaseLens(tokenRef.current);
+      setActive(false);
+    }, []);
 
     const triggerPress = useCallback(() => {
       if (mode === 'matte' || refraction === 'never' || !ready) return;
