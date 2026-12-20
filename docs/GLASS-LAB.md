@@ -377,3 +377,47 @@ B 刚按下）会把 `feDisplacementMap.scale` 互相踩踏。
 **诚实留口**：CSS 副本与主站 hash 产物同源，主站若重构样式需同步刷新副本；
 字体 / 图标仍走主站 `../fonts`、`../icons` 相对路径；CDN 字体与主站一致（受限网络下
 会回落系统字体，不影响布局与玻璃功能）。
+
+---
+
+# 10. 合并：MD3e × Liquid Glass Lab 统一视觉线（用户交付包）
+
+用户提供 `md3e-liquid-glass-lab-package.tar.gz.txt`（实为 gzip/tar，17.7MB → 28MB，
+`gzip -t` 通过），要求「自己看，然后合并」。解包审计：它是**另一条实验线**的完整 Vite 工程——
+`GlassSurface` 原生容器基元、`OpticalRefractionStage` 光学折射台、法线高光双图与色散高光层、
+分栏套件重排 26 组件；`src/aosp/` 与 `drop-in/aosp/` 逐字节相同，同源于 A 层真值。
+
+## 10.1 冲突审计与合并取舍
+
+该包**侵入式改写 26 组件本体**、含 `dispersion` 26 处、`radial-gradient`、`@/` 别名、
+`@google/genai`/`lucide-react`/`express`/`dotenv` 运行时依赖，与本分支全部红线冲突。
+故合并采用「**独立资产 + 站点入口互通**」形态：
+
+| 动作 | 位置 |
+| --- | --- |
+| 源码收编（1.4MB 源码 + JS/CSS 产物模板 + README 审计 + build.cjs） | `scripts/unified-lab/`（glass-lab 分支） |
+| 静态产物部署 | gh-pages 新子路径 `liquid-glass-lab/`（原有文件零改写） |
+| 入口合并 | `glass-lab/` 附页顶栏导航、正文 `#unified` 区、页脚 |
+| 红线区 | `drop-in/` 43 文件与 `drop-in/glass/` **零改写** |
+
+## 10.2 修复：原包 dist 白屏
+
+原包 `dist/assets/index-Cl9M1GZ9.js` 真 Chrome 下报
+`Cannot read properties of undefined (reading 'displayName')`、`#root` 为空：
+5 个组件经 `'../glass'` 聚合入口导入，而 `glass/index.ts` 导出 `wrapped.tsx`，
+`withLiquidGlass` 顶层立即执行时 `ComponentGallery` / `M3StructuralComponentsGallery`
+尚未初始化。修复：5 处改直连文件导入切断环；esbuild 重打包 IIFE；
+CSS 10 处 `url(/fonts/…)` → `url(../fonts/…)`；`index.html` 的 `/assets/…` 改相对 URL。
+`scripts/unified-lab/build.cjs` 可逐字节复现已部署产物（或 `--rebuild` 从源码重打包）。
+
+## 10.3 验证
+
+本地真 Chrome 在与线上等价的 `/md3e-try/…` 子路径下双站验证：
+附页静止零 `backdrop-filter`、`<filter>` 6 ≤ 7、试吃台 3 态/10 口味/3 滑块、
+导航互通（`unifiedNav 1` / `#unified` 存在）；统一实验室 `header` / 4 条导航 /
+7 个 section / `#stage` 齐全、正文 5583 字符，**JS 错误 0、请求失败 0、HTTP≥400 为 0**。
+闸门扩展至 92 项、`verify.mjs`、`tsc`、14 张截图矩阵全部回归通过；
+43 个原有 `drop-in/` 文件继续 0 差异。
+
+**诚实留口**：该线含色散与径向渐变、依赖构建期 npm 包，不代表本分支 D 层红线口径，
+仅作视觉对照与独立展示；CSS 为 Tailwind 编译副本，主站重构样式需同步刷新；真机与跨引擎未验证。

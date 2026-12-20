@@ -162,6 +162,30 @@ ok(/\['sweetness', 'thickness', 'frost'\]/.test(read('scripts/dessert-tasting/en
    /data-tasting-slider/.test(read('scripts/dessert-tasting/entry.tsx')),
   '试吃台甜度/厚度/霜度三实时滑块');
 
+// ⑨ 合并收编：统一实验室独立资产 / 循环依赖修复 / 入口互通
+const UL = 'scripts/unified-lab/';
+ok(existsSync(join(ROOT, UL + 'src/main.tsx')) && existsSync(join(ROOT, UL + 'build.cjs')) &&
+   existsSync(join(ROOT, UL + 'README.md')) && existsSync(join(ROOT, UL + 'assets/index-merged.js')) &&
+   existsSync(join(ROOT, UL + 'assets/index-merged.css')),
+  '统一实验室源码/构建脚本/审计说明/产物模板齐备');
+const ulComponents = execFileSync('find', [join(ROOT, UL + 'src/components'), '-name', '*.tsx'], { encoding: 'utf8' })
+  .trim().split('\n').filter(Boolean);
+ok(ulComponents.every((f) => !/from '\.\.\/glass'/.test(readFileSync(f, 'utf8'))),
+  '收编源码 5 处聚合导入已直连（循环依赖切断）', ulComponents.length);
+const ulCss = read(UL + 'assets/index-merged.css');
+ok(!/url\(\/fonts\//.test(ulCss) && /url\(\.\.\/fonts\//.test(ulCss),
+  '收编 CSS 字体 URL 相对化（子路径部署零 404）');
+const ulHtml = read(UL + 'index.html');
+ok(/assets\/index-merged\.js/.test(ulHtml) && /assets\/index-merged\.css/.test(ulHtml) &&
+   !/src="\/assets|href="\/assets|src="\/src/.test(ulHtml),
+  '收编 index.html 入口全相对 URL');
+const pg = read('scripts/glass-pages/entry.tsx');
+ok(/\.\.\/liquid-glass-lab\//.test(pg) && /id="unified"/.test(pg) && /data-pages-unified/.test(pg),
+  '附页顶栏导航 / #unified 区 / CTA 三处入口互通');
+ok(/红线审计|色散|@\/ 别名|循环依赖/.test(read(UL + 'README.md')),
+  '合并说明含红线审计与修复记录（诚实标注冲突）');
+ok(/scripts\/unified-lab\/build\.cjs/.test(read('docs/GLASS-LAB.md')), '文档记录合并口径');
+
 // ⑥ 文档齐备
 ok(existsSync(join(ROOT, 'docs/GLASS-LAB.md')), '分支规整化文档存在');
 

@@ -21,6 +21,7 @@ const TOP_LINKS: [string, string][] = [
   ['#compare', '三态对照'],
   ['#contract', '性能契约'],
   ['#limits', '验证留口'],
+  ['../liquid-glass-lab/', '统一实验室'],
   ['#about', '关于本页'],
 ];
 
@@ -146,6 +147,24 @@ function App() {
           </div>
         </section>
 
+        <section id="unified" className="scroll-mt-24 space-y-4">
+          <div className="max-w-3xl space-y-2">
+            <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">统一实验室 · MD3e × Liquid Glass Lab</h2>
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              合并进本站的第二条实验线：把玻璃材质做成<b>原生容器基元</b>（GlassSurface）、
+              带 Snell 折射舞台与分栏套件，静态产物已部署在同站
+              <code className="mx-1 font-mono text-xs">liquid-glass-lab/</code>子路径。
+              该线含色散与径向渐变、依赖构建期 npm 包，<b>不并入本分支的红线自包含层</b>，
+              仅作为独立展示资产收编；两套实验室入口在本页导航与页脚互通。
+            </p>
+            <a href="../liquid-glass-lab/" data-pages-unified
+              style={{ backgroundColor: theme.primary, color: theme.onPrimary }}
+              className="inline-flex items-center rounded-lg px-4 py-2 text-xs font-medium hover:opacity-90 transition-opacity">
+              打开统一实验室 →
+            </a>
+          </div>
+        </section>
+
         <section id="limits" className="scroll-mt-24 space-y-4">
           <div className="max-w-3xl space-y-2">
             <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">验证留口 · 真机人工把关</h2>
@@ -179,6 +198,8 @@ function App() {
           <div className="mx-auto flex max-w-7xl flex-col sm:flex-row items-center justify-between gap-4 px-6 text-xs text-slate-500 dark:text-slate-400">
             <span>Liquid glass layer ported with MIT-semantic reference · HCT tokens from AOSP / MDC-Android</span>
             <div className="flex flex-wrap items-center gap-4">
+              <a href="../liquid-glass-lab/" style={{ color: theme.primary }} className="font-medium hover:underline whitespace-nowrap">统一实验室</a>
+              <span aria-hidden="true">·</span>
               <a href="../" style={{ color: theme.primary }} className="font-medium hover:underline whitespace-nowrap">返回原版主站</a>
               <span aria-hidden="true">·</span>
               <span className="font-mono">cap 3 · 4+3 filters · LRU 64 · no dispersion</span>

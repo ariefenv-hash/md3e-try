@@ -1,0 +1,210 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: "Google Sans Flex";
+  src: url("/fonts/GoogleSansFlex.ttf") format("truetype-variations"),
+       url("/fonts/GoogleSansFlex.ttf") format("truetype");
+  font-weight: 1 1000;
+  font-stretch: 25% 151%;
+  font-style: normal;
+  font-optical-sizing: auto;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Roboto Flex";
+  src: url("/fonts/roboto-flex.ttf") format("truetype-variations"),
+       url("/fonts/roboto-flex.ttf") format("truetype");
+  font-weight: 100 1000;
+  font-stretch: 25% 151%;
+  font-style: normal;
+  font-optical-sizing: auto;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Recursive";
+  src: url("/fonts/recursive.ttf") format("truetype-variations"),
+       url("/fonts/recursive.ttf") format("truetype");
+  font-weight: 300 1000;
+  font-optical-sizing: auto;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("/fonts/fraunces.ttf") format("truetype-variations"),
+       url("/fonts/fraunces.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Resource Han Rounded CN VF";
+  src: url("/fonts/ResourceHanRoundedCN-VF-Subset.woff2") format("woff2-variations"),
+       url("/fonts/ResourceHanRoundedCN-VF-Subset.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --vf-rond: 100;
+  --font-display: "Google Sans Flex", "Resource Han Rounded CN VF", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Google Sans Flex", "Resource Han Rounded CN VF", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Recursive", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-serif: "Fraunces", ui-serif, Georgia, serif;
+
+  --md-sys-color-primary: #4f46e5;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e0e0ff;
+  --md-sys-color-on-primary-container: #0b006b;
+  --md-sys-color-secondary-container: #e2e0f9;
+  --md-sys-color-on-secondary-container: #191a2c;
+  --md-sys-color-tertiary-container: #ffd8e8;
+  --md-sys-color-on-tertiary-container: #3a0723;
+  --md-sys-color-surface: #fbf8ff;
+  --md-sys-color-surface-container-low: #f5f2fa;
+  --md-sys-color-surface-container: #efecf4;
+  --md-sys-color-surface-container-high: #e9e6ef;
+  --md-sys-color-on-surface: #1b1b21;
+  --md-sys-color-on-surface-variant: #46464f;
+  --md-sys-color-outline: #777680;
+  --md-sys-color-outline-variant: #c8c5d0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-synthesis-style: none;
+  font-variation-settings: "ROND" var(--vf-rond);
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: var(--font-display);
+}
+
+code, pre, .font-mono {
+  font-family: var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ===== Liquid Glass Specular & Copy-Refraction Layers ===== */
+.md3e-glass-specular {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+.md3e-glass-specular--dark {
+  display: none;
+}
+
+.dark .md3e-glass-specular--light {
+  display: none;
+}
+
+.dark .md3e-glass-specular--dark {
+  display: block;
+}
+
+/* ===== MDC-Android 1.14.0 Radio Button AVD Keyframes ===== */
+.m3radio .m3radio-dot circle,
+.m3radio .m3radio-ring circle {
+  transform-origin: 16px 16px;
+}
+
+.m3radio.is-unchecked .m3radio-dot circle {
+  transform: scale(0);
+}
+
+.m3radio.is-checked .m3radio-dot circle {
+  transform: scale(1);
+}
+
+.m3radio.is-checked.is-armed .m3radio-dot circle {
+  animation: m3radio-dot-in 498ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.m3radio.is-checked.is-armed .m3radio-ring circle {
+  animation:
+    m3radio-ring-scale-in 498ms cubic-bezier(0.4, 0, 0.2, 1) both,
+    m3radio-ring-width-in 498ms both;
+}
+
+.m3radio.is-unchecked.is-armed .m3radio-dot circle {
+  animation: m3radio-dot-out 499ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+.m3radio.is-unchecked.is-armed .m3radio-ring circle {
+  animation:
+    m3radio-ring-scale-out 499ms both,
+    m3radio-ring-width-out 499ms both;
+}
+
+.m3radio.is-disabled .m3radio-dot circle,
+.m3radio.is-disabled .m3radio-ring circle {
+  animation: none;
+}
+
+@keyframes m3radio-dot-in {
+  0% { transform: scale(0); }
+  33.333% { transform: scale(0); }
+  36.546% { transform: scale(1.5); }
+  100% { transform: scale(1); }
+}
+
+@keyframes m3radio-dot-out {
+  0% { transform: scale(1); }
+  36.673% { transform: scale(1.4); }
+  39.880% { transform: scale(0); }
+  100% { transform: scale(0); }
+}
+
+@keyframes m3radio-ring-scale-in {
+  0% { transform: scale(1); }
+  33.333% { transform: scale(0.5); }
+  36.546% { transform: scale(0.9); }
+  100% { transform: scale(1); }
+}
+
+@keyframes m3radio-ring-scale-out {
+  0% { transform: scale(1); animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  36.673% { transform: scale(0.9); animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1); }
+  39.880% { transform: scale(0.5); animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes m3radio-ring-width-in {
+  0% { stroke-width: 2; animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1); }
+  33.333% { stroke-width: 18; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  36.546% { stroke-width: 2; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  100% { stroke-width: 2; }
+}
+
+@keyframes m3radio-ring-width-out {
+  0% { stroke-width: 2; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  36.673% { stroke-width: 2; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  39.880% { stroke-width: 18; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+  100% { stroke-width: 2; }
+}
+
+:not(pre) > code {
+  word-break: break-all;
+}
+
+p, li, td, th, h1, h2, h3, h4, h5, summary {
+  overflow-wrap: anywhere;
+}
