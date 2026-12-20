@@ -1,0 +1,345 @@
+/**
+ * LiquidGlassKernel —— 液态玻璃折射内核（无 React、无 npm 依赖）
+ * ============================================================================
+ * 【来源与许可】语义参考两个 MIT 开源仓库（2026-12-20 已逐文件核对）：
+ *   - leefanv/liqui-design @27fea1b · @liqui-design/glass
+ *       packages/glass/src/filterRegistry.ts（文档级 SVG filter 注册表）、
+ *       LiquiGlass.tsx（canvas 烘焙位移图 + feDisplacementMap，静止不逐帧）
+ *   - aggarwal-h/liquikit @78ade0b · packages/liquikit/GLASS.md（856 行）
+ *       "The lens model" / "What it costs a frame" / "Cross-browser notes"
+ * 两者均 MIT（Copyright Fan Li / Himanshu Aggarwal）；本文件为按语义重写的
+ * 轻量等价实现，不复制其源码文件，不引入其 npm 包，保持 drop-in 自包含。
+ *
+ * 【真源分层】这是 D 层 Web 等价口径（CSS/SVG filter 折射），不是 AOSP
+ * android-17.0.0_r1 的 GPU ShapeDrawable；HCT 色板与涟漪仍各有自己的 A 层真值。
+ *
+ * 【性能契约 · 严禁降采样】位移图始终按 (w*dpr, h*dpr) 全分辨率烘焙一次，
+ * 缓存键含 dpr；省开销靠「一次烘焙 + 同尺寸共享 + 静止零 filter +
+ * 仅交互态激活 + 视口裁剪 + filter region 收紧」，绝不缩小位图再放大。
+ */
+
+export interface GlassGeometry {
+  /** 边缘折射带宽度（CSS px），对应 feDisplacementMap scale */
+  bezel: number;
+  /** 折射强度（CSS px） */
+  refraction: number;
+  /** 表面雾霜 0..1（feGaussianBlur stdDeviation 的比例系数） */
+  frost: number;
+  /** 边缘高光强度 0..1 */
+  specular: number;
+  /** 圆角（CSS px），位移图外轮廓用 */
+  radius: number;
+}
+
+export interface GlassComponentSpec extends GlassGeometry {
+  /** 组件名（与 drop-in/components 下的文件名一致） */
+  name: string;
+  /** 语义档位：小控件 / 卡片 / 大面板 / 背景层 */
+  tier: 'control' | 'card' | 'panel' | 'ambient';
+}
+
+/** 档位默认值（数值为 Web 层等价口径，不冒充 AOSP 常量） */
+export const GLASS_TIERS: Record<GlassComponentSpec['tier'], GlassGeometry> = {
+  control: { bezel: 10, refraction: 12, frost: 0.18, specular: 0.85, radius: 999 },
+  card: { bezel: 18, refraction: 22, frost: 0.32, specular: 0.7, radius: 28 },
+  panel: { bezel: 28, refraction: 34, frost: 0.42, specular: 0.6, radius: 28 },
+  ambient: { bezel: 36, refraction: 40, frost: 0.54, specular: 0.5, radius: 0 },
+};
+
+/* ---------------------------------------------------------------------------
+ * ① 位移图烘焙 —— 全分辨率、一次、可共享
+ * ------------------------------------------------------------------------- */
+
+interface BakedMap {
+  url: string;
+  width: number;   // 位图物理像素
+  height: number;  // 位图物理像素
+  cssWidth: number;
+  cssHeight: number;
+  dpr: number;
+}
+
+const mapCache = new Map<string, BakedMap>();
+
+/** 缓存键含 dpr 与全部几何：同尺寸不同档位不误共享，绝不含"降采样倍数" */
+function mapKey(w: number, h: number, dpr: number, g: GlassGeometry): string {
+  return [w, h, dpr, g.bezel, g.refraction, g.frost, g.specular, g.radius].join('|');
+}
+
+/**
+ * 按 Snell 定律的曲面边缘位移场生成 RGBA 位移图。
+ * R 通道编码 x 偏移、G 通道编码 y 偏移（0.5 为零偏移），A 恒 255。
+ * 圆角用 rounded-rect 有符号距离场；边缘带内按折射角法线外扩。
+ *
+ * 注意：输出位图尺寸 = cssW*dpr × cssH*dpr（全分辨率），不做任何缩小。
+ */
+export function bakeDisplacementMap(
+  cssWidth: number,
+  cssHeight: number,
+  dpr: number,
+  g: GlassGeometry,
+): BakedMap {
+  const w = Math.max(1, Math.round(cssWidth));
+  const h = Math.max(1, Math.round(cssHeight));
+  const key = mapKey(w, h, dpr, g);
+  const hit = mapCache.get(key);
+  if (hit) return hit;
+
+  const pw = Math.max(1, Math.round(w * dpr));
+  const ph = Math.max(1, Math.round(h * dpr));
+  const canvas = document.createElement('canvas');
+  canvas.width = pw;
+  canvas.height = ph;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return { url: '', width: pw, height: ph, cssWidth: w, cssHeight: h, dpr };
+
+  const img = ctx.createImageData(pw, ph);
+  const data = img.data;
+  const bezelPx = g.bezel * dpr;
+  const radiusPx = Math.min(g.radius * dpr, Math.min(pw, ph) / 2);
+
+  for (let py = 0; py < ph; py++) {
+    for (let px = 0; px < pw; px++) {
+      // rounded-rect 有符号距离（内部为负）
+      const qx = Math.max(Math.abs(px - pw / 2) - (pw / 2 - radiusPx), 0);
+      const qy = Math.max(Math.abs(py - ph / 2) - (ph / 2 - radiusPx), 0);
+      const dist = Math.hypot(qx, qy) - radiusPx;
+      let nx = 0;
+      let ny = 0;
+      let amp = 0;
+      if (dist < 0 && dist > -bezelPx) {
+        // 边缘带内：入射角随深度线性增大，折射偏折按 sin 关系压缩
+        const depth = -dist / bezelPx;          // 0(最外) → 1(最内)
+        const sinI = 1 - depth;
+        const sinT = Math.min(0.99, sinI / 1.5); // 空气→玻璃近似 n=1.5
+        amp = (Math.sqrt(1 - sinT * sinT) - Math.sqrt(1 - sinI * sinI)) * g.refraction * dpr;
+        const len = Math.hypot(qx, qy) || 1;
+        nx = ((px - pw / 2) >= 0 ? 1 : -1) * (qx / len);
+        ny = ((py - ph / 2) >= 0 ? 1 : -1) * (qy / len);
+      }
+      const i = (py * pw + px) * 4;
+      data[i] = Math.max(0, Math.min(255, 128 + nx * amp * 127 / Math.max(1, bezelPx)));
+      data[i + 1] = Math.max(0, Math.min(255, 128 + ny * amp * 127 / Math.max(1, bezelPx)));
+      data[i + 2] = 128;
+      data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const baked: BakedMap = { url: canvas.toDataURL('image/png'), width: pw, height: ph, cssWidth: w, cssHeight: h, dpr };
+  mapCache.set(key, baked);
+  return baked;
+}
+
+export function bakedMapCount(): number { return mapCache.size; }
+export function clearBakedMaps(): void { mapCache.clear(); }
+
+/* ---------------------------------------------------------------------------
+ * ② 文档级 SVG filter 注册表 —— 一份 id 供所有同规格组件共享
+ * ------------------------------------------------------------------------- */
+
+interface FilterEntry { id: string; node: SVGElement; refs: number; }
+const filterRegistry = new Map<string, FilterEntry>();
+let rootSvg: SVGSVGElement | null = null;
+let seq = 0;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function registryRoot(): SVGSVGElement | null {
+  if (typeof document === 'undefined') return null;
+  if (rootSvg && rootSvg.isConnected) return rootSvg;
+  const existing = document.getElementById('md3e-liquid-glass-registry');
+  if (existing) { rootSvg = existing as unknown as SVGSVGElement; return rootSvg; }
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('id', 'md3e-liquid-glass-registry');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none';
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  svg.appendChild(defs);
+  document.body.appendChild(svg);
+  rootSvg = svg;
+  return svg;
+}
+
+function filterKey(g: GlassGeometry, map: BakedMap): string {
+  return [g.bezel, g.refraction, g.frost, g.specular, map.width, map.height, map.url.length].join('|');
+}
+
+/**
+ * 取得（或复用）一个共享 filter id。不同组件只要规格与位图尺寸一致就复用同一个，
+ * 避免「每个组件一棵 filter 树」——这是 Liqui Design filterRegistry 的核心省钱点。
+ */
+export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
+  const key = filterKey(g, map);
+  const hit = filterRegistry.get(key);
+  if (hit) { hit.refs++; return hit.id; }
+  const root = registryRoot();
+  if (!root || !map.url) return '';
+  const defs = root.querySelector('defs');
+  if (!defs) return '';
+
+  const id = `md3e-glass-${++seq}`;
+  const filter = document.createElementNS(SVG_NS, 'filter');
+  filter.setAttribute('id', id);
+  // filter region 只覆盖 lens 自身（+10% 余量），不铺满视口
+  filter.setAttribute('x', '-10%');
+  filter.setAttribute('y', '-10%');
+  filter.setAttribute('width', '120%');
+  filter.setAttribute('height', '120%');
+  filter.setAttribute('color-interpolation-filters', 'sRGB');
+  filter.setAttribute('filterUnits', 'objectBoundingBox');
+  filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
+
+  const image = document.createElementNS(SVG_NS, 'feImage');
+  image.setAttribute('href', map.url);
+  image.setAttribute('x', '0');
+  image.setAttribute('y', '0');
+  image.setAttribute('width', String(map.cssWidth));
+  image.setAttribute('height', String(map.cssHeight));
+  image.setAttribute('result', 'dispmap');
+  image.setAttribute('preserveAspectRatio', 'none');
+
+  const disp = document.createElementNS(SVG_NS, 'feDisplacementMap');
+  disp.setAttribute('in', 'SourceGraphic');
+  disp.setAttribute('in2', 'dispmap');
+  disp.setAttribute('scale', String(g.refraction));
+  disp.setAttribute('xChannelSelector', 'R');
+  disp.setAttribute('yChannelSelector', 'G');
+  disp.setAttribute('result', 'refracted');
+
+  const blur = document.createElementNS(SVG_NS, 'feGaussianBlur');
+  blur.setAttribute('in', 'refracted');
+  blur.setAttribute('stdDeviation', String(g.frost * 2));
+  blur.setAttribute('result', 'frosted');
+
+  const merge = document.createElementNS(SVG_NS, 'feMerge');
+  const n1 = document.createElementNS(SVG_NS, 'feMergeNode');
+  n1.setAttribute('in', 'frosted');
+  const n2 = document.createElementNS(SVG_NS, 'feMergeNode');
+  n2.setAttribute('in', 'SourceGraphic');
+  merge.appendChild(n1);
+  merge.appendChild(n2);
+
+  filter.append(image, disp, blur, merge);
+  defs.appendChild(filter);
+  filterRegistry.set(key, { id, node: filter, refs: 1 });
+  return id;
+}
+
+export function releaseGlassFilter(id: string): void {
+  for (const [k, v] of filterRegistry) {
+    if (v.id === id) {
+      if (--v.refs <= 0) { v.node.remove(); filterRegistry.delete(k); }
+      return;
+    }
+  }
+}
+
+export function glassFilterCount(): number { return filterRegistry.size; }
+
+/** 供调试/闸门读取的运行时统计 */
+export function glassDebug() {
+  return {
+    bakedMaps: mapCache.size,
+    filters: filterRegistry.size,
+    filterRefs: [...filterRegistry.values()].reduce((s, v) => s + v.refs, 0),
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * ③ 交互态调度：活跃 lens 上限 + 视口裁剪 + idle 预烘焙（都不降采样）
+ * ------------------------------------------------------------------------- */
+
+export interface GlassPerfPolicy {
+  /** 同一时刻最多几个组件处于折射态；超出者回落到烘焙外观 */
+  activeLensCap: number;
+  /** 是否用 IntersectionObserver 卸掉离屏 filter 引用 */
+  viewportCulling: boolean;
+  /** 是否用 requestIdleCallback 预烘焙邻近组件 */
+  idlePrewarm: boolean;
+  /** 减弱动态效果时静止态也不跑折射 */
+  respectReducedMotion: boolean;
+}
+
+export const DEFAULT_GLASS_PERF: GlassPerfPolicy = {
+  activeLensCap: 3,
+  viewportCulling: true,
+  idlePrewarm: true,
+  respectReducedMotion: true,
+};
+
+const activeLenses = new Set<string>();
+let policy = { ...DEFAULT_GLASS_PERF };
+
+export function setGlassPerfPolicy(p: Partial<GlassPerfPolicy>): void {
+  policy = { ...policy, ...p };
+}
+export function getGlassPerfPolicy(): GlassPerfPolicy { return { ...policy }; }
+
+/** 请求进入折射态；返回是否被配额/减弱动态设置驳回 */
+export function acquireLens(token: string): boolean {
+  if (policy.respectReducedMotion &&
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return false;
+  if (activeLenses.has(token)) return true;
+  if (activeLenses.size >= policy.activeLensCap) return false;
+  activeLenses.add(token);
+  return true;
+}
+export function releaseLens(token: string): void { activeLenses.delete(token); }
+export function activeLensCount(): number { return activeLenses.size; }
+
+/** 空闲时预烘焙；不缩小位图，只是把 CPU 挪出交互关键路径 */
+export function schedulePrewarm(job: () => void): void {
+  if (!policy.idlePrewarm) return;
+  const w = window as Window & { requestIdleCallback?: (cb: IdleRequestCallback) => number };
+  if (w.requestIdleCallback) w.requestIdleCallback(() => job());
+  else window.setTimeout(job, 0);
+}
+
+/* ---------------------------------------------------------------------------
+ * ④ 样式生成：静止态烘焙外观 / 交互态折射，两者视觉连续
+ * ------------------------------------------------------------------------- */
+
+/** 与 React.CSSProperties 形状兼容，但内核不依赖 React 类型定义 */
+export type GlassCSSVars = Record<string, string | number | undefined>;
+
+export interface GlassSurfaceStyle {
+  /** 包装层（生成定位上下文，静止态零 filter） */
+  host: GlassCSSVars;
+  /** 玻璃覆盖层：静止态只有烘焙描边，交互态才挂 backdrop-filter */
+  layer: { rest: GlassCSSVars; active: GlassCSSVars };
+  /** 可用性标注，供闸门读取 */
+  filterId: string;
+}
+
+export function glassSurfaceStyle(spec: GlassComponentSpec, filterId: string): GlassSurfaceStyle {
+  const host: GlassCSSVars = {
+    '--md3e-glass-bezel': `${spec.bezel}px`,
+    '--md3e-glass-frost': String(spec.frost),
+    '--md3e-glass-specular': String(spec.specular),
+    '--md3e-glass-radius': `${spec.radius}px`,
+    position: 'relative',
+    display: spec.tier === 'control' ? 'inline-flex' : 'block',
+    contain: 'paint',
+    isolation: 'isolate',
+  };
+  // 静止态：烘焙好的边缘高光（inset 描边）+ 令牌 tint，零 backdrop-filter、零逐帧成本
+  const rest: GlassCSSVars = {
+    position: 'absolute',
+    inset: '0',
+    pointerEvents: 'none',
+    borderRadius: spec.tier === 'ambient' ? '0' : `${spec.radius}px`,
+    boxShadow: `inset 0 0 0 1px rgba(255,255,255,${(spec.specular * 0.34).toFixed(3)}), ` +
+               `inset 0 ${spec.bezel / 3}px ${spec.bezel}px rgba(255,255,255,${(spec.specular * 0.10).toFixed(3)})`,
+    backgroundColor: `rgba(255,255,255,${(spec.frost * 0.05).toFixed(3)})`,
+    transition: 'backdrop-filter 140ms linear, box-shadow 140ms linear',
+  };
+  const active: GlassCSSVars = {};
+  if (filterId) {
+    // CSS/SVG 折射只在交互态挂上，filter region 由注册表收紧到 lens 自身
+    active.backdropFilter = `url(#${filterId}) blur(${spec.frost * 2}px)`;
+  }
+  return { host, layer: { rest, active }, filterId };
+}

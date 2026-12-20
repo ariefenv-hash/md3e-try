@@ -25,6 +25,9 @@ export * from './icons';
 // —— 公共资源路径助手 ——
 export * from './lib/publicPath';
 
+// —— 液态玻璃材质层（glass-lab 分支；原组件导出与取值不变）——
+export * from './glass';
+
 // —— 组件 ——
 export * from './components/AmbientBackdrop';
 export * from './components/AospExpressiveSlider';
