@@ -481,7 +481,7 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
             boxShadow: isFocused
               ? `0 0 0 3px ${hexWithAlpha(activePrimary, 0.35)}`
               : glass.isGlass
-                ? `inset 0 1px 1px rgba(255,255,255,0.82), 0 2px 6px rgba(0,0,0,0.22)`
+                ? `0 2px 6px rgba(0,0,0,0.22)`
                 : undefined,
           }}
           className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 rounded-full"

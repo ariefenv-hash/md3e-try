@@ -8,20 +8,20 @@
  *
  * 【Step 2 三态材质】matte（等同 glassOff，AOSP 17 原貌对照）/ liquid（Step 1
  * 中性液态玻璃，向后兼容）/ dessert（D 层 Web 光学材质增强：糖浆染色体 +
- * 同色系糖霜 inset 高光边）。支持单实例 glassMaterial 与 LiquidGlassScope 作用域级继承。
+ * HCT 糖浆色）。支持单实例 glassMaterial 与 LiquidGlassScope 作用域级继承。
  * 甜品全部色相只读派生自 M3ThemeTokens，无 theme 时诚实回落 liquid，不造色。
  *
  * 【性能（严禁降采样）】
  *   · 位移图按 ResizeObserver 读到的真实 CSS 尺寸 × devicePixelRatio 全分辨率烘焙；
  *   · 同尺寸同档位同口味共享一张图与一个 filter id（文档级注册表 + LRU 缓存）；
- *   · 静止态 zero backdrop-filter，只有烘焙高光变量，且无 rAF 空转；
+ *   · 静止态 zero backdrop-filter，只有糖色与速度形变变量，且无 rAF 空转；
  *   · 仅 pointerenter / focusin / pointerdown 时 acquireLens 进入折射态，
  *     且全局 activeLensCap 限流，超出配额回落到静止外观（视觉不塌陷）；
  *   · IntersectionObserver 在离屏时释放 filter 引用（不缩小位图）；
  *   · 状态只在「静止 ↔ 折射」切换时 setState，弹簧循环绝不 setState。
  * 【Step 3 槽位池】按压时从固定上限 3 的独立 <filter> 槽位池借 1 个，重绑共享
  *   缓存位图（零重复烘焙）后只改该槽位 scale；回弹归还，池满安全降级静态树。
- * 【几何零偏移】包装层无 border / padding / margin；糖霜边一律 box-shadow: inset。
+ * 【几何零偏移】包装层无 border / padding / margin，且不叠加任何装饰叠层。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { M3ThemeTokens } from '../aosp/dynamicColor';
@@ -101,7 +101,6 @@ export function withLiquidGlass<P extends object>(
     const look: GlassSurfaceLook = {
       mode,
       syrup: appearance?.syrup,
-      rimShadow: appearance?.rimShadow,
       frost: appearance?.frostScale,
     };
 
@@ -156,7 +155,7 @@ export function withLiquidGlass<P extends object>(
         releaseLens(tokenRef.current);
         setReady(false);
       };
-    }, [mode, inField, spec.appearanceKey, spec.bezel, spec.refraction, spec.frost, spec.specular,
+    }, [mode, inField, spec.appearanceKey, spec.bezel, spec.refraction, spec.frost,
         spec.radius, spec.refractionScale, spec.frostScale]);
 
     // ①-b 容器级共享场：注册成员 + 只读容器下发的唯一 filterId / 位图（非每帧）

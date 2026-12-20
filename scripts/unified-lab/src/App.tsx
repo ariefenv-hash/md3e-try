@@ -216,7 +216,7 @@ export default function App() {
                 >
                   将 AOSP Android 17 / MDC 1.14.0 的动态取色、WebGL2 涟漪与弹簧物理，与基于 Snell
                   折射定律的曲面边缘位移场（<code className="font-mono text-xs">feDisplacementMap</code>
-                  ）和色散高光层融为一体。全站所有表单、菜单、滑块、开关与按钮均采用原生 MD3e 组件实现。
+                  ）和可选 RGB 三通道色散棱镜融为一体。全站所有表单、菜单、滑块、开关与按钮均采用原生 MD3e 组件实现。
                 </p>
               </div>
 
@@ -249,7 +249,7 @@ export default function App() {
                   <code className="font-mono text-xs">Matte</code>（AOSP 原貌对照）、
                   <code className="font-mono text-xs">Liquid</code>（中性清透光学透镜）与{' '}
                   <code className="font-mono text-xs">Dessert</code>（Monet HCT 糖浆着色 +
-                  同色系糖霜高光边）。
+                  真实边缘折射）。
                 </p>
               </div>
 
@@ -286,7 +286,7 @@ export default function App() {
                       [
                         'liquid',
                         'Liquid · 清透光学玻璃',
-                        'Snell 向心位移场 + 法线高光描边，无染色压暗，最大程度保留背景弯折。',
+                        'Snell 向心位移场，无染色压暗、无伪高光装饰，最大程度保留背景弯折。',
                       ],
                       [
                         'dessert',
@@ -472,9 +472,9 @@ export default function App() {
                         '修正在线版向外采样涂抹与 SourceGraphic 覆盖折射的问题，边缘形成真实聚光弯折。',
                       ],
                       [
-                        '法线光照高光描边',
-                        'Light / Dark 双图 PNG · 超椭圆 |x|⁴+|y|⁴=r⁴',
-                        '顶/底弧受光高光与侧边 1px 玻璃倒角随主题明暗瞬切，不占用任何盒模型边框宽度。',
+                        '按尺寸共享小位移图',
+                        '同尺寸本体共用一张 PNG · LRU 64',
+                        '静止零 url 折射、交互态 cap=3 限流；绝不烘焙全屏位图或伪高光装饰层。',
                       ],
                       [
                         '三通道棱镜色散',
@@ -529,7 +529,7 @@ export default function App() {
                   Optical Liquid Glass
                 </h3>
                 <p className="text-xs leading-relaxed" style={{ color: theme.onSurfaceVariant }}>
-                  采用 Snell 折射率剖面、超椭圆有符号距离场与双向高光倒角烘焙，结合糖浆着色对比度护栏。
+                  采用 Snell 折射率剖面、超椭圆有符号距离场与 64 行分块位移图烘焙，结合糖浆着色对比度护栏。
                 </p>
               </div>
               <div className="space-y-1.5">

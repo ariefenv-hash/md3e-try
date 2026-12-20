@@ -110,10 +110,12 @@ ok(/CONTROL_GLASS_ATTR/.test(styles) && /var\(\$\{CONTROL_GLASS_ACTIVE_VAR\}, \$
 ok(/const rest = `blur\(\$\{blurPx\}px\) saturate\(1.28\)`/.test(styles), '静止模糊为纯 blur，零 url(#) 活跃');
 ok(!/backdropFilter: `blur\(|blur\(\$\{blurPx\}\)px\) saturate/.test(clean(styles)),
   '本体不再各自叠 blur() saturate()（各自为政已消除）');
-ok(/appearance\?\.syrup/.test(styles) && /appearance\?\.rimShadow/.test(styles),
-  '糖浆底与糖霜边只读 HCT 外观');
-ok(/boxShadow/.test(styles) && !/borderWidth|border:|padding/.test(clean(styles)),
-  '高光仅 inset，0px 布局占位，不改 border/padding-box');
+ok(/appearance\?\.syrup/.test(styles) && !/appearance\?\.rimShadow/.test(styles),
+  '糖浆底只读 HCT 外观、零糖霜边');
+ok(clean(styles).includes('boxShadow') &&
+   !/boxShadow:\s*`[^`]*inset/.test(clean(styles)) &&
+   !/borderWidth|border:|padding/.test(clean(styles)),
+  '零 inset 伪高光装饰，仅保留外阴影，不改 border/padding-box');
 ok(/syrupAlpha/.test(styles) && /对比度护栏/.test(styles), '对比度下限护栏保留');
 ok(/hexWithAlpha/.test(styles), '半透明糖浆由原取色方案 hex 派生');
 
@@ -190,13 +192,14 @@ ok(/data-md3e-control-glass-spring/.test(bridge), 'P2 弹簧槽位占用可观�
 ok(/createMotionWarpBridge/.test(ulKernel) && /export function createMotionWarpBridge/.test(ulKernel),
   'P2 速度形变桥等价翻译进统一实验室内核（不跨目录引包）');
 ok(/M3_SPRING_EXPRESSIVE_FAST, stepSpring/.test(ulKernel), 'P2 形变只读复用 A 层弹簧');
-for (const v of ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew', '--md3e-warp-edge'])
+for (const v of ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew'])
   ok(ulKernel.includes(v) && dpWarp.includes(v), 'P2 两侧形变变量同构：' + v);
 ok(/clear\(el\)/.test(ulKernel) && /收敛即停|done/.test(ulKernel), 'P2 形变收敛即停 rAF 并清空变量');
 ok(!/setFilterScale/.test(ulKernel.slice(ulKernel.indexOf('createMotionWarpBridge'))),
   'P2 形变不写 filter scale（不与弹簧脉冲重复建模）');
-ok(/--md3e-warp-edge/.test(styles) && /calc\(var\(--md3e-warp-edge, 0\)/.test(styles),
-  'P2 edge 由 inset 糖霜高光边消费（边缘折射增厚视觉等价）');
+ok(!/--md3e-warp-edge/.test(styles) && !/calc\(var\(--md3e-warp-edge/.test(styles) &&
+   !/--md3e-warp-edge/.test(ulKernel) && !/--md3e-warp-edge/.test(dpWarp),
+  'P2 零 edge 装饰通道（速度形变不再驱动伪高光）');
 ok(/warp\(el, e\.clientX, e\.clientY, e\.timeStamp\)/.test(bridge) && /settleWarp/.test(bridge),
   'P2 拖拽坐标采样与松手收敛接线完整');
 ok(/prefersReducedMotion\(\)/.test(ulKernel), 'P2 减弱动态时形变整层 no-op');
@@ -230,6 +233,36 @@ for (const [name, src, file, re] of featureMap)
 ok(/data-md3e-glass-field-k/.test(fieldScope), 'G1 k=2×spacing 旋钮可观测');
 ok(/FIELD_MEMBER_CAP = 8/.test(fieldMath), 'G1 融合成员上限与活动透镜分开计数');
 ok(plan.includes('## 8. 诚实留口') && glassLab.includes('# 13.'), 'G1/G3 证据分层与执行记录齐备');
+
+
+// ⑯ P4 · 零伪高光（用户裁决：液态玻璃自带折射，不再用装饰高光模拟边缘）
+const noGlowFiles = {
+  'UL controlBridge': bridge, 'UL glassControlStyles': styles, 'UL liquidGlassKernel': ulKernel,
+  'UL dessertTheme': dessert, 'UL GlassSurface': ulSurface,
+  'UL withLiquidGlass': read(UL + 'src/glass/withLiquidGlass.tsx'),
+  'UL componentSpecs': read(UL + 'src/glass/componentSpecs.ts'),
+  'DP controlBridge': dpBridge, 'DP liquidGlassKernel': dpKernel, 'DP dessertTheme': dpDessert,
+  'DP withLiquidGlass': read('drop-in/glass/withLiquidGlass.tsx'),
+  'DP componentSpecs': read('drop-in/glass/componentSpecs.ts'), 'DP motionWarp': dpWarp,
+};
+const glowPatterns = [
+  ['specular 标识符 / 高光 PNG / 高光层 CSS', /\bspecular\b|specularLightUrl|specularDarkUrl|md3e-glass-specular/i],
+  ['rimShadow / bleed / rimAlpha', /\brimShadow\b|\bbleed\b|\brimAlpha\b/],
+  ['inset 伪高光阴影', /box-shadow:\s*inset|inset 0 0 0 1px|inset 0 1px 1px rgba\(255,255,255/],
+  ['warp-edge 装饰通道', /--md3e-warp-edge/],
+];
+for (const [name, src] of Object.entries(noGlowFiles))
+  for (const [label, re] of glowPatterns)
+    ok(!re.test(clean(src)), `P4 零伪高光 · ${name} · ${label}`, (clean(src).match(re) || [''])[0].slice(0, 60));
+ok(!/md3e-glass-specular/.test(deployedCss), 'P4 部署 CSS 零高光层规则');
+ok(!/md3e-glass-specular|specularLightUrl/.test(deployedJs), 'P4 部署 JS 零高光层渲染与烘焙位图');
+ok(!/md3e-glass-specular/.test(read(UL + 'src/index.css')), 'P4 源码 CSS 零高光层规则');
+ok(!/inset 0 1px 1px rgba\(255,255,255/.test(read(UL + 'src/components/AospExpressiveSlider.tsx')),
+  'P4 滑块 thumb 零白色 inset 伪高光');
+ok(/feDisplacementMap/.test(ulKernel) && /feDisplacementMap/.test(dpKernel),
+  'P4 去装饰后真实折射内核保留（feDisplacementMap）');
+ok(/backdropFilter/.test(styles) && /CONTROL_GLASS_ACTIVE_VAR/.test(styles),
+  'P4 本体静止 blur 与交互折射通道保留');
 
 // ⑩ 运行时验证脚本与阶段记录
 ok(existsSync(join(ROOT, 'scripts/verify-fusion-runtime.cjs')), 'P1 运行时验证脚本存在');

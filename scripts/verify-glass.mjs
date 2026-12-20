@@ -106,22 +106,22 @@ ok(/DESSERT_DEMO_VARIANT: ThemeVariant = 'tonal_spot'/.test(dessert), 'cmf 不�
 ok(/DESSERT_SCRIM = 'rgba\(0,0,0,0\.32\)'/.test(dessert), 'scrim 静态 black@0.32（不由 onSurface 派生）');
 ok(/DESSERT_ERROR/.test(dessert) && /不读取/.test(dessert), 'error 静态色，不读 tokens.error');
 ok(/contrastRatioHex/.test(dessert) && /CONTRAST_FLOOR/.test(dessert), '对比度下限护栏（纯数值保护）');
-ok(/dark \? 0\.62/.test(dessert), '暗色自动降低亮边强度');
+ok(/dark \? 0\.86 : 1|dark \? 0\.92 : 0\.88/.test(dessert), '暗色糖浆底透明度收敛（非亮边）');
 ok(/primaryContainer|surfaceContainerHigh/.test(dessert), '四档糖浆底按档位取主题令牌');
-ok(/blendTertiary/.test(dessert), 'expressive 口味微混 tertiary 同色阶（无渐变）');
+ok(!/blendTertiary|rim:|rimRGB/.test(dessert), '零亮边/内晕元数据（口味表只管糖浆浓度）');
 ok(/DESSERT_RANGES/.test(dessert) && /clampDessertOptions/.test(dessert), '甜度/厚度/霜度安全范围与默认值');
 
 // 零渐变 / 零糖果色 HEX / inset 不改盒模型
 ok(!/linear-gradient|radial-gradient|conic-gradient/.test(codeOnly), 'Step 2 仍为零 CSS 渐变');
 const hexes = [...dessert.matchAll(/'#[0-9a-fA-F]{3,8}'/g)].map((m) => m[0]);
 ok(hexes.length === 1 && /B3261E/i.test(hexes[0]), '甜品层零硬编码糖果色 HEX（仅静态 error 色）', hexes.join(','));
-ok(/box-shadow: inset/.test(dessert) && !/borderWidth\s*:|padding\s*:/.test(all),
-  '糖霜边为 inset 阴影，绝不改盒模型 border-width / padding');
-ok(/inset 0 0 0 1px/.test(dessert), '糖霜边 0px 布局占位');
+ok(!/box-shadow: inset|inset 0 0 0 1px/.test(dessert) && !/borderWidth\s*:|padding\s*:/.test(all),
+  '零 inset 伪高光，绝不改盒模型 border-width / padding');
+ok(!/rimShadow|\bbleed\b/.test(clean(dessert)), '外观解析零亮边/内晕输出');
 
 // 缓存键与 LRU
 ok(/g\.appearanceKey/.test(kernel) && /cacheKey/.test(dessert), '缓存键含色彩/模式/口味因子');
-ok(/tintRGB|rimRGB|dark \?/.test(dessert), '缓存键含 tintRGB / rimRGB / dark');
+ok(/tintRGB|dark \?/.test(dessert), '缓存键含 tintRGB / dark');
 ok(/MAP_CACHE_LIMIT = 64/.test(kernel) && /mapCache\.size > MAP_CACHE_LIMIT/.test(kernel), 'LRU 容量上限与淘汰逻辑');
 ok(/touchMap/.test(kernel), '命中刷新 LRU 顺序');
 

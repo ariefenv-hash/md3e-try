@@ -14,7 +14,7 @@
  * 每帧不 setState；静止态每组件 backdrop-filter 为 none。
  *
  * 【色源纪律】糖色只读 resolveDessertAppearance(theme, …) → M3ThemeTokens /
- * HCT 10 变体；零 CSS 渐变、零硬编码糖果色 HEX；高光只用 box-shadow: inset。
+ * HCT 10 变体；零 CSS 渐变、零硬编码糖果色 HEX、零伪高光装饰。
  *
  * 【D 层诚实标注】D 层 Web 光学材质增强，不是 AOSP android-17.0.0_r1 真值，
  * 也不使用 iOS 私有 API；cap = 3 属 C 层实现假设。

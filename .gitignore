@@ -1,0 +1,4 @@
+# 本地构建/调试产物（不入库）
+.tasting-dist/
+scripts/dessert-tasting/node_modules/
+node_modules/

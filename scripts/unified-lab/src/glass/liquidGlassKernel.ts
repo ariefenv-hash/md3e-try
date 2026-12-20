@@ -5,10 +5,9 @@
  *  1. 真实 Snell 定律曲面高度剖面 LUT（squircle / convex / rim），n=1.5；
  *  2. 正确的「向心采样」位移编码（128 - nx * mag * 127），彻底修复此前向外采样
  *     导致的边缘钳位涂抹与 feMerge(SourceGraphic) 覆盖折射的致命缺陷；
- *  3. 法线光照高光描边烘焙（Light / Dark 双图 CSS 瞬切 + 方向性棱镜受光边）；
- *  4. 可选 R/G/B 三通道色散棱镜（dispersion > 0）；
- *  5. userSpaceOnUse 严格 1:1 坐标映射 + 64 行分块烘焙防大图 OOM + LRU 缓存；
- *  6. 跨引擎检测（Chromium 原生 backdrop-filter: url(#id)；Safari/Firefox 回落到
+ *  3. 可选 R/G/B 三通道色散棱镜（dispersion > 0）；
+ *  4. userSpaceOnUse 严格 1:1 坐标映射 + 64 行分块烘焙防大图 OOM + LRU 缓存；
+ *  5. 跨引擎检测（Chromium 原生 backdrop-filter: url(#id)；Safari/Firefox 回落到
  *     BackdropContext 副本折射，保证任何内核都有真实边缘折射）。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
@@ -24,8 +23,6 @@ export interface GlassGeometry {
   refraction: number;
   /** 表面雾霜 0..1 */
   frost: number;
-  /** 边缘高光强度 0..1 */
-  specular: number;
   /** 圆角（CSS px） */
   radius: number;
   /** 曲面剖面 */
@@ -50,10 +47,10 @@ export interface GlassComponentSpec extends GlassGeometry {
 }
 
 export const GLASS_TIERS: Record<GlassTier, GlassGeometry> = {
-  control: { bezel: 12, refraction: 18, frost: 0.14, specular: 0.9, radius: 999, profile: 'convex', dispersion: 0.08 },
-  card: { bezel: 20, refraction: 28, frost: 0.24, specular: 0.85, radius: 28, profile: 'squircle', dispersion: 0.10 },
-  panel: { bezel: 24, refraction: 32, frost: 0.34, specular: 0.72, radius: 28, profile: 'squircle', dispersion: 0.06 },
-  ambient: { bezel: 28, refraction: 36, frost: 0.42, specular: 0.55, radius: 0, profile: 'squircle', dispersion: 0 },
+  control: { bezel: 12, refraction: 18, frost: 0.14, radius: 999, profile: 'convex', dispersion: 0.08 },
+  card: { bezel: 20, refraction: 28, frost: 0.24, radius: 28, profile: 'squircle', dispersion: 0.10 },
+  panel: { bezel: 24, refraction: 32, frost: 0.34, radius: 28, profile: 'squircle', dispersion: 0.06 },
+  ambient: { bezel: 28, refraction: 36, frost: 0.42, radius: 0, profile: 'squircle', dispersion: 0 },
 };
 
 /* ---------------------------------------------------------------------------
@@ -166,12 +163,10 @@ function surfaceField(
 }
 
 /* ---------------------------------------------------------------------------
- * ④ 位移图 & 法线高光边双图烘焙（64 行分块 + LRU 缓存）
+ * ④ 位移图烘焙（64 行分块 + LRU 缓存）
  * ------------------------------------------------------------------------- */
 export interface BakedMap {
   url: string;
-  specularLightUrl: string;
-  specularDarkUrl: string;
   width: number;
   height: number;
   cssWidth: number;
@@ -193,7 +188,6 @@ function mapKey(w: number, h: number, dpr: number, g: GlassGeometry): string {
     g.profile ?? 'squircle',
     g.corner ?? 'squircle',
     g.finish ?? 'classic',
-    g.specular.toFixed(2),
   ].join('|');
 }
 
@@ -275,106 +269,8 @@ export function bakeDisplacementMap(
     }
   }
 
-  // 2) 法线高光描边 PNG（始终 DPR 分辨率，保持 1px 锐利玻璃倒角）
-  const sw = Math.round(w * safeDpr);
-  const sh = Math.round(h * safeDpr);
-  const sbx = w / 2 - effectiveRadius;
-  const sby = h / 2 - effectiveRadius;
-
-  const lightCanvas = document.createElement('canvas');
-  const darkCanvas = document.createElement('canvas');
-  lightCanvas.width = darkCanvas.width = sw;
-  lightCanvas.height = darkCanvas.height = sh;
-  const lCtx = lightCanvas.getContext('2d');
-  const dCtx = darkCanvas.getContext('2d');
-
-  let specularLightUrl = '';
-  let specularDarkUrl = '';
-
-  if (lCtx && dCtx) {
-    const lImg = lCtx.createImageData(sw, sh);
-    const dImg = dCtx.createImageData(sw, sh);
-    const reach = Math.min(5, Math.max(1.5, Math.min(w, h) * 0.04));
-    const halfPx = 0.5 / safeDpr;
-    const devPx = 1 / safeDpr;
-    const band = (sd: number, depth: number) =>
-      Math.max(0, Math.min(sd + halfPx, 0) - Math.max(sd - halfPx, -depth)) / devPx;
-
-    const cosLight = Math.cos(1.12);
-    const cosDiffuse = Math.cos(0.72);
-    const isPrism = g.finish === 'prism';
-    const angleRad = ((isPrism ? -28 : 0) * Math.PI) / 180;
-    const lx = Math.sin(angleRad);
-    const ly = -Math.cos(angleRad);
-
-    const writePixel = (
-      out: Uint8ClampedArray,
-      idx: number,
-      specAmt: number,
-      diffuseAmt: number,
-      shadeBase: number,
-      specScale: number,
-      diffScale: number,
-      glint = 0,
-    ) => {
-      const highlight = sat(specAmt * specScale + diffuseAmt * diffScale + glint);
-      const shade = sat(shadeBase);
-      const alpha = highlight + shade * (1 - highlight);
-      if (alpha <= 0.002) return;
-      const val = Math.min((specScale * highlight) / alpha, 1);
-      const v = Math.round(val * 255);
-      out[idx] = v;
-      out[idx + 1] = v;
-      out[idx + 2] = v;
-      out[idx + 3] = Math.round(sat(alpha) * 255);
-    };
-
-    for (let y = 0; y < sh; y++) {
-      for (let x = 0; x < sw; x++) {
-        const px = (x + 0.5) / safeDpr - w / 2;
-        const py = (y + 0.5) / safeDpr - h / 2;
-        surfaceField(px, py, sbx, sby, effectiveRadius, round, field);
-        const sd = field.sd;
-        if (sd > halfPx || sd < -(reach + 2)) continue;
-        const idx = (y * sw + x) * 4;
-        const hlBand = band(sd, 1.15);
-        const line = band(sd, devPx);
-        const inner = -sd - 1.15;
-        const glow = inner <= 0 ? 0 : Math.pow(sat(1 - inner / reach), 1.45);
-        const hairline = line * 0.24;
-
-        if (isPrism) {
-          const lit = field.nx * lx + field.ny * ly;
-          const facing = sat(lit);
-          const away = sat(-lit);
-          const specAmt = sat(Math.pow(facing, 1.1) * 1.15) * hlBand;
-          const diffuseAmt = Math.pow(facing, 2) * 0.14 * glow;
-          const rim = Math.pow(away, 1.2) * line * 0.52;
-          writePixel(lImg.data, idx, specAmt, diffuseAmt, Math.max(rim, hairline), 1, 1);
-          writePixel(dImg.data, idx, specAmt, diffuseAmt, rim * 1.25, 0.92, 0.65, hairline * 0.85);
-        } else {
-          const vertical = Math.abs(field.nx * lx + field.ny * ly);
-          const directional = Math.pow(sat((vertical - cosLight) / (1 - cosLight)), 1.2);
-          const diffuseDir = Math.pow(sat((vertical - cosDiffuse) / (1 - cosDiffuse)), 1.2);
-          const specAmt = directional * hlBand;
-          const diffuseAmt = diffuseDir * 0.55 * glow;
-          const edgeShade = line * 0.42;
-          writePixel(lImg.data, idx, specAmt, diffuseAmt, Math.max(edgeShade, hairline), 1, 1);
-          writePixel(dImg.data, idx, specAmt, diffuseAmt, edgeShade * 1.25, 0.85, 0.58, hairline * 0.85);
-        }
-      }
-    }
-
-    lCtx.putImageData(lImg, 0, 0);
-    dCtx.putImageData(dImg, 0, 0);
-    specularLightUrl = lightCanvas.toDataURL('image/png');
-    specularDarkUrl = darkCanvas.toDataURL('image/png');
-  }
-
   const baked: BakedMap = {
     url: dispCanvas.toDataURL('image/png'),
-    specularLightUrl,
-    specularDarkUrl,
     width: dw,
     height: dh,
     cssWidth: w,
@@ -766,7 +662,6 @@ export interface GlassSurfaceStyle {
 export interface GlassSurfaceLook {
   mode: 'matte' | 'liquid' | 'dessert';
   syrup?: string;
-  rimShadow?: string;
   frost?: number;
 }
 
@@ -783,7 +678,6 @@ export function glassSurfaceStyle(
   const host: GlassCSSVars = {
     '--md3e-glass-bezel': `${spec.bezel}px`,
     '--md3e-glass-frost': String(spec.frost),
-    '--md3e-glass-specular': String(spec.specular),
     '--md3e-glass-radius': borderRadius,
     position: 'relative',
     borderRadius,
@@ -795,20 +689,13 @@ export function glassSurfaceStyle(
     inset: '0',
     pointerEvents: 'none',
     borderRadius,
-    boxShadow:
-      look.mode === 'matte'
-        ? 'none'
-        : look.mode === 'dessert' && look.rimShadow
-          ? look.rimShadow
-          : `inset 0 0 0 1px rgba(255,255,255,${(spec.specular * 0.36).toFixed(3)}), ` +
-            `inset 0 1px 2px rgba(255,255,255,${(spec.specular * 0.25).toFixed(3)})`,
     backgroundColor:
       look.mode === 'matte'
         ? 'transparent'
         : look.mode === 'dessert' && look.syrup
           ? look.syrup
           : `rgba(255,255,255,${(spec.frost * 0.14).toFixed(3)})`,
-    transition: 'background-color 180ms ease, box-shadow 180ms ease',
+    transition: 'background-color 180ms ease',
   };
 
   const active: GlassCSSVars = {};
@@ -829,7 +716,7 @@ export function glassSurfaceStyle(
  * ------------------------------------------------------------------------- */
 /**
  * 只读复用 A 层 ../aosp/spring 的 M3_SPRING_EXPRESSIVE_FAST / stepSpring；
- * 拖拽速度矢量 → squash / stretch / skew 与边缘增厚，rAF **只写 CSS 变量**
+ * 拖拽速度矢量 → squash / stretch / skew，rAF **只写 CSS 变量**
  * 到本体元素，绝不 setState、绝不写 filter scale（避免与弹簧槽位脉冲抢写），
  * 收敛即停 rAF 并清空变量。变量名与 drop-in 侧完全同构：--md3e-warp-*。
  * 【C 层】限幅系数均为 Web 层自定值，不冒充 Apple 官方规格；官方只有
@@ -837,7 +724,7 @@ export function glassSurfaceStyle(
  * 【D 层】Web 光学材质增强，不是 AOSP 17 真值。
  */
 const WARP_BRIDGE_LIMITS = Object.freeze({
-  speedRef: 1.6, stretch: 0.16, skewDeg: 4, edge: 0.25,
+  speedRef: 1.6, stretch: 0.16, skewDeg: 4,
 });
 
 interface WarpItem {
@@ -854,7 +741,7 @@ export interface MotionWarpBridge {
 
 export function createMotionWarpBridge(): MotionWarpBridge {
   const items = new Map<HTMLElement, WarpItem>();
-  const vars = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew', '--md3e-warp-edge'];
+  const vars = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew'];
   const clear = (el: HTMLElement) => vars.forEach((v) => el.style.removeProperty(v));
 
   const stop = (el: HTMLElement, it: WarpItem) => {
@@ -877,13 +764,10 @@ export function createMotionWarpBridge(): MotionWarpBridge {
     const sy = dir === 1 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5
       : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
     const skew = k * WARP_BRIDGE_LIMITS.skewDeg * (it.vx >= 0 ? 1 : -1);
-    const edge = Math.min(WARP_BRIDGE_LIMITS.edge,
-      Math.abs(k) * speed * WARP_BRIDGE_LIMITS.edge * 4);
     // 命令式：只写 CSS 变量，一个字节都不进 React / filter 树
     el.style.setProperty(vars[0], sx.toFixed(4));
     el.style.setProperty(vars[1], sy.toFixed(4));
     el.style.setProperty(vars[2], skew.toFixed(3) + 'deg');
-    el.style.setProperty(vars[3], edge.toFixed(3));
     const done = !running && !it.pressed && Math.abs(it.s.value - 1) < 0.001;
     if (done) { it.raf = 0; it.last = 0; clear(el); return; }
     it.raf = requestAnimationFrame((t) => loop(el, it, t));

@@ -173,7 +173,7 @@ export function TastingApp() {
               </CellGlass>
             </div>
             <div id="tasting-card">
-              <CellGlass {...(bag as never)} title="Card" note="糖霜卡面" glassSpec={{ radius: 28 }}>
+              <CellGlass {...(bag as never)} title="Card" note="折射卡面" glassSpec={{ radius: 28 }}>
                 <span style={{ fontSize: 13 }}>清霜满船弦，一粒一重天。</span>
               </CellGlass>
             </div>

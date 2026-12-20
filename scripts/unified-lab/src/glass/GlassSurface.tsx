@@ -2,7 +2,7 @@
 /**
  * GlassSurface —— 液态玻璃原生容器基元
  * ============================================================================
- * 结合真实 Snell 定律曲面位移图 + 法线高光边双图（明/暗）+ M3_SPRING_EXPRESSIVE_FAST
+ * 结合真实 Snell 定律曲面位移图 + M3_SPRING_EXPRESSIVE_FAST
  * 按压折射脉冲 + Safari/Firefox 副本折射兜底。
  */
 import React, {
@@ -59,12 +59,11 @@ export interface GlassSurfaceProps extends React.HTMLAttributes<HTMLDivElement> 
   bezel?: number;
   refractionStrength?: number;
   frost?: number;
-  specular?: number;
   dispersion?: number;
   profile?: GlassProfile;
   corner?: 'squircle' | 'round';
   finish?: GlassFinish;
-  /** 'always' 静止态即保持边缘折射；'interactive' 仅悬停/聚焦/按压折射；'never' 仅高光+磨砂 */
+  /** 'always' 允许静态烘焙位图；'interactive' 仅悬停/聚焦/按压折射；'never' 仅磨砂 */
   refraction?: RefractionSchedule;
   /** 点击/按压时触发 M3_SPRING_EXPRESSIVE_FAST 折射果冻脉冲 */
   springPress?: boolean;
@@ -89,7 +88,6 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       bezel: ownBezel,
       refractionStrength,
       frost: ownFrost,
-      specular: ownSpecular,
       dispersion: ownDispersion,
       profile: ownProfile,
       corner: ownCorner = 'squircle',
@@ -133,7 +131,6 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       bezel: ownBezel ?? baseTier.bezel,
       refraction: refractionStrength ?? baseTier.refraction,
       frost: ownFrost ?? baseTier.frost,
-      specular: ownSpecular ?? baseTier.specular,
       radius: ownRadius ?? baseTier.radius,
       profile: ownProfile ?? baseTier.profile ?? 'squircle',
       corner: ownCorner,
@@ -152,7 +149,6 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
     const look: GlassSurfaceLook = {
       mode,
       syrup: appearance?.syrup,
-      rimShadow: appearance?.rimShadow,
       frost: appearance?.frostScale ?? opts.frost,
     };
 
@@ -212,14 +208,14 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
         );
         setReady(true);
 
-        // 【P3 压测修复】always 只表示「允许静态烘焙高光位图」，不再在静止态
+        // 【P3 压测修复】always 只表示「允许静态烘焙位移图」，不再在静止态
         // acquireLens 持续挂 url(#…)：滚屏后多个大面板重入视口会让 3 个
         // 静止折射常驻，软合成从 16.7ms 掉到 66.7ms。折射统一由 enter/press
-        // 交互路径触发（仍受 activeLensCap=3 约束），静止态只留糖色 + inset
-        // 高光边 + 法线烘焙双图，与 P1「静止零 url 折射」契约一致。
+        // 交互路径触发（仍受 activeLensCap=3 约束），静止态只留 HCT 糖色，
+        // 与 P1「静止零 url 折射」契约一致。
       };
 
-      // 立即同步或微任务预热首帧（只烘焙位图与静态高光，不激活滤镜）
+      // 立即同步或微任务预热首帧（只烘焙位移图，不激活滤镜）
       if (refraction === 'always') build();
       else schedulePrewarm(build);
 
@@ -256,7 +252,6 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       spec.corner,
       spec.finish,
       spec.dispersion,
-      spec.specular,
     ]);
 
     // 视口裁剪：离屏释放配额，进入视口对 always 面板自动激活
@@ -486,34 +481,6 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
               zIndex: 1,
             }}
           />
-        )}
-
-        {/* 法线烘焙高光倒角（Light / Dark 双图由 CSS 瞬切） */}
-        {mode !== 'matte' && bakedMap && spec.specular > 0 && (
-          <>
-            {bakedMap.specularLightUrl && (
-              <span
-                aria-hidden="true"
-                className="md3e-glass-specular md3e-glass-specular--light"
-                style={{
-                  backgroundImage: `url(${bakedMap.specularLightUrl})`,
-                  opacity: isDarkTheme ? 0 : spec.specular,
-                  zIndex: 2,
-                }}
-              />
-            )}
-            {bakedMap.specularDarkUrl && (
-              <span
-                aria-hidden="true"
-                className="md3e-glass-specular md3e-glass-specular--dark"
-                style={{
-                  backgroundImage: `url(${bakedMap.specularDarkUrl})`,
-                  opacity: isDarkTheme ? spec.specular : 0,
-                  zIndex: 2,
-                }}
-              />
-            )}
-          </>
         )}
 
         <NestedGlassContext.Provider value={true}>

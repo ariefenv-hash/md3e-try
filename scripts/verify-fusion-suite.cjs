@@ -3,7 +3,8 @@
  * ============================================================================
  * 用法：node scripts/verify-fusion-suite.cjs
  *  顺序执行静态闸门 → 类型检查 → 5 套真 Chrome 运行时 → 全场景压测/样式检查 →
- *  静态红线扫描，收集退出码/耗时/关键数字，生成 docs/AUTOMATION-REPORT.md。
+ *  P4 站点统一验收 → 静态红线扫描，收集退出码/耗时/关键数字，
+ *  生成 docs/AUTOMATION-REPORT.md。
  *
  * 【诚实口径】tsc 用 --noImplicitAny false 绕过 43 哈希锁内
  * drop-in/aosp/materialShapes.ts:511 的既有 TS7022 债（P2 内核 import 该链后才暴露），
@@ -19,6 +20,8 @@ const SITE = '/data/workspace/_site/md3e-try/liquid-glass-lab';
 const OUT = path.join(ROOT, 'docs/AUTOMATION-REPORT.md');
 const JSON_OUT = '/tmp/fusion-suite.json';
 const started = new Date();
+const head = () => { try { return execSync('git rev-parse --short HEAD', { cwd: ROOT, encoding: 'utf8' }).trim(); }
+  catch { return 'unknown'; } };
 
 const steps = [
   { id: 'fusion-gate', name: '融合总闸门（P0+P2 契约）', cmd: 'node scripts/verify-fusion.mjs' },
@@ -32,6 +35,7 @@ const steps = [
   { id: 'step4', name: 'Step 4 运行时 / 容器场', cmd: 'node scripts/verify-glass-step4.cjs' },
   { id: 'scenarios', name: 'P3 全场景压测与样式检查',
     cmd: 'node scripts/verify-fusion-scenarios.cjs --json=/tmp/fusion-scenarios.json' },
+  { id: 'p4-sites', name: 'P4 站点统一与零伪高光验收', cmd: 'node scripts/verify-p4-sites.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项
@@ -97,6 +101,30 @@ catch { /* 无历史 ref 时跳过 */ }
 R(pkgSame, 'package.json 与原包逐位一致（零新增依赖）');
 R(!/linear-gradient\(155deg/.test(read('scripts/unified-lab/assets/index-merged.js')),
   '已部署产物无本体糖霜渐变');
+// P4 零伪高光红线
+const glowScan = glassSources.concat([
+  'scripts/unified-lab/src/glass/withLiquidGlass.tsx',
+  'scripts/unified-lab/src/glass/componentSpecs.ts',
+  'scripts/unified-lab/src/glass/GlassSurface.tsx',
+  'drop-in/glass/withLiquidGlass.tsx', 'drop-in/glass/componentSpecs.ts',
+  'drop-in/glass/motionWarp.ts',
+]);
+const glowCode = glowScan.map((p) => clean(read(p))).join('\n');
+R(!/\bspecular\b|specularLightUrl|specularDarkUrl|md3e-glass-specular/i.test(glowCode),
+  '两侧玻璃源码零 specular / 高光 PNG / 高光层');
+R(!/\brimShadow\b|\bbleed\b|\brimAlpha\b|box-shadow:\s*inset|inset 0 0 0 1px|--md3e-warp-edge/.test(glowCode),
+  '两侧玻璃源码零 rimShadow / bleed / inset 伪高光 / warp-edge 装饰通道');
+R(!/md3e-glass-specular/.test(read('scripts/unified-lab/assets/index-merged.css')) &&
+  !/md3e-glass-specular|specularLightUrl/.test(read('scripts/unified-lab/assets/index-merged.js')),
+  '部署 CSS / JS 零高光层规则与烘焙高光位图');
+R(!/Specular Catch|法线光照高光|糖霜高光边|色散高光层|烘焙高光|亮边强度/.test(
+  clean(read('scripts/unified-lab/src/App.tsx')) +
+  clean(read('scripts/unified-lab/src/components/OpticalRefractionStage.tsx')) +
+  clean(read('scripts/glass-pages/entry.tsx'))),
+  '站点 UI 文案零高光效果宣称（允许「零伪高光」声明）');
+R(/specularNodes/.test(read('scripts/verify-fusion-scenarios.cjs')) &&
+  /零伪高光/.test(read('scripts/verify-fusion-runtime.cjs')),
+  '零伪高光判据已纳入运行时与全场景压测');
 for (const r of redlines) console.log(`${r.ok ? '✅' : '❌'} redline  ${r.name}${r.detail ? ' · ' + r.detail : ''}`);
 
 /* ---------- 报告 ---------- */
@@ -122,7 +150,7 @@ suiteMeta = { pass, total: results.length, redPass, redTotal: redlines.length,
 const lines = [
   '# 融合实验田 · 完整自动化测试报告',
   '',
-  `> 生成：${started.toISOString()} · 基线 \`glass-lab @ 6a1752b\` · 站点 \`liquid-glass-lab/\``,
+  `> 生成：${started.toISOString()} · 基线 \`glass-lab @ ${head()}\` · 站点 \`liquid-glass-lab/\``,
   '> 由 `scripts/verify-fusion-suite.cjs` 一键生成；headless 软合成帧数据不等于真机 GPU。',
   '',
   '## 1. 执行命令与结果',

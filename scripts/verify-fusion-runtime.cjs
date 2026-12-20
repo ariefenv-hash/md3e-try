@@ -285,11 +285,11 @@ async function open(browser, opts = {}) {
         buttons: type === 'pointermove' ? 1 : 0, clientX: x, clientY: y }));
     ev('pointerdown', 100, 100);
     for (let k = 1; k <= 6; k++) { ev('pointermove', 100 + k * 30, 100 + k * 12); await sleep(16); }
-    const during = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew', '--md3e-warp-edge']
+    const during = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew']
       .map((v) => el?.style.getPropertyValue(v) || '');
     ev('pointerup', 280, 172);
     await sleep(900);
-    const after = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew', '--md3e-warp-edge']
+    const after = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew']
       .map((v) => el?.style.getPropertyValue(v) || '');
     return { during, after };
   });
@@ -345,6 +345,39 @@ async function open(browser, opts = {}) {
     distinct: h.distinct, released: h.released, warpDuring: i.during.length,
     warpAfter: i.after.filter(Boolean).length, reduced: rm.motion, engine: j.engine,
     frostedSeen: j.frostedSeen, silence: j.silence }));
+
+
+  // ---------- K P4 零伪高光（用户裁决：折射自带边缘，不用装饰高光） ----------
+  const k = await A.page.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const glassSel = '[style*="--md3e-control-glass"],[data-md3e-glass-layer],[data-md3e-glass]';
+    const scan = () => ({
+      specularNodes: document.querySelectorAll('[class*="md3e-glass-specular"]').length,
+      glassInset: [...document.querySelectorAll(glassSel)]
+        .filter((e) => /inset/.test(getComputedStyle(e).boxShadow)).length,
+      whiteRim: [...document.querySelectorAll(glassSel)]
+        .map((e) => (getComputedStyle(e).boxShadow.match(/rgba?\(255,\s*255,\s*255[^)]*\)/) || [''])[0])
+        .filter(Boolean).length,
+      warpEdge: [...document.querySelectorAll(glassSel)]
+        .filter((e) => e.style.getPropertyValue('--md3e-warp-edge') !== '').length,
+    });
+    const rest = scan();
+    // 交互按压后再扫一次：防止折射路径重新引入伪高光
+    const el = document.querySelector('[style*="--md3e-control-glass"]');
+    el?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+    await sleep(160);
+    const pressed = scan();
+    el?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'mouse', pointerId: 1 }));
+    await sleep(800);
+    return { rest, pressed };
+  });
+  for (const [phase, v] of [['静止', k.rest], ['按压', k.pressed]]) {
+    T(v.specularNodes === 0, `K · ${phase} 零 .md3e-glass-specular 高光层节点`, v.specularNodes);
+    T(v.glassInset === 0, `K · ${phase} 玻璃层/本体零 inset 伪高光`, v.glassInset);
+    T(v.whiteRim === 0, `K · ${phase} 零白色亮边阴影`, v.whiteRim);
+    T(v.warpEdge === 0, `K · ${phase} 零 warp-edge 装饰通道`, v.warpEdge);
+  }
+  console.log('P4 零伪高光', JSON.stringify(k));
 
   // ---------- G 卸载零泄漏 ----------
   const g = await A.page.evaluate(async () => {

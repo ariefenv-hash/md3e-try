@@ -1,8 +1,11 @@
 # 液态玻璃 × MD3E 融合总规划（完整版）
 
 > 基线：`ariefenv-hash/md3e-try @ glass-lab 82e88e2`、`gh-pages 070f02f`（2026-12-20）
-> 状态：**P0 / P1 / P2 / P3 已执行**（见 `docs/GLASS-LAB.md` §13–§15 与
-> `docs/AUTOMATION-REPORT.md`）；P4 站点统一与 P5 收口同步待用户裁决。
+> 状态：**P0 / P1 / P2 / P3 / P4 已执行**（见 `docs/GLASS-LAB.md` §13–§16 与
+> `docs/AUTOMATION-REPORT.md`）；P5 收口与跨仓同步待用户裁决。
+> P4 用户裁决：**去除全部伪高光**。液态玻璃自身带折射效果，不再叠加 inset 亮边、
+> 法线烘焙高光描边（Light/Dark 双图）、糖霜内晕、亮边增厚装饰与 `--md3e-warp-edge`
+> 通道；边缘观感只由 `feDisplacementMap` 真实折射 + 本体模糊承担。
 > 适用范围：`glass-lab` 分支 + `liquid-glass-lab/` 站点 + 需要连接的外部仓库能力；`main` 不动。
 
 ---
@@ -125,7 +128,11 @@
 - `liquid-glass-lab/` 与 `glass-lab/` 附页共用同一份材质真源；试吃台三态 / 明暗 / 10 口味（含 `cmf` 仅 palette 标注）/ 甜度·厚度·霜度 / 壁纸预调，全部读 bridge 而非自造样式。
 - 原版 UI 布局微调仅限文案与导航，**不重排引擎**。
 - 更新 `scripts/dessert-tasting/` 截图矩阵：新增「本体模糊 + 边缘折射」特写与三态 A/B，供人眼判定「糖浆果冻 vs 塑料感」。
-- 验收：`vite build`、Pages API `built`、gh-pages tree 与本地 dist 逐 blob 一致。
+- 验收：`vite build`、Pages API `built`、gh-pages tree 与本地 dist 逐 blob 一致；
+  `node scripts/verify-p4-sites.cjs`（26 项：三份 CSS 逐字节同源 / 主站 JS 逐字节同源 /
+  附页与 Vite 产物零伪高光 / 截图矩阵 19 张 / UI 零高光宣称）。
+- P4 收口证据：截图矩阵 14 → 19 张（新增折射静止/交互特写与三态 A/B 拼接）；
+  日历 `isToday` 的 `inset 0 0 0 1px primary` 属 M3 语义 outline，非玻璃装饰高光，如实登记。
 
 ### P5 · 收口与跨仓同步
 
@@ -165,9 +172,10 @@ drop-in/ 43 文件（哈希锁，只消费不修改） / main（不动）
 ## 6. 「整体可控」的八项具体制度
 
 1. **真源纪律**：`drop-in/glass/` 唯一实现线；`FW.CFG` 体系与 `M3ThemeTokens` 唯一色源；不改 43 文件、不动 `drop-in/index.ts` 的 `export * from './glass'` 聚合口径。
-2. **红线清单（机器可查）**：零 npm 运行时依赖、零 `@/` 别名、零 CSS 渐变（`linear/radial/conic-gradient` 全仓及产物 0 命中）、零硬编码糖果色 HEX、零色散默认、零降采样（PNG 头 = `CSS × DPR`）、`activeLensCap=3`、静止态 `backdrop-filter: none`、LRU 64、`box-shadow: inset` 零盒模型偏移、`FIELD_MEMBER_CAP=8` 与活动透镜数分开计数。
+2. **红线清单（机器可查）**：零 npm 运行时依赖、零 `@/` 别名、零 CSS 渐变（`linear/radial/conic-gradient` 全仓及产物 0 命中）、零硬编码糖果色 HEX、零色散默认、零降采样（PNG 头 = `CSS × DPR`）、`activeLensCap=3`、静止态 `backdrop-filter: none`、LRU 64、**零伪高光**（无 `specular` / `rimShadow` / `bleed` / `warp-edge` / 高光 PNG 层，
+  仅 M3 语义 outline 例外）、`FIELD_MEMBER_CAP=8` 与活动透镜数分开计数。
 3. **体积与性能预算**：单轨/单位图 ≤ 全分辨率；`<filter>` DOM ≤ 7（4 静态 + 3 弹簧槽）；交互帧 `p50/p95` 与长任务占比设上限；26 同屏静止活跃滤镜 = 0；`maxSurfaces` + 80ms 静默期 + 超预算降档；不引入新英文字体、不新增在线字体依赖。
-4. **闸门矩阵**：`verify-fusion.mjs`（总契约）→ `verify-glass.mjs`（分支闸门 121 项）→ `node drop-in/verify.mjs` → `npx tsc --noEmit --strict` → `verify-glass-runtime.cjs` / `step3` / `step4` 运行时 → `vite build` → Pages API `built` + gh-pages 逐 blob 比对。每阶段只新增断言，不删既有断言。
+4. **闸门矩阵**：`verify-fusion.mjs`（总契约）→ `verify-glass.mjs`（分支闸门 121 项）→ `node drop-in/verify.mjs` → `npx tsc --noEmit --strict` → `verify-glass-runtime.cjs` / `step3` / `step4` 运行时 → `verify-p4-sites.cjs`（站点统一）→ `vite build` → Pages API `built` + gh-pages 逐 blob 比对。每阶段只新增断言，不删既有断言。
 5. **分阶段可回退**：P0–P5 各自独立提交、各自单文件/单对文件回退点；沿用本仓既往做法，保留「历史正文不改写、状态行更正」的纪律；`git ls-tree` 双向比对 43 文件与 `scripts/unified-lab/` 同源证明作为每阶段收尾。
 6. **证据分层**：A = Apple 官方/一手文档；B = 官方示例或同源副本；C = 第三方实现/分析/开源数值；D = 本仓二创与推测。`smin`、`k=2×spacing`、宽 epsilon、成员上限 8、spacing 默认 40 全部标 C/D；甜品玻璃整体标 **D 层 Web 光学材质增强**；`cmf` 维持「仅 palette 定义，未接 2026 角色 tone 映射」注记，不作默认口味。
 7. **无障碍与降级**：`prefers-reduced-motion` 跳过弹簧与 warp 脉冲；`prefers-reduced-transparency` 自动退 `matte`；注意 iOS Safari 不支持后者，必须配显式开关，不能只靠媒体查询；新增交互补 `aria-label` 与 `role="status"`。

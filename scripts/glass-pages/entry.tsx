@@ -104,14 +104,14 @@ function App() {
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               <code className="font-mono text-xs">matte</code> 等同 <code className="font-mono text-xs">glassOff</code>（AOSP 17 原貌对照基准），
               <code className="font-mono text-xs">liquid</code> 为 Step 1 中性液态玻璃（向后兼容），
-              <code className="font-mono text-xs">dessert</code> 叠加糖浆染色体与同色系糖霜 inset 高光边。
+              <code className="font-mono text-xs">dessert</code> 叠加糖浆染色与真实边缘折射。
               全部色相只读派生自 <code className="font-mono text-xs">M3ThemeTokens</code>，零硬编码糖果色 HEX、零 CSS 渐变。
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             {[
               ['tonal_spot', '海盐清透', '克制轻霜，主色透如薄盐'],
-              ['expressive', '撞色马卡龙', '糖霜边微混 tertiary 同色阶'],
+              ['expressive', '撞色马卡龙', '撞色同色阶，折射活跃'],
               ['vibrant', '浓郁果汁', '糖浆厚、饱和度高'],
               ['monochromatic', '纯净矿泉冰晶', '零彩度，仅明暗折光'],
             ].map(([v, name, note]) => (

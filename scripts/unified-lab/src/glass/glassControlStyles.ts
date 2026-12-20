@@ -4,13 +4,14 @@
  *
  * 原则：
  * - material === 'matte'   -> 100% 还原 AOSP / MDC 不透明语义色阶，零透明零模糊。
- * - material === 'liquid' / 'dessert' -> 糖色与高光只读 resolveDessertAppearance
- *   （M3ThemeTokens / HCT 10 变体派生）；静止态 backdrop-filter 为 none，观感由
+ * - material === 'liquid' / 'dessert' -> 糖色只读 resolveDessertAppearance
+ *   （M3ThemeTokens / HCT 10 变体派生）；静止态 backdrop-filter 为小面积 blur，观感由
  *   ControlGlassBridge 的唯一共享折射场层透出；交互态由桥命令式挂同一个
  *   sharedFilterId（活跃成员上限 3），模糊与边缘折射在同一滤镜串里一次完成。
  *
- * 【零渐变】全部糖浆体与糖霜高光边只用纯色 / rgba / box-shadow: inset；
- * 高光边 0px 布局占位，绝不改内层原组件 border-width 与 padding-box 几何。
+ * 【零渐变 / 零伪高光】全部糖浆体只用纯色 / rgba；不再叠加内阴影描边、
+ * 内晕、烘焙高光位图或亮边装饰——边缘观感完全由真实 feDisplacementMap 折射承担。
+ * 零布局占位，绝不改内层原组件 border-width 与 padding-box 几何。
  *
  * 【D 层诚实标注】D 层 Web 光学材质增强，不是 AOSP 17 真值。
  */
@@ -30,7 +31,8 @@ export interface GlassControlContext {
   isDessert: boolean;
   isDark: boolean;
   blurPx: number;
-  surfaceTint: (hex: string, alpha?: number, rimAlpha?: number) => React.CSSProperties;
+  /** 第三参为历史兼容占位：亮边强度已随伪高光一并移除，不影响任何渲染 */
+  surfaceTint: (hex: string, alpha?: number, ...legacyUnused: number[]) => React.CSSProperties;
   lensThumb: (
     baseHex: string,
     opts?: { pressed?: boolean; isChecked?: boolean },
@@ -65,18 +67,12 @@ export function resolveGlassControlStyle(
   const frostScale = Math.max(0.25, Math.min(1.6, dessert?.frost ?? 1));
   const blurPx = Math.round((isDessert ? 12 : 10) * frostScale);
 
-  // 糖霜高光边：明/暗两套强度全部来自 HCT 外观解析；无主题时退化为静态白/黑 inset
-  const rimShadow = appearance?.rimShadow
-    ?? (isDark
-      ? 'inset 0 1px 1px rgba(255,255,255,0.22), inset 0 -1px 1px rgba(0,0,0,0.34)'
-      : 'inset 0 1px 1px rgba(255,255,255,0.62), inset 0 -1px 1px rgba(15,23,42,0.10)');
   // 对比度护栏：糖浆底不透明度由 appearance.syrupAlpha 收敛，不强改原组件文字色
   const syrupAlpha = appearance?.syrupAlpha ?? 0.56;
 
   const surfaceTint = (
     hex: string,
     alpha = 0.56,
-    _rimAlpha = 0.42,
   ): React.CSSProperties => {
     if (!isGlass) return { backgroundColor: hex };
     const effectiveAlpha = isDessert
@@ -85,11 +81,7 @@ export function resolveGlassControlStyle(
     return {
       ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
       backgroundColor: appearance?.syrup ?? hexWithAlpha(hex, effectiveAlpha),
-      // P2：--md3e-warp-edge 由速度形变桥命令式写入，驱动 inset 糖霜边的扩散，
-      // 形成「边缘折射增厚」的视觉等价；不写 filter scale，避免与弹簧脉冲抢写。
-      boxShadow: `${rimShadow}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08}), ` +
-        `inset 0 0 calc(var(--md3e-warp-edge, 0) * 16px) ${appearance?.bleed ?? 'rgba(255,255,255,0.18)'}`,
-      '--md3e-warp-edge-boost': '1',
+      boxShadow: `0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08})`,
     } as StyleWithVars;
   };
 
@@ -100,8 +92,7 @@ export function resolveGlassControlStyle(
       backgroundColor: appearance
         ? hexWithAlpha(hex, Math.max(alpha, syrupAlpha * 0.5))
         : hexWithAlpha(hex, alpha),
-      boxShadow: `${rimShadow}, inset 0 0 calc(var(--md3e-warp-edge, 0) * 12px) ` +
-        `${appearance?.bleed ?? 'rgba(255,255,255,0.18)'}`,
+      boxShadow: 'none',
     } as StyleWithVars;
   };
 
@@ -112,17 +103,14 @@ export function resolveGlassControlStyle(
     if (!isGlass) return { backgroundColor: baseHex };
     const pressed = Boolean(opts?.pressed);
     const isChecked = opts?.isChecked ?? true;
-    // 零渐变：纯色糖浆 + 同色系 inset 次表面内晕（0px 布局占位）
+    // 零渐变 / 零伪高光：纯色糖浆，无次表面内晕
     const body = appearance
       ? hexWithAlpha(baseHex, pressed ? 0.46 : isChecked ? 0.62 : 0.5)
       : hexWithAlpha(baseHex, pressed ? 0.42 : 0.72);
-    const specular = isDark
-      ? 'inset 0 1.5px 1.5px rgba(255,255,255,0.52), inset 0 -1.5px 2px rgba(0,0,0,0.38)'
-      : 'inset 0 1.5px 1.5px rgba(255,255,255,0.88), inset 0 -1.5px 2px rgba(15,23,42,0.18)';
     return {
       ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
       backgroundColor: body,
-      boxShadow: `${specular}, 0 2px 8px rgba(0,0,0,${pressed ? 0.28 : 0.18})`,
+      boxShadow: `0 2px 8px rgba(0,0,0,${pressed ? 0.28 : 0.18})`,
     } as StyleWithVars;
   };
 

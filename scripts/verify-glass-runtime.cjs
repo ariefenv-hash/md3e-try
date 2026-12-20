@@ -111,7 +111,7 @@ const server = http.createServer((req, res) => {
       if (mode === 'matte') {
         T(!info.filterId && info.shadow === 'none', `A · matte 零滤镜零染色 (${i})`, JSON.stringify(info));
       } else {
-        T(info.shadow.includes('inset'), `A · ${mode} 静止带烘焙/糖霜 inset 高光 (${i})`, info.shadow);
+        T(!info.shadow.includes('inset'), `A · ${mode} 静止零 inset 伪高光 (${i})`, info.shadow);
         // PNG 位图头尺寸 = CSS 尺寸 × DPR（零降采样）
         const png = await page.evaluate(() => {
           const e = document.querySelector('#md3e-liquid-glass-registry feImage');

@@ -12,7 +12,7 @@
  *  S4 视口矩阵 768×1024 / 320×568 / 673×841（折叠屏）：溢出与几何
  *  S5 10 变体 × 明暗 20 次连切：filter DOM / 缓存 / 报错 / 泄漏
  *
- * 样式检查项：玻璃层零渐变、inset 高光（0px 盒模型）、静止零 url 折射、
+ * 样式检查项：玻璃层零渐变、零 inset 伪高光、零高光层节点、静止零 url 折射、
  * cap≤3、filter DOM 上限、几何 delta 0px、前景对比度下限、暗色亮边收敛、
  * PNG 头有效、无横向溢出、无 JS 错误 / 无 HTTP≥400。
  *
@@ -181,6 +181,9 @@ async function styleAudit(page) {
       refracting: bf.filter((v) => /url\(/.test(v)).length,
       gradients: bg.filter((v) => /gradient\(/.test(v)).length,
       inset: sh.filter((v) => /inset/.test(v)).length,
+      specularNodes: document.querySelectorAll('[class*="md3e-glass-specular"]').length,
+      glassInset: [...document.querySelectorAll('[style*="--md3e-control-glass"],[data-md3e-glass-layer],[data-md3e-glass]')]
+        .filter((e) => /inset/.test(getComputedStyle(e).boxShadow)).length,
       filterDom: document.querySelectorAll('filter').length,
       cap: field?.getAttribute('data-md3e-control-glass-cap'),
       active: field?.getAttribute('data-md3e-control-glass-active'),
@@ -272,9 +275,12 @@ function assertAudit(tag, a, base, matte = false) {
   } else {
     T(a.controls >= 20, `${tag} · 本体覆盖 ≥20`, a.controls);
     T(a.blurred >= 20, `${tag} · 全部本体有玻璃模糊`, `${a.blurred}/${a.controls}`);
-    T(a.inset >= Math.floor(a.controls * 0.8), `${tag} · inset 糖霜高光边覆盖`, `${a.inset}/${a.controls}`);
+    T(a.inset === 0, `${tag} · 本体零 inset 伪高光`, `${a.inset}/${a.controls}`);
+    T(a.glassInset === 0, `${tag} · 玻璃覆盖层零 inset 伪高光`, a.glassInset);
+    T(a.specularNodes === 0, `${tag} · 零高光层节点`, a.specularNodes);
   }
   T(a.gradients === 0, `${tag} · 玻璃层零渐变`, a.gradients);
+  T(a.maxRimAlpha === 0, `${tag} · 零白色亮边阴影`, a.maxRimAlpha.toFixed(3));
   T(Number(a.cap) === 3, `${tag} · cap=3`, a.cap);
   T(Number(a.active) <= 3, `${tag} · 活跃 lens ≤3`, a.active);
   T(a.filterDom <= 32, `${tag} · filter DOM ≤32`, a.filterDom);

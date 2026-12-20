@@ -20,16 +20,15 @@
  *     共享树串味），`createOpticalSpring` 用 M3_SPRING_EXPRESSIVE_FAST 把
  *     displacement scale 弹向 +28%（原包常量），松手回弹归还槽位。
  *     reduced-motion 跳过脉冲；槽位池 cap 4 与 control lens cap 3 分开计数。
- *  ② 速度形变：拖拽矢量 → 命令式写 `--md3e-warp-*` 到本体（不写 filter scale，
- *     避免与弹簧脉冲重复建模）；`--md3e-warp-edge` 由本体 inset 高光边消费，
- *     形成「边缘折射增厚」的视觉等价，收敛即停 rAF、清空变量。
+ *  ② 速度形变：拖拽矢量 → 命令式写 `--md3e-warp-sx/sy/skew` 到本体（不写
+ *     filter scale，避免与弹簧脉冲重复建模）；收敛即停 rAF、清空变量。
  *  ③ 三模式分流 + 预算：supportsBackdropRefraction 决定 dom / refract / 副本回落；
  *     80ms 静默期 + `data-md3e-control-glass-quality` 超预算降档为 frosted；
  *     morph apart/together、glassEffectUnion、spacing 反应范围由既有
  *     GlassFieldScope / containerField 负责，桥不重复实现第二条场管线。
  *
  * 【色源纪律】糖色只读 resolveDessertAppearance(theme, …) → M3ThemeTokens /
- * HCT 10 变体；零 CSS 渐变、零硬编码糖果色 HEX；高光只用 box-shadow: inset。
+ * HCT 10 变体；零 CSS 渐变、零硬编码糖果色 HEX、零伪高光装饰。
  * 与 drop-in/glass/controlBridge.ts 为「契约唯一、两侧同构」的对称薄层，
  * 由 scripts/verify-fusion.mjs 静态断言契约一致。
  *
@@ -200,7 +199,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     if (!el || mode === 'matte' || prefersReducedTransparency()) return;
     const token = `cb-${el.dataset.md3eControlToken || (el.dataset.md3eControlToken = String(++tokenSeq))}`;
     if (activeEls.current.has(token)) return;
-    // P2 预算 / 静默期 / 降档：超预算或 80ms 内高频切换一律 frosted（纯色+inset+小 blur），不抛错
+    // P2 预算 / 静默期 / 降档：超预算或 80ms 内高频切换一律 frosted（纯色+小 blur），不抛错
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const throttled = now - silenceRef.current < CONTROL_SILENCE_MS;
     if (activeControlLenses.size >= CONTROL_LENS_CAP || throttled || !supportsBackdropRefraction) {
@@ -266,7 +265,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     p.timer = setTimeout(finish, 720);           // 与 GlassSurface 同规格兜底
   }, [clearLens]);
 
-  /** P2 速度形变：只写 --md3e-warp-* 变量，不写 filter scale（不与弹簧脉冲抢写） */
+  /** P2 速度形变：只写 --md3e-warp-sx/sy/skew 变量，不写 filter scale（不与弹簧脉冲抢写） */
   const warp = useCallback((el: HTMLElement | null, x: number, y: number, t: number) => {
     if (!el || mode === 'matte' || prefersReducedMotion()) return;
     if (!warpRef.current) warpRef.current = createMotionWarpBridge();
@@ -352,8 +351,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         onFocusCapture={(e) => activate(findControl(e.target))}
         onBlurCapture={(e) => deactivate(findControl(e.target))}
       >
-        {/* 静止态不渲染任何全屏滤镜层：96 个本体的小面积 blur 由样式本身提供，
-            边缘折射由 inset 糖霜高光边与 GlassSurface 静态烘焙高光位图提供。 */}
+        {/* 静止态不渲染任何全屏滤镜层或伪高光层：96 个本体的小面积 blur 由样式本身提供，
+            边缘观感完全由交互态真实 feDisplacementMap 折射承担。 */}
         <div style={{ position: 'relative', zIndex: 1 }}>{children}</div>
       </div>
     </BridgeContext.Provider>

@@ -13,11 +13,11 @@ const spec = (
 });
 
 export const GLASS_COMPONENT_SPECS: GlassComponentSpec[] = [
-  spec('AmbientBackdrop', 'ambient', { frost: 0.42, specular: 0.5 }),
+  spec('AmbientBackdrop', 'ambient', { frost: 0.42 }),
   spec('AospExpressiveSlider', 'control', { radius: 16, bezel: 10, refraction: 14 }),
   spec('AospExpressiveSwitch', 'control', { radius: 999, bezel: 10, refraction: 16 }),
-  spec('AospRippleSurface', 'control', { frost: 0.12, specular: 0.9 }),
-  spec('M3LoadingIndicator', 'control', { frost: 0.1, specular: 0.9 }),
+  spec('AospRippleSurface', 'control', { frost: 0.12 }),
+  spec('M3LoadingIndicator', 'control', { frost: 0.1 }),
   spec('MdcCheckboxAvd', 'control', { frost: 0.14, radius: 6 }),
   spec('CurveAndMathPanel', 'card'),
   spec('LoadingIndicatorDemo', 'card'),

@@ -42,16 +42,14 @@ export interface GlassGeometry {
   refraction: number;
   /** 表面雾霜 0..1（feGaussianBlur stdDeviation 的比例系数） */
   frost: number;
-  /** 边缘高光强度 0..1 */
-  specular: number;
   /** 圆角（CSS px），位移图外轮廓用 */
   radius: number;
-  /** 外观/模式/口味缓存键因子：dessert 层注入，含 tintRGB / rimRGB / dark /
-   *  syrupAlpha / rimAlpha / sweetness / thickness / frost，全部纳入位图与 filter 缓存键 */
+  /** 外观/模式/口味缓存键因子：dessert 层注入，含 tintRGB / dark /
+   *  syrupAlpha / sweetness / thickness / frost，全部纳入位图与 filter 缓存键 */
   appearanceKey?: string;
   /** 折射 scale 倍率（甜品 thickness） */
   refractionScale?: number;
-  /** 高光柔和度 / 内阴影扩散（甜品 frost） */
+  /** 背景模糊倍率（甜品 frost） */
   frostScale?: number;
   /** 容器级合并场（T0）；未给时烘焙路径与 Step 1–3 逐位一致 */
   field?: GlassField;
@@ -66,10 +64,10 @@ export interface GlassComponentSpec extends GlassGeometry {
 
 /** 档位默认值（数值为 Web 层等价口径，不冒充 AOSP 常量） */
 export const GLASS_TIERS: Record<GlassComponentSpec['tier'], GlassGeometry> = {
-  control: { bezel: 10, refraction: 12, frost: 0.18, specular: 0.85, radius: 999 },
-  card: { bezel: 18, refraction: 22, frost: 0.32, specular: 0.7, radius: 28 },
-  panel: { bezel: 28, refraction: 34, frost: 0.42, specular: 0.6, radius: 28 },
-  ambient: { bezel: 36, refraction: 40, frost: 0.54, specular: 0.5, radius: 0 },
+  control: { bezel: 10, refraction: 12, frost: 0.18, radius: 999 },
+  card: { bezel: 18, refraction: 22, frost: 0.32, radius: 28 },
+  panel: { bezel: 28, refraction: 34, frost: 0.42, radius: 28 },
+  ambient: { bezel: 36, refraction: 40, frost: 0.54, radius: 0 },
 };
 
 /* ---------------------------------------------------------------------------
@@ -91,7 +89,7 @@ const mapCache = new Map<string, BakedMap>();
 
 /** 缓存键含 dpr、全部几何、外观/模式因子与容器组合指纹：同尺寸不同口味/成员不误共享，绝不含"降采样倍数" */
 function mapKey(w: number, h: number, dpr: number, g: GlassGeometry): string {
-  return [w, h, dpr, g.bezel, g.refraction, g.frost, g.specular, g.radius,
+  return [w, h, dpr, g.bezel, g.refraction, g.frost, g.radius,
     g.appearanceKey ?? '', fieldFingerprint(g.field)].join('|');
 }
 
@@ -238,7 +236,7 @@ function registryRoot(): SVGSVGElement | null {
 }
 
 function filterKey(g: GlassGeometry, map: BakedMap): string {
-  return [g.bezel, g.refraction, g.frost, g.specular, map.width, map.height, map.url.length, g.appearanceKey ?? ''].join('|');
+  return [g.bezel, g.refraction, g.frost, map.width, map.height, map.url.length, g.appearanceKey ?? ''].join('|');
 }
 
 /**
@@ -337,7 +335,7 @@ export function rebindGlassFilter(id: string, map: BakedMap, g: GlassGeometry): 
 /** 容器级唯一 filter：一个容器一棵树，成员共享；组合变化只重绑不新建 */
 export function ensureContainerFilter(g: GlassGeometry, map: BakedMap): string {
   const scale = g.refraction * (g.refractionScale ?? 1);
-  const key = ['field', g.bezel, g.refraction, g.frost, g.specular, g.appearanceKey ?? ''].join('|');
+  const key = ['field', g.bezel, g.refraction, g.frost, g.appearanceKey ?? ''].join('|');
   const hit = filterRegistry.get(key);
   if (hit) { rebindGlassFilter(hit.id, map, g); return hit.id; }
   const root = registryRoot();
@@ -542,11 +540,9 @@ export interface GlassSurfaceLook {
   mode: 'matte' | 'liquid' | 'dessert';
   /** 纯色半透明糖浆底（零渐变） */
   syrup?: string;
-  /** box-shadow: inset 组合（0px 布局占位） */
-  rimShadow?: string;
   /** 折射 scale 倍率 */
   thickness?: number;
-  /** 高光柔和度 / 内阴影扩散 */
+  /** 背景模糊倍率 */
   frost?: number;
 }
 
@@ -558,24 +554,19 @@ export function glassSurfaceStyle(
   const host: GlassCSSVars = {
     '--md3e-glass-bezel': `${spec.bezel}px`,
     '--md3e-glass-frost': String(spec.frost),
-    '--md3e-glass-specular': String(spec.specular),
     '--md3e-glass-radius': `${spec.radius}px`,
     position: 'relative',
     display: spec.tier === 'control' ? 'inline-flex' : 'block',
     contain: 'paint',
     isolation: 'isolate',
   };
-  // 静止态：烘焙好的边缘高光（inset 描边）+ 令牌 tint，零 backdrop-filter、零逐帧成本
+  // 静止态：HCT 令牌 tint + 零 backdrop-filter、零逐帧成本；边缘观感由真实折射承担
   const rest: GlassCSSVars = {
     position: 'absolute',
     inset: '0',
     pointerEvents: 'none',
     borderRadius: spec.tier === 'ambient' ? '0' : `${spec.radius}px`,
-    // matte：零滤镜零染色（AOSP 17 原貌对照）；liquid：Step 1 中性白霜；dessert：糖霜 inset 边
-    boxShadow: look.mode === 'matte' ? 'none'
-      : look.mode === 'dessert' && look.rimShadow ? look.rimShadow
-      : `inset 0 0 0 1px rgba(255,255,255,${(spec.specular * 0.34).toFixed(3)}), ` +
-        `inset 0 ${spec.bezel / 3}px ${spec.bezel}px rgba(255,255,255,${(spec.specular * 0.10).toFixed(3)})`,
+    // matte：零滤镜零染色（AOSP 17 原貌对照）；liquid / dessert：只有糖色，边缘由真实折射承担
     backgroundColor: look.mode === 'matte' ? 'transparent'
       : look.mode === 'dessert' && look.syrup ? look.syrup
       : `rgba(255,255,255,${(spec.frost * 0.05).toFixed(3)})`,

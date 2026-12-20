@@ -201,7 +201,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             <span>03. feDisplacementMap R/G/B</span>
             <span>04. HCT Primary Container</span>
             <span>05. Corner Shape Spring</span>
-            <span>06. Perimeter Specular Catch</span>
+            <span>06. True Perimeter Refraction</span>
           </div>
           <div
             style={{ fontFamily: 'var(--font-display)', opacity: 0.26 }}
@@ -534,7 +534,6 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             bezel={28}
             refractionStrength={38}
             frost={0.02}
-            specular={0.95}
             dispersion={Math.max(0.08, dessert.dispersion)}
             refraction="always"
             className="h-36 w-36 sm:h-44 sm:w-44 flex items-center justify-center select-none"

@@ -786,3 +786,57 @@ JS Heap、filter DOM 增长、释放事件后静止零折射与静止帧 p50、
 硬契约是静止态零折射、cap≤3、filter DOM 不膨胀。
 原包 11 处装饰渐变按顶替基线保留，玻璃材质层零渐变；
 原组件在线字体外链 404 为既有噪声，已路由桩化并排除计数。
+
+---
+
+## 16. P4 · 站点统一与「零伪高光」裁决（2026-12-20）
+
+用户裁决：**液态玻璃自身已有折射效果，不需要叠加伪高光装饰**。本阶段不复写历史正文，
+只在此登记状态更正与执行结论；§15.2 描述的「糖色 + inset 糖霜边 + 法线烘焙双图」
+是 P3 收官时的状态，已由 P4 整体替换。
+
+### 16.1 去除清单（两侧真源 + 站点产物 + 文案）
+
+| 类别 | 原实现 | P4 处理 |
+| --- | --- | --- |
+| 烘焙高光双图 | `liquidGlassKernel` canvas 烘焙 `specularLightUrl` / `specularDarkUrl`，`GlassSurface` / `withLiquidGlass` 挂 `.md3e-glass-specular` 明/暗层 | 整段烘焙与渲染层删除；`BakedMap` 只留位移图 |
+| 糖霜亮边 / 内晕 | `dessertTheme.rimShadow` / `bleed` / `rimAlpha` / `rimRGB` / `blendTertiary`、`glassControlStyles` 的 inset 描边与次表面内晕 | 外观解析只返回 HCT 糖浆色与对比度护栏；组件样式只保留外阴影 |
+| 速度形变增厚装饰 | `--md3e-warp-edge` 驱动 inset 扩散（「边缘折射增厚视觉等价」） | 通道删除；warp 只写 `sx/sy/skew` 三个真实形变变量 |
+| 规格/键 | `specular` 字段、`GLASS_TIERS` / `componentSpecs` 高光值、缓存键里的 `specular` | 全删；位移图/filter 缓存键缩为真实几何 + 外观因子 |
+| 站点与文案 | 部署 CSS 高光层规则、`index.css` 规则、UI「法线光照高光描边 / Perimeter Specular Catch / 糖霜高光边」等 | 同步删除；文案改为真实折射口径 |
+
+保留的真实光学：`feDisplacementMap` 边缘折射、本体小面积模糊、可选 R/G/B 三通道色散、
+M3 弹簧与速度形变、HCT 唯一色源与对比度护栏、静止零 url 折射 / cap=3 / LRU 64。
+
+### 16.2 判据从「必须有高光」翻转为「零伪高光」
+
+- 静态：`verify-fusion.mjs` 新增 ⑯ 组（13 份玻璃源码 × 4 类模式 + 部署 CSS/JS + 滑块 +
+  文案），`verify-glass.mjs` 4 条旧断言改写，`verify-fusion-suite.cjs` 新增 5 条红线。
+- 运行时：`verify-fusion-runtime.cjs` 新增 K 组（静止/按压两态扫描高光层节点、
+  inset、白色亮边、warp-edge）；`verify-glass-runtime.cjs` 静止态断言改为「零 inset 伪高光」；
+  `verify-fusion-scenarios.cjs` 审计新增 `specularNodes` / `glassInset` / `maxRimAlpha`。
+- 新增 `scripts/verify-p4-sites.cjs`（26 项）：主站 JS 逐字节同源、三份 CSS 逐字节同源、
+  附页与 Vite 产物零伪高光、截图矩阵齐备、UI 零高光宣称；已挂进总编排第 10 步。
+- 唯一例外如实登记：日历 `isToday` 的 `inset 0 0 0 1px primary` 是 M3 语义 outline，
+  不是玻璃装饰高光，不纳入判据。
+
+### 16.3 站点统一与上线
+
+- `glass-lab/` 附页由当前 `drop-in/glass` 真源重建；主站 CSS、附页 CSS 副本、分支产物
+  三份逐字节同源；`vite build`（试吃台）通过。
+- 截图矩阵 14 → **19 张**：新增 `refraction-rest/feature`（本体模糊 + 边缘折射特写）
+  与 `ab-three-state-light/dark`、`ab-blur-refraction` 三态 A/B 拼接，供人眼判定
+  「糖浆果冻 vs 塑料感」。
+- gh-pages 单向同步只改 4 个 blob：主站 JS / CSS、附页 JS / CSS 副本；
+  其余 2550 个 blob 未改动，逐 blob sha 与本地产物一致；Pages API 状态 `built`。
+
+### 16.4 诚实留口
+
+1. 线上域名直连在本沙箱返回 403，线上等价性以 GitHub git tree 逐 blob sha + Pages API
+   `built` 为准，不等同于人工浏览器打开页面。
+2. 日历 today 语义内描边保留；原包 11 处装饰渐变按顶替基线保留（玻璃材质层零渐变）。
+3. 真机 GPU 帧率、iOS Safari / Android Chrome 触控手感、折叠屏仍需人工把关；
+   headless 软合成帧数据不等于真机。
+4. 本轮曾因临时工具目录被清空导致 `/tmp/tscheck` 依赖缺失与 TypeScript 版本回落，
+   在 HEAD 基线上复现出 25 条 `TS2741` 既有债（43 哈希锁文件内），恢复 5.9.3 后归零；
+   该债与本轮代码无关，如实登记，不修改 43 文件。

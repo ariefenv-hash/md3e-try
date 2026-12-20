@@ -87,7 +87,6 @@ export function withLiquidGlass<P extends object>(
     const look: GlassSurfaceLook = {
       mode,
       syrup: appearance?.syrup,
-      rimShadow: appearance?.rimShadow,
       frost: appearance?.frostScale ?? opts.frost,
     };
 
@@ -174,7 +173,6 @@ export function withLiquidGlass<P extends object>(
       spec.refractionScale,
       spec.radius,
       spec.dispersion,
-      spec.specular,
     ]);
 
     useEffect(() => {
@@ -285,32 +283,6 @@ export function withLiquidGlass<P extends object>(
             data-md3e-glass-layer={active ? 'refracting' : 'resting'}
             style={{ ...style.layer.rest, ...(active ? style.layer.active : {}), zIndex: 2 }}
           />
-        )}
-        {mode !== 'matte' && bakedMap && spec.specular > 0 && (
-          <>
-            {bakedMap.specularLightUrl && (
-              <span
-                aria-hidden="true"
-                className="md3e-glass-specular md3e-glass-specular--light"
-                style={{
-                  backgroundImage: `url(${bakedMap.specularLightUrl})`,
-                  opacity: isDarkTheme ? 0 : spec.specular * 0.75,
-                  zIndex: 3,
-                }}
-              />
-            )}
-            {bakedMap.specularDarkUrl && (
-              <span
-                aria-hidden="true"
-                className="md3e-glass-specular md3e-glass-specular--dark"
-                style={{
-                  backgroundImage: `url(${bakedMap.specularDarkUrl})`,
-                  opacity: isDarkTheme ? spec.specular * 0.75 : 0,
-                  zIndex: 3,
-                }}
-              />
-            )}
-          </>
         )}
       </div>
     );

@@ -98,28 +98,6 @@ code, pre, .font-mono {
   }
 }
 
-/* ===== Liquid Glass Specular & Copy-Refraction Layers ===== */
-.md3e-glass-specular {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-}
-
-.md3e-glass-specular--dark {
-  display: none;
-}
-
-.dark .md3e-glass-specular--light {
-  display: none;
-}
-
-.dark .md3e-glass-specular--dark {
-  display: block;
-}
-
 /* ===== MDC-Android 1.14.0 Radio Button AVD Keyframes ===== */
 .m3radio .m3radio-dot circle,
 .m3radio .m3radio-ring circle {
