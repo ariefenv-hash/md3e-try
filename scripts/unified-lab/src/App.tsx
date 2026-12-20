@@ -67,6 +67,8 @@ export default function App() {
   const [dessert, setDessert] = useState<DessertOptions>(DESSERT_DEFAULTS);
   const [backdropKind, setBackdropKind] = useState<StageBackdropKind>('botanical');
   const [suiteTab, setSuiteTab] = useState<SuiteTab>('interactive');
+  // 三态卡只做同台局部对照，不再一点就 setMaterial 重刷全站材质与 filter 树
+  const [demoPick, setDemoPick] = useState<GlassMaterial>('dessert');
 
   const setStretchTarget = useGlobalStretchOverscroll();
   const theme = useMemo(() => resolveTheme(config, isDark), [config, isDark]);
@@ -308,7 +310,7 @@ export default function App() {
                       refraction="always"
                       surfaceTint={hexWithAlpha(theme.surface, isDark ? 0.28 : 0.34)}
                       className="p-5 cursor-pointer"
-                      onClick={() => setMaterial(mode)}
+                      onClick={() => setDemoPick(mode)}
                       style={{
                         boxShadow: SHADOW.level2,
                       }}
@@ -321,7 +323,7 @@ export default function App() {
                           >
                             {title}
                           </h3>
-                          {material === mode && (
+                          {demoPick === mode && (
                             <span
                               className="font-mono text-[11px] font-semibold"
                               style={{ color: theme.primary }}

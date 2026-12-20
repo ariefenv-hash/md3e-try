@@ -493,3 +493,38 @@ CSS 10 处 `url(/fonts/…)` → `url(../fonts/…)`；`index.html` 的 `/assets
    首次提交长任务（>50ms 来自原组件，非玻璃烘焙）仍需真机与上层渐进挂载评估。
 5. `spacing` 默认值 40、`k=2×spacing`、成员上限 8、宽 epsilon `clamp(bezel×0.3,1,16)`
    均为 C 层实现假设，不是 Apple 官方数值；全部标为 D 层 Web 光学材质增强。
+
+---
+
+# 12. 回看原始压缩包：统一实验室 UI 细节复核与修复
+
+用户回看 `md3e-liquid-glass-lab-package.tar.gz.txt`（17MB，55 个 src 文件）后指出四点细节问题。
+三方对照（原包 `src/` ↔ 收编 `scripts/unified-lab/src/` ↔ 线上 `liquid-glass-lab/assets/index-merged.js`）
+在真 Chrome 153 上全部复现，**与浏览器内核版本无关**，是 UI 实现缺陷；此前把「跨引擎/内核」当留口的口径作废。
+
+包里确实存在一批 UI 修改：新增 `glassControlStyles.ts` 把半透明 + `backdrop-filter` + `inset` 高光
+注入 26 个组件本体；`App.tsx` 用 `M3SegmentedGroup` 分 5 个工作区（可取，保留）；新增
+`OpticalRefractionStage.tsx` 含可拖拽 Optical Lens 圆盘与悬浮胶囊栏；`GlassSurface.tsx` 强制
+`overflow-hidden`；`index.css` 的 specular `pointer-events:none` 与明暗双图（可取，保留）。
+`dist` CSS 与收编 CSS 去字体 URL 后逐字节相同，无「打包后才有的隐藏 UI 修改」。
+
+| 症状 | 实测 | 根因 |
+| --- | --- | --- |
+| 开关被隐形容器截断 | 40×40 状态层与 24↔28dp thumb 被两层祖先 `overflow-hidden` 压住 | `GlassSurface` 强制 `overflow-hidden` + 舞台容器 `overflow-hidden` |
+| 圆形折射玻璃组件拖不动 | 圆盘 `176×176` / `(50%,46%)` / `z-index:25` 压在开关滑块卡上；拖到边缘被裁；`pointerdown` 冒泡进 `triggerPress` 抢 `acquireLens` 配额；点过别处滚动后 viewport y=−193 | 光学台 puck 位置 + 冒泡 + 舞台裁剪 |
+| 点击其他处整片模糊 | 101 个 DOM 常驻 `backdrop-filter`；点三态卡 `setMaterial` 全局切换 → 101→3→102、`<filter>` 15→2→16 | 三态卡全局材质切换 + 常驻强模糊 |
+| 排版乱 | 窄屏存在横向溢出隐患 | `overflow-hidden` 改 `clip` 后 `min-width:auto` 撑宽（已补 `minWidth:0`） |
+
+**修复（只在 `scripts/unified-lab/src/`，红线区零改写）**：三态卡改局部 `demoPick`，全局材质仍由光学台
+`onMaterialChange` 唯一承担；`surfaceTint`/`frostedTrack` 去掉常驻 `backdropFilter`，折射交回
+`GlassSurface` 交互态容器级 filter，`lensThumb` 小圆点局部 blur 保留；容器改 `overflow: clip` +
+clip-margin（GlassSurface 24px / 舞台 96px）+ `minWidth:0`；puck 默认 `(78%,24%)`、`stopPropagation()`、
+拖动范围 18~82 / 20~80。`--rebuild` 从修复后源码重新打包 IIFE，产物同步回 `assets/index-merged.js`。
+
+**修复前 → 后**：静止 `bf` 101→16；点卡后 16→16→16、`<filter>` 15→15→16；开关祖先截断 2 层→0
+（`cut:false`）；圆盘可拖至 `left:82%;top:79%` 不被裁；390×844 `scrollWidth` 390→390；
+滑块拖动 1→1.35 未回潮；JS 错误 0 / 请求失败 0。闸门 121 项、`verify.mjs`、`tsc --strict`、
+Step 4 运行时 43/0、Step 2/3 回归均全绿。
+
+口径：该线仍为独立视觉对照资产（含色散/渐变/构建期依赖），43 文件与 `drop-in/glass/` 未动；
+真机与 `lensThumb` 圆盘观感仍需人工把关。详见工作区 `统一实验室UI细节复核与修复.md`。
