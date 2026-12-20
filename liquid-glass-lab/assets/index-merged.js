@@ -6,11 +6,7 @@
   var __getProtoOf = Object.getPrototypeOf;
   var __hasOwnProp = Object.prototype.hasOwnProperty;
   var __commonJS = (cb, mod) => function __require() {
-    try {
-      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
-    } catch (e) {
-      throw mod = 0, e;
-    }
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
   };
   var __copyProps = (to, from, except, desc) => {
     if (from && typeof from === "object" || typeof from === "function") {
@@ -29,9 +25,9 @@
     mod
   ));
 
-  // ../../../../../tmp/tscheck/node_modules/scheduler/cjs/scheduler.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -302,9 +298,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/scheduler/index.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/scheduler/index.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -314,23 +310,23 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/cjs/react.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/cjs/react.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
-      var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
-      var REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal");
-      var REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment");
-      var REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode");
-      var REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler");
-      var REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer");
-      var REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context");
-      var REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref");
-      var REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense");
-      var REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo");
-      var REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy");
-      var REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity");
-      var REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition");
+      var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
+      var REACT_PORTAL_TYPE = Symbol.for("react.portal");
+      var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
+      var REACT_STRICT_MODE_TYPE = Symbol.for("react.strict_mode");
+      var REACT_PROFILER_TYPE = Symbol.for("react.profiler");
+      var REACT_CONSUMER_TYPE = Symbol.for("react.consumer");
+      var REACT_CONTEXT_TYPE = Symbol.for("react.context");
+      var REACT_FORWARD_REF_TYPE = Symbol.for("react.forward_ref");
+      var REACT_SUSPENSE_TYPE = Symbol.for("react.suspense");
+      var REACT_MEMO_TYPE = Symbol.for("react.memo");
+      var REACT_LAZY_TYPE = Symbol.for("react.lazy");
+      var REACT_ACTIVITY_TYPE = Symbol.for("react.activity");
+      var REACT_VIEW_TRANSITION_TYPE = Symbol.for("react.view_transition");
       var MAYBE_ITERATOR_SYMBOL = Symbol.iterator;
       function getIteratorFn(maybeIterable) {
         if (null === maybeIterable || "object" !== typeof maybeIterable) return null;
@@ -766,9 +762,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/index.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js
   var require_react = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/index.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -778,9 +774,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React31 = require_react();
       function formatProdErrorMessage(code) {
@@ -811,9 +807,9 @@
         p: 0,
         findDOMNode: null
       };
-      var REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal");
-      var REACT_RECOVERABLE_TYPE = /* @__PURE__ */ Symbol.for("react.recoverable");
-      var REACT_OPTIMISTIC_KEY = /* @__PURE__ */ Symbol.for("react.optimistic_key");
+      var REACT_PORTAL_TYPE = Symbol.for("react.portal");
+      var REACT_RECOVERABLE_TYPE = Symbol.for("react.recoverable");
+      var REACT_OPTIMISTIC_KEY = Symbol.for("react.optimistic_key");
       function createPortal$1(children, containerInfo, implementation) {
         var key = 3 < arguments.length && void 0 !== arguments[3] ? arguments[3] : null;
         return {
@@ -935,9 +931,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/index.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/index.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -961,9 +957,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom-client.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React31 = require_react();
@@ -1185,31 +1181,33 @@
         return null;
       }
       var assign = Object.assign;
-      var REACT_LEGACY_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.element");
-      var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
-      var REACT_PORTAL_TYPE = /* @__PURE__ */ Symbol.for("react.portal");
-      var REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment");
-      var REACT_STRICT_MODE_TYPE = /* @__PURE__ */ Symbol.for("react.strict_mode");
-      var REACT_PROFILER_TYPE = /* @__PURE__ */ Symbol.for("react.profiler");
-      var REACT_CONSUMER_TYPE = /* @__PURE__ */ Symbol.for("react.consumer");
-      var REACT_CONTEXT_TYPE = /* @__PURE__ */ Symbol.for("react.context");
-      var REACT_FORWARD_REF_TYPE = /* @__PURE__ */ Symbol.for("react.forward_ref");
-      var REACT_SUSPENSE_TYPE = /* @__PURE__ */ Symbol.for("react.suspense");
-      var REACT_SUSPENSE_LIST_TYPE = /* @__PURE__ */ Symbol.for("react.suspense_list");
-      var REACT_MEMO_TYPE = /* @__PURE__ */ Symbol.for("react.memo");
-      var REACT_LAZY_TYPE = /* @__PURE__ */ Symbol.for("react.lazy");
-      var REACT_ACTIVITY_TYPE = /* @__PURE__ */ Symbol.for("react.activity");
-      var REACT_LEGACY_HIDDEN_TYPE = /* @__PURE__ */ Symbol.for("react.legacy_hidden");
-      var REACT_MEMO_CACHE_SENTINEL = /* @__PURE__ */ Symbol.for("react.memo_cache_sentinel");
-      var REACT_VIEW_TRANSITION_TYPE = /* @__PURE__ */ Symbol.for("react.view_transition");
-      var REACT_RECOVERABLE_TYPE = /* @__PURE__ */ Symbol.for("react.recoverable");
+      var REACT_LEGACY_ELEMENT_TYPE = Symbol.for("react.element");
+      var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
+      var REACT_PORTAL_TYPE = Symbol.for("react.portal");
+      var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
+      var REACT_STRICT_MODE_TYPE = Symbol.for("react.strict_mode");
+      var REACT_PROFILER_TYPE = Symbol.for("react.profiler");
+      var REACT_CONSUMER_TYPE = Symbol.for("react.consumer");
+      var REACT_CONTEXT_TYPE = Symbol.for("react.context");
+      var REACT_FORWARD_REF_TYPE = Symbol.for("react.forward_ref");
+      var REACT_SUSPENSE_TYPE = Symbol.for("react.suspense");
+      var REACT_SUSPENSE_LIST_TYPE = Symbol.for("react.suspense_list");
+      var REACT_MEMO_TYPE = Symbol.for("react.memo");
+      var REACT_LAZY_TYPE = Symbol.for("react.lazy");
+      Symbol.for("react.scope");
+      var REACT_ACTIVITY_TYPE = Symbol.for("react.activity");
+      var REACT_LEGACY_HIDDEN_TYPE = Symbol.for("react.legacy_hidden");
+      Symbol.for("react.tracing_marker");
+      var REACT_MEMO_CACHE_SENTINEL = Symbol.for("react.memo_cache_sentinel");
+      var REACT_VIEW_TRANSITION_TYPE = Symbol.for("react.view_transition");
+      var REACT_RECOVERABLE_TYPE = Symbol.for("react.recoverable");
       var MAYBE_ITERATOR_SYMBOL = Symbol.iterator;
       function getIteratorFn(maybeIterable) {
         if (null === maybeIterable || "object" !== typeof maybeIterable) return null;
         maybeIterable = MAYBE_ITERATOR_SYMBOL && maybeIterable[MAYBE_ITERATOR_SYMBOL] || maybeIterable["@@iterator"];
         return "function" === typeof maybeIterable ? maybeIterable : null;
       }
-      var REACT_CLIENT_REFERENCE = /* @__PURE__ */ Symbol.for("react.client.reference");
+      var REACT_CLIENT_REFERENCE = Symbol.for("react.client.reference");
       function getComponentNameFromType(type) {
         if (null == type) return null;
         if ("function" === typeof type)
@@ -14505,9 +14503,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react-dom/client.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react-dom/client.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14531,12 +14529,12 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/cjs/react-jsx-runtime.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
-      var REACT_ELEMENT_TYPE = /* @__PURE__ */ Symbol.for("react.transitional.element");
-      var REACT_FRAGMENT_TYPE = /* @__PURE__ */ Symbol.for("react.fragment");
+      var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
+      var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
       function jsxProd(type, config, maybeKey) {
         var key = null;
         void 0 !== maybeKey && (key = "" + maybeKey);
@@ -14561,9 +14559,9 @@
     }
   });
 
-  // ../../../../../tmp/tscheck/node_modules/react/jsx-runtime.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../../../../tmp/tscheck/node_modules/react/jsx-runtime.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -17237,6 +17235,256 @@ void main() {
   // src/glass/GlassSurface.tsx
   var import_react4 = __toESM(require_react(), 1);
 
+  // src/aosp/interpolators.ts
+  function sampleCurveX(x1, x2, t) {
+    const ax = 1 - 3 * x2 + 3 * x1;
+    const bx = 3 * x2 - 6 * x1;
+    const cx = 3 * x1;
+    return ((ax * t + bx) * t + cx) * t;
+  }
+  function sampleCurveY(y1, y2, t) {
+    const ay = 1 - 3 * y2 + 3 * y1;
+    const by = 3 * y2 - 6 * y1;
+    const cy = 3 * y1;
+    return ((ay * t + by) * t + cy) * t;
+  }
+  function sampleCurveDerivativeX(x1, x2, t) {
+    const ax = 1 - 3 * x2 + 3 * x1;
+    const bx = 3 * x2 - 6 * x1;
+    const cx = 3 * x1;
+    return (3 * ax * t + 2 * bx) * t + cx;
+  }
+  function createPathInterpolator(x1, y1, x2, y2) {
+    return (x) => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const xEst = sampleCurveX(x1, x2, t) - x;
+        if (Math.abs(xEst) < 1e-6) {
+          return sampleCurveY(y1, y2, t);
+        }
+        const dx = sampleCurveDerivativeX(x1, x2, t);
+        if (Math.abs(dx) < 1e-6) break;
+        t -= xEst / dx;
+      }
+      let lo = 0;
+      let hi = 1;
+      t = x;
+      for (let i = 0; i < 16; i++) {
+        const xEst = sampleCurveX(x1, x2, t);
+        if (Math.abs(xEst - x) < 1e-6) break;
+        if (x > xEst) lo = t;
+        else hi = t;
+        t = 0.5 * (lo + hi);
+      }
+      return sampleCurveY(y1, y2, t);
+    };
+  }
+  var FAST_OUT_SLOW_IN = createPathInterpolator(0.4, 0, 0.2, 1);
+  var STANDARD_INTERPOLATOR = createPathInterpolator(0.2, 0, 0, 1);
+  var LINEAR_INTERPOLATOR = (t) => Math.max(0, Math.min(1, t));
+  var BACK_PROGRESS_INTERPOLATOR = createPathInterpolator(0.1, 0.1, 0, 1);
+  function solveSegmentCubicY(x0, y0, x1, y1, x2, y2, x3, y3, targetX) {
+    const evalX = (t2) => {
+      const u = 1 - t2;
+      return u * u * u * x0 + 3 * u * u * t2 * x1 + 3 * u * t2 * t2 * x2 + t2 * t2 * t2 * x3;
+    };
+    const evalY = (t2) => {
+      const u = 1 - t2;
+      return u * u * u * y0 + 3 * u * u * t2 * y1 + 3 * u * t2 * t2 * y2 + t2 * t2 * t2 * y3;
+    };
+    let lo = 0;
+    let hi = 1;
+    let t = 0.5;
+    for (let i = 0; i < 20; i++) {
+      const x = evalX(t);
+      if (Math.abs(x - targetX) < 1e-6) break;
+      if (x < targetX) lo = t;
+      else hi = t;
+      t = 0.5 * (lo + hi);
+    }
+    return evalY(t);
+  }
+  var EMPHASIZED_INTERPOLATOR = (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    if (x <= 0.166666) {
+      return solveSegmentCubicY(0, 0, 0.05, 0, 0.133333, 0.06, 0.166666, 0.4, x);
+    }
+    return solveSegmentCubicY(0.166666, 0.4, 0.208333, 0.82, 0.25, 1, 1, 1, x);
+  };
+
+  // src/aosp/romSystemModules.ts
+  var PREDICTIVE_BACK_AOSP17 = {
+    MAX_SCALE: 0.85,
+    INITIAL_ENTERING_SCALE: 0.95,
+    MAX_SCRIM_ALPHA_DARK: 0.8,
+    MAX_SCRIM_ALPHA_LIGHT: 0.2,
+    SPRING_SCALE_FACTOR: 100,
+    BACK_ANIM_STIFFNESS: 1500,
+    // SpringForce.STIFFNESS_MEDIUM
+    BACK_ANIM_DAMPING: 1,
+    // SpringForce.DAMPING_RATIO_NO_BOUNCY
+    POST_COMMIT_DURATION_MS: 450,
+    // DefaultCrossActivityBackAnimation.kt POST_COMMIT_DURATION
+    POST_COMMIT_FLING_STIFFNESS: 200,
+    // SpringForce.STIFFNESS_LOW
+    POST_COMMIT_FLING_DAMPING: 0.75,
+    // SpringForce.DAMPING_RATIO_LOW_BOUNCY
+    DISPLAY_BOUNDS_MARGIN_DP: 8,
+    WINDOW_CORNER_RADIUS_DP: 28,
+    ENTERING_START_OFFSET_DP: 96
+  };
+  function computePredictiveBackFrame(rawProgress, swipeEdge, containerWidth, isDark) {
+    const clamped = Math.max(0, Math.min(1, rawProgress));
+    const eased = BACK_PROGRESS_INTERPOLATOR(clamped);
+    const closingScale = 1 - (1 - PREDICTIVE_BACK_AOSP17.MAX_SCALE) * eased;
+    const scaledWidth = containerWidth * closingScale;
+    const margin = PREDICTIVE_BACK_AOSP17.DISPLAY_BOUNDS_MARGIN_DP;
+    const maxClosingOffsetX = swipeEdge === "left" ? Math.max(0, (containerWidth - scaledWidth) * 0.5 - margin) : 0;
+    const closingTranslateX = maxClosingOffsetX * eased;
+    const enteringStartOffset = Math.max(
+      containerWidth * (1 - PREDICTIVE_BACK_AOSP17.MAX_SCALE),
+      PREDICTIVE_BACK_AOSP17.ENTERING_START_OFFSET_DP
+    );
+    const enteringTranslateX = swipeEdge === "left" ? -enteringStartOffset * (1 - eased) * 0.45 : enteringStartOffset * (1 - eased) * 0.45;
+    const enteringScale = PREDICTIVE_BACK_AOSP17.INITIAL_ENTERING_SCALE + (1 - PREDICTIVE_BACK_AOSP17.INITIAL_ENTERING_SCALE) * eased * 0.25;
+    const closingCornerRadius = PREDICTIVE_BACK_AOSP17.WINDOW_CORNER_RADIUS_DP * eased;
+    const maxScrim = isDark ? PREDICTIVE_BACK_AOSP17.MAX_SCRIM_ALPHA_DARK : PREDICTIVE_BACK_AOSP17.MAX_SCRIM_ALPHA_LIGHT;
+    const scrimAlpha = maxScrim * eased;
+    return {
+      easedProgress: eased,
+      closingScale,
+      closingTranslateX,
+      closingCornerRadius,
+      closingAlpha: 1,
+      enteringScale,
+      enteringTranslateX,
+      scrimAlpha
+    };
+  }
+  function computePredictiveBackPostCommitFrame(startPose, linearProgress, swipeEdge, containerWidth, flingScaleMultiplier = 1) {
+    const linear = Math.max(0, Math.min(1, linearProgress));
+    const eased = EMPHASIZED_INTERPOLATOR(linear);
+    const direction = swipeEdge === "left" ? 1 : -1;
+    const targetClosingTranslateX = startPose.closingTranslateX + direction * Math.max(containerWidth * 0.45, PREDICTIVE_BACK_AOSP17.ENTERING_START_OFFSET_DP * 1.4);
+    const closingScale = (startPose.closingScale + (1 - startPose.closingScale) * eased) * flingScaleMultiplier;
+    const closingTranslateX = startPose.closingTranslateX + (targetClosingTranslateX - startPose.closingTranslateX) * eased;
+    const closingAlpha = Math.max(1 - linear * 5, 0);
+    const enteringScale = (startPose.enteringScale + (1 - startPose.enteringScale) * eased) * flingScaleMultiplier;
+    const enteringTranslateX = startPose.enteringTranslateX * (1 - eased);
+    const scrimAlpha = startPose.scrimAlpha * (1 - linear);
+    return {
+      easedProgress: eased,
+      closingScale,
+      closingTranslateX,
+      closingCornerRadius: startPose.closingCornerRadius,
+      closingAlpha,
+      enteringScale,
+      enteringTranslateX,
+      scrimAlpha
+    };
+  }
+  var QS_TILE_AOSP17 = {
+    ACTIVE_TILE_CORNER_RADIUS_DP: 24,
+    // shade_dimens.xml: common_tile_default_active_tile_corner_radius
+    INACTIVE_TILE_CORNER_RADIUS_DP: 50,
+    // shade_dimens.xml: common_tile_default_inactive_tile_corner_radius
+    ACTIVE_ICON_CORNER_RADIUS_DP: 16,
+    // shade_dimens.xml: common_tile_default_active_icon_corner_radius
+    INACTIVE_ICON_CORNER_RADIUS_DP: 50,
+    TILE_HEIGHT_DP: 72,
+    // common_tile_default_tile_height
+    BOUNCE_SIZE_DP: 8,
+    // BounceableTileViewModel.kt BounceSize
+    ICON_BOUNCE_SCALE: 1.1,
+    // BounceableTileViewModel.kt ICON_BOUNCE_SCALE
+    TEXT_BOUNCE_SCALE: 1.06,
+    // BounceableTileViewModel.kt TEXT_BOUNCE_SCALE
+    BOUNCE_DURATION_MS: 334
+    // 167 * 2
+  };
+  var LINEAGE_CAFFEINE_DURATIONS_SEC = [5 * 60, 10 * 60, 30 * 60, -1];
+  function formatCaffeineLabel(secondsRemaining) {
+    if (secondsRemaining < 0) return "\u221E";
+    const mins = Math.floor(secondsRemaining / 60);
+    const secs = secondsRemaining % 60;
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  }
+  var LINEAGE_AUTOHIDE_THRESHOLD_KBPS = {
+    kilobits: 10,
+    megabits: 100,
+    kilobytes: 80,
+    // 10 KB/s * 8
+    megabytes: 800,
+    // 100 KB/s * 8
+    autobytes: 80
+  };
+  function formatLineageNetworkTraffic(kbps, units) {
+    const threshold = LINEAGE_AUTOHIDE_THRESHOLD_KBPS[units];
+    const hiddenByThreshold = kbps < threshold;
+    switch (units) {
+      case "kilobits":
+        return { value: `${Math.round(kbps)}`, unit: "kb/s", hiddenByThreshold };
+      case "megabits":
+        return { value: (kbps / 1e3).toFixed(1), unit: "Mb/s", hiddenByThreshold };
+      case "kilobytes":
+        return { value: `${Math.round(kbps / 8)}`, unit: "kB/s", hiddenByThreshold };
+      case "megabytes":
+        return { value: (kbps / 8e3).toFixed(2), unit: "MB/s", hiddenByThreshold };
+      case "autobytes":
+      default:
+        if (kbps < 8e3) {
+          return { value: `${Math.round(kbps / 8)}`, unit: "kB/s", hiddenByThreshold };
+        }
+        return { value: (kbps / 8e3).toFixed(2), unit: "MB/s", hiddenByThreshold };
+    }
+  }
+  function scramblePinDigits(enabled) {
+    const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+    if (!enabled) return digits;
+    const copy = [...digits];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+  }
+
+  // src/aosp/spring.ts
+  var M3_SPRING_EXPRESSIVE_FAST = {
+    stiffness: 800,
+    dampingRatio: 0.6
+  };
+  var M3_SPRING_STANDARD_FAST = {
+    stiffness: 1400,
+    dampingRatio: 0.9
+  };
+  function stepSpring(state, dtSeconds, config, threshold = 0.02) {
+    const dt = Math.min(dtSeconds, 0.032);
+    const subSteps = 2;
+    const h = dt / subSteps;
+    const k = config.stiffness;
+    const c = 2 * config.dampingRatio * Math.sqrt(k);
+    for (let i = 0; i < subSteps; i++) {
+      const displacement = state.value - state.target;
+      const accel = -k * displacement - c * state.velocity;
+      state.velocity += accel * h;
+      state.value += state.velocity * h;
+    }
+    const settled = Math.abs(state.value - state.target) < threshold && Math.abs(state.velocity) < threshold * 5;
+    if (settled) {
+      state.value = state.target;
+      state.velocity = 0;
+    }
+    return !settled;
+  }
+  var BACK_ANIMATION_SPRING = {
+    stiffness: PREDICTIVE_BACK_AOSP17.BACK_ANIM_STIFFNESS,
+    dampingRatio: PREDICTIVE_BACK_AOSP17.BACK_ANIM_DAMPING
+  };
+
   // src/glass/liquidGlassKernel.ts
   var GLASS_TIERS = {
     control: { bezel: 12, refraction: 18, frost: 0.14, specular: 0.9, radius: 999, profile: "convex", dispersion: 0.08 },
@@ -17785,17 +18033,193 @@ void main() {
     }
     return { host, layer: { rest, active }, filterId };
   }
+  var WARP_BRIDGE_LIMITS = Object.freeze({
+    speedRef: 1.6,
+    stretch: 0.16,
+    skewDeg: 4,
+    edge: 0.25
+  });
+  function createMotionWarpBridge() {
+    const items = /* @__PURE__ */ new Map();
+    const vars = ["--md3e-warp-sx", "--md3e-warp-sy", "--md3e-warp-skew", "--md3e-warp-edge"];
+    const clear = (el2) => vars.forEach((v) => el2.style.removeProperty(v));
+    const stop = (el2, it) => {
+      it.pressed = false;
+      if (it.raf) cancelAnimationFrame(it.raf);
+      it.raf = 0;
+      it.last = 0;
+      it.s.value = 1;
+      it.s.velocity = 0;
+      it.s.target = 1;
+      clear(el2);
+    };
+    const loop = (el2, it, now) => {
+      const dt = it.last ? (now - it.last) / 1e3 : 1 / 60;
+      it.last = now;
+      const running = stepSpring(it.s, dt, M3_SPRING_EXPRESSIVE_FAST);
+      const k = it.s.value - 1;
+      const speed = Math.min(1, Math.hypot(it.vx, it.vy) / WARP_BRIDGE_LIMITS.speedRef);
+      const dir = speed > 1e-3 ? Math.abs(it.vx) >= Math.abs(it.vy) ? 0 : 1 : -1;
+      const sx = dir === 0 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5 : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
+      const sy = dir === 1 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5 : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
+      const skew = k * WARP_BRIDGE_LIMITS.skewDeg * (it.vx >= 0 ? 1 : -1);
+      const edge = Math.min(
+        WARP_BRIDGE_LIMITS.edge,
+        Math.abs(k) * speed * WARP_BRIDGE_LIMITS.edge * 4
+      );
+      el2.style.setProperty(vars[0], sx.toFixed(4));
+      el2.style.setProperty(vars[1], sy.toFixed(4));
+      el2.style.setProperty(vars[2], skew.toFixed(3) + "deg");
+      el2.style.setProperty(vars[3], edge.toFixed(3));
+      const done = !running && !it.pressed && Math.abs(it.s.value - 1) < 1e-3;
+      if (done) {
+        it.raf = 0;
+        it.last = 0;
+        clear(el2);
+        return;
+      }
+      it.raf = requestAnimationFrame((t) => loop(el2, it, t));
+    };
+    const kick = (el2, it) => {
+      if (!it.raf) {
+        it.last = 0;
+        it.raf = requestAnimationFrame((t) => loop(el2, it, t));
+      }
+    };
+    return {
+      sample(el2, x, y, t) {
+        if (prefersReducedMotion()) return;
+        let it = items.get(el2);
+        if (!it) {
+          it = {
+            s: { value: 1, velocity: 0, target: 1 },
+            raf: 0,
+            last: 0,
+            pressed: false,
+            px: 0,
+            py: 0,
+            pt: 0,
+            vx: 0,
+            vy: 0
+          };
+          items.set(el2, it);
+        }
+        if (it.pt) {
+          const dt = Math.max(1, t - it.pt);
+          it.vx = (x - it.px) / dt;
+          it.vy = (y - it.py) / dt;
+          it.s.target = 1 + Math.min(
+            0.12,
+            Math.hypot(it.vx, it.vy) / WARP_BRIDGE_LIMITS.speedRef * 0.12
+          );
+        }
+        it.px = x;
+        it.py = y;
+        it.pt = t;
+        it.pressed = true;
+        kick(el2, it);
+      },
+      settle(el2) {
+        const it = items.get(el2);
+        if (!it) return;
+        it.pressed = false;
+        it.pt = 0;
+        it.vx = 0;
+        it.vy = 0;
+        it.s.target = 1;
+        if (it.raf) return;
+        clear(el2);
+      },
+      destroy() {
+        for (const [el2, it] of items) stop(el2, it);
+        items.clear();
+      }
+    };
+  }
 
   // src/glass/LiquidGlassScope.tsx
   var import_react3 = __toESM(require_react(), 1);
 
   // src/glass/controlBridge.tsx
   var import_react2 = __toESM(require_react(), 1);
+
+  // src/glass/opticsSpring.ts
+  var OPTICAL_PRESS_FACTOR = 1.28;
+  function createOpticalSpring(filterId, explicitBase) {
+    const base = explicitBase || getFilterBaseScale(filterId);
+    const state = { value: 1, velocity: 0, target: 1 };
+    let raf = 0;
+    let last = 0;
+    let pressed = false;
+    let settledCb = null;
+    const loop = (t) => {
+      const dt = last ? Math.min(0.05, (t - last) / 1e3) : 1 / 60;
+      last = t;
+      const running = stepSpring(state, dt, M3_SPRING_EXPRESSIVE_FAST);
+      const activeBase = getFilterBaseScale(filterId) || base;
+      setFilterScale(filterId, activeBase * state.value);
+      const done = !running && !pressed && Math.abs(state.value - 1) < 2e-3;
+      if (done) {
+        raf = 0;
+        last = 0;
+        const cb = settledCb;
+        settledCb = null;
+        if (cb) setTimeout(cb, 0);
+        return;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    const kick = () => {
+      if (!raf) {
+        last = 0;
+        raf = requestAnimationFrame(loop);
+      }
+    };
+    return {
+      press() {
+        if (prefersReducedMotion()) return;
+        pressed = true;
+        settledCb = null;
+        state.target = OPTICAL_PRESS_FACTOR;
+        kick();
+      },
+      release(onSettled) {
+        if (prefersReducedMotion()) {
+          onSettled?.();
+          return;
+        }
+        pressed = false;
+        state.target = 1;
+        settledCb = onSettled ?? null;
+        if (raf) return;
+        onSettled?.();
+      },
+      stop() {
+        pressed = false;
+        settledCb = null;
+        if (raf) cancelAnimationFrame(raf);
+        raf = 0;
+        last = 0;
+        state.value = 1;
+        state.velocity = 0;
+        state.target = 1;
+        const activeBase = getFilterBaseScale(filterId) || base;
+        setFilterScale(filterId, activeBase);
+      }
+    };
+  }
+
+  // src/glass/controlBridge.tsx
   var import_jsx_runtime = __toESM(require_jsx_runtime(), 1);
   var CONTROL_GLASS_ATTR = "--md3e-control-glass";
   var CONTROL_GLASS_ACTIVE_VAR = "--md3e-control-glass-active";
   var CONTROL_LENS_CAP = 3;
   var CONTROL_FIELD_ATTR = "data-md3e-control-glass-field";
+  var CONTROL_SILENCE_MS = 80;
+  var CONTROL_ENGINE_REFRACT = "refract";
+  var CONTROL_ENGINE_COPY = "copy-refract";
+  var CONTROL_QUALITY_FULL = "full";
+  var CONTROL_QUALITY_FROSTED = "frosted";
   setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
   var activeControlLenses = /* @__PURE__ */ new Set();
   var BridgeContext = import_react2.default.createContext(null);
@@ -17814,10 +18238,20 @@ void main() {
   }) => {
     const scope = useLiquidGlassScope();
     const hostRef = (0, import_react2.useRef)(null);
-    const filterIds = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
+    const entries = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
     const activeEls = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
+    const pressed = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
+    const silenceRef = (0, import_react2.useRef)(0);
+    const warpRef = (0, import_react2.useRef)(null);
     const [lastFilterId, setLastFilterId] = (0, import_react2.useState)("");
     const [activeCount, setActiveCount] = (0, import_react2.useState)(0);
+    const [quality, setQuality] = (0, import_react2.useState)(CONTROL_QUALITY_FULL);
+    const qualityRef = (0, import_react2.useRef)(CONTROL_QUALITY_FULL);
+    const markQuality = (0, import_react2.useCallback)((q) => {
+      if (qualityRef.current === q) return;
+      qualityRef.current = q;
+      setQuality(q);
+    }, []);
     const opts = clampDessertOptions({ ...scope.dessert ?? {}, ...dessert ?? {} });
     const reduced = typeof window !== "undefined" && prefersReducedTransparency();
     const mode = reduced ? "matte" : material === "dessert" && !theme ? "liquid" : material;
@@ -17826,12 +18260,13 @@ void main() {
       [theme, mode, opts.sweetness, opts.thickness, opts.frost, opts.dispersion]
     );
     const blurPx = Math.max(4, Math.round(6 * (appearance?.frostScale ?? opts.frost)));
-    const filterIdFor = (0, import_react2.useCallback)((el2) => {
+    const engine = supportsBackdropRefraction ? CONTROL_ENGINE_REFRACT : CONTROL_ENGINE_COPY;
+    const entryFor = (0, import_react2.useCallback)((el2) => {
       const w = Math.max(2, Math.round(el2.offsetWidth));
       const h = Math.max(2, Math.round(el2.offsetHeight));
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const key = `${w}x${h}@${dpr}`;
-      const hit = filterIds.current.get(key);
+      const hit = entries.current.get(key);
       if (hit) return hit;
       const spec = {
         name: "ControlGlassBridge",
@@ -17843,60 +18278,128 @@ void main() {
       };
       const map = bakeDisplacementMap(w, h, dpr, spec);
       const id = ensureGlassFilter(spec, map);
-      if (id) filterIds.current.set(key, id);
-      return id;
+      if (!id) return null;
+      const entry = { id, map, spec };
+      entries.current.set(key, entry);
+      return entry;
     }, [appearance?.cacheKey, opts.thickness, opts.frost]);
+    const setLens = (0, import_react2.useCallback)((el2, id) => {
+      const v = `blur(${blurPx}px) saturate(1.28) url(#${id})`;
+      el2.style.setProperty("backdrop-filter", v);
+      el2.style.setProperty("-webkit-backdrop-filter", v);
+    }, [blurPx]);
+    const clearLens = (0, import_react2.useCallback)((el2) => {
+      el2.style.removeProperty("backdrop-filter");
+      el2.style.removeProperty("-webkit-backdrop-filter");
+    }, []);
     const activate = (0, import_react2.useCallback)((el2) => {
       if (!el2 || mode === "matte" || prefersReducedTransparency()) return;
       const token = `cb-${el2.dataset.md3eControlToken || (el2.dataset.md3eControlToken = String(++tokenSeq))}`;
       if (activeEls.current.has(token)) return;
-      if (activeControlLenses.size >= CONTROL_LENS_CAP) return;
-      const id = filterIdFor(el2);
-      if (!id) return;
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const throttled = now - silenceRef.current < CONTROL_SILENCE_MS;
+      if (activeControlLenses.size >= CONTROL_LENS_CAP || throttled || !supportsBackdropRefraction) {
+        markQuality(CONTROL_QUALITY_FROSTED);
+        return;
+      }
+      const entry = entryFor(el2);
+      if (!entry) return;
+      silenceRef.current = now;
       activeControlLenses.add(token);
-      el2.style.setProperty(
-        CONTROL_GLASS_ACTIVE_VAR,
-        `blur(${blurPx}px) saturate(1.28) url(#${id})`
-      );
+      setLens(el2, entry.id);
       activeEls.current.set(token, el2);
-      setLastFilterId(id);
+      setLastFilterId(entry.id);
       setActiveCount(activeControlLenses.size);
-    }, [mode, blurPx, filterIdFor]);
+      markQuality(CONTROL_QUALITY_FULL);
+    }, [mode, entryFor, setLens, markQuality]);
     const deactivate = (0, import_react2.useCallback)((el2) => {
       if (!el2) return;
       const token = el2.dataset.md3eControlToken;
       if (!token) return;
       const key = `cb-${token}`;
       if (!activeEls.current.has(key)) return;
-      el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
+      clearLens(el2);
       activeEls.current.delete(key);
       activeControlLenses.delete(key);
       setActiveCount(activeControlLenses.size);
+      if (activeControlLenses.size === 0) markQuality(CONTROL_QUALITY_FULL);
+    }, []);
+    const press = (0, import_react2.useCallback)((el2) => {
+      if (!el2 || mode === "matte" || prefersReducedTransparency()) return;
+      const token = `cb-${el2.dataset.md3eControlToken || (el2.dataset.md3eControlToken = String(++tokenSeq))}`;
+      if (pressed.current.has(token) || !supportsBackdropRefraction) return;
+      const entry = entryFor(el2);
+      if (!entry) return;
+      const slotId = acquireSpringSlot(entry.spec, entry.map);
+      if (!slotId) return;
+      setLens(el2, slotId);
+      setLastFilterId(slotId);
+      const spring = createOpticalSpring(slotId, entry.spec.refraction * (entry.spec.refractionScale ?? 1));
+      if (!prefersReducedMotion()) spring.press();
+      pressed.current.set(token, { slotId, spring, el: el2 });
+    }, [mode, entryFor, setLens]);
+    const releasePress = (0, import_react2.useCallback)((el2) => {
+      if (!el2) return;
+      const token = el2.dataset.md3eControlToken;
+      if (!token) return;
+      const key = `cb-${token}`;
+      const p = pressed.current.get(key);
+      if (!p) return;
+      pressed.current.delete(key);
+      if (p.timer) clearTimeout(p.timer);
+      const finish = () => {
+        p.spring.stop();
+        releaseSpringSlot(p.slotId);
+        clearLens(el2);
+      };
+      p.spring.release(finish);
+      p.timer = setTimeout(finish, 720);
+    }, [clearLens]);
+    const warp = (0, import_react2.useCallback)((el2, x, y, t) => {
+      if (!el2 || mode === "matte" || prefersReducedMotion()) return;
+      if (!warpRef.current) warpRef.current = createMotionWarpBridge();
+      warpRef.current.sample(el2, x, y, t);
+    }, [mode]);
+    const settleWarp = (0, import_react2.useCallback)((el2) => {
+      if (el2) warpRef.current?.settle(el2);
     }, []);
     (0, import_react2.useEffect)(() => {
       if (typeof IntersectionObserver === "undefined") return;
-      const io = new IntersectionObserver((entries) => {
-        for (const e of entries) {
-          if (!e.isIntersecting) deactivate(e.target);
+      const io = new IntersectionObserver((entries2) => {
+        for (const e of entries2) {
+          if (!e.isIntersecting) {
+            const el2 = e.target;
+            deactivate(el2);
+            releasePress(el2);
+            settleWarp(el2);
+          }
         }
       }, { rootMargin: "120px" });
       const mo = new MutationObserver(() => {
-        for (const el2 of hostRef.current?.querySelectorAll(`[style*="${CONTROL_GLASS_ATTR}"]`) ?? []) {
-          io.observe(el2);
-        }
+        const nodes = hostRef.current ? Array.from(hostRef.current.querySelectorAll(`[style*="${CONTROL_GLASS_ATTR}"]`)) : [];
+        for (const el2 of nodes) io.observe(el2);
       });
       if (hostRef.current) mo.observe(hostRef.current, { childList: true, subtree: true });
       return () => {
         io.disconnect();
         mo.disconnect();
       };
-    }, [deactivate]);
+    }, [deactivate, releasePress, settleWarp]);
     (0, import_react2.useEffect)(() => () => {
-      for (const el2 of activeEls.current.values()) el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
+      for (const el2 of activeEls.current.values()) clearLens(el2);
       for (const t of [...activeEls.current.keys()]) activeControlLenses.delete(t);
       activeEls.current.clear();
-      for (const id of filterIds.current.values()) releaseGlassFilter(id);
-      filterIds.current.clear();
+      for (const p of pressed.current.values()) {
+        if (p.timer) clearTimeout(p.timer);
+        p.spring.stop();
+        releaseSpringSlot(p.slotId);
+        clearLens(p.el);
+      }
+      pressed.current.clear();
+      warpRef.current?.destroy();
+      warpRef.current = null;
+      for (const e of entries.current.values()) releaseGlassFilter(e.id);
+      entries.current.clear();
     }, []);
     const value = (0, import_react2.useMemo)(() => ({
       lastFilterId,
@@ -17904,8 +18407,10 @@ void main() {
       blurPx,
       mode,
       isDark: theme?.isDark ?? false,
-      activeCount
-    }), [lastFilterId, appearance, blurPx, mode, theme?.isDark, activeCount]);
+      activeCount,
+      engine,
+      quality
+    }), [lastFilterId, appearance, blurPx, mode, theme?.isDark, activeCount, engine, quality]);
     const reducedMotion = typeof window !== "undefined" && prefersReducedMotion();
     return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BridgeContext.Provider, { value, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
       "div",
@@ -17917,15 +18422,37 @@ void main() {
         "data-md3e-control-glass-cap": CONTROL_LENS_CAP,
         "data-md3e-control-glass-mode": mode,
         "data-md3e-control-glass-motion": reducedMotion ? "reduced" : "full",
+        "data-md3e-control-glass-engine": engine,
+        "data-md3e-control-glass-quality": quality,
+        "data-md3e-control-glass-silence": CONTROL_SILENCE_MS,
+        "data-md3e-control-glass-spring": pressed.current.size,
         style: { position: "relative", isolation: "isolate" },
         onPointerOverCapture: (e) => activate(findControl(e.target)),
         onPointerOutCapture: (e) => {
           const el2 = findControl(e.target);
           if (el2 && !el2.contains(e.relatedTarget)) deactivate(el2);
         },
-        onPointerDownCapture: (e) => activate(findControl(e.target)),
-        onPointerUpCapture: (e) => deactivate(findControl(e.target)),
-        onPointerCancelCapture: (e) => deactivate(findControl(e.target)),
+        onPointerDownCapture: (e) => {
+          const el2 = findControl(e.target);
+          activate(el2);
+          press(el2);
+          warp(el2, e.clientX, e.clientY, e.timeStamp);
+        },
+        onPointerMoveCapture: (e) => {
+          if (e.buttons) warp(findControl(e.target), e.clientX, e.clientY, e.timeStamp);
+        },
+        onPointerUpCapture: (e) => {
+          const el2 = findControl(e.target);
+          releasePress(el2);
+          deactivate(el2);
+          settleWarp(el2);
+        },
+        onPointerCancelCapture: (e) => {
+          const el2 = findControl(e.target);
+          releasePress(el2);
+          deactivate(el2);
+          settleWarp(el2);
+        },
         onFocusCapture: (e) => activate(findControl(e.target)),
         onBlurCapture: (e) => deactivate(findControl(e.target)),
         children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { position: "relative", zIndex: 1 }, children })
@@ -17995,322 +18522,6 @@ void main() {
       }
     ) });
   };
-
-  // src/aosp/interpolators.ts
-  function sampleCurveX(x1, x2, t) {
-    const ax = 1 - 3 * x2 + 3 * x1;
-    const bx = 3 * x2 - 6 * x1;
-    const cx = 3 * x1;
-    return ((ax * t + bx) * t + cx) * t;
-  }
-  function sampleCurveY(y1, y2, t) {
-    const ay = 1 - 3 * y2 + 3 * y1;
-    const by = 3 * y2 - 6 * y1;
-    const cy = 3 * y1;
-    return ((ay * t + by) * t + cy) * t;
-  }
-  function sampleCurveDerivativeX(x1, x2, t) {
-    const ax = 1 - 3 * x2 + 3 * x1;
-    const bx = 3 * x2 - 6 * x1;
-    const cx = 3 * x1;
-    return (3 * ax * t + 2 * bx) * t + cx;
-  }
-  function createPathInterpolator(x1, y1, x2, y2) {
-    return (x) => {
-      if (x <= 0) return 0;
-      if (x >= 1) return 1;
-      let t = x;
-      for (let i = 0; i < 8; i++) {
-        const xEst = sampleCurveX(x1, x2, t) - x;
-        if (Math.abs(xEst) < 1e-6) {
-          return sampleCurveY(y1, y2, t);
-        }
-        const dx = sampleCurveDerivativeX(x1, x2, t);
-        if (Math.abs(dx) < 1e-6) break;
-        t -= xEst / dx;
-      }
-      let lo = 0;
-      let hi = 1;
-      t = x;
-      for (let i = 0; i < 16; i++) {
-        const xEst = sampleCurveX(x1, x2, t);
-        if (Math.abs(xEst - x) < 1e-6) break;
-        if (x > xEst) lo = t;
-        else hi = t;
-        t = 0.5 * (lo + hi);
-      }
-      return sampleCurveY(y1, y2, t);
-    };
-  }
-  var FAST_OUT_SLOW_IN = createPathInterpolator(0.4, 0, 0.2, 1);
-  var STANDARD_INTERPOLATOR = createPathInterpolator(0.2, 0, 0, 1);
-  var LINEAR_INTERPOLATOR = (t) => Math.max(0, Math.min(1, t));
-  var BACK_PROGRESS_INTERPOLATOR = createPathInterpolator(0.1, 0.1, 0, 1);
-  function solveSegmentCubicY(x0, y0, x1, y1, x2, y2, x3, y3, targetX) {
-    const evalX = (t2) => {
-      const u = 1 - t2;
-      return u * u * u * x0 + 3 * u * u * t2 * x1 + 3 * u * t2 * t2 * x2 + t2 * t2 * t2 * x3;
-    };
-    const evalY = (t2) => {
-      const u = 1 - t2;
-      return u * u * u * y0 + 3 * u * u * t2 * y1 + 3 * u * t2 * t2 * y2 + t2 * t2 * t2 * y3;
-    };
-    let lo = 0;
-    let hi = 1;
-    let t = 0.5;
-    for (let i = 0; i < 20; i++) {
-      const x = evalX(t);
-      if (Math.abs(x - targetX) < 1e-6) break;
-      if (x < targetX) lo = t;
-      else hi = t;
-      t = 0.5 * (lo + hi);
-    }
-    return evalY(t);
-  }
-  var EMPHASIZED_INTERPOLATOR = (x) => {
-    if (x <= 0) return 0;
-    if (x >= 1) return 1;
-    if (x <= 0.166666) {
-      return solveSegmentCubicY(0, 0, 0.05, 0, 0.133333, 0.06, 0.166666, 0.4, x);
-    }
-    return solveSegmentCubicY(0.166666, 0.4, 0.208333, 0.82, 0.25, 1, 1, 1, x);
-  };
-
-  // src/aosp/romSystemModules.ts
-  var PREDICTIVE_BACK_AOSP17 = {
-    MAX_SCALE: 0.85,
-    INITIAL_ENTERING_SCALE: 0.95,
-    MAX_SCRIM_ALPHA_DARK: 0.8,
-    MAX_SCRIM_ALPHA_LIGHT: 0.2,
-    SPRING_SCALE_FACTOR: 100,
-    BACK_ANIM_STIFFNESS: 1500,
-    // SpringForce.STIFFNESS_MEDIUM
-    BACK_ANIM_DAMPING: 1,
-    // SpringForce.DAMPING_RATIO_NO_BOUNCY
-    POST_COMMIT_DURATION_MS: 450,
-    // DefaultCrossActivityBackAnimation.kt POST_COMMIT_DURATION
-    POST_COMMIT_FLING_STIFFNESS: 200,
-    // SpringForce.STIFFNESS_LOW
-    POST_COMMIT_FLING_DAMPING: 0.75,
-    // SpringForce.DAMPING_RATIO_LOW_BOUNCY
-    DISPLAY_BOUNDS_MARGIN_DP: 8,
-    WINDOW_CORNER_RADIUS_DP: 28,
-    ENTERING_START_OFFSET_DP: 96
-  };
-  function computePredictiveBackFrame(rawProgress, swipeEdge, containerWidth, isDark) {
-    const clamped = Math.max(0, Math.min(1, rawProgress));
-    const eased = BACK_PROGRESS_INTERPOLATOR(clamped);
-    const closingScale = 1 - (1 - PREDICTIVE_BACK_AOSP17.MAX_SCALE) * eased;
-    const scaledWidth = containerWidth * closingScale;
-    const margin = PREDICTIVE_BACK_AOSP17.DISPLAY_BOUNDS_MARGIN_DP;
-    const maxClosingOffsetX = swipeEdge === "left" ? Math.max(0, (containerWidth - scaledWidth) * 0.5 - margin) : 0;
-    const closingTranslateX = maxClosingOffsetX * eased;
-    const enteringStartOffset = Math.max(
-      containerWidth * (1 - PREDICTIVE_BACK_AOSP17.MAX_SCALE),
-      PREDICTIVE_BACK_AOSP17.ENTERING_START_OFFSET_DP
-    );
-    const enteringTranslateX = swipeEdge === "left" ? -enteringStartOffset * (1 - eased) * 0.45 : enteringStartOffset * (1 - eased) * 0.45;
-    const enteringScale = PREDICTIVE_BACK_AOSP17.INITIAL_ENTERING_SCALE + (1 - PREDICTIVE_BACK_AOSP17.INITIAL_ENTERING_SCALE) * eased * 0.25;
-    const closingCornerRadius = PREDICTIVE_BACK_AOSP17.WINDOW_CORNER_RADIUS_DP * eased;
-    const maxScrim = isDark ? PREDICTIVE_BACK_AOSP17.MAX_SCRIM_ALPHA_DARK : PREDICTIVE_BACK_AOSP17.MAX_SCRIM_ALPHA_LIGHT;
-    const scrimAlpha = maxScrim * eased;
-    return {
-      easedProgress: eased,
-      closingScale,
-      closingTranslateX,
-      closingCornerRadius,
-      closingAlpha: 1,
-      enteringScale,
-      enteringTranslateX,
-      scrimAlpha
-    };
-  }
-  function computePredictiveBackPostCommitFrame(startPose, linearProgress, swipeEdge, containerWidth, flingScaleMultiplier = 1) {
-    const linear = Math.max(0, Math.min(1, linearProgress));
-    const eased = EMPHASIZED_INTERPOLATOR(linear);
-    const direction = swipeEdge === "left" ? 1 : -1;
-    const targetClosingTranslateX = startPose.closingTranslateX + direction * Math.max(containerWidth * 0.45, PREDICTIVE_BACK_AOSP17.ENTERING_START_OFFSET_DP * 1.4);
-    const closingScale = (startPose.closingScale + (1 - startPose.closingScale) * eased) * flingScaleMultiplier;
-    const closingTranslateX = startPose.closingTranslateX + (targetClosingTranslateX - startPose.closingTranslateX) * eased;
-    const closingAlpha = Math.max(1 - linear * 5, 0);
-    const enteringScale = (startPose.enteringScale + (1 - startPose.enteringScale) * eased) * flingScaleMultiplier;
-    const enteringTranslateX = startPose.enteringTranslateX * (1 - eased);
-    const scrimAlpha = startPose.scrimAlpha * (1 - linear);
-    return {
-      easedProgress: eased,
-      closingScale,
-      closingTranslateX,
-      closingCornerRadius: startPose.closingCornerRadius,
-      closingAlpha,
-      enteringScale,
-      enteringTranslateX,
-      scrimAlpha
-    };
-  }
-  var QS_TILE_AOSP17 = {
-    ACTIVE_TILE_CORNER_RADIUS_DP: 24,
-    // shade_dimens.xml: common_tile_default_active_tile_corner_radius
-    INACTIVE_TILE_CORNER_RADIUS_DP: 50,
-    // shade_dimens.xml: common_tile_default_inactive_tile_corner_radius
-    ACTIVE_ICON_CORNER_RADIUS_DP: 16,
-    // shade_dimens.xml: common_tile_default_active_icon_corner_radius
-    INACTIVE_ICON_CORNER_RADIUS_DP: 50,
-    TILE_HEIGHT_DP: 72,
-    // common_tile_default_tile_height
-    BOUNCE_SIZE_DP: 8,
-    // BounceableTileViewModel.kt BounceSize
-    ICON_BOUNCE_SCALE: 1.1,
-    // BounceableTileViewModel.kt ICON_BOUNCE_SCALE
-    TEXT_BOUNCE_SCALE: 1.06,
-    // BounceableTileViewModel.kt TEXT_BOUNCE_SCALE
-    BOUNCE_DURATION_MS: 334
-    // 167 * 2
-  };
-  var LINEAGE_CAFFEINE_DURATIONS_SEC = [5 * 60, 10 * 60, 30 * 60, -1];
-  function formatCaffeineLabel(secondsRemaining) {
-    if (secondsRemaining < 0) return "\u221E";
-    const mins = Math.floor(secondsRemaining / 60);
-    const secs = secondsRemaining % 60;
-    return `${mins}:${secs.toString().padStart(2, "0")}`;
-  }
-  var LINEAGE_AUTOHIDE_THRESHOLD_KBPS = {
-    kilobits: 10,
-    megabits: 100,
-    kilobytes: 80,
-    // 10 KB/s * 8
-    megabytes: 800,
-    // 100 KB/s * 8
-    autobytes: 80
-  };
-  function formatLineageNetworkTraffic(kbps, units) {
-    const threshold = LINEAGE_AUTOHIDE_THRESHOLD_KBPS[units];
-    const hiddenByThreshold = kbps < threshold;
-    switch (units) {
-      case "kilobits":
-        return { value: `${Math.round(kbps)}`, unit: "kb/s", hiddenByThreshold };
-      case "megabits":
-        return { value: (kbps / 1e3).toFixed(1), unit: "Mb/s", hiddenByThreshold };
-      case "kilobytes":
-        return { value: `${Math.round(kbps / 8)}`, unit: "kB/s", hiddenByThreshold };
-      case "megabytes":
-        return { value: (kbps / 8e3).toFixed(2), unit: "MB/s", hiddenByThreshold };
-      case "autobytes":
-      default:
-        if (kbps < 8e3) {
-          return { value: `${Math.round(kbps / 8)}`, unit: "kB/s", hiddenByThreshold };
-        }
-        return { value: (kbps / 8e3).toFixed(2), unit: "MB/s", hiddenByThreshold };
-    }
-  }
-  function scramblePinDigits(enabled) {
-    const digits = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
-    if (!enabled) return digits;
-    const copy = [...digits];
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
-  }
-
-  // src/aosp/spring.ts
-  var M3_SPRING_EXPRESSIVE_FAST = {
-    stiffness: 800,
-    dampingRatio: 0.6
-  };
-  var M3_SPRING_STANDARD_FAST = {
-    stiffness: 1400,
-    dampingRatio: 0.9
-  };
-  function stepSpring(state, dtSeconds, config, threshold = 0.02) {
-    const dt = Math.min(dtSeconds, 0.032);
-    const subSteps = 2;
-    const h = dt / subSteps;
-    const k = config.stiffness;
-    const c = 2 * config.dampingRatio * Math.sqrt(k);
-    for (let i = 0; i < subSteps; i++) {
-      const displacement = state.value - state.target;
-      const accel = -k * displacement - c * state.velocity;
-      state.velocity += accel * h;
-      state.value += state.velocity * h;
-    }
-    const settled = Math.abs(state.value - state.target) < threshold && Math.abs(state.velocity) < threshold * 5;
-    if (settled) {
-      state.value = state.target;
-      state.velocity = 0;
-    }
-    return !settled;
-  }
-  var BACK_ANIMATION_SPRING = {
-    stiffness: PREDICTIVE_BACK_AOSP17.BACK_ANIM_STIFFNESS,
-    dampingRatio: PREDICTIVE_BACK_AOSP17.BACK_ANIM_DAMPING
-  };
-
-  // src/glass/opticsSpring.ts
-  var OPTICAL_PRESS_FACTOR = 1.28;
-  function createOpticalSpring(filterId, explicitBase) {
-    const base = explicitBase || getFilterBaseScale(filterId);
-    const state = { value: 1, velocity: 0, target: 1 };
-    let raf = 0;
-    let last = 0;
-    let pressed = false;
-    let settledCb = null;
-    const loop = (t) => {
-      const dt = last ? Math.min(0.05, (t - last) / 1e3) : 1 / 60;
-      last = t;
-      const running = stepSpring(state, dt, M3_SPRING_EXPRESSIVE_FAST);
-      const activeBase = getFilterBaseScale(filterId) || base;
-      setFilterScale(filterId, activeBase * state.value);
-      const done = !running && !pressed && Math.abs(state.value - 1) < 2e-3;
-      if (done) {
-        raf = 0;
-        last = 0;
-        const cb = settledCb;
-        settledCb = null;
-        if (cb) setTimeout(cb, 0);
-        return;
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    const kick = () => {
-      if (!raf) {
-        last = 0;
-        raf = requestAnimationFrame(loop);
-      }
-    };
-    return {
-      press() {
-        if (prefersReducedMotion()) return;
-        pressed = true;
-        settledCb = null;
-        state.target = OPTICAL_PRESS_FACTOR;
-        kick();
-      },
-      release(onSettled) {
-        if (prefersReducedMotion()) {
-          onSettled?.();
-          return;
-        }
-        pressed = false;
-        state.target = 1;
-        settledCb = onSettled ?? null;
-        if (raf) return;
-        onSettled?.();
-      },
-      stop() {
-        pressed = false;
-        settledCb = null;
-        if (raf) cancelAnimationFrame(raf);
-        raf = 0;
-        last = 0;
-        state.value = 1;
-        state.velocity = 0;
-        state.target = 1;
-        const activeBase = getFilterBaseScale(filterId) || base;
-        setFilterScale(filterId, activeBase);
-      }
-    };
-  }
 
   // src/glass/GlassSurface.tsx
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
@@ -18739,7 +18950,10 @@ void main() {
       return {
         ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
         backgroundColor: appearance?.syrup ?? hexWithAlpha(hex, effectiveAlpha),
-        boxShadow: `${rimShadow}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08})`
+        // P2：--md3e-warp-edge 由速度形变桥命令式写入，驱动 inset 糖霜边的扩散，
+        // 形成「边缘折射增厚」的视觉等价；不写 filter scale，避免与弹簧脉冲抢写。
+        boxShadow: `${rimShadow}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08}), inset 0 0 calc(var(--md3e-warp-edge, 0) * 16px) ${appearance?.bleed ?? "rgba(255,255,255,0.18)"}`,
+        "--md3e-warp-edge-boost": "1"
       };
     };
     const frostedTrack = (hex, alpha = 0.28) => {
@@ -18747,7 +18961,7 @@ void main() {
       return {
         ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
         backgroundColor: appearance ? hexWithAlpha(hex, Math.max(alpha, syrupAlpha * 0.5)) : hexWithAlpha(hex, alpha),
-        boxShadow: rimShadow
+        boxShadow: `${rimShadow}, inset 0 0 calc(var(--md3e-warp-edge, 0) * 12px) ${appearance?.bleed ?? "rgba(255,255,255,0.18)"}`
       };
     };
     const lensThumb = (baseHex, opts) => {
