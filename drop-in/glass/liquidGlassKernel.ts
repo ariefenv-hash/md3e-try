@@ -29,6 +29,13 @@ export interface GlassGeometry {
   specular: number;
   /** 圆角（CSS px），位移图外轮廓用 */
   radius: number;
+  /** 外观/模式/口味缓存键因子：dessert 层注入，含 tintRGB / rimRGB / dark /
+   *  syrupAlpha / rimAlpha / sweetness / thickness / frost，全部纳入位图与 filter 缓存键 */
+  appearanceKey?: string;
+  /** 折射 scale 倍率（甜品 thickness） */
+  refractionScale?: number;
+  /** 高光柔和度 / 内阴影扩散（甜品 frost） */
+  frostScale?: number;
 }
 
 export interface GlassComponentSpec extends GlassGeometry {
@@ -59,11 +66,24 @@ interface BakedMap {
   dpr: number;
 }
 
+/** LRU 容量上限：10 种主题 × 明暗反复切换时自动淘汰旧条目，防止内存无限增长 */
+export const MAP_CACHE_LIMIT = 64;
 const mapCache = new Map<string, BakedMap>();
 
-/** 缓存键含 dpr 与全部几何：同尺寸不同档位不误共享，绝不含"降采样倍数" */
+/** 缓存键含 dpr、全部几何与外观/模式因子：同尺寸不同档位或口味不误共享，绝不含"降采样倍数" */
 function mapKey(w: number, h: number, dpr: number, g: GlassGeometry): string {
-  return [w, h, dpr, g.bezel, g.refraction, g.frost, g.specular, g.radius].join('|');
+  return [w, h, dpr, g.bezel, g.refraction, g.frost, g.specular, g.radius, g.appearanceKey ?? ''].join('|');
+}
+
+/** Map 插入序即 LRU 序：命中刷新到队尾，超限时淘汰队首（纯数据位图，已建 filter 不依赖缓存表） */
+function touchMap(key: string, value: BakedMap): void {
+  mapCache.delete(key);
+  mapCache.set(key, value);
+  while (mapCache.size > MAP_CACHE_LIMIT) {
+    const oldest = mapCache.keys().next().value;
+    if (oldest === undefined) break;
+    mapCache.delete(oldest);
+  }
 }
 
 /**
@@ -83,7 +103,7 @@ export function bakeDisplacementMap(
   const h = Math.max(1, Math.round(cssHeight));
   const key = mapKey(w, h, dpr, g);
   const hit = mapCache.get(key);
-  if (hit) return hit;
+  if (hit) { touchMap(key, hit); return hit; }
 
   const pw = Math.max(1, Math.round(w * dpr));
   const ph = Math.max(1, Math.round(h * dpr));
@@ -93,40 +113,46 @@ export function bakeDisplacementMap(
   const ctx = canvas.getContext('2d');
   if (!ctx) return { url: '', width: pw, height: ph, cssWidth: w, cssHeight: h, dpr };
 
-  const img = ctx.createImageData(pw, ph);
-  const data = img.data;
   const bezelPx = g.bezel * dpr;
   const radiusPx = Math.min(g.radius * dpr, Math.min(pw, ph) / 2);
 
-  for (let py = 0; py < ph; py++) {
-    for (let px = 0; px < pw; px++) {
-      // rounded-rect 有符号距离（内部为负）
-      const qx = Math.max(Math.abs(px - pw / 2) - (pw / 2 - radiusPx), 0);
-      const qy = Math.max(Math.abs(py - ph / 2) - (ph / 2 - radiusPx), 0);
-      const dist = Math.hypot(qx, qy) - radiusPx;
-      let nx = 0;
-      let ny = 0;
-      let amp = 0;
-      if (dist < 0 && dist > -bezelPx) {
-        // 边缘带内：入射角随深度线性增大，折射偏折按 sin 关系压缩
-        const depth = -dist / bezelPx;          // 0(最外) → 1(最内)
-        const sinI = 1 - depth;
-        const sinT = Math.min(0.99, sinI / 1.5); // 空气→玻璃近似 n=1.5
-        amp = (Math.sqrt(1 - sinT * sinT) - Math.sqrt(1 - sinI * sinI)) * g.refraction * dpr;
-        const len = Math.hypot(qx, qy) || 1;
-        nx = ((px - pw / 2) >= 0 ? 1 : -1) * (qx / len);
-        ny = ((py - ph / 2) >= 0 ? 1 : -1) * (qy / len);
+  // 分块烘焙：位图物理尺寸仍严格 = CSS × DPR（零降采样），
+  // 只是把 createImageData 的峰值内存从「整幅」压到「64 行」，避免超大面板 OOM。
+  const TILE_ROWS = 64;
+  for (let y0 = 0; y0 < ph; y0 += TILE_ROWS) {
+    const rows = Math.min(TILE_ROWS, ph - y0);
+    const img = ctx.createImageData(pw, rows);
+    const data = img.data;
+    for (let py = y0; py < y0 + rows; py++) {
+      for (let px = 0; px < pw; px++) {
+        // rounded-rect 有符号距离（内部为负）
+        const qx = Math.max(Math.abs(px - pw / 2) - (pw / 2 - radiusPx), 0);
+        const qy = Math.max(Math.abs(py - ph / 2) - (ph / 2 - radiusPx), 0);
+        const dist = Math.hypot(qx, qy) - radiusPx;
+        let nx = 0;
+        let ny = 0;
+        let amp = 0;
+        if (dist < 0 && dist > -bezelPx) {
+          // 边缘带内：入射角随深度线性增大，折射偏折按 sin 关系压缩
+          const depth = -dist / bezelPx;          // 0(最外) → 1(最内)
+          const sinI = 1 - depth;
+          const sinT = Math.min(0.99, sinI / 1.5); // 空气→玻璃近似 n=1.5
+          amp = (Math.sqrt(1 - sinT * sinT) - Math.sqrt(1 - sinI * sinI)) * g.refraction * dpr;
+          const len = Math.hypot(qx, qy) || 1;
+          nx = ((px - pw / 2) >= 0 ? 1 : -1) * (qx / len);
+          ny = ((py - ph / 2) >= 0 ? 1 : -1) * (qy / len);
+        }
+        const i = ((py - y0) * pw + px) * 4;
+        data[i] = Math.max(0, Math.min(255, 128 + nx * amp * 127 / Math.max(1, bezelPx)));
+        data[i + 1] = Math.max(0, Math.min(255, 128 + ny * amp * 127 / Math.max(1, bezelPx)));
+        data[i + 2] = 128;
+        data[i + 3] = 255;
       }
-      const i = (py * pw + px) * 4;
-      data[i] = Math.max(0, Math.min(255, 128 + nx * amp * 127 / Math.max(1, bezelPx)));
-      data[i + 1] = Math.max(0, Math.min(255, 128 + ny * amp * 127 / Math.max(1, bezelPx)));
-      data[i + 2] = 128;
-      data[i + 3] = 255;
     }
+    ctx.putImageData(img, 0, y0);
   }
-  ctx.putImageData(img, 0, 0);
   const baked: BakedMap = { url: canvas.toDataURL('image/png'), width: pw, height: ph, cssWidth: w, cssHeight: h, dpr };
-  mapCache.set(key, baked);
+  touchMap(key, baked);
   return baked;
 }
 
@@ -163,7 +189,7 @@ function registryRoot(): SVGSVGElement | null {
 }
 
 function filterKey(g: GlassGeometry, map: BakedMap): string {
-  return [g.bezel, g.refraction, g.frost, g.specular, map.width, map.height, map.url.length].join('|');
+  return [g.bezel, g.refraction, g.frost, g.specular, map.width, map.height, map.url.length, g.appearanceKey ?? ''].join('|');
 }
 
 /**
@@ -171,6 +197,7 @@ function filterKey(g: GlassGeometry, map: BakedMap): string {
  * 避免「每个组件一棵 filter 树」——这是 Liqui Design filterRegistry 的核心省钱点。
  */
 export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
+  const scale = g.refraction * (g.refractionScale ?? 1);
   const key = filterKey(g, map);
   const hit = filterRegistry.get(key);
   if (hit) { hit.refs++; return hit.id; }
@@ -203,7 +230,7 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
   const disp = document.createElementNS(SVG_NS, 'feDisplacementMap');
   disp.setAttribute('in', 'SourceGraphic');
   disp.setAttribute('in2', 'dispmap');
-  disp.setAttribute('scale', String(g.refraction));
+  disp.setAttribute('scale', String(scale));
   disp.setAttribute('xChannelSelector', 'R');
   disp.setAttribute('yChannelSelector', 'G');
   disp.setAttribute('result', 'refracted');
@@ -223,6 +250,7 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
 
   filter.append(image, disp, blur, merge);
   defs.appendChild(filter);
+  baseScales.set(id, scale);
   filterRegistry.set(key, { id, node: filter, refs: 1 });
   return id;
 }
@@ -230,13 +258,44 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
 export function releaseGlassFilter(id: string): void {
   for (const [k, v] of filterRegistry) {
     if (v.id === id) {
-      if (--v.refs <= 0) { v.node.remove(); filterRegistry.delete(k); }
+      if (--v.refs <= 0) { v.node.remove(); filterRegistry.delete(k); baseScales.delete(id); }
       return;
     }
   }
 }
 
 export function glassFilterCount(): number { return filterRegistry.size; }
+
+/* --- 弹簧驱动光学的命令式接口：只改 SVG 属性，不触发 React 渲染 --- */
+const baseScales = new Map<string, number>();
+
+/** 当前 filter 的基准 scale（按压脉冲的回弹目标） */
+export function getFilterBaseScale(filterId: string): number {
+  return baseScales.get(filterId) ?? 0;
+}
+
+/**
+ * 命令式更新 feDisplacementMap 的 scale。供 rAF 弹簧循环每帧调用，
+ * 直接写 DOM 属性，绝不 setState。共享 filter 树的同规格实例同步轻微变厚，仍受活跃 lens 上限约束。
+ */
+export function setFilterScale(filterId: string, scale: number): boolean {
+  if (!filterId || typeof document === 'undefined') return false;
+  const filter = document.getElementById(filterId);
+  const disp = filter?.querySelector('feDisplacementMap');
+  if (!disp) return false;
+  disp.setAttribute('scale', String(Math.max(0, scale)));
+  return true;
+}
+
+/* --- 无障碍降级探测（供 HOC 与弹簧共用） --- */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+export function prefersReducedTransparency(): boolean {
+  return typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-transparency: reduce)').matches);
+}
 
 /** 供调试/闸门读取的运行时统计 */
 export function glassDebug() {
@@ -314,7 +373,24 @@ export interface GlassSurfaceStyle {
   filterId: string;
 }
 
-export function glassSurfaceStyle(spec: GlassComponentSpec, filterId: string): GlassSurfaceStyle {
+/** 外观增量（结构化传入，内核不依赖 dessertTheme 以避免循环） */
+export interface GlassSurfaceLook {
+  mode: 'matte' | 'liquid' | 'dessert';
+  /** 纯色半透明糖浆底（零渐变） */
+  syrup?: string;
+  /** box-shadow: inset 组合（0px 布局占位） */
+  rimShadow?: string;
+  /** 折射 scale 倍率 */
+  thickness?: number;
+  /** 高光柔和度 / 内阴影扩散 */
+  frost?: number;
+}
+
+export function glassSurfaceStyle(
+  spec: GlassComponentSpec,
+  filterId: string,
+  look: GlassSurfaceLook = { mode: 'liquid' },
+): GlassSurfaceStyle {
   const host: GlassCSSVars = {
     '--md3e-glass-bezel': `${spec.bezel}px`,
     '--md3e-glass-frost': String(spec.frost),
@@ -331,15 +407,20 @@ export function glassSurfaceStyle(spec: GlassComponentSpec, filterId: string): G
     inset: '0',
     pointerEvents: 'none',
     borderRadius: spec.tier === 'ambient' ? '0' : `${spec.radius}px`,
-    boxShadow: `inset 0 0 0 1px rgba(255,255,255,${(spec.specular * 0.34).toFixed(3)}), ` +
-               `inset 0 ${spec.bezel / 3}px ${spec.bezel}px rgba(255,255,255,${(spec.specular * 0.10).toFixed(3)})`,
-    backgroundColor: `rgba(255,255,255,${(spec.frost * 0.05).toFixed(3)})`,
-    transition: 'backdrop-filter 140ms linear, box-shadow 140ms linear',
+    // matte：零滤镜零染色（AOSP 17 原貌对照）；liquid：Step 1 中性白霜；dessert：糖霜 inset 边
+    boxShadow: look.mode === 'matte' ? 'none'
+      : look.mode === 'dessert' && look.rimShadow ? look.rimShadow
+      : `inset 0 0 0 1px rgba(255,255,255,${(spec.specular * 0.34).toFixed(3)}), ` +
+        `inset 0 ${spec.bezel / 3}px ${spec.bezel}px rgba(255,255,255,${(spec.specular * 0.10).toFixed(3)})`,
+    backgroundColor: look.mode === 'matte' ? 'transparent'
+      : look.mode === 'dessert' && look.syrup ? look.syrup
+      : `rgba(255,255,255,${(spec.frost * 0.05).toFixed(3)})`,
+    transition: 'backdrop-filter 140ms linear',
   };
   const active: GlassCSSVars = {};
-  if (filterId) {
+  if (filterId && look.mode !== 'matte') {
     // CSS/SVG 折射只在交互态挂上，filter region 由注册表收紧到 lens 自身
-    active.backdropFilter = `url(#${filterId}) blur(${spec.frost * 2}px)`;
+    active.backdropFilter = `url(#${filterId}) blur(${spec.frost * 2 * (look.frost ?? 1)}px)`;
   }
   return { host, layer: { rest, active }, filterId };
 }

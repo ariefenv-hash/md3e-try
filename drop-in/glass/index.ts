@@ -1,5 +1,8 @@
 /**
- * liquid-glass 分支统一入口（MIT 语义等价实现，D 层 Web 口径）
+ * glass-lab 分支统一入口
+ * Step 1：MIT 语义等价的液态玻璃折射层（D 层 Web 口径）。
+ * Step 2：dessertTheme / opticsSpring —— 甜品玻璃（D 层 Web 光学材质增强），
+ *         色彩只读派生自 M3 HCT 令牌；弹簧只读复用 A 层 aosp/spring。
  * 只新增外层材质，不改任何既有组件实现线与 AOSP 真源取值。
  */
 export * from './liquidGlassKernel';
@@ -7,3 +10,5 @@ export * from './componentSpecs';
 export * from './LiquidGlassScope';
 export * from './withLiquidGlass';
 export * from './wrapped';
+export * from './dessertTheme';
+export * from './opticsSpring';

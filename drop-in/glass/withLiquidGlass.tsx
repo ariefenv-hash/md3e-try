@@ -1,38 +1,61 @@
 "use client";
 /**
- * withLiquidGlass —— 给任意 drop-in 组件套一层液态玻璃（不改组件本体）
+ * withLiquidGlass —— 给任意 drop-in 组件套一层液态/甜品玻璃（不改组件本体）
  * ============================================================================
  * 设计取舍：实验田第 33 轮纪律是「每组件一条权威实现线」。玻璃属于**外层材质**，
  * 因此用 HOC 并列包装，而不是把 26 个组件文件各改一遍造成第二份实现。
  * 原组件 props / 真源取值 / 动画全部原样透传。
  *
- * 性能（严禁降采样）：
+ * 【Step 2 三态材质】matte（等同 glassOff，AOSP 17 原貌对照）/ liquid（Step 1
+ * 中性液态玻璃，向后兼容）/ dessert（D 层 Web 光学材质增强：糖浆染色体 +
+ * 同色系糖霜 inset 高光边）。支持单实例 glassMaterial 与 LiquidGlassScope 作用域级继承。
+ * 甜品全部色相只读派生自 M3ThemeTokens，无 theme 时诚实回落 liquid，不造色。
+ *
+ * 【性能（严禁降采样）】
  *   · 位移图按 ResizeObserver 读到的真实 CSS 尺寸 × devicePixelRatio 全分辨率烘焙；
- *   · 同尺寸同档位共享一张图与一个 filter id（文档级注册表）；
- *   · 静止态 zero backdrop-filter，只有烘焙高光变量；
+ *   · 同尺寸同档位同口味共享一张图与一个 filter id（文档级注册表 + LRU 缓存）；
+ *   · 静止态 zero backdrop-filter，只有烘焙高光变量，且无 rAF 空转；
  *   · 仅 pointerenter / focusin / pointerdown 时 acquireLens 进入折射态，
  *     且全局 activeLensCap 限流，超出配额回落到静止外观（视觉不塌陷）；
  *   · IntersectionObserver 在离屏时释放 filter 引用（不缩小位图）；
- *   · 状态只在「静止 ↔ 折射」切换时 setState，绝不每帧 setState。
+ *   · 状态只在「静止 ↔ 折射」切换时 setState，弹簧循环绝不 setState。
+ * 【几何零偏移】包装层无 border / padding / margin；糖霜边一律 box-shadow: inset。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { M3ThemeTokens } from '../aosp/dynamicColor';
+import {
+  clampDessertOptions,
+  resolveDessertAppearance,
+  type DessertOptions,
+  type GlassMaterial,
+} from './dessertTheme';
+import { useLiquidGlassScope } from './LiquidGlassScope';
 import {
   acquireLens,
   bakeDisplacementMap,
   ensureGlassFilter,
   getGlassPerfPolicy,
   glassSurfaceStyle,
+  prefersReducedTransparency,
   releaseGlassFilter,
   releaseLens,
   schedulePrewarm,
   type GlassComponentSpec,
+  type GlassSurfaceLook,
 } from './liquidGlassKernel';
+import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
 
 export interface GlassifiedProps {
-  /** 显式关闭该实例的玻璃（用于 A/B 对照或性能兜底） */
+  /** 显式关闭该实例的玻璃（等同 matte，用于 A/B 对照或性能兜底） */
   glassOff?: boolean;
   /** 覆盖档位几何（不影响其他实例） */
   glassSpec?: Partial<GlassComponentSpec>;
+  /** 单实例三态材质，未给则继承 LiquidGlassScope */
+  glassMaterial?: GlassMaterial;
+  /** 单实例只读主题令牌（甜品色相来源），未给则继承作用域 */
+  glassTheme?: M3ThemeTokens;
+  /** 单实例甜度/厚度/霜度覆盖 */
+  glassDessert?: Partial<DessertOptions>;
 }
 
 let tokenSeq = 0;
@@ -43,18 +66,44 @@ export function withLiquidGlass<P extends object>(
 ): React.FC<P & GlassifiedProps> {
   const displayName = Component.displayName || Component.name || baseSpec.name;
   const Wrapped: React.FC<P & GlassifiedProps> = (props) => {
-    const { glassOff, glassSpec, ...rest } = props as P & GlassifiedProps;
-    const spec: GlassComponentSpec = { ...baseSpec, ...glassSpec };
+    const { glassOff, glassSpec, glassMaterial, glassTheme, glassDessert, ...rest } = props as P & GlassifiedProps;
+    const scope = useLiquidGlassScope();
+    const theme = glassTheme ?? scope.theme;
+    const opts = { ...(scope.dessert ?? {}), ...(glassDessert ?? {}) } as Partial<DessertOptions>;
+    const clamped = clampDessertOptions(opts);
+
+    // 无障碍：prefers-reduced-transparency 自动退化为 matte（等同 glassOff）
+    const reducedTransparency = typeof window !== 'undefined' && prefersReducedTransparency();
+    let mode: GlassMaterial = glassOff || reducedTransparency ? 'matte' : (glassMaterial ?? scope.material ?? 'liquid');
+    // 甜品模式缺主题令牌时诚实回落到中性液态玻璃，绝不硬编码糖果色
+    if (mode === 'dessert' && !theme) mode = 'liquid';
+
+    const appearance = resolveDessertAppearance(theme, mode, baseSpec.tier, clamped);
+    const spec: GlassComponentSpec = {
+      ...baseSpec,
+      ...glassSpec,
+      appearanceKey: appearance?.cacheKey,
+      refractionScale: appearance?.refractionScale,
+      frostScale: appearance?.frostScale,
+    };
+    const look: GlassSurfaceLook = {
+      mode,
+      syrup: appearance?.syrup,
+      rimShadow: appearance?.rimShadow,
+      frost: appearance?.frostScale,
+    };
+
     const hostRef = useRef<HTMLDivElement | null>(null);
     const tokenRef = useRef(`lens-${++tokenSeq}`);
     const filterRef = useRef('');
+    const springRef = useRef<OpticalSpringHandle | null>(null);
     const visibleRef = useRef(true);
     const [active, setActive] = useState(false);
     const [ready, setReady] = useState(false);
 
     // ① 尺寸测量 → 全分辨率烘焙 → 共享 filter（idle 预烘焙，不占交互关键路径）
     useEffect(() => {
-      if (glassOff) return;
+      if (mode === 'matte') return;              // 零滤镜零染色，原貌对照
       const host = hostRef.current;
       if (!host) return;
       let cancelled = false;
@@ -66,7 +115,13 @@ export function withLiquidGlass<P extends object>(
         // 关键：dpr 原样传入，不做任何 0.5 / 0.75 降采样
         const map = bakeDisplacementMap(rect.width, rect.height, dpr, spec);
         const id = ensureGlassFilter(spec, map);
-        filterRef.current = id;
+        if (filterRef.current === id) {
+          releaseGlassFilter(id);       // 抵消本次重复注册，保持单实例仅 1 个 ref
+        } else {
+          if (filterRef.current) releaseGlassFilter(filterRef.current);
+          filterRef.current = id;
+        }
+        springRef.current = createOpticalSpring(id, spec.refraction * (spec.refractionScale ?? 1));
         setReady(true);
       };
       schedulePrewarm(build);
@@ -75,53 +130,86 @@ export function withLiquidGlass<P extends object>(
       return () => {
         cancelled = true;
         ro.disconnect();
+        springRef.current?.stop();
+        springRef.current = null;
         if (filterRef.current) { releaseGlassFilter(filterRef.current); filterRef.current = ''; }
         releaseLens(tokenRef.current);
+        setReady(false);
       };
-    }, [glassOff, spec.bezel, spec.refraction, spec.frost, spec.specular, spec.radius]);
+    }, [mode, spec.appearanceKey, spec.bezel, spec.refraction, spec.frost, spec.specular,
+        spec.radius, spec.refractionScale, spec.frostScale]);
 
     // ② 视口裁剪：离屏只卸引用，不缩小或重建位图
     useEffect(() => {
-      if (glassOff || !getGlassPerfPolicy().viewportCulling) return;
+      if (mode === 'matte' || !getGlassPerfPolicy().viewportCulling) return;
       const host = hostRef.current;
       if (!host || typeof IntersectionObserver === 'undefined') return;
       const io = new IntersectionObserver(([e]) => {
         visibleRef.current = e.isIntersecting;
         if (!e.isIntersecting) {
+          springRef.current?.stop();
           releaseLens(tokenRef.current);
           setActive(false);
         }
       }, { rootMargin: '120px' });
       io.observe(host);
       return () => io.disconnect();
-    }, [glassOff]);
+    }, [mode]);
 
-    const enter = useCallback(() => {
-      if (glassOff || !ready || !visibleRef.current || !filterRef.current) return;
-      if (acquireLens(tokenRef.current)) setActive(true);
-    }, [glassOff, ready]);
+    const isOnScreen = useCallback((): boolean => {
+      const r = hostRef.current?.getBoundingClientRect();
+      if (!r || r.width < 1 || r.height < 1) return false;
+      const m = 120; // 与 IntersectionObserver rootMargin 同口径
+      return r.bottom > -m && r.top < (typeof window !== 'undefined' ? window.innerHeight : 1e9) + m;
+    }, []);
+    const tryEnter = useCallback((): boolean => {
+      // IO 负责主动释放离屏 lens；进入时用实时几何判定，避免回调时序竞态误伤
+      if (mode === 'matte' || !ready || !isOnScreen() || !filterRef.current) return false;
+      if (!acquireLens(tokenRef.current)) return false;
+      setActive(true);                                      // 仅状态切换时 setState
+      return true;
+    }, [mode, ready]);
+    const enter = useCallback(() => { tryEnter(); }, [tryEnter]);
     const leave = useCallback(() => {
       releaseLens(tokenRef.current);
-      setActive(false);
+      setActive(false);                                     // 一次性 setState，非每帧
     }, []);
 
-    const style = glassSurfaceStyle(spec, filterRef.current);
+    const press = useCallback(() => {
+      // 弹簧仅在 acquireLens 成功且非 matte 时生效；rAF 循环只写 SVG 属性
+      if (tryEnter()) springRef.current?.press();
+    }, [tryEnter]);
+    const releaseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const release = useCallback(() => {
+      const spring = springRef.current;
+      if (spring && mode !== 'matte') {
+        spring.release(leave); // settle 后按既有策略释放 lens 回静止态
+        // 保底：重组件低帧率下弹簧可能迟迟不 settle，一次性兜底释放，绝不每帧 setState
+        if (releaseTimer.current) clearTimeout(releaseTimer.current);
+        releaseTimer.current = setTimeout(() => { spring.stop(); leave(); }, 700);
+      } else leave();
+    }, [mode, leave]);
+
+    const style = glassSurfaceStyle(spec, filterRef.current, look);
 
     return (
       <div
         ref={hostRef}
         data-md3e-glass={displayName}
         data-md3e-glass-tier={spec.tier}
+        data-md3e-glass-mode={mode}
+        data-md3e-glass-flavor={appearance?.flavor}
         data-md3e-glass-state={active ? 'refracting' : 'resting'}
+        data-md3e-glass-ready={ready ? '1' : '0'}
         data-md3e-glass-filter={filterRef.current || undefined}
         style={style.host}
         onPointerEnter={enter}
-        onPointerDown={enter}
+        onPointerDown={press}
         onFocusCapture={enter}
-        onPointerLeave={leave}
-        onPointerUp={leave}
-        onPointerCancel={leave}
-        onBlurCapture={leave}
+        onPointerLeave={release}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onBlurCapture={release}
       >
         <Component {...(rest as P)} />
         <div

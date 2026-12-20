@@ -8,6 +8,8 @@
  * 并统一注入性能策略，避免每个组件各自读 matchMedia / 各自限流。
  */
 import React, { createContext, useContext, useEffect, useMemo } from 'react';
+import type { M3ThemeTokens } from '../aosp/dynamicColor';
+import type { DessertOptions, GlassMaterial } from './dessertTheme';
 import {
   DEFAULT_GLASS_PERF,
   getGlassPerfPolicy,
@@ -15,11 +17,21 @@ import {
   type GlassPerfPolicy,
 } from './liquidGlassKernel';
 
-interface GlassScopeValue { policy: GlassPerfPolicy; backdropId: string }
+interface GlassScopeValue {
+  policy: GlassPerfPolicy;
+  backdropId: string;
+  /** 作用域级材质（单实例可用 glassMaterial 覆盖） */
+  material: GlassMaterial;
+  /** HCT 主题令牌（只读）：甜品玻璃全部色相由它派生 */
+  theme?: M3ThemeTokens;
+  /** 作用域级甜度/厚度/霜度 */
+  dessert?: Partial<DessertOptions>;
+}
 
 const GlassScopeContext = createContext<GlassScopeValue>({
   policy: DEFAULT_GLASS_PERF,
   backdropId: '',
+  material: 'liquid',
 });
 
 export function useLiquidGlassScope(): GlassScopeValue { return useContext(GlassScopeContext); }
@@ -32,6 +44,12 @@ export interface LiquidGlassScopeProps {
   policy?: Partial<GlassPerfPolicy>;
   /** 关闭背景副本（Chromium 原生 backdrop-filter 场景） */
   noBackdrop?: boolean;
+  /** 作用域级三态材质，默认 liquid（与 Step 1 中性液态玻璃向后兼容） */
+  material?: GlassMaterial;
+  /** 只读主题令牌：dessert 模式无 theme 时诚实回落到 liquid，不造色 */
+  theme?: M3ThemeTokens;
+  /** 甜度/厚度/霜度（安全范围由 clampDessertOptions 保证） */
+  dessert?: Partial<DessertOptions>;
 }
 
 export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
@@ -39,6 +57,9 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
   backdrop = 'var(--md-sys-color-surface-container-low, #12131a)',
   policy,
   noBackdrop = false,
+  material = 'liquid',
+  theme,
+  dessert,
 }) => {
   useEffect(() => {
     if (policy) setGlassPerfPolicy(policy);
@@ -47,12 +68,16 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
   const value = useMemo<GlassScopeValue>(() => ({
     policy: getGlassPerfPolicy(),
     backdropId: noBackdrop ? '' : 'md3e-glass-backdrop',
-  }), [noBackdrop]);
+    material,
+    theme,
+    dessert,
+  }), [noBackdrop, material, theme, dessert]);
 
   return (
     <GlassScopeContext.Provider value={value}>
       <div
         data-md3e-glass-scope="true"
+        data-md3e-glass-material={material}
         style={{ position: 'relative', isolation: 'isolate', minHeight: '100%' }}
       >
         {!noBackdrop && (
