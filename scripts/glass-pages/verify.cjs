@@ -36,6 +36,8 @@ const r=await p.evaluate(()=>({
   debug:window.__glassProbe?window.__glassProbe:undefined,
 }));
 console.log(JSON.stringify(r,null,1));
+// 浅色首屏预览（与原版布局同构对照）
+await p.screenshot({path:'/data/workspace/glass-pages-preview-light.png',fullPage:false});
 // 深色按钮
 await p.click('[data-pages-dark]');await p.waitForTimeout(300);
 const dark=await p.evaluate(()=>({cls:document.documentElement.classList.contains('dark'),tasting:window.__tasting?.state?.().dark}));
