@@ -85,7 +85,11 @@ export function resolveGlassControlStyle(
     return {
       ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
       backgroundColor: appearance?.syrup ?? hexWithAlpha(hex, effectiveAlpha),
-      boxShadow: `${rimShadow}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08})`,
+      // P2：--md3e-warp-edge 由速度形变桥命令式写入，驱动 inset 糖霜边的扩散，
+      // 形成「边缘折射增厚」的视觉等价；不写 filter scale，避免与弹簧脉冲抢写。
+      boxShadow: `${rimShadow}, 0 2px 8px rgba(0,0,0,${isDark ? 0.24 : 0.08}), ` +
+        `inset 0 0 calc(var(--md3e-warp-edge, 0) * 16px) ${appearance?.bleed ?? 'rgba(255,255,255,0.18)'}`,
+      '--md3e-warp-edge-boost': '1',
     } as StyleWithVars;
   };
 
@@ -96,7 +100,8 @@ export function resolveGlassControlStyle(
       backgroundColor: appearance
         ? hexWithAlpha(hex, Math.max(alpha, syrupAlpha * 0.5))
         : hexWithAlpha(hex, alpha),
-      boxShadow: rimShadow,
+      boxShadow: `${rimShadow}, inset 0 0 calc(var(--md3e-warp-edge, 0) * 12px) ` +
+        `${appearance?.bleed ?? 'rgba(255,255,255,0.18)'}`,
     } as StyleWithVars;
   };
 

@@ -11,6 +11,7 @@
  *  6. 跨引擎检测（Chromium 原生 backdrop-filter: url(#id)；Safari/Firefox 回落到
  *     BackdropContext 副本折射，保证任何内核都有真实边缘折射）。
  */
+import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim';
@@ -821,4 +822,106 @@ export function glassSurfaceStyle(
   }
 
   return { host, layer: { rest, active }, filterId };
+}
+
+/* ---------------------------------------------------------------------------
+ * ⑨ P2 速度形变桥（等价翻译自 drop-in/glass/motionWarp.ts，不跨目录引包）
+ * ------------------------------------------------------------------------- */
+/**
+ * 只读复用 A 层 ../aosp/spring 的 M3_SPRING_EXPRESSIVE_FAST / stepSpring；
+ * 拖拽速度矢量 → squash / stretch / skew 与边缘增厚，rAF **只写 CSS 变量**
+ * 到本体元素，绝不 setState、绝不写 filter scale（避免与弹簧槽位脉冲抢写），
+ * 收敛即停 rAF 并清空变量。变量名与 drop-in 侧完全同构：--md3e-warp-*。
+ * 【C 层】限幅系数均为 Web 层自定值，不冒充 Apple 官方规格；官方只有
+ * "gel-like flexibility" 的定性描述，无方向/速度常量。
+ * 【D 层】Web 光学材质增强，不是 AOSP 17 真值。
+ */
+const WARP_BRIDGE_LIMITS = Object.freeze({
+  speedRef: 1.6, stretch: 0.16, skewDeg: 4, edge: 0.25,
+});
+
+interface WarpItem {
+  s: { value: number; velocity: number; target: number };
+  raf: number; last: number; pressed: boolean;
+  px: number; py: number; pt: number; vx: number; vy: number;
+}
+
+export interface MotionWarpBridge {
+  sample(el: HTMLElement, x: number, y: number, t: number): void;
+  settle(el: HTMLElement): void;
+  destroy(): void;
+}
+
+export function createMotionWarpBridge(): MotionWarpBridge {
+  const items = new Map<HTMLElement, WarpItem>();
+  const vars = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew', '--md3e-warp-edge'];
+  const clear = (el: HTMLElement) => vars.forEach((v) => el.style.removeProperty(v));
+
+  const stop = (el: HTMLElement, it: WarpItem) => {
+    it.pressed = false;
+    if (it.raf) cancelAnimationFrame(it.raf);
+    it.raf = 0; it.last = 0;
+    it.s.value = 1; it.s.velocity = 0; it.s.target = 1;
+    clear(el);
+  };
+
+  const loop = (el: HTMLElement, it: WarpItem, now: number) => {
+    const dt = it.last ? (now - it.last) / 1000 : 1 / 60;
+    it.last = now;
+    const running = stepSpring(it.s, dt, M3_SPRING_EXPRESSIVE_FAST);
+    const k = it.s.value - 1;
+    const speed = Math.min(1, Math.hypot(it.vx, it.vy) / WARP_BRIDGE_LIMITS.speedRef);
+    const dir = speed > 0.001 ? (Math.abs(it.vx) >= Math.abs(it.vy) ? 0 : 1) : -1;
+    const sx = dir === 0 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5
+      : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
+    const sy = dir === 1 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5
+      : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
+    const skew = k * WARP_BRIDGE_LIMITS.skewDeg * (it.vx >= 0 ? 1 : -1);
+    const edge = Math.min(WARP_BRIDGE_LIMITS.edge,
+      Math.abs(k) * speed * WARP_BRIDGE_LIMITS.edge * 4);
+    // 命令式：只写 CSS 变量，一个字节都不进 React / filter 树
+    el.style.setProperty(vars[0], sx.toFixed(4));
+    el.style.setProperty(vars[1], sy.toFixed(4));
+    el.style.setProperty(vars[2], skew.toFixed(3) + 'deg');
+    el.style.setProperty(vars[3], edge.toFixed(3));
+    const done = !running && !it.pressed && Math.abs(it.s.value - 1) < 0.001;
+    if (done) { it.raf = 0; it.last = 0; clear(el); return; }
+    it.raf = requestAnimationFrame((t) => loop(el, it, t));
+  };
+  const kick = (el: HTMLElement, it: WarpItem) => {
+    if (!it.raf) { it.last = 0; it.raf = requestAnimationFrame((t) => loop(el, it, t)); }
+  };
+
+  return {
+    sample(el, x, y, t) {
+      if (prefersReducedMotion()) return;
+      let it = items.get(el);
+      if (!it) {
+        it = { s: { value: 1, velocity: 0, target: 1 }, raf: 0, last: 0,
+          pressed: false, px: 0, py: 0, pt: 0, vx: 0, vy: 0 };
+        items.set(el, it);
+      }
+      if (it.pt) {
+        const dt = Math.max(1, t - it.pt);
+        it.vx = (x - it.px) / dt;
+        it.vy = (y - it.py) / dt;
+        it.s.target = 1 + Math.min(0.12,
+          Math.hypot(it.vx, it.vy) / WARP_BRIDGE_LIMITS.speedRef * 0.12);
+      }
+      it.px = x; it.py = y; it.pt = t;
+      it.pressed = true;
+      kick(el, it);
+    },
+    settle(el) {
+      const it = items.get(el);
+      if (!it) return;
+      it.pressed = false; it.pt = 0; it.vx = 0; it.vy = 0; it.s.target = 1;
+      if (it.raf) return;           // 循环自行收敛并清空变量
+      clear(el);
+    },
+    destroy() {
+      for (const [el, it] of items) stop(el, it);
+      items.clear();
+    },
+  };
 }

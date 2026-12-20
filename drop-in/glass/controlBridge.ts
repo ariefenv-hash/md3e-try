@@ -34,6 +34,15 @@ export const CONTROL_GLASS_ACTIVE_VAR = '--md3e-control-glass-active';
 export const CONTROL_LENS_CAP = 3;
 export const CONTROL_FIELD_ATTR = 'data-md3e-control-glass-field';
 
+/** P2 新增契约（与统一实验室侧逐项同构，由 verify-fusion 断言一致） */
+export const CONTROL_SILENCE_MS = 80;
+export const CONTROL_ENGINE_DOM = 'dom';
+export const CONTROL_ENGINE_REFRACT = 'refract';
+export const CONTROL_ENGINE_COPY = 'copy-refract';
+export const CONTROL_QUALITY_FULL = 'full';
+export const CONTROL_QUALITY_FROSTED = 'frosted';
+export const CONTROL_WARP_PREFIX = '--md3e-warp-';
+
 /** 静止零滤镜、交互由桥命令式注入同一 filterId 的样式标记 */
 export function controlGlassVars(): Record<string, string> {
   return {
@@ -64,5 +73,10 @@ export function controlGlassContract() {
     colorSource: 'resolveDessertAppearance → M3ThemeTokens / HCT',
     motion: 'command-style CSS vars, no setState',
     evidence: 'D 层 Web 光学材质增强',
+    // P2
+    silenceMs: CONTROL_SILENCE_MS,
+    engines: [CONTROL_ENGINE_DOM, CONTROL_ENGINE_REFRACT, CONTROL_ENGINE_COPY],
+    qualities: [CONTROL_QUALITY_FULL, CONTROL_QUALITY_FROSTED],
+    warpPrefix: CONTROL_WARP_PREFIX,
   };
 }

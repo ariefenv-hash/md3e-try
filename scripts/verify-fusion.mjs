@@ -29,6 +29,12 @@ const dpIdx = read('drop-in/glass/index.ts');
 const dpDessert = read('drop-in/glass/dessertTheme.ts');
 const dpKernel = read('drop-in/glass/liquidGlassKernel.ts');
 const runtime = read('scripts/verify-fusion-runtime.cjs');
+const fieldMath = read('drop-in/glass/containerField.ts');
+const fieldScope = read('drop-in/glass/GlassFieldScope.tsx');
+const dpSpring = read('drop-in/glass/opticsSpring.ts');
+const ulSpring = read(UL + 'src/glass/opticsSpring.ts');
+const dpWarp = read('drop-in/glass/motionWarp.ts');
+const ulKernel = read(UL + 'src/glass/liquidGlassKernel.ts');
 const deployedJs = read(UL + 'assets/index-merged.js');
 const deployedCss = read(UL + 'assets/index-merged.css');
 
@@ -73,6 +79,14 @@ ok(/controlGlassContract/.test(dpBridge) && /evidence: 'D 层 Web 光学材质�
   '契约快照含 D 层诚实标注');
 ok(/D 层 Web 光学材质增强/.test(bridge) && /不是 AOSP 17 真值/.test(bridge), '统一实验室桥 D 层标注');
 ok(/verify-fusion/.test(bridge), '桥注释指向总闸门（契约唯一可查）');
+// P2 两侧新增契约逐项一致
+for (const c of ['CONTROL_SILENCE_MS', 'CONTROL_ENGINE_DOM', 'CONTROL_ENGINE_REFRACT',
+  'CONTROL_ENGINE_COPY', 'CONTROL_QUALITY_FULL', 'CONTROL_QUALITY_FROSTED', 'CONTROL_WARP_PREFIX']) {
+  const a = bridge.match(new RegExp(`export const ${c} = ([^;]+);`));
+  const b = dpBridge.match(new RegExp(`export const ${c} = ([^;]+);`));
+  ok(Boolean(a && b) && a[1].trim() === b[1].trim(), 'P2 两侧契约一致：' + c,
+    a?.[1] + ' vs ' + b?.[1]);
+}
 
 // ④ 零渐变（源码 + 已部署产物）
 const grad = /linear-gradient|radial-gradient|conic-gradient/;
@@ -104,16 +118,18 @@ ok(/hexWithAlpha/.test(styles), '半透明糖浆由原取色方案 hex 派生');
 ok((bridge.match(/bakeDisplacementMap\(/g) || []).length === 1 &&
    (bridge.match(/ensureGlassFilter\(/g) || []).length === 1,
   '桥按尺寸惰性取共享位图与树（各恰好 1 处调用，无全屏烘焙）');
-ok(/filterIds\.current/.test(bridge) && /同尺寸本体共享/.test(bridge), '同尺寸本体共享同一张位移图');
+ok(/entries\.current/.test(bridge) && /同尺寸本体共用/.test(bridge), '同尺寸本体共享同一张位移图');
 ok(!/host\.getBoundingClientRect|inset: 0/.test(bridge), '桥不烘焙全屏位图、不渲染全屏滤镜层');
 ok(/setGlassPerfPolicy\(\{ activeLensCap: CONTROL_LENS_CAP \}\)/.test(bridge), '模块求值期收敛 GlassSurface 静止预算');
 ok(/activeControlLenses\.add\(token\)/.test(bridge) && /activeControlLenses\.delete\(key\)/.test(bridge),
   '活跃成员走独立 cap 的借还（不与 GlassSurface 抢名额）');
 ok(/IntersectionObserver/.test(bridge) && /rootMargin: '120px'/.test(bridge), '视口裁剪释放 lens');
 ok(/MutationObserver/.test(bridge), '新增本体自动纳入视口观察');
-ok(/setProperty\(\s*CONTROL_GLASS_ACTIVE_VAR/.test(bridge) && /removeProperty\(CONTROL_GLASS_ACTIVE_VAR/.test(bridge),
-  '命令式只写 CSS 变量');
-ok(!/setState\(/.test(clean(bridge).replace(/setSharedFilterId|setActiveCount/g, '')), '每帧不 setState');
+ok(/setProperty\('backdrop-filter'/.test(bridge) && /removeProperty\('backdrop-filter'/.test(bridge),
+  '命令式直接写 backdrop-filter 属性（杜绝变量继承污染）');
+ok(!/setState\(/.test(clean(bridge).replace(/setLastFilterId|setActiveCount|setQuality/g, '')), '每帧不 setState');
+ok(/markQuality/.test(bridge) && /if \(qualityRef\.current === q\) return/.test(bridge),
+  '画质档位只在变化时 setState（高频 hover 不触发重渲）');
 ok(/MutationObserver/.test(bridge) && /IntersectionObserver/.test(bridge), '新增本体纳入观察 + 离屏释放');
 ok(/lastFilterId/.test(bridge) && /data-md3e-control-glass-shared-filter/.test(bridge), '共享 filterId 可观测');
 ok(!/backdropFilter/.test(clean(bridge).replace(/CONTROL_GLASS_ACTIVE_VAR/g, '')),
@@ -154,6 +170,64 @@ ok(/仅 palette|未接 2026/.test(dpDessert + plan + glassLab), 'cmf 仅 palette
 ok(/cacheKey/.test(dessert) && /theme\.variant/.test(dessert), '缓存键含色彩/明暗因子');
 ok(/CONTRAST_FLOOR|contrastRatioHex/.test(dessert), '对比度护栏真源在外观解析');
 
+
+// ⑪ P2 · 按压弹性（独立槽位 / 只读 A 层弹簧 / 无障碍）
+ok(/acquireSpringSlot\(entry\.spec, entry\.map\)/.test(bridge) && /releaseSpringSlot\(p\.slotId\)/.test(bridge),
+  'P2 按压借独立弹簧槽位、松手归还（同尺寸共享树不串味）');
+ok(/createOpticalSpring\(slotId/.test(bridge) && /spring\.press\(\)/.test(bridge) && /spring\.release\(finish\)/.test(bridge),
+  'P2 弹簧 press/release 驱动 scale 脉冲并自然回弹');
+ok(/if \(!prefersReducedMotion\(\)\) spring\.press\(\)/.test(bridge), 'P2 reduced-motion 跳过脉冲');
+ok(/M3_SPRING_EXPRESSIVE_FAST/.test(ulSpring) && /M3_SPRING_EXPRESSIVE_FAST/.test(dpSpring),
+  'P2 弹簧只读复用 A 层 aosp/spring（两侧同构）');
+ok(/OPTICAL_PRESS_FACTOR = 1\.28/.test(ulSpring), 'P2 +28% 脉冲为原包常量，不冒充官方数值');
+ok(/setTimeout\(finish, 720\)/.test(bridge), 'P2 回弹 720ms 兜底与 GlassSurface 同规格');
+ok(/data-md3e-control-glass-spring/.test(bridge), 'P2 弹簧槽位占用可观测');
+
+// ⑫ P2 · 速度形变（只写变量，不与弹簧抢写 filter scale）
+ok(/createMotionWarpBridge/.test(ulKernel) && /export function createMotionWarpBridge/.test(ulKernel),
+  'P2 速度形变桥等价翻译进统一实验室内核（不跨目录引包）');
+ok(/M3_SPRING_EXPRESSIVE_FAST, stepSpring/.test(ulKernel), 'P2 形变只读复用 A 层弹簧');
+for (const v of ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew', '--md3e-warp-edge'])
+  ok(ulKernel.includes(v) && dpWarp.includes(v), 'P2 两侧形变变量同构：' + v);
+ok(/clear\(el\)/.test(ulKernel) && /收敛即停|done/.test(ulKernel), 'P2 形变收敛即停 rAF 并清空变量');
+ok(!/setFilterScale/.test(ulKernel.slice(ulKernel.indexOf('createMotionWarpBridge'))),
+  'P2 形变不写 filter scale（不与弹簧脉冲重复建模）');
+ok(/--md3e-warp-edge/.test(styles) && /calc\(var\(--md3e-warp-edge, 0\)/.test(styles),
+  'P2 edge 由 inset 糖霜高光边消费（边缘折射增厚视觉等价）');
+ok(/warp\(el, e\.clientX, e\.clientY, e\.timeStamp\)/.test(bridge) && /settleWarp/.test(bridge),
+  'P2 拖拽坐标采样与松手收敛接线完整');
+ok(/prefersReducedMotion\(\)/.test(ulKernel), 'P2 减弱动态时形变整层 no-op');
+
+// ⑬ P2 · 三模式分流 / 预算 / 静默期 / 降档
+ok(/supportsBackdropRefraction/.test(bridge) && /CONTROL_ENGINE_REFRACT/.test(bridge),
+  'P2 引擎分流由内核能力探测决定');
+ok(/data-md3e-control-glass-engine/.test(bridge) && /data-md3e-control-glass-quality/.test(bridge),
+  'P2 引擎与画质档位可观测');
+ok(/CONTROL_SILENCE_MS/.test(bridge) && /now - silenceRef\.current < CONTROL_SILENCE_MS/.test(bridge),
+  'P2 80ms 静默期生效');
+ok(/activeControlLenses\.size >= CONTROL_LENS_CAP \|\| throttled/.test(bridge),
+  'P2 超预算/高频切换降档 frosted，不抛错不超 cap');
+ok(/markQuality\(CONTROL_QUALITY_FROSTED\)/.test(bridge), 'P2 frosted = 纯色+inset+小 blur 降级');
+ok(!/backdropNode/.test(bridge), 'P2 副本折射仍由既有 GlassSurface 负责');
+
+// ⑭ P2 · G1 官方特色逐项「文件 + 断言编号」映射（不重复实现第二条场管线）
+const featureMap = [
+  ['容器级合并', fieldScope, 'GlassFieldScope', /ensureContainerFilter|rebindGlassFilter/],
+  ['颈部融合 smin', fieldMath, 'containerField.ts', /export function smin|mergedSdf/],
+  ['union 语义', fieldMath, 'containerField.ts', /fieldBlendK|field\.union/],
+  ['spacing 反应范围', fieldScope, 'GlassFieldScope', /data-md3e-glass-field-spacing|\(spacing \* 2\)/],
+  ['成员增删 morph', fieldScope, 'GlassFieldScope', /syncMembers|registerMember|unregisterMember/],
+  ['抬升/按压弹性', bridge, 'controlBridge.tsx', /createOpticalSpring|acquireSpringSlot/],
+  ['速度形变', ulKernel, 'liquidGlassKernel.ts', /createMotionWarpBridge/],
+  ['跨引擎折射', bridge, 'controlBridge.tsx', /supportsBackdropRefraction|CONTROL_ENGINE_COPY/],
+  ['静止零成本', bridge, 'controlBridge.tsx', /静止态不渲染任何全屏滤镜层/],
+];
+for (const [name, src, file, re] of featureMap)
+  ok(re.test(src), 'G1 特色有落点：' + name, file);
+ok(/data-md3e-glass-field-k/.test(fieldScope), 'G1 k=2×spacing 旋钮可观测');
+ok(/FIELD_MEMBER_CAP = 8/.test(fieldMath), 'G1 融合成员上限与活动透镜分开计数');
+ok(plan.includes('## 8. 诚实留口') && glassLab.includes('# 13.'), 'G1/G3 证据分层与执行记录齐备');
+
 // ⑩ 运行时验证脚本与阶段记录
 ok(existsSync(join(ROOT, 'scripts/verify-fusion-runtime.cjs')), 'P1 运行时验证脚本存在');
 for (const s of ['shared-filter', 'active-lens', 'zero-gradient', 'frame', 'geometry'])
@@ -166,4 +240,4 @@ if (errs.length) {
   errs.forEach((e) => console.error('     - ' + e));
   process.exit(1);
 }
-console.log(`  ✅ 融合总闸门 · ${pass} 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / 静止零 url 折射`);
+console.log(`  ✅ 融合总闸门 · ${pass} 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / P2 官方特色 9 项有落点`);

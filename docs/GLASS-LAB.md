@@ -604,3 +604,98 @@ LiquidGlassScope.tsx}` 与 `drop-in/glass/controlBridge.ts`（+ `index.ts` 一�
   与 drop-in 侧「零降采样、PNG 头严格 CSS × DPR」口径不同，不混写为同一结论。
 - 26 同屏首次提交长任务来自原组件 React 求值，非桥烘焙；真机触控手感、
   折叠屏与多指并发仍需人工把关。
+
+---
+
+# 14. P2 执行记录：官方特色补齐 + 折射开销再收敛（2026-12-20）
+
+基线 `glass-lab @ c87f3ba`（P0+P1），`main 6fd488c` 未动。按 `docs/FUSION-PLAN.md`
+§3 的 P2 表落地，全部增量在 `scripts/unified-lab/src/glass/` 与
+`drop-in/glass/controlBridge.ts`（契约层），43 文件继续 0 差异。
+
+## 14.1 按压力学（独立槽位，杜绝同尺寸共享树串味）
+
+`pointerdown` → `acquireSpringSlot(entry.spec, entry.map)` 借独立槽位（复用
+P1 已烘焙的同尺寸位图，**零重复烘焙**）→ `createOpticalSpring(slotId).press()`
+用 `M3_SPRING_EXPRESSIVE_FAST`（k=800, ζ=0.6）把 `feDisplacementMap.scale`
+弹向 **+28%**（原包 `OPTICAL_PRESS_FACTOR=1.28`，属 C 层常量，不是 Apple 数值）；
+松手 `release(finish)` 自然回弹后 `releaseSpringSlot` 归还，720ms 兜底与
+`GlassSurface` 同规格。槽位池 `SPRING_SLOT_CAP=4` 与桥 `cap=3` **分开计数**。
+`prefers-reduced-motion` 跳过脉冲。
+
+实测：3 个并发按压拿到 `md3e-glass-spring-1/2/3` 三个不同槽位，scale 由
+基准 ~19.2 升到 22.47~24.58（弹簧采样瞬时值），松手 `spring=0`、本体滤镜
+残留 0、槽位 scale 复位。
+
+## 14.2 速度形变（只写变量，不与弹簧抢写 scale）
+
+`createMotionWarpBridge()` 等价翻译进统一实验室内核（不跨目录引包，只读
+`../aosp/spring`），拖拽坐标 → `--md3e-warp-sx/sy/skew/edge` 四个变量，
+rAF 只写变量、收敛即停并清空；`--md3e-warp-edge` 由 `glassControlStyles`
+的 `calc(var(--md3e-warp-edge,0) * 16px)` inset 糖霜边扩散消费，形成
+「边缘折射增厚」的视觉等价。**不写 filter scale**，避免与 §14.1 脉冲重复建模。
+这是规划 §11.4 留口 3 的处理：接的是 inset 高光边通道，不是 scale 通道。
+
+实测：拖拽期 4 个变量全部写入，松手 900ms 后全部清空；`reduced-motion`
+上下文 `motion=reduced` 且形变整层 no-op。
+
+## 14.3 三模式分流 / 预算 / 静默期 / 降档
+
+- `supportsBackdropRefraction`（内核能力探测）决定 `engine=refract` /
+  `copy-refract`；Safari/Firefox 副本折射仍由既有 `GlassSurface` 负责，
+  桥不复制背景节点、不造第二条管线。
+- `CONTROL_SILENCE_MS=80` 静默期 + `cap=3`；超预算或高频切换降档
+  `frosted`（纯色 + inset + 小 blur），不抛错不超 cap。
+- `data-md3e-control-glass-engine / -quality / -silence / -spring` 全可观测。
+- **画质档位只在真正变化时 setState**（`markQuality` 门控），避免高频 hover
+  触发 React 重渲 —— 这是 P1 静默期分支实测退化后补的性能修复。
+
+## 14.4 继承污染收紧（P1 的一处真实缺陷）
+
+P1 桥写 CSS 自定义属性 `--md3e-control-glass-active` 到本体，但自定义属性
+**会继承**：父级 HEADER 激活后，其后代带标记本体也被动拿到 `url(#…)`，
+出现「cap=1 却有 2 个滤镜执行」的偏差。P2 改为**命令式直接写
+`backdrop-filter` 属性**，清除时 `removeProperty` 回落到内联
+`var(--md3e-control-glass-active, 静止小 blur)` 基线。运行时断言
+`bound === active` 已锁死此契约。
+
+## 14.5 G1 九项特色落点（文件 + 断言编号）
+
+| 特色 | 落点 | 断言 |
+| --- | --- | --- |
+| 容器级合并 / 颈部 smin / union / spacing / morph | `drop-in/glass/GlassFieldScope.tsx`、`containerField.ts` | 总闸门 ⑭ + Step4 运行时 43/0 |
+| 抬升按压弹性 / 速度形变 / 跨引擎 / 静止零成本 | `controlBridge.tsx`、`liquidGlassKernel.ts` | 总闸门 ⑪⑫⑬ + P2 运行时 H/I/J |
+| `k=2×spacing`、成员上限 8 | `GlassFieldScope` / `containerField` | 总闸门 ⑭ |
+
+**明确不做**：吸附/引力状态机、邻居吸引弹簧、手绘贝塞尔颈部、CSS 渐变、
+默认色散、私有 API。
+
+## 14.6 验证数字
+
+| 项 | 结果 |
+| --- | --- |
+| 融合总闸门 | **127/127**（P1 83 + P2 44） |
+| 分支闸门 / `drop-in/verify` | 121 / 55 文件 213 import 40 导出 |
+| P1+P2 运行时 | **44/0**（连续三次复跑全绿） |
+| Step2 / Step3 / Step4 回归 | 234/0 · 48/0 · 43/0 |
+| 帧（headless 软合成） | 静止 `16.7ms`；交互期 `p50 50~66.7 / p95 83.3~116.7` |
+| `<filter>` | 静止 16 棵按档位共享；槽位池 ≤4，压测 ≤32 |
+| 几何 | matte vs dessert delta **0px** |
+
+`tsc --noEmit --strict --noImplicitAny false` 0 错。**既有债如实登记**：
+`drop-in/aosp/materialShapes.ts:511` 在 `--strict` 下有 1 个 `TS7022`
+（`pts` 隐式 any 自引用），属 43 哈希锁内 A 层文件，本轮不可改；
+P2 内核 import `../aosp/spring` 后该链才进入 tsc program，故不是本轮引入。
+
+## 14.7 回退点
+
+`scripts/unified-lab/src/glass/{controlBridge.tsx,glassControlStyles.ts,
+liquidGlassKernel.ts}` + `drop-in/glass/controlBridge.ts` + 两个闸门脚本成对
+还原到 `c87f3ba` 即回退；`build.cjs --rebuild` 逐字节重建线上 JS。
+
+## 14.8 留口
+
+`webkit`/`firefox` 内核仍未安装，跨引擎仅 Chromium 强制分支模拟；
+真机 GPU 帧率、iOS Safari / Android Chrome 触控弹簧手感、折叠屏、
+DPR=3 大面板主观卡顿、26 同屏首次提交长任务（来自原组件 React 求值）
+仍待人工把关；原包 11 处装饰渐变按顶替基线保留，玻璃层零渐变。
