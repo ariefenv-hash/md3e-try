@@ -64,6 +64,12 @@ const redlines = [
     return /const deactivateIfIdle =/.test(cb) && /const isInteracting =/.test(cb)
       && /onPointerUpCapture=\{[\s\S]{0,400}?deactivateIfIdle\(el\)/.test(cb);
   }],
+  ['§39 光学舞台静止常驻真实 url(#) 折射（透镜 / 底板）', () => {
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassSurface.tsx'), 'utf8');
+    return /restingFilterId\?: string/.test(k) && /rest\.backdropFilter/.test(k)
+      && /const restingFilterId =/.test(g) && /data-md3e-glass-resting-refraction/.test(g);
+  }],
 ];
 
 (async () => {

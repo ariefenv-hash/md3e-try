@@ -164,6 +164,8 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
 
     const [ready, setReady] = useState(false);
     const [active, setActive] = useState(false);
+    /** §39：常驻折射只在视口内挂，离屏自动释放，守住静止态性能预算 */
+    const [inViewport, setInViewport] = useState(true);
     const [slotId, setSlotId] = useState('');
     const [bakedMap, setBakedMap] = useState<BakedMap | null>(null);
     const [copyBox, setCopyBox] = useState<{ x: number; y: number; w: number; h: number } | null>(
@@ -207,8 +209,10 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
           spec.refraction * (spec.refractionScale ?? 1),
         );
         setReady(true);
-        // P3 根因修复：always 只预烘焙位移图，不在静止态持续挂 url(#...) 占据名额；
-        // 真实边缘折射统一由 pointer enter / down 交互路径触发（受 activeLensCap=3 约束）。
+        // §39：always 预烘焙位移图后，静止态即挂真实 url(#) 常驻边缘折射，
+        // 但共用同一 filterId、不新增 filter def、不占 acquireLens 交互名额，
+        // 且由 IntersectionObserver 做视口裁剪（离屏释放）。
+        // pointer enter / down 仍负责更强的弹簧脉冲折射（受 activeLensCap=3 约束）。
       };
 
       // 预热首帧（只烘焙位移图，不激活静止滤镜）
@@ -260,8 +264,10 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       const io = new IntersectionObserver(
         ([entry]) => {
           if (entry.isIntersecting) {
-            // 静止重入视口不自动激活折射，由交互路径按需申请
+            // §39：重入视口恢复常驻折射（仍不占交互名额）
+            setInViewport(true);
           } else {
+            setInViewport(false);
             springRef.current?.stop();
             if (slotIdRef.current) {
               releaseSpringSlot(slotIdRef.current);
@@ -363,11 +369,17 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
 
     const currentFilterId = slotId || filterRef.current;
     const isRefracting = mode !== 'matte' && refraction !== 'never' && active && Boolean(currentFilterId);
+    /** §39：仅光学舞台 always 面在静止态常驻真实 url(#) 边缘折射 */
+    const restingFilterId =
+      refraction === 'always' && ready && inViewport && !isRefracting && !isNested
+        ? filterRef.current
+        : '';
     const surfaceStyle = glassSurfaceStyle(
       spec,
       currentFilterId,
       look,
       bakedMap?.effectiveRadius ?? spec.radius,
+      restingFilterId,
     );
 
     const blurPx = (spec.frost * 5 * (look.frost ?? 1)).toFixed(2);
@@ -471,6 +483,7 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
           <div
             aria-hidden="true"
             data-md3e-glass-layer={isRefracting ? 'refracting' : 'resting'}
+            data-md3e-glass-resting-refraction={restingFilterId ? '1' : undefined}
             style={{
               ...surfaceStyle.layer.rest,
               ...(surfaceTint && mode === 'liquid' ? { backgroundColor: surfaceTint } : {}),

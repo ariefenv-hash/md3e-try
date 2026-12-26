@@ -139,6 +139,20 @@ function parseRgb(s) {
       cap: f?.getAttribute('data-md3e-control-glass-cap'),
       mode: f?.getAttribute('data-md3e-control-glass-mode'),
       nav: [...document.querySelectorAll('header a')].map((e) => e.getAttribute('href')),
+      /* §39 纯加载（零模拟）：可拖拽透镜与底板卡片必须自带 url(#) 折射 */
+      restingRefraction: document.querySelectorAll('[data-md3e-glass-resting-refraction="1"]').length,
+      lensRefraction: (() => {
+        const h = [...document.querySelectorAll('[data-md3e-glass-tier="control"]')]
+          .find((e) => (e.innerText || '').includes('Optical Lens'));
+        const l = h?.querySelector('[data-md3e-glass-layer]');
+        return Boolean(l && getComputedStyle(l).backdropFilter.includes('url('));
+      })(),
+      cardRefraction: (() => {
+        const h = [...document.querySelectorAll('[data-md3e-glass-tier="card"]')]
+          .find((e) => (e.innerText || '').includes('Expressive 交互控件矩阵'));
+        const l = h?.querySelector('[data-md3e-glass-layer]');
+        return Boolean(l && getComputedStyle(l).backdropFilter.includes('url('));
+      })(),
     };
   });
   T(base.title === 'MD3e × Liquid Glass Lab' && base.text > 5000, '③ 子路径页面完整渲染',
@@ -146,8 +160,12 @@ function parseRgb(s) {
   T(base.sections.length === 7 && ['stage', 'materials', 'components', 'lab', 'curves',
     'material-shapes', 'architecture'].every((s) => base.sections.includes(s)),
   '③ 7 个 section 齐备', base.sections.join(','));
-  T(base.url <= 3 && base.filters <= 16, '③ 静止态零 url(#) 折射泛滥 / filter 树按档共享',
-    `url=${base.url} filters=${base.filters}`);
+  T(base.url <= 8 && base.restingRefraction <= 6 && base.filters <= 16,
+    '③ 常驻折射限定光学舞台 always 面、不泛滥；filter 树按档共享不新增 def',
+    `url=${base.url} resting=${base.restingRefraction} filters=${base.filters}`);
+  T(base.lensRefraction && base.cardRefraction,
+    '③ §39 纯加载（零模拟）：可拖拽透镜与底板卡片自带 url(#) 边缘折射',
+    `lens=${base.lensRefraction} card=${base.cardRefraction}`);
   T(base.cap === '3', '③ activeLensCap = 3 契约保持', base.cap);
   T(base.nav.includes('#stage') && base.nav.includes('#materials') &&
     base.nav.includes('#components') && base.nav.includes('#architecture'),

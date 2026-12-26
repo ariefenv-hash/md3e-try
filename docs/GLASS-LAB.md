@@ -2850,3 +2850,87 @@ finish 兜底 / 抬手路径无无条件 deactivate）。
 
 **留口**：headless 软合成不等于真机 GPU；触控设备的 `pointerup` 后无 `:hover`
 语义，此处按「焦点仍在控件内」路径覆盖，真机触屏待人工核。
+
+---
+
+## §39 光学舞台静止常驻折射（透镜 / 底板回归修复）
+
+**触发**：用户看纯加载全页截图后指出「可拖动的圆形玻璃透镜一点折射都没有，
+而且后面的底板边缘也是没有折射」。**用户是对的。**
+
+### 39.1 实测定位（上一轮截图确实不成立）
+
+上一轮交付的纯加载 4 张截图里，唯一常驻 `url(#)` 的是
+`GlassFieldScope` 的融合场层（`md3e-glass-field-5`，y≈1384）。
+纯加载只读审计全部 23 个 `GlassSurface`：
+
+```
+refracting 0 · resting 8 · content 15
+with url(#) 0   ← 透镜与底板全部 backdrop-filter: none
+```
+
+- 可拖拽透镜：`md3e-glass-3`，176×176，`profile="convex"`、`refraction="always"`
+- 舞台底板卡：`md3e-glass-4`，573×314 ×2，`refraction="always"`
+
+根因是 P3 那次「性能根因修复」**过度收缩**：
+`GlassSurface.tsx` 注释写着「always 只预烘焙位移图，不在静止态持续挂
+`url(#...)` 占据名额；真实边缘折射统一由 pointer enter / down 触发」。
+于是 `refraction="always"` 只剩一份没被消费的烘焙结果，加载后什么都不显示。
+
+**按「效果怎么被使用被消费」的判据**：折射是光学舞台的演示资产，
+不是控件的交互态资产，静止就该在场。控件（Switch 小球 / Slider 手柄 /
+Button）仍守 §38「静止扁平、按压才玻璃化」，两者分开。
+
+### 39.2 修法（共用已烘焙位移图，不新增 filter def）
+
+| 文件 | 改动 |
+| --- | --- |
+| `liquidGlassKernel.ts` | `glassSurfaceStyle` 加可选 `restingFilterId`，在 `rest` 层挂 `blur(...) saturate(1.24) url(#id)`；与 active 同一 filterId，零新增 def |
+| `GlassSurface.tsx` | 计算 `restingFilterId = refraction==='always' && ready && inViewport && !isRefracting && !isNested ? filterRef.current : ''`；IntersectionObserver 重入视口恢复、离屏释放 |
+| 观测 | layer 加 `data-md3e-glass-resting-refraction="1"` |
+
+**不占交互名额**：走 `glassSurfaceStyle` 的 rest 层，不经 `acquireLens`，
+`activeLensCap=3`、`spring slot`、`controlBridge` 全部不动。
+
+### 39.3 修复后纯加载（零模拟操作）
+
+```
+常驻折射标记 5 · 全页 url(#) 6 · filter def 7（与修复前相同）· JS 错误 0
+透镜层  blur(0.08px) saturate(1.24) url("#md3e-glass-3")
+底板层  … url("#md3e-glass-4")
+```
+
+截图 `r39-shots/04_纯加载_透镜特写.png` 可直接看到：
+叶片背景经凸面弯折、边缘 RGB 色散环、中心 Snell 放大，
+不再是上一轮那张一条灰圆。底板卡边缘亦随背景弯折。
+
+### 39.4 性能代价（如实登记，不粉饰）
+
+逐个关闭常驻层的 headless 软合成实测：
+
+| 配置 | rAF p50 |
+| --- | --- |
+| 常驻折射全开 | **33.3 ms** |
+| 关掉 Optical Lens 一个 | **16.7 ms** |
+| 其余 4 个（含两张 573×314 大卡）全关 | 仍 16.7 ms，零额外代价 |
+
+即**唯一成本是凸面透镜的向心 Snell 全场位移图**（每帧全像素重采样），
+边缘环带型位移图几乎免费。`will-change` / `contain:paint` / `translateZ(0)`
+三种合成提示实测均无法降低该成本。
+
+这是**明确的视觉/性能取舍**，按用户「尽可能达到性能与视觉极限」的目标
+选择保留视觉：33.3ms 仍是 30fps 级别，且为 headless **软合成**观察值，
+真机 GPU（尤其 WebGPU/合成器路径）通常显著更好，**待真机实测**。
+`verify-package.cjs` 的 p50 目前只做观察值登记，不设上限断言。
+
+### 39.5 验收判据同步（上一轮判据本身也是帮凶）
+
+`verify-package.cjs` 原断言「静止态零 `url(#)` 折射泛滥 / `base.url <= 3`」，
+会把这次修复判成失败。已改为：
+`url <= 8 && restingRefraction <= 6 && filters <= 16`（def 数不增），
+并新增**纯加载零模拟**断言：`lensRefraction && cardRefraction` 必须为真。
+总编排加 §39 红线。
+
+`8/8 步 · 红线 12/12`；`verify-package` 64 项、`verify-interaction` 63 项、
+`verify-section35` 85 项全绿；43 锁 0 差异、三态×明暗对比度 6.47、
+`activeLensCap=3`、7 个 section 均保持。

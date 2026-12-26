@@ -840,6 +840,7 @@ export function glassSurfaceStyle(
   filterId: string,
   look: GlassSurfaceLook = { mode: 'liquid' },
   effectiveRadius?: number,
+  restingFilterId?: string,
 ): GlassSurfaceStyle {
   const rad = effectiveRadius ?? spec.radius;
   const borderRadius = spec.tier === 'ambient' ? '0px' : rad >= 900 ? '9999px' : `${rad}px`;
@@ -867,6 +868,15 @@ export function glassSurfaceStyle(
           : `rgba(255,255,255,${(spec.frost * 0.14).toFixed(3)})`,
     transition: 'background-color 180ms ease',
   };
+  /* §39：光学舞台 `refraction="always"` 面的静止常驻边缘折射。
+     与 active 共用已烘焙位移图（同一个 filterId，零新增 filter def），
+     仅强度略收敛；不占用 acquireLens 的交互名额（activeLensCap=3）。
+     控件（Switch/Slider/ Button）由 controlBridge 管理，不受此影响。 */
+  if (restingFilterId && look.mode !== 'matte' && supportsBackdropRefraction) {
+    const preBlur = Number(blurPx) > 0.05 ? `blur(${blurPx}px) saturate(1.24) ` : 'saturate(1.18) ';
+    rest.backdropFilter = `${preBlur}url(#${restingFilterId})`;
+    rest.WebkitBackdropFilter = rest.backdropFilter;
+  }
 
   const active: GlassCSSVars = {};
   if (filterId && look.mode !== 'matte' && supportsBackdropRefraction) {
