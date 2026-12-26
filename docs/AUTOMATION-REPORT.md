@@ -147,5 +147,5 @@ drop expressive [{"bf":"saturate(1.22) url(\"#md3e-glass-626\")","scale":"1.55",
 2. `tsc` 用 `--noImplicitAny false` 绕过 43 哈希锁内 `drop-in/aosp/materialShapes.ts:511` 的既有 TS7022 债；其余 `--strict` 项不变。
 3. 原包 11 处装饰渐变（星野 / 条纹 / 卡片 / Tailwind 工具类）按顶替基线保留；玻璃材质层零渐变。
 4. 原组件在线字体外链 404 为既有噪声，运行时脚本已路由桩化并排除计数。
-5. P5+ 静止常驻折射覆盖 93 个本体后，headless 软合成静止 p50 约 50ms、场景压测 p50 中位 100~133ms（真机 GPU 待核）；硬契约是交互名额 0 / cap≤3 / filter DOM 按尺寸共享不膨胀 / 几何 0px。
+5. P5+ 一级菜单按需挂载后，默认视图 46 个本体常驻折射 / 39 棵 filter 树（原全挂载 93 / 86）；headless 软合成静止 p50 约 50ms、场景压测 p50 中位 100~133ms（真机 GPU 待核）；硬契约是交互名额 0 / cap≤3 / filter DOM 按尺寸共享不膨胀 / 几何 0px。
 6. 统一实验室内核沿用原包位移图策略（大面板 `dispScale=0.5`、DPR≤2），与 drop-in 侧「零降采样 / PNG 头 = CSS×DPR」口径不同，不混写为同一结论。
