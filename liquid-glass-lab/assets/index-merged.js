@@ -18321,6 +18321,46 @@ void main() {
   var CONTROL_ENGINE_COPY = "copy-refract";
   var CONTROL_QUALITY_FULL = "full";
   var CONTROL_QUALITY_FROSTED = "frosted";
+  var CONTROL_GLASS_TRANSIENT_VAR = "--md3e-control-glass-transient";
+  var CONTROL_GLASS_TRANSIENT_REST = "none";
+  function isTransientControl(el2) {
+    return Boolean(el2 && el2.style.getPropertyValue(CONTROL_GLASS_TRANSIENT_VAR) === "1");
+  }
+  function toTranslucent(bg, alpha = 0.46) {
+    const m = bg.trim().match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i);
+    if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${alpha})`;
+    const h = bg.trim().match(/^#([0-9a-f]{6})$/i);
+    if (h) {
+      const v = parseInt(h[1], 16);
+      return `rgba(${v >> 16 & 255}, ${v >> 8 & 255}, ${v & 255}, ${alpha})`;
+    }
+    return null;
+  }
+  function setTransientBody(t) {
+    const src = t.style.backgroundColor || getComputedStyle(t).backgroundColor;
+    if (t.dataset.md3eTransientRestBg === void 0) t.dataset.md3eTransientRestBg = t.style.backgroundColor;
+    const translucent = toTranslucent(src);
+    if (translucent) t.style.backgroundColor = translucent;
+  }
+  function restoreTransientBody(t) {
+    if (t.dataset.md3eTransientRestBg === void 0) return;
+    const v = t.dataset.md3eTransientRestBg;
+    if (v) t.style.backgroundColor = v;
+    else t.style.removeProperty("background-color");
+    delete t.dataset.md3eTransientRestBg;
+  }
+  function transientTargets(el2) {
+    const out = [];
+    if (isTransientControl(el2)) out.push(el2);
+    let root = el2;
+    for (let i = 0; i < 2 && root; i++) root = root.parentElement;
+    const scope = root ?? el2;
+    const sel = `[style*="${CONTROL_GLASS_TRANSIENT_VAR}"]`;
+    for (const n of Array.from(scope.querySelectorAll(sel)).slice(0, 2)) {
+      if (!out.includes(n)) out.push(n);
+    }
+    return out.slice(0, 2);
+  }
   setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
   var activeControlLenses = /* @__PURE__ */ new Set();
   var tokenSeq = 0;
@@ -18449,6 +18489,7 @@ void main() {
     const activate = (0, import_react2.useCallback)(
       (el2) => {
         if (!el2 || mode === "matte" || prefersReducedTransparency()) return;
+        if (isTransientControl(el2)) return;
         el2.dataset.md3eControlGlassIntent = "1";
         const token = `cb-${el2.dataset.md3eControlToken || (el2.dataset.md3eControlToken = String(++tokenSeq))}`;
         if (activeEls.current.has(token)) return;
@@ -18532,7 +18573,13 @@ void main() {
           entry.spec.refraction * (entry.spec.refractionScale ?? 1)
         );
         if (!prefersReducedMotion()) spring.press();
-        pressed.current.set(token, { slotId, spring, el: el2 });
+        if (isTransientControl(el2)) setTransientBody(el2);
+        const extras = transientTargets(el2).filter((t) => t !== el2);
+        for (const t of extras) {
+          setLens(t, slotId);
+          setTransientBody(t);
+        }
+        pressed.current.set(token, { slotId, spring, el: el2, extras });
         syncSpringAttr();
       },
       [mode, entryFor, setLens, syncSpringAttr]
@@ -18556,10 +18603,15 @@ void main() {
           p.spring.stop();
           releaseSpringSlot(p.slotId);
           const hovered = activeEls.current.get(key);
-          if (hovered && hovered.el === el2) {
+          if (hovered && hovered.el === el2 && !isTransientControl(el2)) {
             setLens(el2, hovered.filterId);
           } else {
             clearLens(el2);
+          }
+          if (isTransientControl(p.el)) restoreTransientBody(p.el);
+          for (const t of p.extras) {
+            clearLens(t);
+            restoreTransientBody(t);
           }
         };
         p.spring.release(finish);
@@ -18751,6 +18803,7 @@ void main() {
         p.spring.stop();
         releaseSpringSlot(p.slotId);
         clearLens(p.el);
+        for (const t of p.extras) clearLens(t);
       }
       pressed.current.clear();
       stopAllTaffy();
@@ -18805,6 +18858,7 @@ void main() {
           p.spring.stop();
           releaseSpringSlot(p.slotId);
           clearLens(p.el);
+          for (const t of p.extras) clearLens(t);
         }
         pressed.current.clear();
         stopAllTaffy();
@@ -19331,14 +19385,16 @@ void main() {
       };
     };
     const lensThumb = (baseHex, opts) => {
-      if (!isGlass) return { backgroundColor: baseHex };
       const pressed = Boolean(opts?.pressed);
-      const isChecked = opts?.isChecked ?? true;
-      const body = appearance ? hexWithAlpha(baseHex, pressed ? 0.46 : isChecked ? 0.62 : 0.5) : hexWithAlpha(baseHex, pressed ? 0.42 : 0.72);
+      if (!isGlass) return { backgroundColor: baseHex, boxShadow: "none" };
+      const body = pressed ? appearance ? hexWithAlpha(baseHex, 0.46) : hexWithAlpha(baseHex, 0.42) : baseHex;
       return {
-        ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
+        [CONTROL_GLASS_ATTR]: "1",
+        [CONTROL_GLASS_TRANSIENT_VAR]: "1",
+        backdropFilter: CONTROL_GLASS_TRANSIENT_REST,
+        WebkitBackdropFilter: CONTROL_GLASS_TRANSIENT_REST,
         backgroundColor: body,
-        boxShadow: `0 2px 8px rgba(0,0,0,${pressed ? 0.28 : 0.18})`
+        boxShadow: "none"
       };
     };
     return {
