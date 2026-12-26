@@ -5,9 +5,14 @@
  * 1. 点击任意分段或按住滑块水平拖动，活跃液态玻璃透镜会：
  *    - 随指针速度做面积守恒果冻拉伸（computeVelocityWarp）；
  *    - 越过左右边界时呈现标准 Apple rubber-band 渐近阻尼；
- *    - 按住期间轻抬放大并增强边缘折射厚度与指尖跟随微光；
+ *    - 按住期间轻抬放大并增强边缘折射厚度；
  *    - 松手时按 M3_SPRING_EXPRESSIVE_FAST 弹簧回弹落位。
  * 2. 标注 `data-md3e-skip-taffy="1"` 避免与全局 ControlGlassBridge 重复缩放。
+ * 【§27 审核修正】名称里的「磁吸」指弹簧吸附落位，**不是** smin 液滴融合：
+ *    本件没有 GlassFieldScope 成员注册，也不长融合颈部；融合实验在
+ *    LiquidDropletFusionLab / FusionComponentScenarios，避免名实不符令人费解。
+ *    thumb 曾因外部 position:relative 让 top/bottom 拉伸失效、高度塌成 2px
+ *    （截图里只剩一条白线），现于内联样式显式锁定 absolute + 四边 inset。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
@@ -196,7 +201,6 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
     if (r.width < 1 || r.height < 1) return;
     const px = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
     const py = clamp(((clientY - r.top) / r.height) * 100, 0, 100);
-    thumb.setAttribute('data-md3e-press-glow', '1');
     thumb.setAttribute('data-md3e-pressed', '1');
     thumb.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
     thumb.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
@@ -324,9 +328,15 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
         <div
           ref={thumbRef}
           aria-hidden="true"
-          data-md3e-press-glow="1"
           className="pointer-events-none absolute left-1 top-1 bottom-1 z-10 rounded-full"
           style={{
+            // 内联锁定定位：外部任何 position:relative 都会让 top/bottom 拉伸失效，
+            // 使活跃透镜塌成 2px 白线（§27 审核实测），这里必须最高优先级写死。
+            position: 'absolute',
+            top: 4,
+            bottom: 4,
+            left: 4,
+            right: 'auto',
             transformOrigin: 'center',
             willChange: 'transform',
           }}
@@ -358,7 +368,8 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
               boxShadow: isHolding
                 ? `0 10px 24px ${hexWithAlpha('#000000', 0.28)}, 0 2px 6px ${hexWithAlpha(theme.primary, 0.22)}`
                 : `0 4px 12px ${hexWithAlpha('#000000', 0.16)}`,
-              border: `1px solid ${hexWithAlpha('#ffffff', theme.isDark ? 0.22 : 0.55)}`,
+              // 语义描边而非白色亮边：零伪高光（§27），色源只读 M3ThemeTokens
+              border: `1px solid ${hexWithAlpha(theme.outlineVariant, theme.isDark ? 0.34 : 0.62)}`,
               transition: 'box-shadow 180ms ease, border-color 180ms ease',
             }}
           >
@@ -401,10 +412,10 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
         style={{ color: theme.onSurfaceVariant }}
       >
         <span>
-          当前焦点：<strong style={{ color: theme.onSurface }}>{activeSeg.label}</strong> · {activeSeg.caption}
+          当前活跃透镜：<strong style={{ color: theme.onSurface }}>{activeSeg.label}</strong> · {activeSeg.caption}
         </span>
         <span className="font-mono text-[11px] tabular-nums">
-          {isHolding ? '抬升拖拽中 · 折射增强 + 速度形变' : '点击或按住滑块左右拖动体验磁吸落位'}
+          {isHolding ? '抬升拖拽中 · 折射增强 + 速度形变' : '点击或按住透镜左右拖动，松手弹簧吸附落位'}
         </span>
       </div>
     </div>

@@ -1865,3 +1865,92 @@ DPR=1 已经接近"每半秒一帧"，DPR=3 若把 dpr 乘进 `dw/dh` 会是 2,3
 按用户给定的退路「如果不可以的话就到此为止」：**本轮到此为止**，实验改动已全部回退，
 工作区干净，线上仍是 §26 验证过的零降采样版本（`glass-lab 8007bd6` /
 `gh-pages cb1ac6bf`）。上面 4 步是可交给下一轮的最小证据链，不作为既成事实。
+
+---
+
+## 27. 方案落地（奇径最小一刀）+ 三处修复与胶囊审核
+
+用户裁决：「确保方案之后开始落地」，并点名三处：滑块左右滑动时左右半边相互覆盖、
+点击部分组件时背景板折射率变化、`FluidSegmentedLensPill` 呈现效果令人费解。
+本轮不启动 §26.5 的完整 atlas 重构，只落**最小可验证的一刀**：nordify
+`HOW-IT-WORKS §3/§9` 的 "Not rebaking" + "No framework re-render per frame"，
+与 gentpan `glass.update({x})` 的"moving is cheap"同构。
+
+### 27.1 背景板折射率变化：桥调试状态命令式化
+
+真 Chrome MutationObserver 复现：点击任一控件，`ControlGlassBridge` 的
+`lastFilterId` / `activeCount` / `quality` 三个 React state 全变 → `BridgeContext.Provider`
+的 `value` 变 → **`useGlassControlStyle` 的 109 个消费者全部重渲**（含光学台与
+`GlassFieldScope` 容器）→ `rebindGlassFilter` → `setFilterScale`，表现为
+「点一下组件，背景板折射率也跟着变」。实测一次点击触发 30~104 条
+`feDisplacementMap[scale]` 突变与 `<filter>` add/rm，静止 42 棵 → 74 棵。
+
+修复：三个可观测状态移进 `debugRef`，由 `syncDebug()` 命令式写 host 的
+`data-md3e-control-glass-shared-filter / -active / -quality`；context `value`
+只保留交互期恒定的 `appearance / blurPx / mode / isDark / engine`。
+`markQuality` 保留变化门控（早退 + 命令式写），闸门/运行时全部按 data-* 断言，
+语义零变化。修复后：`activate` / `press` / `deactivate` 完全不触发 React 提交，
+点击只改 spring 槽位自己的 scale，背景板共享树不再被 rebind。
+
+### 27.2 滑块左右半边覆盖：收敛到宿主单一共享折射场
+
+复现：静止时 activeTrack / inactiveTrack 各挂一份 `--md3e-control-glass`
+常驻折射（同尺寸 132×32 共用 `md3e-glass-15`）；拖动时两半边宽度连续变化
+（191.3 / 74.7），桥按 `getBoundingClientRect()` 实时尺寸反复烘焙新位图与新树
+（`md3e-glass-484/485`），且各树 `filter region` 仍是旧尺寸 → 交界处裁切/透明，
+新 `feImage` 未栅格化那一帧滤镜失效，交替出现「左右半边互相覆盖」。
+一次拖拽 `<filter>` 42 → 49（+7 棵），与 nordify §9 "Halving the filter
+resolution gained almost nothing / Swapping images during motion breaks a frame" 同源。
+
+修复（`AospExpressiveSlider.tsx`）：`splitGlassVars` 把 bridge 变量从两个半边的
+style 里剥离，只留纯色糖浆底；bridge 变量收敛到 `role="slider"` 宿主上。
+**宿主尺寸拖动期间恒定**，共享位图与 filter region 一次烘焙、零重烘焙；
+两半边不再各自叠 backdrop，交界处不存在两张位图的竞争。
+实测：静止与拖动中 `<filter>` 均 40 棵，24 步拖拽零新增树，位图仍严格
+`CSS × DPR`（零降采样），`feImage` 不在运动中被替换。
+
+### 27.3 FluidSegmentedLensPill 审核
+
+**实现过程**：`trackRef` 轨道走桥的常驻折射契约；`thumbRef` 活跃透镜内嵌
+`GlassSurface(refraction="always")`，由 `M3_SPRING_EXPRESSIVE_FAST` 驱动
+`x/sx/sy/lift` 四路弹簧，`computeVelocityWarp` 做速度形变，`rubberband` 做越界阻尼，
+`guardSelection` 防误选，`data-md3e-skip-taffy=1` 避开全局形变桥。
+名称里的「磁吸」是**弹簧吸附落位**，组件内**没有** `GlassFieldScope` 成员注册，
+不会长 smin 融合颈部——真正的液滴融合在 `LiquidDropletFusionLab` 与
+`FusionComponentScenarios`。
+
+**显示缺陷（实测根因）**：`thumb` 的 computed `position` 被外部规则覆盖成
+`relative`，`top-1/bottom-1` 从"拉伸"退化为"偏移"，高度塌成 **2px**，
+`GlassSurface` 的 1px 白边在截图里就是那条孤零零的白线；活跃透镜完全看不见，
+四条分段文字直接铺在整条玻璃轨道上——这正是"摸不着头脑"的来源。
+
+修复：内联样式锁定 `position:absolute; top/bottom/left:4px; right:auto`
+（最高优先级），thumb 恢复 **36px**，`data-md3e-glass-state="refracting"`、
+层 `backdrop-filter = blur(0.53px) saturate(1.28) url(#md3e-glass-34)`，
+即 dessert 糖浆 + 真实折射。另把白色亮边改为 `theme.outlineVariant` 派生的
+语义描边、去掉 `data-md3e-press-glow` 指尖光标记（零伪高光），文案改为
+「当前活跃透镜」「点击或按住透镜左右拖动，松手弹簧吸附落位」，并在头注释
+写明名实边界。截图三联（静止 / 按压 / 落位）见测试输出目录。
+
+### 27.4 收敛后的连带修复：瞬态 clear drop 联动
+
+宿主收敛暴露一处旧实现的隐藏假设：`transientTargets` 固定「向上两层再向下查」
+瞬态拇指，原来命中点多是与拇指同级的 activeTrack；收敛后命中点变成
+`role=slider` 宿主，拇指是它的**子元素**，向上两层恰好跳过宿主，
+express 视图按压时 clear drop 完全不出现（总编排 17/18，`view-menu` 红 2 项）。
+改为从 `el` 自身起逐级向下、最多 3 层 / 2 个目标，命中半边、宿主、拇指本体
+都能联动。修后 `drop expressive` 拿到 `saturate(1.22) url(#…)` + `scale=1.55`，
+`verify-view-menu` 96 项全绿。
+
+### 27.5 验收与留口
+
+- 融合总闸门 254 → 262 项（3 条原判据等价更新 + 6 条 §27 新契约）；
+- `verify-glass` 122、`drop-in/verify` 55 文件 / 213 import、`tsc --strict` 0 错；
+- 43 个哈希锁 `drop-in/` 文件 0 差异；零渐变 / 零伪高光 / cap=3 / LRU 64 /
+  静止零 rAF / 按尺寸共享 / 几何 0px 口径不变；
+- 全套 18 步总编排（含 14 场景审计 / 14 压测）逐项复核。
+
+**留口**：本轮只落"not rebaking + 宿主收敛"这一刀；nine-slice 角/边 tile、
+按形状预烘焙 atlas、SDF 紧支撑稀疏化、跨引擎 `filter:` 回落仍是 §26.5 骨架，
+未启动。headless 软合成帧数值与真机 GPU、iOS Safari / Firefox 真内核、
+折叠屏与多指并发仍待人工核。原包 11 处装饰渐变按顶替基线保留，玻璃层零渐变。

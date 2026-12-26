@@ -18383,12 +18383,14 @@ void main() {
   function transientTargets(el2) {
     const out = [];
     if (isTransientControl(el2)) out.push(el2);
-    let root = el2;
-    for (let i = 0; i < 2 && root; i++) root = root.parentElement;
-    const scope = root ?? el2;
     const sel = `[style*="${CONTROL_GLASS_TRANSIENT_VAR}"]`;
-    for (const n of Array.from(scope.querySelectorAll(sel)).slice(0, 2)) {
-      if (!out.includes(n)) out.push(n);
+    let scope = el2;
+    for (let i = 0; i < 3 && scope && out.length < 2; i++) {
+      for (const n of Array.from(scope.querySelectorAll(sel))) {
+        if (!out.includes(n)) out.push(n);
+        if (out.length >= 2) break;
+      }
+      scope = scope.parentElement;
     }
     return out.slice(0, 2);
   }
@@ -18452,16 +18454,37 @@ void main() {
     const lastUsed = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
     const activateRef = (0, import_react2.useRef)(() => {
     });
-    const [lastFilterId, setLastFilterId] = (0, import_react2.useState)("");
-    const [activeCount, setActiveCount] = (0, import_react2.useState)(0);
-    const [quality, setQuality] = (0, import_react2.useState)(CONTROL_QUALITY_FULL);
+    const debugRef = (0, import_react2.useRef)({ lastFilterId: "", activeCount: 0, quality: CONTROL_QUALITY_FULL });
+    const syncDebug = (0, import_react2.useCallback)(() => {
+      const h = hostRef.current;
+      if (!h) return;
+      const d = debugRef.current;
+      h.setAttribute("data-md3e-control-glass-shared-filter", d.lastFilterId);
+      h.setAttribute("data-md3e-control-glass-active", String(d.activeCount));
+      h.setAttribute("data-md3e-control-glass-quality", d.quality);
+    }, []);
+    const setDebugFilter = (0, import_react2.useCallback)((id) => {
+      if (debugRef.current.lastFilterId === id) return;
+      debugRef.current.lastFilterId = id;
+      syncDebug();
+    }, [syncDebug]);
+    const setDebugCount = (0, import_react2.useCallback)((n) => {
+      if (debugRef.current.activeCount === n) return;
+      debugRef.current.activeCount = n;
+      syncDebug();
+    }, [syncDebug]);
+    (0, import_react2.useEffect)(() => {
+      syncDebug();
+    }, [syncDebug]);
     const engine = (0, import_react2.useMemo)(() => {
       if (mode === "matte") return CONTROL_ENGINE_DOM;
       return supportsBackdropRefraction ? CONTROL_ENGINE_REFRACT : CONTROL_ENGINE_COPY;
     }, [mode]);
     const markQuality = (0, import_react2.useCallback)((q) => {
-      setQuality((prev) => prev === q ? prev : q);
-    }, []);
+      if (debugRef.current.quality === q) return;
+      debugRef.current.quality = q;
+      syncDebug();
+    }, [syncDebug]);
     const syncSpringAttr = (0, import_react2.useCallback)(() => {
       hostRef.current?.setAttribute("data-md3e-control-glass-spring", String(pressed.current.size));
     }, []);
@@ -18669,8 +18692,8 @@ void main() {
         activeControlLenses.add(token);
         setLens(el2, entry.id);
         activeEls.current.set(token, { el: el2, filterId: entry.id });
-        setLastFilterId(entry.id);
-        setActiveCount(activeControlLenses.size);
+        setDebugFilter(entry.id);
+        setDebugCount(activeControlLenses.size);
         markQuality(CONTROL_QUALITY_FULL);
         reassertLenses();
       },
@@ -18692,7 +18715,7 @@ void main() {
         activeEls.current.delete(key);
         activeControlLenses.delete(key);
         lastUsed.current.delete(key);
-        setActiveCount(activeControlLenses.size);
+        setDebugCount(activeControlLenses.size);
         if (activeControlLenses.size === 0) markQuality(CONTROL_QUALITY_FULL);
         reassertLenses();
       },
@@ -18716,7 +18739,7 @@ void main() {
         } else {
           setLens(el2, slotId);
         }
-        setLastFilterId(slotId);
+        setDebugFilter(slotId);
         const spring = createOpticalSpring(
           slotId,
           entry.spec.refraction * (entry.spec.refractionScale ?? 1)
@@ -18996,8 +19019,8 @@ void main() {
       pressed.current.clear();
       stopAllTaffy();
       syncSpringAttr();
-      setActiveCount(0);
-      setLastFilterId("");
+      setDebugCount(0);
+      setDebugFilter("");
       markQuality(CONTROL_QUALITY_FULL);
     }, [mode, clearLens, markQuality, syncSpringAttr, stopAllTaffy]);
     (0, import_react2.useEffect)(() => {
@@ -19067,16 +19090,13 @@ void main() {
     );
     const value = (0, import_react2.useMemo)(
       () => ({
-        lastFilterId,
         appearance,
         blurPx,
         mode,
         isDark: theme?.isDark ?? false,
-        activeCount,
-        engine,
-        quality
+        engine
       }),
-      [lastFilterId, appearance, blurPx, mode, theme?.isDark, activeCount, engine, quality]
+      [appearance, blurPx, mode, theme?.isDark, engine]
     );
     const reducedMotion = typeof window !== "undefined" && prefersReducedMotion();
     return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(BridgeContext.Provider, { value, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -19084,13 +19104,10 @@ void main() {
       {
         ref: hostRef,
         ...{ [CONTROL_FIELD_ATTR]: "container" },
-        "data-md3e-control-glass-shared-filter": lastFilterId || void 0,
-        "data-md3e-control-glass-active": activeCount,
         "data-md3e-control-glass-cap": CONTROL_LENS_CAP,
         "data-md3e-control-glass-mode": mode,
         "data-md3e-control-glass-motion": reducedMotion ? "reduced" : "full",
         "data-md3e-control-glass-engine": engine,
-        "data-md3e-control-glass-quality": quality,
         "data-md3e-control-glass-silence": CONTROL_SILENCE_MS,
         "data-md3e-control-glass-spring": 0,
         style: { position: "relative", isolation: "isolate" },
@@ -20232,6 +20249,19 @@ void main() {
     const inactiveTrackBg = theme?.secondaryContainer;
     const tooltipBg = theme?.inverseSurface;
     const tooltipFg = theme?.inverseOnSurface;
+    const splitGlassVars = (style) => {
+      const solid = {};
+      const bridge = {};
+      for (const [k, v] of Object.entries(style)) {
+        if (k === "backdropFilter" || k === "WebkitBackdropFilter" || k.startsWith("--md3e-control-glass")) bridge[k] = v;
+        else solid[k] = v;
+      }
+      return { solid, bridge };
+    };
+    const activeTrackStyle = glass.isGlass ? glass.surfaceTint(activePrimary, glass.isDessert ? 0.68 : 0.56, 0.48) : { backgroundColor: activePrimary };
+    const inactiveTrackStyle = glass.isGlass ? glass.frostedTrack(inactiveTrackBg ?? (glass.isDark ? "#334155" : "#e2e8f0"), 0.28) : { backgroundColor: inactiveTrackBg };
+    const { solid: activeSolid, bridge: sliderBridge } = splitGlassVars(activeTrackStyle);
+    const { solid: inactiveSolid } = splitGlassVars(inactiveTrackStyle);
     const stopInsetPx = tokens.trackHeight * 0.5;
     const thumbCenterPx = ratio * trackWidthPx;
     const stopCenterPx = Math.max(0, trackWidthPx - stopInsetPx);
@@ -20285,7 +20315,7 @@ void main() {
           onFocus: () => setIsFocused(true),
           onBlur: () => setIsFocused(false),
           onKeyDown: handleKeyDown,
-          style: { height: `${wrapperHeight}px` },
+          style: { height: `${wrapperHeight}px`, ...sliderBridge },
           className: "relative flex items-center select-none touch-none cursor-pointer focus-visible:outline-none overflow-visible",
           children: [
             /* @__PURE__ */ (0, import_jsx_runtime5.jsx)(
@@ -20295,7 +20325,7 @@ void main() {
                 style: {
                   height: `${tokens.trackHeight}px`,
                   width: `max(0px, calc(${pct}% - ${halfGap}px))`,
-                  ...glass.isGlass ? glass.surfaceTint(activePrimary, glass.isDessert ? 0.68 : 0.56, 0.48) : { backgroundColor: activePrimary },
+                  ...activeSolid,
                   borderTopLeftRadius: `${tokens.outerRadius}px`,
                   borderBottomLeftRadius: `${tokens.outerRadius}px`,
                   borderTopRightRadius: `${tokens.innerRadius}px`,
@@ -20324,7 +20354,7 @@ void main() {
                   height: `${tokens.trackHeight}px`,
                   left: `calc(${pct}% + ${halfGap}px)`,
                   right: 0,
-                  ...glass.isGlass ? glass.frostedTrack(inactiveTrackBg ?? (glass.isDark ? "#334155" : "#e2e8f0"), 0.28) : { backgroundColor: inactiveTrackBg },
+                  ...inactiveSolid,
                   borderTopLeftRadius: `${tokens.innerRadius}px`,
                   borderBottomLeftRadius: `${tokens.innerRadius}px`,
                   borderTopRightRadius: `${tokens.outerRadius}px`,
@@ -30436,7 +30466,6 @@ void main() {
       if (r.width < 1 || r.height < 1) return;
       const px = clamp((clientX - r.left) / r.width * 100, 0, 100);
       const py = clamp((clientY - r.top) / r.height * 100, 0, 100);
-      thumb.setAttribute("data-md3e-press-glow", "1");
       thumb.setAttribute("data-md3e-pressed", "1");
       thumb.style.setProperty("--md3e-lg-x", `${px.toFixed(1)}%`);
       thumb.style.setProperty("--md3e-lg-y", `${py.toFixed(1)}%`);
@@ -30547,9 +30576,15 @@ void main() {
               {
                 ref: thumbRef,
                 "aria-hidden": "true",
-                "data-md3e-press-glow": "1",
                 className: "pointer-events-none absolute left-1 top-1 bottom-1 z-10 rounded-full",
                 style: {
+                  // 内联锁定定位：外部任何 position:relative 都会让 top/bottom 拉伸失效，
+                  // 使活跃透镜塌成 2px 白线（§27 审核实测），这里必须最高优先级写死。
+                  position: "absolute",
+                  top: 4,
+                  bottom: 4,
+                  left: 4,
+                  right: "auto",
                   transformOrigin: "center",
                   willChange: "transform"
                 },
@@ -30576,7 +30611,8 @@ void main() {
                     className: "h-full w-full",
                     style: {
                       boxShadow: isHolding ? `0 10px 24px ${hexWithAlpha("#000000", 0.28)}, 0 2px 6px ${hexWithAlpha(theme.primary, 0.22)}` : `0 4px 12px ${hexWithAlpha("#000000", 0.16)}`,
-                      border: `1px solid ${hexWithAlpha("#ffffff", theme.isDark ? 0.22 : 0.55)}`,
+                      // 语义描边而非白色亮边：零伪高光（§27），色源只读 M3ThemeTokens
+                      border: `1px solid ${hexWithAlpha(theme.outlineVariant, theme.isDark ? 0.34 : 0.62)}`,
                       transition: "box-shadow 180ms ease, border-color 180ms ease"
                     },
                     children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "h-full w-full" })
@@ -30618,12 +30654,12 @@ void main() {
           style: { color: theme.onSurfaceVariant },
           children: [
             /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { children: [
-              "\u5F53\u524D\u7126\u70B9\uFF1A",
+              "\u5F53\u524D\u6D3B\u8DC3\u900F\u955C\uFF1A",
               /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("strong", { style: { color: theme.onSurface }, children: activeSeg.label }),
               " \xB7 ",
               activeSeg.caption
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "font-mono text-[11px] tabular-nums", children: isHolding ? "\u62AC\u5347\u62D6\u62FD\u4E2D \xB7 \u6298\u5C04\u589E\u5F3A + \u901F\u5EA6\u5F62\u53D8" : "\u70B9\u51FB\u6216\u6309\u4F4F\u6ED1\u5757\u5DE6\u53F3\u62D6\u52A8\u4F53\u9A8C\u78C1\u5438\u843D\u4F4D" })
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "font-mono text-[11px] tabular-nums", children: isHolding ? "\u62AC\u5347\u62D6\u62FD\u4E2D \xB7 \u6298\u5C04\u589E\u5F3A + \u901F\u5EA6\u5F62\u53D8" : "\u70B9\u51FB\u6216\u6309\u4F4F\u900F\u955C\u5DE6\u53F3\u62D6\u52A8\uFF0C\u677E\u624B\u5F39\u7C27\u5438\u9644\u843D\u4F4D" })
           ]
         }
       )

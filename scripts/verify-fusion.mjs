@@ -211,9 +211,13 @@ ok(/MutationObserver/.test(bridge), '新增本体自动纳入视口观察');
 ok(/setProperty\('backdrop-filter'/.test(bridge) && !/style\.removeProperty\('backdrop-filter'\)/.test(bridge),
   '命令式直接写 backdrop-filter 属性（杜绝变量继承污染，释放时回写静态基线）');
 ok(!/setState\(/.test(clean(bridge).replace(/setLastFilterId|setActiveCount|setQuality/g, '')), '每帧不 setState');
-// 收编版用函数式 setState 的 prev === q ? prev : q 收敛，与旧 qualityRef 早退等价
-ok(/markQuality/.test(bridge) && /prev === q \? prev : q/.test(bridge),
-  '画质档位只在变化时 setState（高频 hover 不触发重渲）');
+// §27：可观测状态移出 React context，改命令式写 data-*（等价收敛旧 setState 变化门控）
+ok(/markQuality/.test(bridge) && /debugRef\.current\.quality === q/.test(bridge) && /syncDebug/.test(bridge),
+  '画质档位变化门控命令式化（高频 hover 零 React 重渲）');
+ok(!/useState/.test(bridge) && /lastFilterId|activeCount/.test(bridge),
+  '§27 可观测状态不进 context value，交互期不触发全站重渲');
+ok(/data-md3e-control-glass-shared-filter/.test(bridge) && /setAttribute/.test(bridge),
+  '§27 共享 filterId / active / quality 由 data-* 属性可观测（闸门语义不变）');
 ok(/MutationObserver/.test(bridge) && /IntersectionObserver/.test(bridge), '新增本体纳入观察 + 离屏释放');
 ok(/lastFilterId/.test(bridge) && /data-md3e-control-glass-shared-filter/.test(bridge), '共享 filterId 可观测');
 ok(!/backdropFilter/.test(clean(bridge).replace(/CONTROL_GLASS_ACTIVE_VAR/g, '')),
@@ -408,6 +412,26 @@ ok(/refractingRest/.test(scenarios) && /静止交互名额全归还/.test(scenar
   'P5+ 场景脚本断言静止交互名额全归还 + 常驻层受视口裁剪（可判据）');
 ok(/verify-persistent-refraction\.cjs/.test(suite), 'P5+ 折射常驻回归脚本纳入总编排');
 ok(/docs\/FUSION-PLAN\.md/.test(plan) || /融合总规划/.test(plan), '规划标题完整');
+
+// ⑫ §27 方案落地与三处修复（奇径最小一刀：not rebaking / 单一共享折射场）
+const ulPill = read(UL + 'src/components/FluidSegmentedLensPill.tsx');
+ok(/splitGlassVars/.test(ulSlider) && /sliderBridge/.test(ulSlider),
+  '§27 滑块两半边收敛到宿主单一共享折射场（nine-slice not rebaking）');
+ok(/\.\.\.activeSolid/.test(ulSlider) && /\.\.\.inactiveSolid/.test(ulSlider) &&
+  // surfaceTint 两处：activeTrackStyle 定义 + 气泡（tooltip），渲染段只剩剥离后的 solid
+  (clean(ulSlider).match(/glass\.surfaceTint\(/g) || []).length === 2 &&
+  (clean(ulSlider).match(/glass\.frostedTrack\(/g) || []).length === 1 &&
+  /style=\{\{ height: `\$\{wrapperHeight\}px`, \.\.\.sliderBridge \}\}/.test(ulSlider),
+  '§27 轨道半边只留纯色糖浆底，不重复叠 backdrop（消灭左右覆盖）');
+ok(/position: 'absolute'/.test(ulPill) && /top: 4/.test(ulPill) && /bottom: 4/.test(ulPill),
+  '§27 胶囊活跃透镜内联锁定定位（修复 2px 塌缩白线）');
+ok(/§27 审核修正/.test(ulPill) && /不是.*smin 液滴融合/.test(ulPill),
+  '§27 胶囊名实标注：「磁吸」= 弹簧落位，非 smin 融合');
+ok(!/data-md3e-press-glow/.test(ulPill) && !/hexWithAlpha\('#ffffff'/.test(ulPill),
+  '§27 胶囊零伪高光：去指尖光标记与白色亮边');
+ok(/§27/.test(glassLab), '§27 审核与落地登记入 GLASS-LAB');
+ok(/let scope: HTMLElement \| null = el;/.test(bridge) && /i < 3 && scope/.test(bridge),
+  '§27 transientTargets 从命中点向下逐级查拇指（宿主收敛后不再漏掉 clear drop）');
 
 if (errs.length) {
   console.error(`  ❌ 融合总闸门失败 ${errs.length} 项`);

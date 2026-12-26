@@ -295,6 +295,33 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
   const tooltipBg = theme?.inverseSurface;
   const tooltipFg = theme?.inverseOnSurface;
 
+  /**
+   * 【单一共享折射场 · nine-slice "not rebaking"】
+   * 原来 activeTrack / inactiveTrack 各自挂一份 `--md3e-control-glass` 常驻折射：
+   * 拖动时两半边宽度连续变化，桥按实时尺寸反复烘焙新 filter 树，且各树的
+   * filter region 与半边实际宽度不匹配，交界处就出现「左右半边互相覆盖」。
+   * 现把 bridge 变量收敛到 role=slider 宿主：宿主尺寸拖动期间恒定 → 共享位图
+   * 与 filter region 一次烘焙、零重烘焙；两半边只保留纯色糖浆底，不重复叠 backdrop。
+   * 依据：nordify/css-liquid-glass HOW-IT-WORKS §3 / §9、gentpan/liquidglass SKILL.md。
+   */
+  const splitGlassVars = (style: React.CSSProperties): { solid: React.CSSProperties; bridge: React.CSSProperties } => {
+    const solid: Record<string, unknown> = {};
+    const bridge: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(style as Record<string, unknown>)) {
+      if (k === 'backdropFilter' || k === 'WebkitBackdropFilter' || k.startsWith('--md3e-control-glass')) bridge[k] = v;
+      else solid[k] = v;
+    }
+    return { solid: solid as React.CSSProperties, bridge: bridge as React.CSSProperties };
+  };
+  const activeTrackStyle: React.CSSProperties = glass.isGlass
+    ? glass.surfaceTint(activePrimary, glass.isDessert ? 0.68 : 0.56, 0.48)
+    : { backgroundColor: activePrimary };
+  const inactiveTrackStyle: React.CSSProperties = glass.isGlass
+    ? glass.frostedTrack(inactiveTrackBg ?? (glass.isDark ? '#334155' : '#e2e8f0'), 0.28)
+    : { backgroundColor: inactiveTrackBg };
+  const { solid: activeSolid, bridge: sliderBridge } = splitGlassVars(activeTrackStyle);
+  const { solid: inactiveSolid } = splitGlassVars(inactiveTrackStyle);
+
   // BaseSlider.java: trailing 4dp stop indicator is inset by trackHeight * 0.5 from endcap
   // and hidden when the thumb gap would collide with it.
   const stopInsetPx = tokens.trackHeight * 0.5;
@@ -364,7 +391,7 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         onKeyDown={handleKeyDown}
-        style={{ height: `${wrapperHeight}px` }}
+        style={{ height: `${wrapperHeight}px`, ...sliderBridge }}
         className="relative flex items-center select-none touch-none cursor-pointer focus-visible:outline-none overflow-visible"
       >
         {/* Active Track (Left of Handle - Gap) —— 位置无过渡：BaseSlider 拖动即 invalidate，1:1 跟手 */}
@@ -373,9 +400,7 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
           style={{
             height: `${tokens.trackHeight}px`,
             width: `max(0px, calc(${pct}% - ${halfGap}px))`,
-            ...(glass.isGlass
-              ? glass.surfaceTint(activePrimary, glass.isDessert ? 0.68 : 0.56, 0.48)
-              : { backgroundColor: activePrimary }),
+            ...activeSolid,
             borderTopLeftRadius: `${tokens.outerRadius}px`,
             borderBottomLeftRadius: `${tokens.outerRadius}px`,
             borderTopRightRadius: `${tokens.innerRadius}px`,
@@ -404,9 +429,7 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
             height: `${tokens.trackHeight}px`,
             left: `calc(${pct}% + ${halfGap}px)`,
             right: 0,
-            ...(glass.isGlass
-              ? glass.frostedTrack(inactiveTrackBg ?? (glass.isDark ? '#334155' : '#e2e8f0'), 0.28)
-              : { backgroundColor: inactiveTrackBg }),
+            ...inactiveSolid,
             borderTopLeftRadius: `${tokens.innerRadius}px`,
             borderBottomLeftRadius: `${tokens.innerRadius}px`,
             borderTopRightRadius: `${tokens.outerRadius}px`,

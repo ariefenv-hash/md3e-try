@@ -20,7 +20,7 @@
  * 契约唯一可查由 scripts/verify-fusion.mjs 静态断言两侧一致。
  * 静止态不渲染任何全屏滤镜层（零 url 折射、零活跃 lens）。
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { M3ThemeTokens } from '../aosp/dynamicColor';
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringState } from '../aosp/spring';
 import {
@@ -115,12 +115,18 @@ function restoreTransientBody(t: HTMLElement): void {
 function transientTargets(el: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = [];
   if (isTransientControl(el)) out.push(el);
-  let root: HTMLElement | null = el;
-  for (let i = 0; i < 2 && root; i++) root = root.parentElement;
-  const scope = root ?? el;
   const sel = `[style*="${CONTROL_GLASS_TRANSIENT_VAR}"]`;
-  for (const n of Array.from(scope.querySelectorAll<HTMLElement>(sel)).slice(0, 2)) {
-    if (!out.includes(n)) out.push(n);
+  // 【§27】命中点收敛到 role=slider 宿主后，拇指是宿主的**子元素**；
+  // 旧实现固定「向上两层再向下查」会跳过宿主本身，把拇指整个漏掉
+  // （express 视图按压无 clear drop）。改为从 el 自身起逐级向下，最多 3 层、
+  // 2 个目标，命中半边 / 宿主 / 拇指本体都能联动。
+  let scope: HTMLElement | null = el;
+  for (let i = 0; i < 3 && scope && out.length < 2; i++) {
+    for (const n of Array.from(scope.querySelectorAll<HTMLElement>(sel))) {
+      if (!out.includes(n)) out.push(n);
+      if (out.length >= 2) break;
+    }
+    scope = scope.parentElement;
   }
   return out.slice(0, 2);
 }
@@ -165,14 +171,17 @@ interface TaffyState {
 }
 
 export interface ControlGlassBridgeValue {
-  lastFilterId: string;
   appearance: DessertAppearance | null;
   blurPx: number;
   mode: GlassMaterial;
   isDark: boolean;
-  activeCount: number;
   engine: string;
-  quality: string;
+  /** 可观测状态（lastFilterId / activeCount / quality）不进 React context：
+   *  它们每次 hover / press 都变，若放 value 会让消费 useControlGlassBridge 的
+   *  全部控件与背景板容器一起重渲，进而触发 GlassFieldScope.build →
+   *  rebindGlassFilter → setFilterScale，表现为「点一下组件，背景板折射率跟着变」。
+   *  改由 syncDebug 命令式写 host 的 data-* 属性（与 nordify §9 "No framework
+   *  re-render per frame" 同源），闸门 / 运行时仍按属性断言，语义不变。 */
 }
 
 const BridgeContext = React.createContext<ControlGlassBridgeValue | null>(null);
@@ -253,9 +262,26 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   const lastUsed = useRef(new Map<string, number>());
   const activateRef = useRef<(el: HTMLElement | null) => void>(() => {});
 
-  const [lastFilterId, setLastFilterId] = useState('');
-  const [activeCount, setActiveCount] = useState(0);
-  const [quality, setQuality] = useState(CONTROL_QUALITY_FULL);
+  const debugRef = useRef({ lastFilterId: '', activeCount: 0, quality: CONTROL_QUALITY_FULL });
+  const syncDebug = useCallback(() => {
+    const h = hostRef.current;
+    if (!h) return;
+    const d = debugRef.current;
+    h.setAttribute('data-md3e-control-glass-shared-filter', d.lastFilterId);
+    h.setAttribute('data-md3e-control-glass-active', String(d.activeCount));
+    h.setAttribute('data-md3e-control-glass-quality', d.quality);
+  }, []);
+  const setDebugFilter = useCallback((id: string) => {
+    if (debugRef.current.lastFilterId === id) return;
+    debugRef.current.lastFilterId = id;
+    syncDebug();
+  }, [syncDebug]);
+  const setDebugCount = useCallback((n: number) => {
+    if (debugRef.current.activeCount === n) return;
+    debugRef.current.activeCount = n;
+    syncDebug();
+  }, [syncDebug]);
+  useEffect(() => { syncDebug(); }, [syncDebug]);
 
   const engine = useMemo(() => {
     if (mode === 'matte') return CONTROL_ENGINE_DOM;
@@ -263,8 +289,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   }, [mode]);
 
   const markQuality = useCallback((q: string) => {
-    setQuality((prev) => (prev === q ? prev : q));
-  }, []);
+    if (debugRef.current.quality === q) return;
+    debugRef.current.quality = q;
+    syncDebug();
+  }, [syncDebug]);
 
   const syncSpringAttr = useCallback(() => {
     hostRef.current?.setAttribute('data-md3e-control-glass-spring', String(pressed.current.size));
@@ -502,8 +530,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       activeControlLenses.add(token);
       setLens(el, entry.id);
       activeEls.current.set(token, { el, filterId: entry.id });
-      setLastFilterId(entry.id);
-      setActiveCount(activeControlLenses.size);
+      setDebugFilter(entry.id);
+      setDebugCount(activeControlLenses.size);
       markQuality(CONTROL_QUALITY_FULL);
       reassertLenses();
     },
@@ -526,7 +554,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       activeEls.current.delete(key);
       activeControlLenses.delete(key);
       lastUsed.current.delete(key);
-      setActiveCount(activeControlLenses.size);
+      setDebugCount(activeControlLenses.size);
       if (activeControlLenses.size === 0) markQuality(CONTROL_QUALITY_FULL);
       reassertLenses();
     },
@@ -552,7 +580,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       } else {
         setLens(el, slotId);
       }
-      setLastFilterId(slotId);
+      setDebugFilter(slotId);
       const spring = createOpticalSpring(
         slotId,
         entry.spec.refraction * (entry.spec.refractionScale ?? 1),
@@ -854,8 +882,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     pressed.current.clear();
     stopAllTaffy();
     syncSpringAttr();
-    setActiveCount(0);
-    setLastFilterId('');
+    setDebugCount(0);
+    setDebugFilter('');
     markQuality(CONTROL_QUALITY_FULL);
   }, [mode, clearLens, markQuality, syncSpringAttr, stopAllTaffy]);
 
@@ -926,16 +954,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
 
   const value = useMemo<ControlGlassBridgeValue>(
     () => ({
-      lastFilterId,
       appearance,
       blurPx,
       mode,
       isDark: theme?.isDark ?? false,
-      activeCount,
       engine,
-      quality,
     }),
-    [lastFilterId, appearance, blurPx, mode, theme?.isDark, activeCount, engine, quality],
+    [appearance, blurPx, mode, theme?.isDark, engine],
   );
 
   const reducedMotion = typeof window !== 'undefined' && prefersReducedMotion();
@@ -945,13 +970,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       <div
         ref={hostRef}
         {...{ [CONTROL_FIELD_ATTR]: 'container' }}
-        data-md3e-control-glass-shared-filter={lastFilterId || undefined}
-        data-md3e-control-glass-active={activeCount}
         data-md3e-control-glass-cap={CONTROL_LENS_CAP}
         data-md3e-control-glass-mode={mode}
         data-md3e-control-glass-motion={reducedMotion ? 'reduced' : 'full'}
         data-md3e-control-glass-engine={engine}
-        data-md3e-control-glass-quality={quality}
         data-md3e-control-glass-silence={CONTROL_SILENCE_MS}
         data-md3e-control-glass-spring={0}
         style={{ position: 'relative', isolation: 'isolate' }}
