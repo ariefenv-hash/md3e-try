@@ -20,3 +20,5 @@ export * from './motionWarp';
 export * from './controlBridge';
 // §29：旧版语义底色折射叠层 + 指示条对比度护栏（两侧同构）
 export * from './semanticPill';
+// §31：过渡口径与手柄放大实验契约（两侧同构）
+export * from './motionTransitions';

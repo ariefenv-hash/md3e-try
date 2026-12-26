@@ -14,6 +14,7 @@ import {
 } from './glass/dessertTheme';
 import { GlassSurface } from './glass/GlassSurface';
 import { resolveGlassControlStyle } from './glass/glassControlStyles';
+import { setThumbEnlargeEnabled, MOTION_MEDIUM_MS } from './glass/motionTransitions';
 import { LiquidGlassScope } from './glass/LiquidGlassScope';
 import { Moon, Sun } from './icons';
 import { withBasePath } from './lib/publicPath';
@@ -73,6 +74,8 @@ export default function App() {
   const [dessert, setDessert] = useState<DessertOptions>(DESSERT_DEFAULTS);
   const [backdropKind, setBackdropKind] = useState<StageBackdropKind>('botanical');
   const [view, setView] = useState<ViewTab>('stage');
+  // §31 手柄放大实验：默认关闭，仅测试用（偏离 MDC 状态列表即时切换语义）
+  const [thumbEnlarge, setThumbEnlarge] = useState(false);
   const isComponentView = COMPONENT_VIEWS.includes(view as SuiteTab);
 
   /** 【§28 全组件实测修复】切换一级菜单复位滚动：旧视图的长页面滚动量会让新视图
@@ -90,6 +93,20 @@ export default function App() {
   const handleVariantChange = (v: ThemeVariant) => {
     setConfig((prev) => ({ ...prev, themeVariant: v }));
   };
+
+  useEffect(() => { setThumbEnlargeEnabled(thumbEnlarge); }, [thumbEnlarge]);
+
+  /** §31 补充过渡动画：一级菜单/材质/明暗/变体变化时给主区一次轻量淡入位移，
+   *  用 Web Animations API，不改 CSS 副本、不加 rAF 空转、不改几何盒模型。 */
+  useEffect(() => {
+    const el = document.getElementById('md3e-main-content');
+    if (!el || typeof el.animate !== 'function') return;
+    const a = el.animate(
+      [{ opacity: 0.72, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
+      { duration: MOTION_MEDIUM_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    );
+    return () => a.cancel();
+  }, [view, material, isDark, activeVariant]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -222,7 +239,7 @@ export default function App() {
         </nav>
 
         <div ref={setStretchTarget} data-md3e-view={view}>
-          <main className="mx-auto max-w-7xl px-6 py-10 space-y-16">
+          <main id="md3e-main-content" className="mx-auto max-w-7xl px-6 py-10 space-y-16">
             {/* Hero & Live Optical Refraction Stage */}
             {view === 'stage' && (
             <section id="stage" className="scroll-mt-24 space-y-6">
@@ -265,6 +282,8 @@ export default function App() {
                 backdropKind={backdropKind}
                 onBackdropChange={setBackdropKind}
                 onResetDessert={() => setDessert(DESSERT_DEFAULTS)}
+                thumbEnlarge={thumbEnlarge}
+                onThumbEnlargeChange={setThumbEnlarge}
               />
             </section>
             )}

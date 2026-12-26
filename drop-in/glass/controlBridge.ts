@@ -28,6 +28,8 @@ import {
 } from './dessertTheme';
 import type { GlassComponentSpec } from './liquidGlassKernel';
 import { SEMANTIC_CONTRAST_FLOOR } from './semanticPill';
+import { DESSERT_TIER_SOURCES } from './dessertTheme';
+import { MOTION_SHORT_MS, MOTION_MEDIUM_MS, MOTION_FIELD_MS, CONTROL_THUMB_ENLARGE_SCALE } from './motionTransitions';
 
 /** 与统一实验室侧共用的唯一契约（由 verify-fusion 断言一致） */
 export const CONTROL_GLASS_ATTR = '--md3e-control-glass';
@@ -98,5 +100,9 @@ export function controlGlassContract() {
     contrastFloor: SEMANTIC_CONTRAST_FLOOR,
     restChain: controlGlassVars().backdropFilter,
     gestureFallback: 'lastDownEl / pressed sweep / spring retry',
+    // §31 增强：四档派生色 / 统一过渡口径 / 手柄放大实验契约
+    tierSources: DESSERT_TIER_SOURCES,
+    motionMs: { short: MOTION_SHORT_MS, medium: MOTION_MEDIUM_MS, field: MOTION_FIELD_MS },
+    thumbExperiment: { scale: CONTROL_THUMB_ENLARGE_SCALE, default: 'off', scope: 'test-only' },
   };
 }

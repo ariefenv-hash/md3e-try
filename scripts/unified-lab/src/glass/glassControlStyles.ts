@@ -35,6 +35,8 @@ export interface GlassControlContext {
   frostedTrack: (hex: string, alpha?: number) => React.CSSProperties;
   /** §29 旧版语义底色 + 唯一共享折射链：不吃 syrup 覆盖，色相/明度与 AOSP 原版一致 */
   semanticPill: (hex: string) => React.CSSProperties;
+  /** §31 半透语义底色：Split 等分体按钮默认更透，仍走唯一折射链、零 syrup 覆盖 */
+  translucentPill: (hex: string, alpha?: number) => React.CSSProperties;
 }
 
 type StyleWithVars = React.CSSProperties & Record<string, string | number | undefined>;
@@ -103,6 +105,12 @@ export function resolveGlassControlStyle(
   const semanticPill = (hex: string): React.CSSProperties =>
     refractiveSemanticStyle(hex) as StyleWithVars;
 
+  /** §31：分体按钮两半默认更透（用户裁决）。底色仍是 M3 语义色 + 显式 alpha，
+   *  不吃 appearance.syrup；折射链照走唯一桥契约，零渐变零伪高光。 */
+  const translucentPill = (hex: string, alpha = 0.42): React.CSSProperties => ({
+    ...refractiveSemanticStyle(hexWithAlpha(hex, alpha)),
+  } as StyleWithVars);
+
   const lensThumb = (
     baseHex: string,
     opts?: { pressed?: boolean; isChecked?: boolean },
@@ -134,6 +142,7 @@ export function resolveGlassControlStyle(
     lensThumb,
     frostedTrack,
     semanticPill,
+    translucentPill,
   };
 }
 

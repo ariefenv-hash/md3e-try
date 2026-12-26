@@ -24,6 +24,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
 import type { GlassMaterial } from '../glass/dessertTheme';
 import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope';
+import { MOTION_FIELD_MS, MOTION_EASE, motionTransition } from '../glass/motionTransitions';
 
 interface SceneMember {
   id: string;
@@ -42,7 +43,9 @@ interface SceneDef {
   source: string;
   note: string;
   spacing: number;
-  membersFor: (expanded: boolean, selected: number) => SceneMember[];
+  /** §31 拖拽吸附策略：默认两个小圆块，按住其一移动拖拽时才产生吸附 */
+  drag?: boolean;
+  membersFor: (expanded: boolean, selected: number, drag?: { dx: number; dy: number }) => SceneMember[];
   /** 展开态说明文字 */
   expandedLabel: string;
   collapsedLabel: string;
@@ -122,6 +125,20 @@ const SCENES: SceneDef[] = [
       ];
     },
   },
+  {
+    id: 'drag-merge',
+    title: '工具栏分组 · 按住拖拽才吸附（§31 新策略）',
+    source: 'Apple GlassEffectContainer.spacing 反应范围 + 用户所述「两个小圆块，按住其一移动才融合」',
+    note: '默认两块彼此分离、静止不融合；按住任一小圆块拖动，进入 spacing 反应范围时长出颈部，松手可继续把玩。移动端 touch-action:none，不会被页面滚动抢手势。',
+    spacing: 30,
+    drag: true,
+    collapsedLabel: '两块分离 · 无吸附',
+    expandedLabel: '拖近 → 颈部融合',
+    membersFor: (_expanded, _selected, drag) => [
+      { id: 'orb-a', x: 24, y: 20, w: 44, h: 44, label: '●' },
+      { id: 'orb-b', x: 196 + (drag?.dx ?? 0), y: 20 + (drag?.dy ?? 0), w: 44, h: 44, label: '●' },
+    ],
+  },
 ];
 
 interface FusionSceneProps {
@@ -134,7 +151,9 @@ interface FusionSceneProps {
 const FusionScene: React.FC<FusionSceneProps> = ({ theme, material, blurPx, scene }) => {
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState(0);
-  const members = scene.membersFor(expanded, selected);
+  const [drag, setDrag] = useState<{ dx: number; dy: number } | undefined>();
+  const onDrag = useCallback((dx: number, dy: number) => setDrag({ dx, dy }), []);
+  const members = scene.membersFor(expanded, selected, drag);
   const memberKey = members.map((m) => `${m.id}:${m.x},${m.y},${m.w},${m.h}`).join('|');
 
   return (
@@ -171,6 +190,8 @@ const FusionScene: React.FC<FusionSceneProps> = ({ theme, material, blurPx, scen
             theme={theme}
             members={members}
             onSelect={scene.id === 'button-group' ? setSelected : undefined}
+            onDrag={scene.drag ? onDrag : undefined}
+            dragging={Boolean(scene.drag)}
           />
         </GlassFieldScope>
       </div>
@@ -197,7 +218,9 @@ const SceneMembers: React.FC<{
   theme: M3ThemeTokens;
   members: SceneMember[];
   onSelect?: (i: number) => void;
-}> = ({ theme, members, onSelect }) => {
+  onDrag?: (dx: number, dy: number) => void;
+  dragging?: boolean;
+}> = ({ theme, members, onSelect, onDrag, dragging }) => {
   const actions = useGlassFieldActions();
   const prefix = useId();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -219,7 +242,7 @@ const SceneMembers: React.FC<{
     firstKey.current = key;
     let raf = 0;
     const start = performance.now();
-    const DURATION = 360;
+    const DURATION = MOTION_FIELD_MS;
     const tick = () => {
       actions.syncMembers(true);
       if (performance.now() - start < DURATION) raf = requestAnimationFrame(tick);
@@ -228,6 +251,14 @@ const SceneMembers: React.FC<{
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [actions, key]);
+
+  // §31 移动端「手托起来」：拖拽场景独占 touch-action:none，避免按住时页面滚动抢手势；
+  // 拖拽期 left/top 不过渡（严格跟手），松手后由 short 过渡回弹到布局位。
+  const dragRef = useRef<{ id: string; x: number; y: number } | null>(null);
+  const [liveDrag, setLiveDrag] = useState(false);
+  const memberTransition = motionTransition(
+    liveDrag ? ['color', 'opacity'] : ['left', 'top', 'width', 'height', 'color', 'opacity'],
+    MOTION_FIELD_MS, MOTION_EASE);
 
   return (
     <div className="relative select-none" style={{ height: 76, width: 320 }}>
@@ -238,6 +269,23 @@ const SceneMembers: React.FC<{
           type="button"
           aria-label={m.label}
           onClick={onSelect ? () => onSelect(i) : undefined}
+          onPointerDown={onDrag ? (e) => {
+            dragRef.current = { id: m.id, x: e.clientX, y: e.clientY };
+            setLiveDrag(true);
+            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+          } : undefined}
+          onPointerMove={onDrag ? (e) => {
+            const d = dragRef.current;
+            if (!d || d.id !== m.id) return;
+            onDrag(e.clientX - d.x, e.clientY - d.y);
+            actions.syncMembers(true);
+          } : undefined}
+          onPointerUp={onDrag ? () => {
+            dragRef.current = null; setLiveDrag(false); actions.settle();
+          } : undefined}
+          onPointerCancel={onDrag ? () => {
+            dragRef.current = null; setLiveDrag(false); actions.settle();
+          } : undefined}
           className="absolute z-10 flex items-center justify-center rounded-full cursor-pointer"
           style={{
             left: m.x,
@@ -250,8 +298,8 @@ const SceneMembers: React.FC<{
             color: m.selected ? theme.primary : theme.onSurface,
             fontSize: m.w > 60 ? 13 : 17,
             fontWeight: m.selected ? 800 : 600,
-            transition: 'left 340ms cubic-bezier(0.2,0,0,1), top 340ms cubic-bezier(0.2,0,0,1), color 120ms linear',
-            touchAction: 'manipulation',
+            transition: memberTransition,
+            touchAction: dragging ? 'none' : 'manipulation',
           }}
         >
           {m.label}
@@ -282,7 +330,7 @@ export const FusionComponentScenarios: React.FC<FusionComponentScenariosProps> =
         </h3>
         <p className="text-sm leading-relaxed font-medium" style={{ color: theme.onSurfaceVariant }}>
           液体吸附不是画几个液滴：官方把它用在控制与导航的功能层——按钮组、分段控件、工具栏分组、
-          FAB 菜单与滑块/开关的瞬态旋钮。下面 4 类真实控件共用同一张 smin 合并场，切换形态时看形状融合与分离。
+          FAB 菜单与滑块/开关的瞬态旋钮。下面 5 类真实控件共用同一张 smin 合并场，切换形态时看形状融合与分离；最后一类是 §31 新增的「按住拖拽才吸附」策略（仓库此前未做）。
         </p>
       </div>
 
@@ -301,7 +349,7 @@ export const FusionComponentScenarios: React.FC<FusionComponentScenariosProps> =
               borderColor: theme.outlineVariant,
             }}
           >
-            {['连接按钮组', '工具栏分组', '浮动工具栏', 'FAB 菜单'][i]}
+            {['连接按钮组', '工具栏分组', '浮动工具栏', 'FAB 菜单', '拖拽吸附'][i]}
           </button>
         ))}
       </div>

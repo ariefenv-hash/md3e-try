@@ -181,8 +181,10 @@ const SCENE = () => {
   // ---------- ③ 组件场景 ----------
   const s0 = await page.evaluate(SCENE);
   console.log('scene0', JSON.stringify({ ...s0, layerMask: s0.layerMask.slice(0, 40), buttons: s0.buttons.length }));
-  T(s0.tabs.length === 4 && /连接按钮组/.test(s0.tabs[0]) && /FAB 菜单/.test(s0.tabs[3]),
-    '③ 4 类真实组件场景齐备', JSON.stringify(s0.tabs));
+  // §31 等价更新：新增第 5 类「拖拽吸附」策略（仓库此前未做）
+  T(s0.tabs.length === 5 && /连接按钮组/.test(s0.tabs[0]) && /FAB 菜单/.test(s0.tabs[3]) &&
+    /拖拽吸附/.test(s0.tabs[4]),
+    '③ 5 类真实组件场景齐备（含 §31 拖拽吸附）', JSON.stringify(s0.tabs));
   T(/功能层/.test(s0.note) && /按钮组|工具栏/.test(s0.note),
     '③ 场景说明落在控制与导航功能层（不是画液滴）', s0.note.slice(0, 80));
   T(s0.scopeW > 0 && s0.scopeW <= 400, '③ 场景画布收敛 ≤400px（不占满合成层）', s0.scopeW);

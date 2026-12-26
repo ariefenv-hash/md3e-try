@@ -108,21 +108,28 @@ export const DESSERT_ERROR = '#B3261E';
  * ③ 四档糖浆参数（L1 轻糖霜 / L2 果冻交互主角）
  * ------------------------------------------------------------------------- */
 
+/** §31：同一套 M3 主题的四种派生容器色分别落到一个档位（与统一实验室侧同构语义）。 */
+type TierSource = 'primaryContainer' | 'secondaryContainer' | 'tertiaryContainer' | 'surfaceContainerHigh';
 interface TierRecipe {
-  /** 糖浆底来源：primaryContainer 或 surfaceContainerHigh */
-  source: 'primaryContainer' | 'surfaceContainerHigh';
+  /** 糖浆底来源：四种派生容器色之一 */
+  source: TierSource;
   /** 基础糖浆透明度 */
   syrup: number;
 }
 
 const TIER_RECIPES: Record<GlassComponentSpec['tier'], TierRecipe> = {
-  // L1 轻糖霜：克制染色 + 高文字可读性，静止态仍严格零 backdrop-filter
+  // 四种派生色全应用：每档一种，互不重复； syrup 系数维持原档位克制程度（L1 轻 / L2 主角）
   ambient: { source: 'surfaceContainerHigh', syrup: 0.10 },
-  panel:   { source: 'surfaceContainerHigh', syrup: 0.14 },
+  panel:   { source: 'secondaryContainer',   syrup: 0.14 },
   // L2 果冻交互主角：低透明纯色糖浆底，零渐变、零装饰叠层
-  card:    { source: 'primaryContainer',    syrup: 0.22 },
-  control: { source: 'primaryContainer',    syrup: 0.20 },
+  card:    { source: 'tertiaryContainer',    syrup: 0.22 },
+  control: { source: 'primaryContainer',     syrup: 0.20 },
 };
+
+/** 供闸门/测试读取的四档派生色清单（无运行时副作用） */
+export const DESSERT_TIER_SOURCES: readonly TierSource[] = Object.freeze(
+  (Object.keys(TIER_RECIPES) as GlassComponentSpec['tier'][]).map((t) => TIER_RECIPES[t].source),
+);
 
 function rgbOf(hex: string): [number, number, number] {
   const a = argbFromHex(hex);
@@ -188,6 +195,7 @@ export function resolveDessertAppearance(
 
   const cacheKey = [
     mode, tier, theme.variant, dark ? 'd' : 'l',
+    recipe.source,
     theme[recipe.source],
     syrupAlpha.toFixed(3),
     tintRGB.join(','),

@@ -2170,3 +2170,105 @@ M3 不写死某个十六进制色，而是按**角色**命名色槽：`primary` 
 24 步拖拽 12.7s，DPR=3 是 9 倍像素，结构性不可用；实验改动全部回退。
 §27 只落了其中最小一刀（「not rebaking」+ 命令式免框架重渲），
 §28/§29 收官后这套骨架仍只是**可选未来方向**，不构成欠账。
+
+---
+
+## 31. 四档派生色全应用 / 极端种子矩阵 / Split 透底 / 手柄放大实验 / 过渡动画 / 拖拽吸附
+
+### 31.1 一套主题的四种派生色全部应用
+
+此前 `TIER_RECIPES` 四档只用了 **2 种**派生色（`ambient`/`panel` 共 `surfaceContainerHigh`，
+`card`/`control` 共 `primaryContainer`）。§31 改为**每档一种、四种全用**：
+`ambient → surfaceContainerHigh`、`panel → secondaryContainer`、
+`card → tertiaryContainer`、`control → primaryContainer`；
+`DESSERT_TIER_SOURCES` 导出清单供闸门/测试读取，`cacheKey` 显式加入 `recipe.source`。
+`drop-in/glass/dessertTheme.ts` 与统一实验室侧同构语义，syrup 系数各自维持原档位克制程度
+（L1 轻糖霜 / L2 果冻主角），`contrastRatioHex` 护栏与 `syrupAlpha` 收敛逻辑不变。
+色相仍 100% 只读 `M3ThemeTokens`，零硬编码糖果色、零 CSS 渐变。
+
+### 31.2 极端种子色测试（顺带做）
+
+新增 `scripts/verify-section31.cjs`，用 esbuild 把 `buildM3Theme` /
+`resolveDessertAppearance` / `resolveSemanticForeground` 打成**同一份 API**，
+在 node 与真 Chrome 各跑一遍**完全相同的 800 组矩阵**：
+
+```
+10 极端种子（#FFFFFF #000000 纯红绿蓝青黄品红 高彩度霓虹）
+× 10 ThemeVariant × 明暗 × 4 档 = 800 组
+参数取甜度/厚度/霜度上限 1.6×（护栏最吃紧的组合）
+```
+
+断言：`syrupAlpha` 有限、`resolveSemanticForeground` 选出的前景与
+`inverseSurface` 对比度 ≥ 4.5、node 与 Chrome 逐值一致（含 6 个抽样元组）。
+实测 **800/800 通过，最低对比度 10.117**，远高于 AA 4.5；四档 source 互不重复。
+这把 §29.5「极端自定义种子色未逐口味重标定」的留口从「未验证」推进到
+「800 组受控矩阵已验证」，但**界面仍不开放任意 seedHex 输入**，故不改口径为已支持任意种子。
+
+### 31.3 Split 两半默认更透
+
+原来 `SplitButtonDemo` 两半走 `surfaceTint(0.78/0.68)`，糖浆护栏又会抬到更浓，
+看着不「透」。改用新增的 `glassControlStyles.translucentPill(hex, alpha)`：
+旧版语义色 + 显式低 alpha（filled 0.42 / tonal 0.34）+ **唯一桥契约折射链**，
+不吃 `appearance.syrup`。文字色用 `resolveSemanticForeground` 在
+`contentColor` / `onSurface` 间按底板对比度择高，透底之后仍保证可读。
+实测两半 `rgba(90,88,146,0.42)` / `rgba(227,224,249,0.34)`，
+且仍挂 `blur(2px) saturate(1.28) url(#…)`。
+
+### 31.4 手柄放大实验（仅测试用，偏离源码）
+
+用户要的「另一个选择」：按下后手柄**反而放大**显出液态玻璃折射质感，跟开关小球差不多。
+新增 `motionTransitions.ts` 的 `CONTROL_THUMB_ENLARGE_ATTR` / `SCALE=1.55`，
+配 `setThumbEnlargeEnabled` / `subscribeThumbEnlarge`（DOM 属性 + CustomEvent，
+零 context 改动、零每帧 React 重渲）。调试条加「测试·手柄放大：关/开」按钮，
+**默认关闭**；开启后 `AospExpressiveSlider` 用 `useSyncExternalStore` 读开关，
+按下时不再按 MDC 状态列表收窄 4dp→2dp，保持 4dp 并由桥既有 clear drop 路径
+写 `scale 1.55` + `saturate(1.22) url(#环带位移图)`，白底退为半透明糖浆。
+实测按下 `scale=1.55`、`bf=saturate(1.22) url(#md3e-glass-38)`、宽度 4px、JS 错误 0。
+**明确标注：偏离 AOSP/MDC 状态列表即时切换语义，仅作测试用，默认不生效。**
+
+### 31.5 由直接切换改为过渡动画（补充）
+
+统一口径落在 `motionTransitions.ts`（`MOTION_SHORT_MS=180`、
+`MEDIUM=260`、`FIELD=360`、M3 强调曲线 `cubic-bezier(0.2,0,0,1)`）：
+- 滑块手柄：`width / scale / background-color / backdrop-filter` 180ms 过渡；
+  拖动位置 `left` 仍即时（BaseSlider 跟手性不变）；
+- Split 两半：`border-radius / background-color / color` 180ms；内角三态仍是状态列表真值；
+- 场景成员：`left/top/width/height/color/opacity` 360ms，拖拽期只留 `color/opacity`
+  保证严格跟手；间距同步 rAF 时长改用 `MOTION_FIELD_MS`；
+- 主区：一级菜单 / 材质 / 明暗 / 变体切换用 Web Animations API 做 260ms 淡入位移，
+  不改 CSS 副本、不加 rAF 空转、不改几何盒模型。
+
+### 31.6 工具栏分组的「按住拖拽才吸附」策略（仓库此前未做）
+
+核对结论：**当前仓库没有这个策略** —— `toolbar-group` 是 4 个成员 + 点击按钮
+在 20/56 间距间切换，没有 pointer 拖拽。§31 新增第 5 个场景 `drag-merge`：
+默认两个 44×44 小圆块分离（间距 172px > spacing 30），**静止不融合**；
+按住其一 `pointerdown` + `setPointerCapture` + `pointermove` 更新成员坐标并
+`actions.syncMembers(true)`，进入 spacing 反应范围时长出颈部，松手 `settle()`。
+移动端问题一并处理：拖拽场景 `touch-action: none`，避免「手托起来」时页面滚动抢手势；
+其余场景保留 `manipulation`。实测按住拖近 **172 → 72**（−100px），
+filter 树 41 ≤ 既有共享档口径 120，松手无卡死 lens、JS 错误 0。
+
+### 31.7 验收与红线
+
+`verify-section31.cjs` **21 项全绿**（连跑 2 轮稳定），挂进总编排；
+融合闸门 296 项、`drop-in/verify` 57 文件 / 220 import / 40 导出 / 0 悬空·别名·孤岛；
+`controlGlassContract()` 快照补 `tierSources` / `motion` / `thumbExperiment`。
+43 个哈希锁文件 0 差异；零渐变、零硬编码糖果色、零色散、零降采样、
+cap=3、静止零 backdrop-filter（常驻折射契约）、LRU 64 均不变。
+
+**留口**：界面仍不开放任意 seedHex（800 组是受控矩阵，不是自由输入）；
+实验开关默认关闭且偏离源码；`webkit`/`firefox` 未安装，真机 GPU / iOS Safari /
+Android 触控手感 / 折叠屏待人工核；§26.5 atlas 骨架未启动；
+原包装饰渐变按顶替基线保留，玻璃层零渐变。
+
+### 31.8 判据等价更新与两处回归修复（如实登记）
+
+- `verify-ux-scenes.cjs` 的「4 类真实组件场景齐备」按 §31.6 改为
+  「5 类（含拖拽吸附）」，新增 tab 名断言；不降低其余场景检查。
+- `drop-in/glass/controlBridge.ts` 契约快照新增 `motionMs` 而非 `motion`——
+  原快照已有 `motion: 'command-style CSS vars, no setState'`，同名键会触发
+  TS1117；改名后 `tsc --strict` 0 错。全套首轮曾在此步报红，已修复并复跑。
+- `verify-section31.cjs` 拖拽期 `<filter>` 上限对齐既有
+  `verify-fusion-runtime` / `verify-fusion-scenarios` 口径（≤120 按尺寸共享档），
+  不另立更紧的 32 上限；实测 41。

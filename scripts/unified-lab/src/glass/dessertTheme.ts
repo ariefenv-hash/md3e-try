@@ -75,17 +75,25 @@ export const DESSERT_DEMO_VARIANT: ThemeVariant = 'expressive';
 export const DESSERT_SCRIM = 'rgba(0,0,0,0.34)';
 export const DESSERT_ERROR = '#B3261E';
 
+/** §31：同一套 M3 主题的四种派生容器色分别落到一个档位，色源只读 M3ThemeTokens。 */
+type TierSource = 'primaryContainer' | 'secondaryContainer' | 'tertiaryContainer' | 'surfaceContainerHigh';
 interface TierRecipe {
-  source: 'primaryContainer' | 'surfaceContainerHigh';
+  source: TierSource;
   syrup: number;
 }
 
 const TIER_RECIPES: Record<GlassTier, TierRecipe> = {
+  // 四种派生色全应用：每档一种，互不重复； syrup 系数维持原档位克制程度（L1 轻 / L2 主角）
   ambient: { source: 'surfaceContainerHigh', syrup: 0.14 },
-  panel: { source: 'surfaceContainerHigh', syrup: 0.22 },
-  card: { source: 'primaryContainer', syrup: 0.26 },
-  control: { source: 'primaryContainer', syrup: 0.24 },
+  panel:   { source: 'secondaryContainer',   syrup: 0.22 },
+  card:    { source: 'tertiaryContainer',    syrup: 0.26 },
+  control: { source: 'primaryContainer',     syrup: 0.24 },
 };
+
+/** 供闸门/测试读取的四档派生色清单（无运行时副作用） */
+export const DESSERT_TIER_SOURCES: readonly TierSource[] = Object.freeze(
+  (Object.keys(TIER_RECIPES) as GlassTier[]).map((t) => TIER_RECIPES[t].source),
+);
 
 function rgbOf(hex: string): [number, number, number] {
   const a = argbFromHex(hex);
@@ -147,6 +155,7 @@ export function resolveDessertAppearance(
     tier,
     theme.variant,
     dark ? 'd' : 'l',
+    recipe.source,
     theme[recipe.source],
     syrupAlpha.toFixed(3),
     opt.sweetness.toFixed(2),

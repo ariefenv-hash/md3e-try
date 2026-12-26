@@ -29,6 +29,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ErrorIcon } from '../icons';
 import { hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
+import { resolveSemanticForeground } from '../glass/semanticPill';
+import { MOTION_SHORT_MS, motionTransition } from '../glass/motionTransitions';
 
 /** AOSP android.view.animation.OvershootInterpolator.getInterpolation 精确公式 */
 function overshoot(t: number, tension = 1.0): number {
@@ -77,11 +79,19 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
     variant === 'filled' ? theme.primary : theme.secondaryContainer;
   const contentColor =
     variant === 'filled' ? theme.onPrimary : theme.onSecondaryContainer;
-  const surfaceGlass = glass.surfaceTint(
-    containerColor,
-    variant === 'filled' ? (glass.isDessert ? 0.78 : 0.68) : (glass.isDessert ? 0.56 : 0.44),
-    0.5,
-  );
+  // 【§31 Split 两半背景透一些】原来走 surfaceTint 会被 appearance.syrup 抬高到
+  // 0.78/0.68 的浓糖浆底；改用 translucentPill，仅 M3 语义色 + 低 alpha，
+  // 折射链仍走唯一桥契约。文字色按底板实际对比度在 contentColor / onSurface 间择高，
+  // 透底之后仍保证可读。
+  const surfaceGlass = glass.isGlass
+    ? glass.translucentPill(containerColor, variant === 'filled' ? 0.42 : 0.34)
+    : { backgroundColor: containerColor };
+  const readableContentColor = glass.isGlass
+    ? resolveSemanticForeground(containerColor, contentColor, theme.onSurface)
+    : contentColor;
+  // 内角三态由状态列表即时生效（AOSP 真值）；§31 只给颜色/圆角补短过渡，位置不变。
+  const splitTransition = motionTransition(['border-radius', 'background-color', 'color'],
+    MOTION_SHORT_MS);
 
   // m3_split_button_inner_corner_size_state_list.xml 三态
   // checked 50% = 相对角尺寸（高度之半）
@@ -105,7 +115,7 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
         onPointerLeave={() => setPressedSide(null)}
         style={{
           ...surfaceGlass,
-          color: contentColor,
+          color: readableContentColor,
           borderRadius: leadingRadius,
           minHeight: '48px', // m3expressive_btn_min_height 48dp
           minWidth: '48px', // mtrl_min_touch_target_size 48dp
@@ -119,7 +129,7 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
           fontSize: '14px',
           lineHeight: '20px',
           fontWeight: 500,
-          transition: 'none',
+          transition: splitTransition,
         }}
       >
         <span style={{ width: '20px', height: '20px', display: 'inline-flex' }}>
@@ -139,14 +149,14 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
         onPointerLeave={() => setPressedSide(null)}
         style={{
           ...surfaceGlass,
-          color: contentColor,
+          color: readableContentColor,
           borderRadius: trailingRadius,
           minHeight: '48px',
           width: '48px',
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
-          transition: 'none',
+          transition: splitTransition,
         }}
       >
         <span

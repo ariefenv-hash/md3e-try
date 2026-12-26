@@ -68,6 +68,9 @@ export interface OpticalRefractionStageProps {
   backdropKind: StageBackdropKind;
   onBackdropChange: (kind: StageBackdropKind) => void;
   onResetDessert: () => void;
+  /** §31 手柄放大实验（仅测试用，偏离 MDC 状态列表即时切换语义） */
+  thumbEnlarge: boolean;
+  onThumbEnlargeChange: (on: boolean) => void;
 }
 
 const MATERIAL_OPTIONS: { value: GlassMaterial; label: string }[] = [
@@ -104,6 +107,8 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
   backdropKind,
   onBackdropChange,
   onResetDessert,
+  thumbEnlarge,
+  onThumbEnlargeChange,
 }) => {
   const glass = useGlassControlStyle(theme);
   const [demoSwitch, setDemoSwitch] = useState(true);
@@ -389,16 +394,28 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
               />
             </div>
 
-            <M3Button
-              theme={theme}
-              variant="outlined"
-              size="s"
-              rippleMode={config.mode}
-              icon={<RotateCcw className="h-3.5 w-3.5" />}
-              onClick={onResetDessert}
-            >
-              重置光学参数
-            </M3Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* §31 仅测试用：开关明确标注偏离源码，默认关闭 */}
+              <M3Button
+                theme={theme}
+                variant={thumbEnlarge ? 'filled' : 'tonal'}
+                size="s"
+                rippleMode={config.mode}
+                onClick={() => onThumbEnlargeChange(!thumbEnlarge)}
+              >
+                {thumbEnlarge ? '测试·手柄放大：开' : '测试·手柄放大：关'}
+              </M3Button>
+              <M3Button
+                theme={theme}
+                variant="outlined"
+                size="s"
+                rippleMode={config.mode}
+                icon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={onResetDessert}
+              >
+                重置光学参数
+              </M3Button>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-2 pt-1">

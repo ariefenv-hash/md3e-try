@@ -482,6 +482,32 @@ ok(/resolveSemanticForeground/.test(semanticSlider) && /glass\.semanticPill\(too
   '§29 指示条前景按对比度择高、底板不吃 syrup');
 ok(/semanticPill: \(hex: string\) => React.CSSProperties/.test(read(UL + 'src/glass/glassControlStyles.ts')),
   '§29 玻璃控件样式层导出语义叠层入口');
+
+// ⑮ §31：四种派生主题色 / 极端种子矩阵 / 实验开关 / 过渡 / 拖拽吸附
+const ulMotion = read(UL + 'src/glass/motionTransitions.ts');
+ok(ulMotion === read('drop-in/glass/motionTransitions.ts'),
+  '§31 过渡口径与实验契约两侧逐字节同构');
+ok((dpDessert.match(/export const DESSERT_TIER_SOURCES/) || []).length === 1 &&
+  (dessert.match(/export const DESSERT_TIER_SOURCES/) || []).length === 1,
+  '§31 两侧导出四档派生色清单');
+for (const k of ['primaryContainer', 'secondaryContainer', 'tertiaryContainer', 'surfaceContainerHigh'])
+  ok(new RegExp(`${k}[',\s]`).test(dpDessert) && new RegExp(`${k}[',\s]`).test(dessert),
+    '§31 四档派生色两侧齐备：' + k);
+ok(/tierSources: DESSERT_TIER_SOURCES/.test(dpBridge) && /thumbExperiment:/.test(dpBridge) &&
+  /motionMs: \{ short/.test(dpBridge), '§31 drop-in 契约快照增强（派生色 / 过渡 / 实验）');
+ok(/CONTROL_THUMB_ENLARGE_ATTR/.test(ulMotion) && /subscribeThumbEnlarge/.test(ulMotion) &&
+  /getThumbEnlargeEnabled/.test(ulMotion), '§31 手柄放大实验开关为 DOM 契约 + 事件订阅，默认关闭');
+ok(/translucentPill/.test(read(UL + 'src/glass/glassControlStyles.ts')) &&
+  /glass\.translucentPill/.test(read(UL + 'src/components/SplitButtonDemo.tsx')),
+  '§31 Split 两半默认更透（半透语义底色 + 唯一折射链）');
+ok(/useSyncExternalStore/.test(semanticSlider) && /handleTransition/.test(semanticSlider),
+  '§31 滑块手柄实验态与过渡动画接线');
+ok(/drag-merge/.test(read(UL + 'src/components/FusionComponentScenarios.tsx')) &&
+  /touchAction: dragging \? 'none'/.test(read(UL + 'src/components/FusionComponentScenarios.tsx')),
+  '§31 新增「按住拖拽才吸附」场景且移动端不抢手势');
+ok(/md3e-main-content/.test(ulApp) && /el\.animate\(/.test(ulApp),
+  '§31 视图/材质/明暗切换补 Web Animations 淡入过渡');
+ok(/verify-section31\.cjs/.test(suite), '§31 极端种子 800 组矩阵 + 真 Chrome 回归纳入总编排');
 ok(/let scope: HTMLElement \| null = el;/.test(bridge) && /i < 3 && scope/.test(bridge),
   '§27 transientTargets 从命中点向下逐级查拇指（宿主收敛后不再漏掉 clear drop）');
 

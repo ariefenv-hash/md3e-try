@@ -23,9 +23,11 @@
  * Web 复刻 —— DECELERATE_INTERPOLATOR（DecelerateInterpolator f(t)=1-(1-t)²）用 CSS linear()
  * 逐点采样精确复刻；FAST_OUT_LINEAR_IN（androidx PathInterpolator(0.4,0,1,1)）即同值贝塞尔。
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { hexWithAlpha, M3ThemeTokens } from '../aosp/dynamicColor';
 import { resolveSemanticForeground } from '../glass/semanticPill';
+import { MOTION_SHORT_MS, getThumbEnlargeEnabled, subscribeThumbEnlarge, motionTransition,
+  CONTROL_THUMB_ENLARGE_SCALE } from '../glass/motionTransitions';
 import type {
   AospRippleEngineMode,
   RippleColorRGBA,
@@ -286,7 +288,14 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
     }
   };
 
-  const handleWidth = isPressed ? THUMB_WIDTH_PRESSED : THUMB_WIDTH_REST;
+  // 【§31 手柄放大实验（仅测试用）】默认严格走 MDC 状态列表 4dp→2dp；
+  // 开关开启时不再收窄，让桥的 clear drop 1.55× 放大直接显出折射质感（与开关小球同构）。
+  const thumbEnlarge = useSyncExternalStore(subscribeThumbEnlarge, getThumbEnlargeEnabled, () => false);
+  const handleWidth = isPressed
+    ? (thumbEnlarge ? THUMB_WIDTH_REST : THUMB_WIDTH_PRESSED)
+    : THUMB_WIDTH_REST;
+  const handleTransition = motionTransition(
+    ['width', 'scale', 'background-color', 'backdrop-filter'], MOTION_SHORT_MS);
   const halfGap = handleWidth * 0.5 + THUMB_TRACK_GAP;
   const pct = ratio * 100;
 
@@ -525,7 +534,10 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
               : { backgroundColor: activePrimary }),
             // 独立 translate（Tailwind -translate-x/y-1/2）与独立 scale 同绕中心，
             // 放大居中正确；变量由 controlBridge 的 clear-drop 路径写入。
-            scale: 'var(--md3e-transient-drop-scale, 1)',
+            scale: thumbEnlarge && isPressed
+              ? String(CONTROL_THUMB_ENLARGE_SCALE)
+              : 'var(--md3e-transient-drop-scale, 1)',
+            transition: handleTransition,
             boxShadow: isFocused
               ? `0 0 0 3px ${hexWithAlpha(activePrimary, 0.35)}`
               : glass.isGlass
