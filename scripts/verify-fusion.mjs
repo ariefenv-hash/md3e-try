@@ -91,6 +91,31 @@ for (const c of ['CONTROL_SILENCE_MS', 'CONTROL_ENGINE_DOM', 'CONTROL_ENGINE_REF
     a?.[1] + ' vs ' + b?.[1]);
 }
 
+// P5+ 瞬态交互元件（iOS 26 小球/拇指：静止扁平，按压才升起玻璃）
+for (const c of ['CONTROL_GLASS_TRANSIENT_VAR', 'CONTROL_GLASS_TRANSIENT_REST']) {
+  const a = bridge.match(new RegExp(`export const ${c} = ([^;]+);`));
+  const b = dpBridge.match(new RegExp(`export const ${c} = ([^;]+);`));
+  ok(Boolean(a && b) && a[1].trim() === b[1].trim(), 'P5+ 两侧瞬态契约一致：' + c,
+    a?.[1] + ' vs ' + b?.[1]);
+}
+ok(/isTransientControl\(el\)\) return;/.test(bridge) &&
+  /瞬态控件：hover \/ focus 不升玻璃/.test(bridge),
+  'P5+ activate 对瞬态元件跳过（仅 press 路径升玻璃）');
+ok(/!isTransientControl\(el\)/.test(bridge) && /hovered && hovered\.el === el/.test(bridge),
+  'P5+ releasePress 不把瞬态元件恢复成 hover 共享滤镜');
+ok(/CONTROL_GLASS_TRANSIENT_VAR\]: '1'/.test(styles) &&
+  /backdropFilter: CONTROL_GLASS_TRANSIENT_REST/.test(styles),
+  'P5+ lensThumb 打瞬态标记并恒定静态 none 基线（React 重渲不冲掉桥写入）');
+ok(/: baseHex/.test(styles) && /hexWithAlpha\(baseHex, 0\.46\)/.test(styles),
+  'P5+ 静止不透明扁平 / 按压 HCT 半透明糖浆（零渐变零伪高光）');
+ok(/transientTargets\(el\)/.test(bridge) && /extras/.test(bridge) &&
+  /for \(const t of p\.extras\) \{ clearLens\(t\); restoreTransientBody\(t\); \}/.test(bridge),
+  'P5+ press 联动瞬态拇指共用弹簧槽位、松手逐字回写 none 基线与扁平底色');
+ok(/toTranslucent\(/.test(bridge) && /setTransientBody\(t\)/.test(bridge) &&
+  !/linear-gradient|radial-gradient/.test(bridge),
+  'P5+ 按压糖浆底由静止色值派生（零硬编码色 / 零渐变）');
+ok(/verify-transient-thumb\.cjs/.test(suite), 'P5+ 瞬态拇指运行时脚本纳入总编排');
+
 // ④ 零渐变（源码 + 已部署产物）
 const grad = /linear-gradient|radial-gradient|conic-gradient/;
 for (const [name, txt] of [['controlBridge', bridge], ['glassControlStyles', styles],

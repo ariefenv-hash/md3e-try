@@ -40,6 +40,8 @@ const steps = [
     cmd: 'node scripts/verify-refraction-stability.cjs' },
   { id: 'persist-refraction', name: 'P5+ 折射常驻（静止/交互不熄灭 / 视口裁剪）',
     cmd: 'node scripts/verify-persistent-refraction.cjs' },
+  { id: 'transient-thumb', name: 'P5+ 瞬态拇指（静止扁平 / 按压才折射 / 松手熄灭）',
+    cmd: 'node scripts/verify-transient-thumb.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项

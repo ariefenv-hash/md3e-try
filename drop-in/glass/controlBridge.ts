@@ -42,13 +42,16 @@ export const CONTROL_ENGINE_COPY = 'copy-refract';
 export const CONTROL_QUALITY_FULL = 'full';
 export const CONTROL_QUALITY_FROSTED = 'frosted';
 export const CONTROL_WARP_PREFIX = '--md3e-warp-';
+/** P5+ 瞬态控件契约（与统一实验室侧逐项同构）：静止扁平，仅按压升起玻璃 */
+export const CONTROL_GLASS_TRANSIENT_VAR = '--md3e-control-glass-transient';
+export const CONTROL_GLASS_TRANSIENT_REST = 'none';
 
 /** 静止零滤镜、交互由桥命令式注入同一 filterId 的样式标记 */
 export function controlGlassVars(): Record<string, string> {
   return {
     [CONTROL_GLASS_ATTR]: '1',
-    backdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, none)`,
-    WebkitBackdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, none)`,
+    backdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${CONTROL_GLASS_TRANSIENT_REST})`,
+    WebkitBackdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${CONTROL_GLASS_TRANSIENT_REST})`,
   };
 }
 
@@ -78,5 +81,7 @@ export function controlGlassContract() {
     engines: [CONTROL_ENGINE_DOM, CONTROL_ENGINE_REFRACT, CONTROL_ENGINE_COPY],
     qualities: [CONTROL_QUALITY_FULL, CONTROL_QUALITY_FROSTED],
     warpPrefix: CONTROL_WARP_PREFIX,
+    transientVar: CONTROL_GLASS_TRANSIENT_VAR,
+    transientRest: CONTROL_GLASS_TRANSIENT_REST,
   };
 }

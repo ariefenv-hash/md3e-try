@@ -1133,3 +1133,117 @@ lens 重断言 / finish 幂等），并把 2 条旧写法判据等价更新（�
 等价性以 git tree 逐 blob sha + Pages `built` 为准。
 **下一步待用户裁决**：开关小球与滑块本体的折射是否也要常驻（当前仍是静止 blur + 交互折射），
 以及真机 GPU 帧率若仍吃力，是否采用「边缘环带 filter region」等结构性优化（非降采样）。
+
+---
+
+## 20. P5+ · 瞬态交互元件（开关小球 / 滑块拇指）：静止扁平、按压才升起玻璃
+
+用户裁决：「按压的时候，液态玻璃效果才会重现，平常仍然保持扁平主题」，并要求把
+**网页实现之外的其他端（非 Apple 原端）实现、以及能找到的「原版相关代码」** 一并纳入考证，
+**以代码为准，不以描述为准**。本节所有引用均落到具体文件/符号/常量。
+
+### 20.1 Apple 原版：公开 API 与「最接近原版的代码」（诚实分层）
+
+**Apple 未开源 UIKitCore / SwiftUI 的 Liquid Glass 实现源码**。能拿到的「原版相关代码」是
+**运行时发现并驱动系统私有透镜的调用代码**，不是原版实现本身：
+
+| 来源 | 代码级证据 | 性质 |
+| --- | --- | --- |
+| Apple 官方文档 | `UIGlassEffect.isInteractive`、`glassEffect(.regular.interactive())`、`GlassEffectTransition.materialize` | A 层 API 声明（可编译签名，非实现） |
+| `Innei/LiquidGlassTabBarLift`（Swift/UIKit, research-only） | `Sources/LiquidGlassSegmentedControlLiftDriver.swift`：`NSClassFromString("_UILiquidLensView")`、`NSSelectorFromString("setLifted:animated:alongsideAnimations:completion:")`、`_setUseGlass:`、`_highlightSegment:`、`unsafeBitCast` 到 `@convention(c)` 函数指针直接调用；README 给出 UIKitCore 原生状态路径 `touchesBegan → _tapSegmentAtPoint:touchDown: → _highlightSegment: → _updateSelectionIndicator → _updateSelectionToSegment:highlight:... → _UILiquidLensView.setLifted:animated:alongsideAnimations:completion:` | **调用原版私有透镜的 Swift 代码**；明确「version-fragile、不宜上架」 |
+| `sebjvidal/_UILiquidLensView-Demo` | `ViewController.swift`（私有类 demo） | 同上，研究用途 |
+| Telegram-iOS 开源仓库 `LiquidLensView`（经 Livsy Code 逐段引用） | `NSClassFromString("_UILiquidLensView")` → `alloc` / `initWithRestingBackground:` → `perform`；alongside 动画块里改 `lensView.bounds.size`，配合 `UIGlassEffect(style:.regular); effect.isInteractive = true` | 真实 App 里调系统透镜的公开源码 |
+
+WWDC25 219 原话（描述层，仅作语义锚）：「元素甚至可以升起并**暂时**呈现 Liquid Glass 效果…
+让休息状态在视觉上保持静态，而在触摸时变得生动」「用户可以透过透明的液体透镜精确观察到它下方的值」；
+WWDC25 323：「现在诸如**开关、分段选择器以及滑块**等控件在交互期间会变为液态玻璃」。
+
+### 20.2 非 Apple 原端的跨端实现（全部为代码，按端分立）
+
+**① React / WebGL2（网页端，MIT）`bilalgursen/liquid-glass`**
+- `src/components/liquid-glass/controls/glass/physics.ts`：`pressedLens(press, rest, lens, frostAtRest, o)` ——
+  `frost = frostAtRest * (1 - saturate(press))`、`refract = lerp(restRefraction, refraction, pc) * lerp(0.06,1,clear)`、
+  `rim = o.rimIntensity * lerp(0.04,1,clear)`、`shadowOpacity = ... * clear`，并逐字注释
+  「A fully frosted (white) pill is flat」「Only clear glass casts a shadow; a frosted pill sits flat」；
+  `sliderOptics.restRefraction = 6 / refraction = 37`、`PRESS = {omega:16, zeta:0.6}`、
+  `HOVER_X/Y` 双频低阻尼（17/0.42、12/0.34）让玻璃像液滴一样晃。
+  **所有光学量由 press ∈[0,1] 门控**，这就是「静止扁平、按压才玻璃」的数学本体。
+- `controls/Switch.tsx`：`lensScale = 1.55`、`refraction = 26`、`knobBounce = 0.3`；
+  `step()` 里 `s.pressed || travelling` 决定 press 弹簧目标；`frostCenter:'#ffffff'` 注释「静止 knob 保持白药丸」；
+  `onPointerDown/Move/Up/Cancel`、`setPointerCapture`、flick 速度 `0.11 px/ms` 窗口 80ms；
+  `reduced` 分支弹簧直接落目标；`failed` 时纯 CSS 轨道 + 白色小球降级。
+- `controls/RangeSlider.tsx`：`/** At rest: 1 (default) = a flat white pill, 0 = clear glass. Held, it is always clear glass. */`
+  `restFrost = 1`；`lensScale` 下限 `REST.h / LENS.h`；`pointercancel` 且未移动时 `setCurrent(d.before)` 回滚。
+- `controls/glass/useGlassCanvas.ts`：runtime 懒加载、context lost 时 `failed` → 纯 CSS 外观。
+
+**② Flutter / Dart（移动端跨端）`PlugFox/g1455`**
+- `lib/src/surface/glass_controls.dart`（1207 行）：文件头逐字记录「读 Apple 自己控件」
+  （macOS 27 的 NSSwitch/NSSlider 按住时是 **clear** drop、无 tint 无 blur、1.4–1.6×、iOS 按压 1.57×、
+  switch 微缩 ×0.85/×0.79、slider 不放大）；
+  `const double kGlassDropScale = 1.57`、`kGlassSwitchDropWiden = 5`、
+  `const GlassOptics kGlassDropOptics = GlassOptics(thickness: 10, strength: -4.1)`、
+  `const Duration kGlassDropDuration = Duration(milliseconds: 180)`；
+  `_Drop`（`lift` 0 at rest / 1 held、`GlassSurface` presence 0 at rest「drawing nothing and captured for nothing」）、
+  `_Knob`（opaque white capsule）、`_DropStage` + `GlassTravel`（drop 移动不重拍 backdrop）、
+  `GlassSwitch` 的 `_lift.forward()/reverse()` 绑在 `onTapDown/onTapCancel/_dragStart/_dragEnd/_dragCancel`、
+  `onPress` 在 touch-down 即抬升；禁用中 `!_enabled && _lift.value > 0` 时立即 `_lift.value = 0` 放回小球；
+  `GlassSlider` 注释「every frame of a drag is a capture — the honest price」。
+- `lib/src/surface/glass_drop_motion.dart`：加速拉长、减速压扁、回弹变圆的 `GlassDropMotion`/`GlassDropStretchDriver`。
+- `lib/src/surface/glass_host.dart` + `lib/shaders/glass_surface.frag`：`GlassHost` 一次 capture 成 atlas，
+  每块玻璃采样自己 slot；shader 里 `uThickness/uStrength/uEdgePower/uShoulder` 控制环带位移。
+  **零降采样口径不适用于此包**（它按质量预算挑 atlas 分辨率），仅借机制。
+
+**③ 其它端/其它实现（代码或代码注释可查）**
+- `freedesignmd.com/components/glass-toggle`（React TSX + SVG displacement，零依赖）：
+  `glass-toggle.tsx` 头注释「At rest the knob is a solid white capsule. On press it swells, the white drains away
+  and it becomes clear glass refracting the track beneath it; on release it springs to its side and turns solid again」；
+  `liquid-glass.tsx` 在 Chromium 用 `backdrop-filter: url(#…)`，Safari/Firefox 回落磨砂；reduced motion instant snap。
+- `proto-ui.com` `@proto.ui/prototypes-liquid-glass/slider|switch`：Web Components / React / Vue /
+  **可编译生成 Rust `liquid_glass_slider_root.rs` 与 Dart `liquid_glass_slider_root.dart`**；
+  `Thumb`「stay crisp opaque capsules at rest and request transient `liquid-glass` material only during active press/drag」，
+  `material="opaque"` 防玻璃套玻璃，disabled / reduced-transparency 保持白色，轨道 6px、拇指 37×24、按住 1.55×。
+- `pub.dev` `liquid_glass_easy`：`LiquidGlassSlider` / `LiquidGlassMotionPill` + `LiquidGlassLensMotion`
+  （加速度驱动的 squash/stretch、`u_shapeScale`、椭圆端帽），Dart 实现，静止形态不被形变。
+- 9KB 单文件 `liquid-glass.js`（MIT）：SVG `feDisplacementMap` + 阻尼谐振子，
+  `data-liquid-glass`、`refraction/edgeWidth/blur/chromatic/draggable/stiffness/damping`，`backdrop-filter: url(#…)`。
+- `liquidglassdesign.com/zh/blog/liquid-glass-controls`（C 层）：「从 iOS 26 开始，系统的滑块和开关只有在你触碰时才显示 Liquid Glass；
+  拖动时圆钮变成玻璃，松手后恢复原样」——仅作语义佐证，**不进实现依据**。
+
+### 20.3 核对结论：本仓此前确实设错了
+
+`glassControlStyles.ts` 的 `bridgeVars()` 给 109 个本体（含 `lensThumb` 的 15 个瞬态元件）
+静止态写 `blur(...) saturate(1.28)`，桥 `activate` 又在 hover/focus 就注入 `url(#…)`；
+`drop-in/glass/controlBridge.ts` 的 `controlGlassVars()` 反而是 `var(--active, none)` —— **两侧契约不一致**。
+对照 20.2 的代码：原版是「静止不透明扁平 + 零光学量，press 门控才升起 clear glass」。
+用户观察「平常应保持扁平主题」成立，此前实现属于把「所有组件至少一层玻璃模糊」误套到了瞬态交互元件上。
+
+### 20.4 本轮修复（最小增量，43 锁 0 差异）
+
+- `glassControlStyles.ts / lensThumb()`：静止返回 **不透明 `baseHex` + `backdrop-filter:'none'` + 零 boxShadow**，
+  并打 `--md3e-control-glass-transient: 1` 标记；按压态返回同色 0.46 alpha 的糖浆底。
+  `backdrop-filter` 恒定写 `'none'`：React 重渲（pressed 切换）不会重写该属性，避免冲掉桥命令式写入的折射。
+- `controlBridge.tsx`：新增 `CONTROL_GLASS_TRANSIENT_VAR` / `_REST` 契约、`isTransientControl()`；
+  `activate()` 对瞬态元件直接 return（**hover/focus 不升玻璃**）；
+  `transientTargets()` 从命中点向上两层、向下最多 2 个瞬态节点（拇指常是 `pointer-events-none`，事件命中轨道）；
+  `press()` 用同一弹簧槽位、同一张共享位移图联动 `setLens` + `setTransientBody`（`toTranslucent` 由静止色值派生），
+  `releasePress().finish` 逐字 `clearLens` + `restoreTransientBody`，且不对瞬态元件恢复 hover 共享滤镜；
+  `matte` 清理 / 卸载清理 / 视口裁剪同步清 extras。
+- `drop-in/glass/controlBridge.ts`：新增同构常量进 `controlGlassContract()`，`controlGlassVars()` 静止仍 `none`。
+
+**实测（真 Chrome 153，`scripts/verify-transient-thumb.cjs` 15 项全绿）**：
+静止 15/15 `backdrop-filter:none` + 不透明扁平；hover 仍 15/15 none（其它本体 hover 名额合法）；
+按压 1 个瞬态拇指升 `blur(5px) saturate(1.28) url("#md3e-glass-spring-1")`、弹簧槽位 1、
+白底变 `rgba(255,255,255,0.46)`；松手 url=0 / spring=0 / 回扁平；matte 降级始终扁平；JS 错误 0。
+背景色过渡 67ms 与弹簧脉冲需 650ms 后取样才稳定（早期 180ms 取样会读到过渡起始值，属测试时序而非实现缺陷）。
+
+口径不变：`activeLensCap=3`、弹簧槽位池 4、静止零 rAF、位图严格 `CSS × DPR`、零渐变、
+零伪高光（inset 亮边 / 烘焙高光 / warp-edge 全为 0）、零 npm 运行时依赖、零 `@/` 别名、
+`cmf` 仅 palette 注记、43 个原有 `drop-in` 文件逐字节 0 差异。
+
+### 20.5 仍待真机（不包装成已解决）
+
+iOS Safari / Firefox 真内核的 `backdrop-filter: url(#…)` 回落与非 Chromium 的瞬态材质呈现；
+Android Chrome 真触控下 `pointerdown → 拇指升起` 的手感与 180ms 抬升时长；
+键盘 Enter/Space 触发切换时是否也应短暂升起（`isPressed` 由 pointer state 驱动，键盘路径当前不升）；
+`lensScale ≈1.55` 的视觉膨胀本轮**未实装**——几何 delta 0px 闸门不允许 transform scale 改盒，
+若需要须另立一轮用「滤镜区域 / 位移图半径」等价实现，不降采样、不改布局。

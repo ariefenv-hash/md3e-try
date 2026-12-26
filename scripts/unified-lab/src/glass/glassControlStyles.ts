@@ -11,6 +11,8 @@ import { hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
 import {
   CONTROL_GLASS_ACTIVE_VAR,
   CONTROL_GLASS_ATTR,
+  CONTROL_GLASS_TRANSIENT_REST,
+  CONTROL_GLASS_TRANSIENT_VAR,
   useControlGlassBridge,
 } from './controlBridge';
 import type { DessertAppearance, DessertOptions, GlassMaterial } from './dessertTheme';
@@ -78,20 +80,36 @@ export function resolveGlassControlStyle(
     } as StyleWithVars;
   };
 
+  /**
+   * iOS 26 瞬态交互元件（Slider 拇指 / Switch 小球）：
+   * 静止保持不透明扁平语义色、零模糊零折射零伪高光；仅在按压/拖拽时由
+   * ControlGlassBridge 的 press 路径命令式写入 `blur(...) url(#shared-map)` 真实折射，
+   * 白色底退去为 HCT 派生的半透明糖浆，并由弹簧槽位做 +28% scale 脉冲。
+   *
+   * backdropFilter 恒定写静态 'none'：React 重渲（pressed 切换）不会重写该属性，
+   * 避免把桥命令式写入的折射冲掉；松手由 clearLens 逐字回写同一基线。
+   * 代码级依据：bilalgursen/liquid-glass `physics.ts pressedLens()`（frost/refract/rim
+   * 全由 press 门控）、`Switch.tsx`/`RangeSlider.tsx` restFrost=1；
+   * PlugFox/g1455 `glass_controls.dart`（_lift 0→1、presence 0 at rest）；见 §20。
+   */
   const lensThumb = (
     baseHex: string,
     opts?: { pressed?: boolean; isChecked?: boolean },
   ): React.CSSProperties => {
-    if (!isGlass) return { backgroundColor: baseHex };
     const pressed = Boolean(opts?.pressed);
-    const isChecked = opts?.isChecked ?? true;
-    const body = appearance
-      ? hexWithAlpha(baseHex, pressed ? 0.46 : isChecked ? 0.62 : 0.5)
-      : hexWithAlpha(baseHex, pressed ? 0.42 : 0.72);
+    if (!isGlass) return { backgroundColor: baseHex, boxShadow: 'none' };
+    const body = pressed
+      ? appearance
+        ? hexWithAlpha(baseHex, 0.46)
+        : hexWithAlpha(baseHex, 0.42)
+      : baseHex;
     return {
-      ...bridgeVars(Math.max(4, Math.round(blurPx * 0.6))),
+      [CONTROL_GLASS_ATTR]: '1',
+      [CONTROL_GLASS_TRANSIENT_VAR]: '1',
+      backdropFilter: CONTROL_GLASS_TRANSIENT_REST,
+      WebkitBackdropFilter: CONTROL_GLASS_TRANSIENT_REST,
       backgroundColor: body,
-      boxShadow: `0 2px 8px rgba(0,0,0,${pressed ? 0.28 : 0.18})`,
+      boxShadow: 'none',
     } as StyleWithVars;
   };
 

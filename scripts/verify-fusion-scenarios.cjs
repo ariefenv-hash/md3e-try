@@ -147,8 +147,10 @@ async function styleAudit(page) {
     const la = hexLum(fg), lb = hexLum(bgHex);
     const tokenContrast = (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
     // 糖浆底透明度上限（外观解析的对比度护栏收敛结果）
+    // 只取 rgba(...) 的第四参：静止不透明扁平色为 rgb(...)，无糖浆透明底，返回 0
     const syrupAlphas = els.map((e) => {
-      const m = getComputedStyle(e).backgroundColor.match(/rgba?\([^)]*?,\s*([\d.]+)\s*\)/);
+      const m = getComputedStyle(e).backgroundColor
+        .match(/rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)/);
       return m ? Number(m[1]) : 0;
     });
     // 暗色亮边收敛：第一条 inset 白色阴影的 alpha

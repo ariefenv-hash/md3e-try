@@ -58,6 +58,62 @@ export const CONTROL_ENGINE_COPY = 'copy-refract';
 export const CONTROL_QUALITY_FULL = 'full';
 export const CONTROL_QUALITY_FROSTED = 'frosted';
 export const CONTROL_WARP_PREFIX = '--md3e-warp-';
+/** P5+ 瞬态控件（iOS 26 开关小球 / 滑块拇指）：静止扁平，仅按压才升起液态玻璃。
+ *  代码级依据见 docs/GLASS-LAB.md §20；属 D 层 Web 等价实现，非 AOSP 真值。 */
+export const CONTROL_GLASS_TRANSIENT_VAR = '--md3e-control-glass-transient';
+export const CONTROL_GLASS_TRANSIENT_REST = 'none';
+
+function isTransientControl(el: HTMLElement | null): boolean {
+  return Boolean(el && el.style.getPropertyValue(CONTROL_GLASS_TRANSIENT_VAR) === '1');
+}
+
+/**
+ * 一次按压手势要联动升起的瞬态拇指。拇指本身常是 `pointer-events-none`
+ * （AospExpressiveSwitch / AospExpressiveSlider 的 handle），事件命中的是轨道或根，
+ * 故从命中点向上两层、再向下查瞬态标记，最多 2 个，避免全页扫描。
+ * 代码级依据：iOS 26 的 UISwitch/UISlider 拇指只在手指按下/拖拽时升起为 clear glass。
+ */
+/** 把不透明扁平底色命令式换成同色半透明糖浆（与 lensThumb 按压态 0.46 同口径），
+ *  零硬编码色值、零渐变；松手由 restoreTransientBody 逐字回写。 */
+function toTranslucent(bg: string, alpha = 0.46): string | null {
+  const m = bg.trim().match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/i);
+  if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${alpha})`;
+  const h = bg.trim().match(/^#([0-9a-f]{6})$/i);
+  if (h) {
+    const v = parseInt(h[1], 16);
+    return `rgba(${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255}, ${alpha})`;
+  }
+  return null;
+}
+
+function setTransientBody(t: HTMLElement): void {
+  // computed 兜底：部分主题下 React 不写内联 background-color（走 class/令牌）
+  const src = t.style.backgroundColor || getComputedStyle(t).backgroundColor;
+  if (t.dataset.md3eTransientRestBg === undefined) t.dataset.md3eTransientRestBg = t.style.backgroundColor;
+  const translucent = toTranslucent(src);
+  if (translucent) t.style.backgroundColor = translucent;
+}
+
+function restoreTransientBody(t: HTMLElement): void {
+  if (t.dataset.md3eTransientRestBg === undefined) return;
+  const v = t.dataset.md3eTransientRestBg;
+  if (v) t.style.backgroundColor = v;
+  else t.style.removeProperty('background-color');
+  delete t.dataset.md3eTransientRestBg;
+}
+
+function transientTargets(el: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  if (isTransientControl(el)) out.push(el);
+  let root: HTMLElement | null = el;
+  for (let i = 0; i < 2 && root; i++) root = root.parentElement;
+  const scope = root ?? el;
+  const sel = `[style*="${CONTROL_GLASS_TRANSIENT_VAR}"]`;
+  for (const n of Array.from(scope.querySelectorAll<HTMLElement>(sel)).slice(0, 2)) {
+    if (!out.includes(n)) out.push(n);
+  }
+  return out.slice(0, 2);
+}
 
 setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
 
@@ -74,6 +130,8 @@ interface PressEntry {
   slotId: string;
   spring: OpticalSpringHandle;
   el: HTMLElement;
+  /** 同一按压手势里联动升起的瞬态拇指（开关小球 / 滑块拇指） */
+  extras: HTMLElement[];
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -258,6 +316,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   const activate = useCallback(
     (el: HTMLElement | null) => {
       if (!el || mode === 'matte' || prefersReducedTransparency()) return;
+      // 瞬态控件：hover / focus 不升玻璃，只有 press 路径才让液态玻璃重现。
+      if (isTransientControl(el)) return;
       el.dataset.md3eControlGlassIntent = '1';      // 标记「指针/焦点仍在此」，供延迟重试判定
       const token = `cb-${el.dataset.md3eControlToken || (el.dataset.md3eControlToken = String(++tokenSeq))}`;
       if (activeEls.current.has(token)) return;
@@ -339,7 +399,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         entry.spec.refraction * (entry.spec.refractionScale ?? 1),
       );
       if (!prefersReducedMotion()) spring.press();
-      pressed.current.set(token, { slotId, spring, el });
+      // 同一弹簧槽位 / 同一张共享位移图联动瞬态拇指：按压才升起液态玻璃
+      // 若事件直接命中瞬态拇指本体，也要把白底退去为糖浆色。
+      if (isTransientControl(el)) setTransientBody(el);
+      const extras = transientTargets(el).filter((t) => t !== el);
+      for (const t of extras) { setLens(t, slotId); setTransientBody(t); }
+      pressed.current.set(token, { slotId, spring, el, extras });
       syncSpringAttr();
     },
     [mode, entryFor, setLens, syncSpringAttr],
@@ -365,11 +430,14 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         releaseSpringSlot(p.slotId);
         // 若指针仍悬停在控件上且仍持有共享名额，恢复共享滤镜而非清空导致 cap 泄漏
         const hovered = activeEls.current.get(key);
-        if (hovered && hovered.el === el) {
+        if (hovered && hovered.el === el && !isTransientControl(el)) {
           setLens(el, hovered.filterId);
         } else {
           clearLens(el);
         }
+        // 瞬态拇指按压结束一律熄灭：回写静态 none 基线与扁平底色
+        if (isTransientControl(p.el)) restoreTransientBody(p.el);
+        for (const t of p.extras) { clearLens(t); restoreTransientBody(t); }
       };
       p.spring.release(finish);
       p.timer = setTimeout(finish, 720);
@@ -586,6 +654,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       p.spring.stop();
       releaseSpringSlot(p.slotId);
       clearLens(p.el);
+      for (const t of p.extras) clearLens(t);
     }
     pressed.current.clear();
     stopAllTaffy();
@@ -645,6 +714,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         p.spring.stop();
         releaseSpringSlot(p.slotId);
         clearLens(p.el);
+        for (const t of p.extras) clearLens(t);
       }
       pressed.current.clear();
       stopAllTaffy();
