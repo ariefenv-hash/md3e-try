@@ -18402,7 +18402,7 @@ void main() {
     return import_react2.default.useContext(BridgeContext);
   }
   function findControl(el2) {
-    if (!(el2 instanceof HTMLElement)) return null;
+    if (!(el2 instanceof Element)) return null;
     return el2.closest(`[style*="${CONTROL_GLASS_ATTR}"]`);
   }
   function shouldSkipTaffy(el2, target) {
@@ -18421,11 +18421,8 @@ void main() {
     el2.style.removeProperty("--md3e-pull-y");
     el2.style.removeProperty("--md3e-warp-sx");
     el2.style.removeProperty("--md3e-warp-sy");
-    el2.style.removeProperty("--md3e-lg-x");
-    el2.style.removeProperty("--md3e-lg-y");
     el2.removeAttribute("data-md3e-warping");
     el2.removeAttribute("data-md3e-pressed");
-    el2.removeAttribute("data-md3e-press-glow");
   }
   var ControlGlassBridge = ({
     children,
@@ -18454,6 +18451,7 @@ void main() {
     const lastUsed = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
     const activateRef = (0, import_react2.useRef)(() => {
     });
+    const lastDownEl = (0, import_react2.useRef)(null);
     const debugRef = (0, import_react2.useRef)({ lastFilterId: "", activeCount: 0, quality: CONTROL_QUALITY_FULL });
     const syncDebug = (0, import_react2.useCallback)(() => {
       const h = hostRef.current;
@@ -18488,7 +18486,8 @@ void main() {
     const syncSpringAttr = (0, import_react2.useCallback)(() => {
       hostRef.current?.setAttribute("data-md3e-control-glass-spring", String(pressed.current.size));
     }, []);
-    const restValue = `var(${CONTROL_GLASS_ACTIVE_VAR}, blur(${Math.max(4, Math.round(blurPx * 0.6))}px) saturate(1.28))`;
+    const blurRest = `blur(${Math.max(4, Math.round(blurPx * 0.6))}px) saturate(1.28)`;
+    const restValue = `var(${CONTROL_GLASS_REST_VAR}, var(${CONTROL_GLASS_ACTIVE_VAR}, ${blurRest}))`;
     const setLens = (0, import_react2.useCallback)(
       (el2, id) => {
         if (!el2.dataset.md3eControlGlassRest) {
@@ -18723,6 +18722,8 @@ void main() {
     );
     deactivateRef.current = deactivate;
     activateRef.current = activate;
+    const pressRef = (0, import_react2.useRef)(() => {
+    });
     const press = (0, import_react2.useCallback)(
       (el2) => {
         if (!el2 || mode === "matte" || prefersReducedTransparency()) return;
@@ -18731,7 +18732,12 @@ void main() {
         const entry = entryFor(el2);
         if (!entry) return;
         const slotId = acquireSpringSlot(entry.spec, entry.map);
-        if (!slotId) return;
+        if (!slotId) {
+          if (el2.isConnected && (el2.hasAttribute("data-md3e-pressed") || activeDragRef.current?.el === el2)) {
+            setTimeout(() => pressRef.current(el2), 90);
+          }
+          return;
+        }
         if (isTransientControl(el2)) {
           const d = dropEntryFor(el2);
           if (d) setDropLens(el2, d.id);
@@ -18765,6 +18771,7 @@ void main() {
       },
       [mode, entryFor, setLens, syncSpringAttr]
     );
+    pressRef.current = press;
     const releasePress = (0, import_react2.useCallback)(
       (el2) => {
         if (!el2) return;
@@ -18832,6 +18839,7 @@ void main() {
     const kickTaffy = (0, import_react2.useCallback)((st) => {
       if (st.raf) return;
       st.lastTs = 0;
+      const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
       const tick = (now) => {
         const dt = st.lastTs ? Math.min(0.032, (now - st.lastTs) / 1e3) : 1 / 60;
         st.lastTs = now;
@@ -18844,7 +18852,8 @@ void main() {
         st.el.style.setProperty("--md3e-warp-sy", st.sy.value.toFixed(4));
         st.el.style.setProperty("--md3e-pull-x", `${st.tx.value.toFixed(2)}px`);
         st.el.style.setProperty("--md3e-pull-y", `${st.ty.value.toFixed(2)}px`);
-        if (!st.active && !rSx && !rSy && !rTx && !rTy) {
+        const elapsed = (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
+        if (!st.active && (!rSx && !rSy && !rTx && !rTy || elapsed > 1200)) {
           st.raf = 0;
           st.lastTs = 0;
           taffyMap.current.delete(st.el);
@@ -18855,15 +18864,8 @@ void main() {
       };
       st.raf = requestAnimationFrame(tick);
     }, []);
-    const updatePointerGlow = (0, import_react2.useCallback)((el2, clientX, clientY) => {
-      const r = el2.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) return;
-      const px = Math.max(0, Math.min(100, (clientX - r.left) / r.width * 100));
-      const py = Math.max(0, Math.min(100, (clientY - r.top) / r.height * 100));
-      el2.setAttribute("data-md3e-press-glow", "1");
+    const updatePointerGlow = (0, import_react2.useCallback)((el2) => {
       el2.setAttribute("data-md3e-pressed", "1");
-      el2.style.setProperty("--md3e-lg-x", `${px.toFixed(1)}%`);
-      el2.style.setProperty("--md3e-lg-y", `${py.toFixed(1)}%`);
     }, []);
     const startTaffy = (0, import_react2.useCallback)(
       (el2, clientX, clientY, pointerId, pointerType, target) => {
@@ -18911,7 +18913,7 @@ void main() {
         st.tx.target = 0;
         st.ty.target = 0;
         activeDragRef.current = { el: el2, pointerId };
-        updatePointerGlow(el2, clientX, clientY);
+        updatePointerGlow(el2);
         kickTaffy(st);
       },
       [mode, kickTaffy, updatePointerGlow]
@@ -18934,7 +18936,7 @@ void main() {
         st.sy.target = press2.sy;
         st.tx.target = 0;
         st.ty.target = 0;
-        updatePointerGlow(drag.el, clientX, clientY);
+        updatePointerGlow(drag.el);
         kickTaffy(st);
       },
       [kickTaffy, updatePointerGlow]
@@ -18969,11 +18971,14 @@ void main() {
       };
       const onEnd = (e) => {
         const drag = activeDragRef.current;
-        if (!drag || e.pointerId !== drag.pointerId) return;
-        const el2 = drag.el;
-        releasePress(el2);
-        deactivate(el2);
-        releaseTaffy(el2);
+        if (drag && e.pointerId === drag.pointerId) {
+          const el2 = drag.el;
+          releasePress(el2);
+          deactivate(el2);
+          releaseTaffy(el2);
+          return;
+        }
+        for (const p of pressed.current.values()) releasePress(p.el);
       };
       window.addEventListener("pointermove", onMove, { passive: true });
       window.addEventListener("pointerup", onEnd, { passive: true });
@@ -19118,6 +19123,7 @@ void main() {
         },
         onPointerDownCapture: (e) => {
           const el2 = findControl(e.target);
+          lastDownEl.current = el2;
           activate(el2);
           press(el2);
           if (el2) startTaffy(el2, e.clientX, e.clientY, e.pointerId, e.pointerType, e.target);
@@ -19127,13 +19133,15 @@ void main() {
           if (activeDragRef.current) moveTaffy(e.clientX, e.clientY);
         },
         onPointerUpCapture: (e) => {
-          const el2 = findControl(e.target);
+          const el2 = findControl(e.target) ?? lastDownEl.current;
+          lastDownEl.current = null;
           releasePress(el2);
           deactivate(el2);
           releaseTaffy(el2);
         },
         onPointerCancelCapture: (e) => {
-          const el2 = findControl(e.target);
+          const el2 = findControl(e.target) ?? lastDownEl.current;
+          lastDownEl.current = null;
           releasePress(el2);
           deactivate(el2);
           releaseTaffy(el2);
@@ -30459,16 +30467,8 @@ void main() {
         p.releaseGuard?.();
       };
     }, []);
-    const updateGlow = (clientX, clientY) => {
-      const thumb = thumbRef.current;
-      if (!thumb) return;
-      const r = thumb.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) return;
-      const px = clamp((clientX - r.left) / r.width * 100, 0, 100);
-      const py = clamp((clientY - r.top) / r.height * 100, 0, 100);
-      thumb.setAttribute("data-md3e-pressed", "1");
-      thumb.style.setProperty("--md3e-lg-x", `${px.toFixed(1)}%`);
-      thumb.style.setProperty("--md3e-lg-y", `${py.toFixed(1)}%`);
+    const updateGlow = () => {
+      thumbRef.current?.setAttribute("data-md3e-pressed", "1");
     };
     const handlePointerDown = (e) => {
       const track = trackRef.current;
@@ -30499,7 +30499,7 @@ void main() {
         p.sy.target = 0.98;
       }
       p.lift.target = prefersReducedMotion() ? 1 : 1.09;
-      updateGlow(e.clientX, e.clientY);
+      updateGlow();
       kick();
     };
     const handlePointerMove = (e) => {
@@ -30523,7 +30523,7 @@ void main() {
         p.sx.target = warp.sx;
         p.sy.target = warp.sy;
       }
-      updateGlow(e.clientX, e.clientY);
+      updateGlow();
       kick();
     };
     const handlePointerEnd = (e) => {
@@ -30566,8 +30566,8 @@ void main() {
             // 不再留一格写死 blur 的普通毛玻璃（matte 时回落不透明）。
             ...isMatte ? {} : {
               "--md3e-control-glass": "1",
-              backdropFilter: "var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))",
-              WebkitBackdropFilter: "var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))"
+              backdropFilter: "var(--md3e-control-glass-resting, var(--md3e-control-glass-active, none))",
+              WebkitBackdropFilter: "var(--md3e-control-glass-resting, var(--md3e-control-glass-active, none))"
             }
           },
           children: [
@@ -31376,17 +31376,8 @@ void main() {
     (0, import_react25.useEffect)(() => {
       if (resetSignal > 0) layoutInitial(true);
     }, [resetSignal, layoutInitial]);
-    const updateDropGlow = (el2, clientX, clientY) => {
-      if (!el2) return;
-      if (material !== "matte") return;
-      const r = el2.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) return;
-      const px = clamp((clientX - r.left) / r.width * 100, 0, 100);
-      const py = clamp((clientY - r.top) / r.height * 100, 0, 100);
-      el2.setAttribute("data-md3e-press-glow", "1");
-      el2.setAttribute("data-md3e-pressed", "1");
-      el2.style.setProperty("--md3e-lg-x", `${px.toFixed(1)}%`);
-      el2.style.setProperty("--md3e-lg-y", `${py.toFixed(1)}%`);
+    const updateDropGlow = (el2) => {
+      el2?.setAttribute("data-md3e-pressed", "1");
     };
     const onDropDown = (d) => (e) => {
       const box = containerRef.current;
@@ -31410,7 +31401,7 @@ void main() {
         sp.sx.target = 1.1;
         sp.sy.target = 1.1;
       }
-      updateDropGlow(nodeRefs.current[d.id], e.clientX, e.clientY);
+      updateDropGlow(nodeRefs.current[d.id]);
       kick();
     };
     const onDropMove = (d) => (e) => {
@@ -31434,7 +31425,7 @@ void main() {
         sp.sx.target = warp.sx * 1.07;
         sp.sy.target = warp.sy * 1.07;
       }
-      updateDropGlow(nodeRefs.current[d.id], e.clientX, e.clientY);
+      updateDropGlow(nodeRefs.current[d.id]);
       kick();
     };
     const onDropEnd = (d) => (e) => {
@@ -31467,7 +31458,6 @@ void main() {
             ref: (el2) => {
               nodeRefs.current[d.id] = el2;
             },
-            "data-md3e-press-glow": isGlass ? void 0 : "1",
             onPointerDown: onDropDown(d),
             onPointerMove: onDropMove(d),
             onPointerUp: onDropEnd(d),
@@ -31996,17 +31986,8 @@ void main() {
       };
       p.raf = requestAnimationFrame(tick);
     };
-    const updatePuckGlow = (clientX, clientY) => {
-      const el2 = puckWarpTargetRef.current;
-      if (!el2) return;
-      const r = el2.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) return;
-      const px = clamp((clientX - r.left) / r.width * 100, 0, 100);
-      const py = clamp((clientY - r.top) / r.height * 100, 0, 100);
-      el2.setAttribute("data-md3e-press-glow", "1");
-      el2.setAttribute("data-md3e-pressed", "1");
-      el2.style.setProperty("--md3e-lg-x", `${px.toFixed(1)}%`);
-      el2.style.setProperty("--md3e-lg-y", `${py.toFixed(1)}%`);
+    const updatePuckGlow = () => {
+      puckWarpTargetRef.current?.setAttribute("data-md3e-pressed", "1");
     };
     (0, import_react27.useEffect)(() => {
       const p = puckPhysRef.current;
@@ -32039,7 +32020,7 @@ void main() {
         p.sx.target = 1.08;
         p.sy.target = 1.08;
       }
-      updatePuckGlow(e.clientX, e.clientY);
+      updatePuckGlow();
       kickPuck();
     };
     const handlePuckMove = (e) => {
@@ -32059,7 +32040,7 @@ void main() {
         p.sx.target = warp.sx * 1.07;
         p.sy.target = warp.sy * 1.07;
       }
-      updatePuckGlow(e.clientX, e.clientY);
+      updatePuckGlow();
       kickPuck();
     };
     const handlePuckUp = (e) => {
@@ -32515,7 +32496,6 @@ void main() {
                   "div",
                   {
                     ref: puckWarpTargetRef,
-                    "data-md3e-press-glow": "1",
                     className: "rounded-full",
                     style: { transformOrigin: "center", willChange: "transform" },
                     children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
@@ -37877,6 +37857,10 @@ Animatable.animateTo(target, spring(
     const [backdropKind, setBackdropKind] = (0, import_react36.useState)("botanical");
     const [view, setView] = (0, import_react36.useState)("stage");
     const isComponentView = COMPONENT_VIEWS.includes(view);
+    const selectView = (v) => {
+      setView(v);
+      if (typeof window !== "undefined") window.scrollTo(0, 0);
+    };
     const setStretchTarget = useGlobalStretchOverscroll();
     const theme = (0, import_react36.useMemo)(() => resolveTheme(config, isDark), [config, isDark]);
     const activeVariant = config.themeVariant ?? DESSERT_DEMO_VARIANT;
@@ -37957,7 +37941,7 @@ Animatable.animateTo(target, spring(
                           role: "tab",
                           "aria-selected": view === v.value,
                           "data-md3e-view-tab": v.value,
-                          onClick: () => setView(v.value),
+                          onClick: () => selectView(v.value),
                           className: "whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
                           style: {
                             color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,
@@ -37998,7 +37982,7 @@ Animatable.animateTo(target, spring(
                     role: "tab",
                     "aria-selected": view === v.value,
                     "data-md3e-view-tab": v.value,
-                    onClick: () => setView(v.value),
+                    onClick: () => selectView(v.value),
                     className: "whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium",
                     style: {
                       color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,
