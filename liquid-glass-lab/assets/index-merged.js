@@ -18136,7 +18136,7 @@ void main() {
     if (w.requestIdleCallback) w.requestIdleCallback(() => job());
     else window.setTimeout(job, 0);
   }
-  function glassSurfaceStyle(spec, filterId, look = { mode: "liquid" }, effectiveRadius) {
+  function glassSurfaceStyle(spec, filterId, look = { mode: "liquid" }, effectiveRadius, restingFilterId) {
     const rad = effectiveRadius ?? spec.radius;
     const borderRadius = spec.tier === "ambient" ? "0px" : rad >= 900 ? "9999px" : `${rad}px`;
     const blurPx = (spec.frost * 5 * (look.frost ?? 1)).toFixed(2);
@@ -18156,6 +18156,11 @@ void main() {
       backgroundColor: look.mode === "matte" ? "transparent" : look.mode === "dessert" && look.syrup ? look.syrup : `rgba(255,255,255,${(spec.frost * 0.14).toFixed(3)})`,
       transition: "background-color 180ms ease"
     };
+    if (restingFilterId && look.mode !== "matte" && supportsBackdropRefraction) {
+      const preBlur = Number(blurPx) > 0.05 ? `blur(${blurPx}px) saturate(1.24) ` : "saturate(1.18) ";
+      rest.backdropFilter = `${preBlur}url(#${restingFilterId})`;
+      rest.WebkitBackdropFilter = rest.backdropFilter;
+    }
     const active = {};
     if (filterId && look.mode !== "matte" && supportsBackdropRefraction) {
       const preBlur = Number(blurPx) > 0.05 ? `blur(${blurPx}px) saturate(1.28) ` : "saturate(1.22) ";
@@ -19656,6 +19661,7 @@ void main() {
       const releaseTimerRef = (0, import_react4.useRef)(null);
       const [ready, setReady] = (0, import_react4.useState)(false);
       const [active, setActive] = (0, import_react4.useState)(false);
+      const [inViewport, setInViewport] = (0, import_react4.useState)(true);
       const [slotId, setSlotId] = (0, import_react4.useState)("");
       const [bakedMap, setBakedMap] = (0, import_react4.useState)(null);
       const [copyBox, setCopyBox] = (0, import_react4.useState)(
@@ -19736,7 +19742,9 @@ void main() {
         const io = new IntersectionObserver(
           ([entry]) => {
             if (entry.isIntersecting) {
+              setInViewport(true);
             } else {
+              setInViewport(false);
               springRef.current?.stop();
               if (slotIdRef.current) {
                 releaseSpringSlot(slotIdRef.current);
@@ -19829,11 +19837,13 @@ void main() {
       }, [externalPressed, triggerPress, triggerRelease]);
       const currentFilterId = slotId || filterRef.current;
       const isRefracting = mode !== "matte" && refraction !== "never" && active && Boolean(currentFilterId);
+      const restingFilterId = refraction === "always" && ready && inViewport && !isRefracting && !isNested ? filterRef.current : "";
       const surfaceStyle = glassSurfaceStyle(
         spec,
         currentFilterId,
         look,
-        bakedMap?.effectiveRadius ?? spec.radius
+        bakedMap?.effectiveRadius ?? spec.radius,
+        restingFilterId
       );
       const blurPx = (spec.frost * 5 * (look.frost ?? 1)).toFixed(2);
       const isContentOnly = mode === "matte" || refraction === "never";
@@ -19931,6 +19941,7 @@ void main() {
               {
                 "aria-hidden": "true",
                 "data-md3e-glass-layer": isRefracting ? "refracting" : "resting",
+                "data-md3e-glass-resting-refraction": restingFilterId ? "1" : void 0,
                 style: {
                   ...surfaceStyle.layer.rest,
                   ...surfaceTint && mode === "liquid" ? { backgroundColor: surfaceTint } : {},
