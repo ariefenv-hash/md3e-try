@@ -1,6 +1,6 @@
-# §33 新真源自动化验收报告
+# §36 新真源自动化验收报告
 
-- 分支：`glass-lab @ 0241e00`（真源：`md3e-liquid-glass-lab-package` / 基线 `5fd8399`）
+- 分支：`glass-lab @ 647c1e4`（真源：`md3e-liquid-glass-lab-package` / 基线 `5fd8399`）
 - 编排：`node scripts/verify-package-suite.cjs` · 47.0s
 - 结果：**7/7 步 · 红线 9/9**
 - 历史资产：原 23 步 `verify-fusion-suite.cjs` 针对 §32 架构，保留但不再执行
