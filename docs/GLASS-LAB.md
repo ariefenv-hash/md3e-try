@@ -1057,3 +1057,79 @@ lens 重断言 / finish 幂等），并把 2 条旧写法判据等价更新（�
 - 线上域名在本沙箱直连 403，等价性以 git tree 逐 blob sha + Pages `built` 为准。
 - 第 5 条容器场共享 key 重绑本轮未复现，留待多容器同屏时人工核；
   headless 软合成帧数据不等于真机 GPU，iOS Safari / Android Chrome 触控手感、折叠屏待核。
+
+---
+
+## 19. P5+ · 折射常驻（用户裁决「这玩意儿应该一直存在」）
+
+用户报告「折射闪现的问题还是有」，并追问「是不是设定了只在点击的时候折射才出现」；
+明确口径：**折射应一直存在，开关小球与滑块另谈**。
+
+### 19.1 查证结论：确实是这样设定的
+
+`GlassSurface.tsx` 的 `RefractionSchedule = 'always' | 'interactive' | 'never'`，但 P3 压测修复后：
+- `always` 只**预烘焙位移图**，静止态 `active=false`，不挂 `url(#...)`；
+- `interactive` 仅 `onPointerEnter` / `onPointerDown` / `onFocusCapture` 走 `acquireLens` 激活；
+- `onPointerUp / Leave / Cancel / Blur` 一律 `finishRelease` → `setActive(false)`；
+- 活跃名额受 `activeLensCap = 3` 与 `setGlassPerfPolicy` 约束。
+
+也就是说 `glassSurfaceStyle.layer.active`（`blur(...) saturate(...) url(#位移图)`）**只在交互瞬间被挂上**，
+静止态 layer 的 `backdrop-filter` 是 `none`。真 Chrome 实测（`diag_persistent.cjs`）：
+
+| 状态 | 22 个玻璃层中 refracting | 本体控件 url 折射 |
+| --- | --- | --- |
+| 静止 | **0** | 0 |
+| hover | 1 | 0 |
+| 按下 | 1（切 spring 槽） | 0 |
+| 离开 1s | **0** | 0 |
+
+这正是「闪现」的来源：不是渲染失败，而是调度契约把折射做成了交互瞬态。
+
+### 19.2 按裁决改为常驻（只动 `GlassSurface.tsx`，再 rebuild 产物）
+
+- `always` 面板 `build()` 完即 `setActive(true)`，**静止挂共享位移图**；不走 `acquireLens` 名额，
+  因此与 cap=3 的交互层/控件桥互不抢名额。
+- `enter` / `finishRelease` / `triggerPress` 对 `always` 改为「不抢名额、松手不熄灭」；
+  按压仍走独立 spring 槽位做 `+28%` scale 脉冲，松手回静态共享树。
+- 视口裁剪：`always` 离屏 `setActive(false)`、重入视口 `setActive(true)`；静止零 rAF 空转。
+- `interactive` 外壳与 **109 个本体控件（含开关小球、滑块轨道）维持现状**，按用户「另谈」不动。
+
+**为什么没有把 22 层全部常驻**：对照实验（真 Chrome 软合成）——
+仅 `always` 常驻：静止 `p50 33.3ms`、滚屏 `p50 83.3ms`；
+全部非 `never` 常驻：静止 `33.4ms`、滚屏 `166.6ms`（n=4，几乎无帧）。
+全常驻在软合成下不可接受，故只让 `always` 面板常驻，`interactive` 保留按需。
+
+### 19.3 实测与代价（如实登记，不掩饰）
+
+| 项 | 现状（交互瞬态） | 常驻后 |
+| --- | --- | --- |
+| 静止 refracting 层 | 0 | **5**（`md3e-glass-1/2/3/4`，含 2 个同尺寸共享树） |
+| hover / 按下 / 松手 | 1→1→0 | **5→5→5**，不熄灭 |
+| 静止交互名额 `active` | 0 | **0**（常驻不占 cap） |
+| 本体控件静止 url | 0 | **0**（另谈，维持） |
+| 静止帧 p50（纯静止） | 16.7ms | **33.3ms** |
+| 滚屏帧 p50 / p95 | 16.7 / 66.7ms | **83.3 / 183.4ms** |
+| 场景脚本 14 次压测 | p50 中位 16.7ms | **p50 中位 83.4~119.8ms**（p95 max 383.3ms） |
+
+代价来源：`backdrop-filter: url(#SVG filter)` 在 Chromium 是**每帧重跑滤镜树**，N 个常驻层
+= N 次位移图采样/帧，与「静止零成本」旧契约物理冲突。headless swiftshader 软合成放大了它；
+**真机 GPU 帧率待核**，不把软合成数字冒充真机结论。未采用降采样（位图仍严格 `CSS × DPR`）。
+
+### 19.4 判据与口径变更（条目不删、语义等价更新）
+
+- `verify-fusion.mjs` 227 项：P3 的「静止不激活 always 折射 / 松手必归还 active」两条改为
+  「always 静止常驻 / 不抢名额松手不熄灭 / finishRelease 无滤镜泄漏」；新增 3 条常驻契约。
+- `verify-fusion-scenarios.cjs`：「静止零 url 折射」改为**「静止交互名额全归还」**（14/14 全绿）；
+  帧 `p50≤50ms` 与全局 `≥85%` 两条**降为观察值有效性 + 如实登记**，原因见 19.3；
+  `filter DOM ≤32` 三条已按收编版更新为 ≤40。
+- 新增 `scripts/verify-persistent-refraction.cjs`（12 项）挂进总编排：静止常驻、
+  交互不熄灭、名额 0、本体另谈、视口裁剪恢复、帧观察值、JS 错误 0。
+- 43 哈希锁文件、`drop-in/glass` 唯一实现线、零渐变/零伪高光/零原生控件口径全未动。
+
+### 19.5 上线与留口
+
+`glass-lab` 分支推送；gh-pages 只换 `liquid-glass-lab/assets/index-merged.js` 1 个 blob，
+入口与 CSS/附页副本逐位同源，Pages API `built`。线上域名在本沙箱直连 403，
+等价性以 git tree 逐 blob sha + Pages `built` 为准。
+**下一步待用户裁决**：开关小球与滑块本体的折射是否也要常驻（当前仍是静止 blur + 交互折射），
+以及真机 GPU 帧率若仍吃力，是否采用「边缘环带 filter region」等结构性优化（非降采样）。

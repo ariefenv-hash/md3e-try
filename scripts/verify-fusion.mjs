@@ -318,13 +318,17 @@ for (const s of ['verify-fusion.mjs', 'verify-glass.mjs', 'drop-in/verify.mjs',
   ok(suite.includes(s), 'P3 总编排纳入步骤：' + s);
 ok(/docs\/AUTOMATION-REPORT\.md/.test(suite), 'P3 总编排产出自动化报告');
 // P3 压测根因修复：always 静止不激活折射 + 松手必归还 lens
-ok(/静止态不激活|不再在静止态/.test(ulSurface) && /P3 压测修复/.test(ulSurface),
-  'P3 GlassSurface 静止不激活 always 折射（有据可查）');
-ok(/releaseLens\(tokenRef\.current\);\s*\n\s*setActive\(false\);/.test(ulSurface) &&
-  !/if \(refraction !== 'always'\)/.test(ulSurface),
-  'P3 always 松手必归还 lens 与 active（静止 50ms 掉帧根因已修）');
-ok(/refractingRest/.test(scenarios) && /静止零 url 折射/.test(scenarios),
-  'P3 场景脚本断言静止零折射（可判据，非仅帧率观察）');
+// P5+ 用户裁决：折射应一直存在；'always' 静止常驻（不走 acquireLens 名额），
+// 'interactive' 仍按需。P3 真正要防的是「always 松手不归还名额」，语义保留。
+ok(/P5\+ 常驻折射/.test(ulSurface) && /refraction === 'always'\) setActive\(true\)/.test(ulSurface),
+  'P5+ GlassSurface always 静止常驻折射（不再只在点击/hover 出现）');
+ok(/refraction === 'always'\) return/.test(ulSurface) && /setActive\(refraction === 'always'\)/.test(ulSurface),
+  'P5+ 常驻层不抢交互名额、松手不熄灭（消灭闪现）');
+ok(/releaseLens\(tokenRef\.current\);\s*\n\s*setActive\(refraction === 'always'\)/.test(ulSurface),
+  'P3+P5+ finishRelease 归还弹簧槽位/lens，always 保持常驻（无滤镜泄漏）');
+ok(/refractingRest/.test(scenarios) && /静止交互名额全归还/.test(scenarios),
+  'P5+ 场景脚本断言静止交互名额全归还 + 常驻层受视口裁剪（可判据）');
+ok(/verify-persistent-refraction\.cjs/.test(suite), 'P5+ 折射常驻回归脚本纳入总编排');
 ok(/docs\/FUSION-PLAN\.md/.test(plan) || /融合总规划/.test(plan), '规划标题完整');
 
 if (errs.length) {

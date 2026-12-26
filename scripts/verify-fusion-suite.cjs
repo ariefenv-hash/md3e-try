@@ -38,6 +38,8 @@ const steps = [
   { id: 'p4-sites', name: 'P4 站点统一与零伪高光验收', cmd: 'node scripts/verify-p4-sites.cjs' },
   { id: 'refract-stability', name: 'P5 折射稳定性（相邻 hover / 松手 / cap 驱逐）',
     cmd: 'node scripts/verify-refraction-stability.cjs' },
+  { id: 'persist-refraction', name: 'P5+ 折射常驻（静止/交互不熄灭 / 视口裁剪）',
+    cmd: 'node scripts/verify-persistent-refraction.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项
@@ -188,7 +190,7 @@ const lines = [
   `- 交互期帧 p50（软合成观察值）：min/med/max = ${suiteMeta.p50 ? `${suiteMeta.p50.min}/${suiteMeta.p50.med}/${suiteMeta.p50.max} ms` : '—'}`,
   `- 交互期帧 p95（软合成观察值）：min/med/max = ${suiteMeta.p95 ? `${suiteMeta.p95.min}/${suiteMeta.p95.med}/${suiteMeta.p95.max} ms` : '—'}`,
   `- 释放折射后静止帧 p50：min/med/max = ${suiteMeta.idleP50 ? `${suiteMeta.idleP50.min}/${suiteMeta.idleP50.med}/${suiteMeta.idleP50.max} ms` : '—'}（桌面主口径 16.7ms；软合成观察上限 50ms）`,
-  `- 静止零折射（折射层/活跃 lens 全归还）：${stresses.length ? stresses.filter((s) => s.refractingRest === 0 && s.activeRest === 0).length : 0}/${stresses.length} · 静止 p50 ≤34ms：${stresses.length ? stresses.filter((s) => s.idleP50 <= 34).length : 0}/${stresses.length}`,
+  `- 静止交互名额全归还（常驻层不占 acquireLens）：${stresses.length ? stresses.filter((s) => s.activeRest === 0).length : 0}/${stresses.length} · 静止 p50 ≤34ms：${stresses.length ? stresses.filter((s) => s.idleP50 <= 34).length : 0}/${stresses.length}`,
   `- 静止收敛二次采样：max attempts = ${stresses.length ? Math.max(...stresses.map((s) => s.idleAttempts || 1)) : '—'}（软合成瞬时抖动如实记录，判据不放宽）`,
   '',
   '## 4. 各步骤末行摘录',

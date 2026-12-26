@@ -207,8 +207,10 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
           spec.refraction * (spec.refractionScale ?? 1),
         );
         setReady(true);
-        // 【P3 压测修复】always 只预烘焙位移图，静止态不激活折射、不持续挂 url(#...) 占据名额；
-        // 真实边缘折射统一由 pointer enter / down 交互路径触发（受 activeLensCap=3 约束）。
+        // 【P5+ 常驻折射】'always' 面板静止态即挂共享位移图，不走 acquireLens 名额；
+        // 仅 'interactive' 由 pointer/focus 交互路径按需申请（仍受 activeLensCap=3 约束）。
+        // 常驻层是静态合成（一次性 feImage 位图 + filter 树），静止零 rAF 空转。
+        if (refraction === 'always') setActive(true);
       };
 
       // 预热首帧（只烘焙位移图，不激活静止滤镜）
@@ -260,7 +262,8 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       const io = new IntersectionObserver(
         ([entry]) => {
           if (entry.isIntersecting) {
-            // 静止重入视口不自动激活折射，由交互路径按需申请
+            // 常驻面板重入视口即恢复折射；interactive 仍由交互路径按需申请
+            if (refraction === 'always' && ready) setActive(true);
           } else {
             springRef.current?.stop();
             if (slotIdRef.current) {
@@ -311,6 +314,7 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
 
     const enter = useCallback(() => {
       if (mode === 'matte' || refraction === 'never' || !ready || !filterRef.current) return;
+      if (refraction === 'always') return;   // 已常驻，不抢交互名额
       if (acquireLens(tokenRef.current)) {
         setActive(true);
       }
@@ -323,12 +327,12 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       }
       setSlotId('');
       releaseLens(tokenRef.current);
-      setActive(false);
-    }, []);
+      setActive(refraction === 'always');    // 常驻面板松手不熄灭
+    }, [refraction]);
 
     const triggerPress = useCallback(() => {
       if (mode === 'matte' || refraction === 'never' || !ready) return;
-      if (!acquireLens(tokenRef.current)) return;
+      if (refraction !== 'always' && !acquireLens(tokenRef.current)) return;
       setActive(true);
       if (!springPress || prefersReducedMotion()) return;
       const map = mapRef.current;
