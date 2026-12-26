@@ -17471,15 +17471,86 @@ void main() {
     const qy = Math.abs(py - (s.y + hy)) - (hy - r);
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   }
-  function mergedSdfWithRaw(px, py, field) {
-    const k = fieldBlendK(field);
-    let sd = sdfRoundedRect(px, py, field.members[0]);
-    let d = sd;
-    let raw = sd;
+  function distToSegment(px, py, ax, ay, bx, by) {
+    const vx = bx - ax, vy = by - ay;
+    const wx = px - ax, wy = py - ay;
+    const len2 = vx * vx + vy * vy;
+    const t = len2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
+    return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+  }
+  function boundaryAlong(shape, cx, cy, ux, uy, L, STEPS) {
+    let lo = 0, hi = -1;
+    let prev = sdfRoundedRect(cx, cy, shape);
+    for (let n = 1; n <= STEPS; n++) {
+      const t = n / STEPS * L;
+      const cur = sdfRoundedRect(cx + ux * t, cy + uy * t, shape);
+      if (prev < 0 && cur >= 0) {
+        lo = (n - 1) / STEPS * L;
+        hi = t;
+        break;
+      }
+      prev = cur;
+    }
+    if (hi < 0) return L;
+    for (let i = 0; i < 18; i++) {
+      const m = (lo + hi) / 2;
+      if (sdfRoundedRect(cx + ux * m, cy + uy * m, shape) < 0) lo = m;
+      else hi = m;
+    }
+    return (lo + hi) / 2;
+  }
+  function buildNeckPlan(field) {
+    const cfg = field.restrained;
+    if (!cfg || field.members.length < 2) return [];
+    const out = [];
+    const STEPS = 48;
+    for (let i = 0; i < field.members.length; i++) {
+      for (let j = i + 1; j < field.members.length; j++) {
+        const a = field.members[i], b = field.members[j];
+        const cax = a.x + a.w / 2, cay = a.y + a.h / 2;
+        const cbx = b.x + b.w / 2, cby = b.y + b.h / 2;
+        const dx = cbx - cax, dy = cby - cay;
+        const L = Math.hypot(dx, dy) || 1;
+        const ux = dx / L, uy = dy / L;
+        const exitA = boundaryAlong(a, cax, cay, ux, uy, L, STEPS);
+        const enterB = L - boundaryAlong(b, cbx, cby, -ux, -uy, L, STEPS);
+        const gap = Math.max(0, enterB - exitA);
+        if (gap > cfg.window) continue;
+        const weight = smoothstep(cfg.window, 0, gap);
+        if (weight <= 0) continue;
+        out.push({
+          ax: cax + ux * exitA,
+          ay: cay + uy * exitA,
+          bx: cax + ux * enterB,
+          by: cay + uy * enterB,
+          gap,
+          weight,
+          radius: Math.min(cfg.radius, cfg.window * 0.4) * weight,
+          joinK: cfg.joinK * weight
+        });
+      }
+    }
+    return out;
+  }
+  function mergedSdfWithRaw(px, py, field, plan) {
+    let raw = sdfRoundedRect(px, py, field.members[0]);
     for (let i = 1; i < field.members.length; i++) {
-      sd = sdfRoundedRect(px, py, field.members[i]);
-      d = smin(d, sd, k);
+      const sd = sdfRoundedRect(px, py, field.members[i]);
       if (sd < raw) raw = sd;
+    }
+    if (plan !== void 0) {
+      let d2 = raw;
+      for (const n of plan) {
+        if (n.radius <= 0) continue;
+        const neck = distToSegment(px, py, n.ax, n.ay, n.bx, n.by) - n.radius;
+        d2 = smin(d2, neck, n.joinK);
+      }
+      return { d: d2, raw };
+    }
+    const k = fieldBlendK(field);
+    let d = raw;
+    for (let i = 1; i < field.members.length; i++) {
+      d = smin(d, sdfRoundedRect(px, py, field.members[i]), k);
     }
     return { d, raw };
   }
@@ -17508,6 +17579,7 @@ void main() {
       field.members.length,
       field.spacing.toFixed(1),
       field.union ? "u" : "s",
+      field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK}` : "g",
       ...field.members.map(
         (m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`
       )
@@ -17517,11 +17589,11 @@ void main() {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1)));
     return t * t * (3 - 2 * t);
   }
-  function fieldGradient(px, py, field, bezelPx) {
+  function fieldGradient(px, py, field, bezelPx, plan) {
     const eps = Math.max(1, Math.min(16, bezelPx * 0.3));
-    const c = mergedSdfWithRaw(px, py, field);
-    const dx = mergedSdfWithRaw(px + eps, py, field).d - mergedSdfWithRaw(px - eps, py, field).d;
-    const dy = mergedSdfWithRaw(px, py + eps, field).d - mergedSdfWithRaw(px, py - eps, field).d;
+    const c = mergedSdfWithRaw(px, py, field, plan);
+    const dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
+    const dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
     const len = Math.hypot(dx, dy) || 1;
     return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw };
   }
@@ -17663,6 +17735,11 @@ void main() {
     const scaledField = activeField ? {
       spacing: activeField.spacing * dispScale,
       union: activeField.union,
+      restrained: activeField.restrained ? {
+        window: activeField.restrained.window * dispScale,
+        radius: activeField.restrained.radius * dispScale,
+        joinK: activeField.restrained.joinK * dispScale
+      } : void 0,
       members: activeField.members.map((m) => ({
         x: m.x * dispScale,
         y: m.y * dispScale,
@@ -17671,6 +17748,7 @@ void main() {
         radius: m.radius * dispScale
       }))
     } : void 0;
+    const neckPlan = scaledField?.restrained ? buildNeckPlan(scaledField) : void 0;
     const dispCanvas = document.createElement("canvas");
     dispCanvas.width = dw;
     dispCanvas.height = dh;
@@ -17698,7 +17776,7 @@ void main() {
             let mag = 0;
             const i = ((py - y0) * dw + px) * 4;
             if (scaledField) {
-              const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel);
+              const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel, neckPlan);
               const depth = -q.dist;
               const d = depth / dBezel;
               if (d >= 0 && d < 1) {
@@ -30748,7 +30826,7 @@ void main() {
   // src/glass/dragPhysics.ts
   var DRAG_TENSION = 0.55;
   var DRAG_SETTLE_MS = 380;
-  var DRAG_SETTLE_EASE = "cubic-bezier(0.34, 1.56, 0.64, 1)";
+  var DRAG_SETTLE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
   function rubberBand(x, limit, tension = DRAG_TENSION) {
     if (limit <= 0 || !Number.isFinite(x) || x === 0) return 0;
     const magnitude = Math.abs(x);
@@ -30758,8 +30836,17 @@ void main() {
   function dragTravelLimit(initialGap, spacing) {
     return Math.max(0, initialGap - spacing);
   }
-  function rubberBand2(dx, dy, limit, tension = DRAG_TENSION) {
-    return { dx: rubberBand(dx, limit, tension), dy: rubberBand(dy, limit, tension) };
+  function rubberClamp(x, limit, overshoot3 = 4, tension = DRAG_TENSION) {
+    if (!Number.isFinite(x) || limit <= 0) return 0;
+    const a = Math.abs(x);
+    if (a <= limit) return x;
+    return (x < 0 ? -1 : 1) * (limit + rubberBand(a - limit, overshoot3, tension));
+  }
+  function rubberClamp2(dx, dy, limit, overshoot3 = 4, tension = DRAG_TENSION) {
+    return {
+      dx: rubberClamp(dx, limit, overshoot3, tension),
+      dy: rubberClamp(dy, limit, overshoot3, tension)
+    };
   }
 
   // src/glass/GlassFieldScope.tsx
@@ -30786,6 +30873,10 @@ void main() {
     children,
     spacing = 40,
     union = false,
+    restrained = false,
+    neckWindow = 12,
+    neckRadius = 2.5,
+    neckJoinK = 0,
     tier = "card",
     refractionStrength,
     bezel,
@@ -30834,7 +30925,12 @@ void main() {
         });
       }
       if (!shapes.length) return;
-      const field = { members: shapes, spacing, union };
+      const field = {
+        members: shapes,
+        spacing,
+        union,
+        restrained: restrained ? { window: neckWindow, radius: neckRadius, joinK: neckJoinK } : void 0
+      };
       const base = GLASS_TIERS[tier];
       const spec = {
         name: "GlassFieldScope",
@@ -30863,7 +30959,20 @@ void main() {
         return;
       }
       setState({ filterId: id, map, field, spacing, union });
-    }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
+    }, [
+      spacing,
+      union,
+      restrained,
+      neckWindow,
+      neckRadius,
+      neckJoinK,
+      tier,
+      bezel,
+      refractionStrength,
+      dispersion,
+      appearanceKey,
+      refractionScale
+    ]);
     const buildRef = (0, import_react23.useRef)(build);
     buildRef.current = build;
     const schedule = (0, import_react23.useCallback)((interactive = false) => {
@@ -30936,7 +31045,10 @@ void main() {
         ref: hostRef,
         "data-md3e-glass-field": "container",
         "data-md3e-glass-field-spacing": spacing,
-        "data-md3e-glass-field-k": (spacing * 2).toFixed(1),
+        "data-md3e-glass-field-k": restrained ? neckRadius.toFixed(1) : (spacing * 2).toFixed(1),
+        "data-md3e-glass-field-restrained": restrained ? "1" : "0",
+        "data-md3e-glass-field-neck-window": restrained ? neckWindow : void 0,
+        "data-md3e-glass-field-neck-radius": restrained ? neckRadius : void 0,
         "data-md3e-glass-field-union": union ? "1" : "0",
         "data-md3e-glass-field-members": state.field?.members.length ?? 0,
         "data-md3e-glass-field-filter": state.filterId || void 0,
@@ -31362,14 +31474,17 @@ void main() {
     const pending = (0, import_react24.useRef)(null);
     const rafRef = (0, import_react24.useRef)(0);
     const settleRaf = (0, import_react24.useRef)(0);
-    const GAP3 = 160;
-    const LIMIT = dragTravelLimit(GAP3, Math.min(spacing, 64));
+    const GAP3 = 110;
+    const NECK_WINDOW = 12;
+    const DIAMETER = 72;
+    const INITIAL_EDGE_GAP = GAP3 - DIAMETER;
+    const LIMIT = dragTravelLimit(INITIAL_EDGE_GAP, 2);
     (0, import_react24.useEffect)(() => {
       for (const id of ["eraser", "pencil"]) {
         const el2 = refs.current[id];
         if (el2) actions.registerMember(`${scopePrefix}-${id}`, el2);
       }
-      onStatusChange({ connectedPairs: 0, phase: "\u56FA\u5B9A\u57FA\u51C6\u4F4D \xB7 \u957F\u6309\u62D6\u5411\u5BF9\u65B9\u8FDB\u5165 spacing \u9888\u90E8\u878D\u5408" });
+      onStatusChange({ connectedPairs: 0, phase: "\u56FA\u5B9A\u57FA\u51C6\u4F4D \xB7 \u4E24\u5706\u5404\u81EA\u72EC\u7ACB\uFF08\u65E0\u9888\u90E8\uFF09" });
       return () => {
         for (const id of ["eraser", "pencil"]) actions.unregisterMember(`${scopePrefix}-${id}`);
       };
@@ -31390,16 +31505,26 @@ void main() {
       if (!el2) return;
       el2.style.transform = `translate3d(${p.dx.toFixed(2)}px, ${p.dy.toFixed(2)}px, 0)`;
       actions.syncNow(true);
-      const merged = Math.hypot(GAP3 - Math.abs(p.dx), p.dy) <= 44 * 2 + spacing;
+      const a = refs.current.eraser, b = refs.current.pencil;
+      let edgeGap = INITIAL_EDGE_GAP;
+      if (a && b) {
+        const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+        const centerGap = Math.hypot(
+          rb.x + rb.width / 2 - (ra.x + ra.width / 2),
+          rb.y + rb.height / 2 - (ra.y + ra.height / 2)
+        );
+        edgeGap = Math.max(0, centerGap - DIAMETER);
+      }
+      const near = edgeGap <= NECK_WINDOW;
       onStatusChange({
-        connectedPairs: merged ? 1 : 0,
-        phase: merged ? `rubberBand \u9650\u5B9A\u878D\u5408\u4E2D (\u4E0A\u9650 ${LIMIT}px)` : "\u6A61\u76AE\u7B4B\u62D6\u62FD\u8DDF\u624B\u4E2D \xB7 \u7EE7\u7EED\u62C9\u8FD1\u6FC0\u6D3B smin \u878D\u5408"
+        connectedPairs: near ? 1 : 0,
+        phase: near ? `\u63A5\u8FD1\u878D\u5408\u4E2D \xB7 \u7EC6\u9888 \u22642.5px\uFF08\u95F4\u9699 ${edgeGap.toFixed(1)}px \u2264 ${NECK_WINDOW}px\uFF09` : `\u5404\u7EF4\u6301\u5404\u7684\u6837\u5F0F \xB7 \u5411\u56DB\u5468\u62D6\u62FD\u9760\u8FD1\u53E6\u4E00\u5706\uFF08\u95F4\u9699 ${edgeGap.toFixed(1)}px\uFF09`
       });
     };
     const onMove = (e) => {
       const g = gesture.current;
       if (!g) return;
-      const { dx, dy } = rubberBand2(e.clientX - g.x, e.clientY - g.y, LIMIT, DRAG_TENSION);
+      const { dx, dy } = rubberClamp2(e.clientX - g.x, e.clientY - g.y, LIMIT, 4, DRAG_TENSION);
       pending.current = { dx, dy };
       if (!rafRef.current) rafRef.current = requestAnimationFrame(pump);
     };
@@ -31422,7 +31547,7 @@ void main() {
       el2.style.transform = "translate3d(0px, 0px, 0px)";
       onStatusChange({
         connectedPairs: 0,
-        phase: cancelled ? "\u624B\u52BF\u53D6\u6D88 \xB7 \u5373\u523B\u56DE\u5F39\u5F52\u4F4D" : "\u677E\u624B \xB7 380ms \u5F39\u6027\u590D\u4F4D\u5F52\u4F4D"
+        phase: cancelled ? "\u624B\u52BF\u53D6\u6D88 \xB7 \u4E34\u754C\u963B\u5C3C\u5F52\u4F4D" : "\u677E\u624B \xB7 380ms \u4E34\u754C\u963B\u5C3C\u56DE\u539F\u4F4D\uFF08\u65E0\u8FC7\u51B2\uFF09"
       });
       const started = performance.now();
       const tick = () => {
@@ -31808,8 +31933,8 @@ void main() {
     backdropVisual
   }) => {
     const [pattern, setPattern] = (0, import_react24.useState)("drag-fusion");
-    const [dragSubMode, setDragSubMode] = (0, import_react24.useState)("free-tension");
-    const [spacing, setSpacing] = (0, import_react24.useState)(32);
+    const [dragSubMode, setDragSubMode] = (0, import_react24.useState)("rubber-band");
+    const [spacing, setSpacing] = (0, import_react24.useState)(18);
     const [union, setUnion] = (0, import_react24.useState)(false);
     const [magnetEnabled, setMagnetEnabled] = (0, import_react24.useState)(true);
     const [magnetStrength, setMagnetStrength] = (0, import_react24.useState)(0.9);
@@ -31931,7 +32056,7 @@ void main() {
           {
             size: "xs",
             compact: true,
-            label: "GlassEffectContainer(spacing:) (k = 2\xD7spacing)",
+            label: "GlassEffectContainer(spacing:) \xB7 \u514B\u5236\u6863\u9888\u90E8\u7A97\u53E3\u72EC\u7ACB",
             value: spacing,
             min: 8,
             max: 72,
@@ -31978,6 +32103,7 @@ void main() {
                 live: true,
                 spacing,
                 union,
+                restrained: pattern === "drag-fusion" && dragSubMode === "rubber-band",
                 tier: "control",
                 bezel: 18,
                 refractionStrength: Math.round(28 * dessert.thickness),
@@ -32061,11 +32187,7 @@ void main() {
               " \xB7 ",
               status.phase
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { className: "font-mono text-[11px] tabular-nums", children: [
-              "smin k=",
-              spacing * 2,
-              "px \xB7 syncNow(60fps \u96F6 React \u91CD\u6E32)"
-            ] })
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "font-mono text-[11px] tabular-nums", children: pattern === "drag-fusion" && dragSubMode === "rubber-band" ? "restrained: \u786C\u5E76\u96C6 + \u5C40\u90E8\u7EC6\u9888 \u22642.5px \xB7 window 12px \xB7 syncNow \u540C\u5E27" : `smin k=${spacing * 2}px \xB7 syncNow(60fps \u96F6 React \u91CD\u6E32)` })
           ]
         }
       )
