@@ -13,7 +13,7 @@
  *  7. P4 零伪高光：不再烘焙法线高光 PNG 双图，也不叠加 inset 亮边。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
-import { fieldFingerprint, fieldGradient, smoothstep } from './containerField';
+import { fieldFingerprint, fieldGradient, sdfRoundedRect, smoothstep } from './containerField';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim';
@@ -306,6 +306,22 @@ export function bakeDisplacementMap(
               const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
               // C1 平滑淡出：避免合并场与平坦内部相接处出现硬环
               mag = lut[idx] * smoothstep(1.0, 0.72, d);
+              // 吸附融合区淡出（用户裁决：边缘应直接消失、融为一体）：
+              // bridge = 原始硬并集 SDF − smin 合并场 SDF，度量「此处被融合颈部吞掉多少」。
+              // 普通外边界 bridge≈0 → 正常边缘折射；两成员交界 / 颈部 bridge 大 →
+              // 位移带沿原圆轮廓残留一条内边缘，与统一 blur/tint 不一致。
+              // 让这些位置只由遮罩提供一致的模糊与糖浆底，不叠折射边。
+              let rawMin = Infinity;
+              for (let mi = 0; mi < scaledField.members.length; mi++) {
+                const sd = sdfRoundedRect(px + 0.5, py + 0.5, scaledField.members[mi]);
+                if (sd < rawMin) rawMin = sd;
+              }
+              const bridge = Math.max(0, rawMin - q.dist);
+              mag *= 1 - smoothstep(
+                Math.max(0.2, dBezel * 0.03),
+                Math.max(2.0, dBezel * 0.42),
+                bridge,
+              );
               nx = q.nx;
               ny = q.ny;
             }

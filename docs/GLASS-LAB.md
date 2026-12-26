@@ -1461,3 +1461,87 @@ cap=3、弹簧槽位池 4、几何 delta 0px、`cmf` 仅 palette、零 npm 运�
 真机 GPU 上常驻折射的帧成本；移动端（390×844 DPR3）一级菜单横向滚动手感；
 键盘 Enter/Space 触发轨道控件时的形变与折射；容器合并场把同屏 132 个常驻折射
 收编成 1 张 atlas 的进一步优化（§21.6 留口）。
+
+---
+
+## 23. P5+ · smin 吸附融合「边缘消失 / 视觉一致」审核与修复
+
+用户（附手机截图）：「是不是你找的资源文件内部就没做好，这个吸附样式非常奇怪，
+按理来说它吸附部分的边缘应该是直接消失并且融为一体，保障他们的视觉的模糊等效果都是一致的，
+然而实际上却仍然存在小偏差……如果资料里面你确实没有找到的话，那就按我说的来了，
+毕竟吸附效果就是让边缘消失，然而仍然保留边缘，着实不太雅观」。
+
+### 23.1 资料核对结论：不是资源文件的问题，是我们收编时多叠了一层
+
+`containerField.ts` 的 IQ polynomial `smin` 与 `GlassFieldScope` 的语义与
+Apple `GlassEffectContainer(spacing:)` / `glassEffectUnion` 一致：**采样前把全部成员
+SDF 求平滑并集，容器只渲染一张共享位移图、一棵 filter 树、一个合并光学层**。
+资料里没有"成员各自再画一圈边"的做法，也没有"融合颈部内部还要一条折射脊"的说法。
+
+真 Chrome 复现吸附态（拖动 B 靠近 A 至状态栏「当前桥接：1 对 · 已吸附融合」）后，
+枚举到两层残留：
+
+| 残留来源 | 实测值 | 后果 |
+| --- | --- | --- |
+| 成员节点自己的视觉层 | 3 个 `div` 各带 `bg rgba(226,223,255,0.16)`、`border 1px solid rgba(255,255,255,0.45)`、`boxShadow 0 10px 26px rgba(0,0,0,.22)`，且 `backdrop-filter: none` | 白边 / 投影穿过颈部，双层 tint 让成员内部与颈部浓淡不一；成员内部没有 blur，与合并层 `blur(2px) saturate(1.32) url(#…)` 视觉不一致 |
+| 合并场位移带在颈部留内脊 | smin 把成员交界处 SDF 拉深，`depth=-dist` 仍落在 `dBezel` 内 → 沿原圆轮廓产生位移脊 | 中线融合带 mag 峰值 12.2（满量程 127），截图里那条"还在"的弧线 |
+
+`updateDropGlow()` 在拖拽时还会给成员加径向白光 `data-md3e-press-glow`，
+融合颈部两侧亮度进一步不一致。**两层都不是资料缺陷，是收编实现没撤干净**，
+因此按用户裁决执行：吸附效果就是让边缘消失，视觉口径必须归一。
+
+### 23.2 修复一：成员节点退为「形状注册 + 命中区」
+
+`LiquidDropletFusionLab.tsx`：
+- 玻璃材质下成员 `backgroundColor: transparent`、`border: 0px solid transparent`、
+  `boxShadow: none`、`data-md3e-press-glow={undefined}`；只保留文字、圆角形状、
+  pointer 事件与弹簧 transform（继续给 `GlassFieldScope.build()` 注册 FieldShape）。
+- `updateDropGlow()` 玻璃态直接 return，拖拽不再叠成员内部白光（也守住零伪高光红线）。
+- matte 降级保留 AOSP 原貌：不透明 `theme.primaryContainer`、1px 边框、轻投影、
+  指尖微光，且 `renderFieldLayer=false` 不渲染合并层。
+
+唯一可见光学层是 `GlassFieldScope` 的合并层：同一 `blur + saturate + url(#id)`、
+同一 `fieldTint`、同一 smin 抗锯齿遮罩 → 成员内部与颈部模糊/着色完全一致。
+
+### 23.3 修复二：融合区位移带淡出（让内边缘真正消失）
+
+`liquidGlassKernel.ts / bakeDisplacementMap()` 的 `scaledField` 分支新增：
+
+```
+bridge = min_i sdfRoundedRect(px,py,member_i) − mergedSdf(px,py,field)
+mag *= 1 − smoothstep(max(0.2, dBezel*0.03), max(2.0, dBezel*0.42), bridge)
+```
+
+`bridge` 是「原始硬并集 − smin 合并场」的拉深量：普通外边界 ≈0（折射完整保留）；
+两成员交界 / 吸附颈部达 k/4（本例 8 图素），位移带若保留就会沿原圆轮廓画出内边缘。
+淡出后这些位置只由遮罩提供统一的 blur/tint，边缘直接消失、融为一体。
+
+**量化（同一拖拽路径，导出 feImage 位图逐像素）**：
+
+| 指标 | 修复前 | 收紧后 |
+| --- | --- | --- |
+| 融合过渡带 mag 均值 | 20.0 | **5.1**（−75%） |
+| 中线 x257–269 mag 峰值 | 12.2 | **0.0** |
+| 回归脚本 innerPeak（含 ±6 行窗口） | — | **2.24**（1.8% 量程） |
+| 外轮廓 @x220 mag | 105.0 | **105.0**（完整保留） |
+| 遮罩中线 alpha>128 连续段 | A/B 两段 | **(217,293) 一段** |
+
+即：外轮廓仍是真 Snell 折射，内部不再有那条边。遮罩本身不变（颈部连续），
+所以"融为一体"靠的是同一层光学，不是把玻璃关掉。
+
+### 23.4 新增回归 `scripts/verify-field-fusion.cjs`（18 项）
+
+真 Chrome 拖到「已吸附融合」，断言：成员零底色/边框/投影/glow、唯一光学层
+`blur+saturate+url(#field)` + data PNG 遮罩、拖拽期成员仍零边缘且同一 filter 树原位
+重绑、遮罩中线 A/B 连成一段、融合带 mag 峰值 <4、外轮廓 mag >20、
+matte 下合并层不渲染且成员恢复不透明底色/边框、JS 错误 0 / HTTP≥400 = 0 /
+filter DOM 不膨胀。位图像素用同源 canvas 在页面内读取，无外部依赖。
+
+总编排 **16 步**（新增 field-fusion），融合闸门 **245 项**（新增 3 项代码级契约：
+成员零装饰、`bridge` 淡出、回归脚本纳入编排）。
+
+### 23.5 诚实留口
+
+合并层位移图 / 遮罩沿用大面板 `dispScale=0.5` 口径（本例 1190×224 CSS →
+595×112 位图，`maskSize:100% 100%` 拉伸），颈部抗锯齿边缘仍有 ~2 CSS px 级精度上限；
+真机 GPU 下吸附拖拽的帧成本与 iOS Safari 合成路径仍需人工把关。

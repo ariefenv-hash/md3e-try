@@ -45,6 +45,8 @@ const steps = [
     cmd: 'node scripts/verify-transient-thumb.cjs' },
   { id: 'view-menu', name: 'P5+ 一级菜单按需挂载 / MD3 对称形变 / 多组件性能',
     cmd: 'node scripts/verify-view-menu.cjs' },
+  { id: 'field-fusion', name: 'P5+ smin 吸附融合边缘消失 / 模糊一致回归',
+    cmd: 'node scripts/verify-field-fusion.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项

@@ -17693,6 +17693,17 @@ void main() {
               if (d >= 0 && d < 1) {
                 const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
                 mag = lut[idx] * smoothstep(1, 0.72, d);
+                let rawMin = Infinity;
+                for (let mi = 0; mi < scaledField.members.length; mi++) {
+                  const sd = sdfRoundedRect(px + 0.5, py + 0.5, scaledField.members[mi]);
+                  if (sd < rawMin) rawMin = sd;
+                }
+                const bridge = Math.max(0, rawMin - q.dist);
+                mag *= 1 - smoothstep(
+                  Math.max(0.2, dBezel * 0.03),
+                  Math.max(2, dBezel * 0.42),
+                  bridge
+                );
                 nx = q.nx;
                 ny = q.ny;
               }
@@ -31022,6 +31033,7 @@ void main() {
     }, [resetSignal, layoutInitial]);
     const updateDropGlow = (el2, clientX, clientY) => {
       if (!el2) return;
+      if (material !== "matte") return;
       const r = el2.getBoundingClientRect();
       if (r.width < 1 || r.height < 1) return;
       const px = clamp((clientX - r.left) / r.width * 100, 0, 100);
@@ -31109,7 +31121,7 @@ void main() {
             ref: (el2) => {
               nodeRefs.current[d.id] = el2;
             },
-            "data-md3e-press-glow": "1",
+            "data-md3e-press-glow": isGlass ? void 0 : "1",
             onPointerDown: onDropDown(d),
             onPointerMove: onDropMove(d),
             onPointerUp: onDropEnd(d),
@@ -31120,10 +31132,13 @@ void main() {
               height: d.radius * 2,
               left: d.initX - d.radius,
               top: d.initY - d.radius,
-              backgroundColor: isGlass ? hexWithAlpha(theme.primaryContainer, material === "dessert" ? 0.16 : 0.08) : theme.primaryContainer,
+              // 吸附融合时成员各自的圆形边框 / 投影 / 糖浆底会穿过 smin 颈部，
+              // 形成「边缘仍在 + 模糊不一致」的接缝。玻璃态全部撤掉：
+              // 唯一可见轮廓与 blur/refraction/tint 均由容器合并层提供。
+              backgroundColor: isGlass ? "transparent" : theme.primaryContainer,
               color: isGlass ? theme.isDark ? "#ffffff" : "#0f172a" : theme.onPrimaryContainer,
-              border: isGlass ? `1px solid ${hexWithAlpha("#ffffff", theme.isDark ? 0.24 : 0.45)}` : `1px solid ${theme.outlineVariant}`,
-              boxShadow: isGlass ? "0 10px 26px rgba(0,0,0,0.22)" : "0 4px 12px rgba(0,0,0,0.12)",
+              border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`,
+              boxShadow: isGlass ? "none" : "0 4px 12px rgba(0,0,0,0.12)",
               textShadow: isGlass ? theme.isDark ? "0 1px 3px rgba(0,0,0,0.6)" : "0 1px 2px rgba(255,255,255,0.8)" : void 0,
               transformOrigin: "center",
               willChange: "transform, left, top"

@@ -121,6 +121,18 @@ ok(/toTranslucent\(/.test(bridge) && /setTransientBody\(t\)/.test(bridge) &&
 ok(/verify-transient-thumb\.cjs/.test(suite), 'P5+ 瞬态拇指运行时脚本纳入总编排');
 ok(/verify-view-menu\.cjs/.test(suite) && /view-menu/.test(suite),
   'P5+ 一级菜单 / 对称形变 / 多组件性能脚本纳入总编排');
+// P5+ 吸附融合边缘消失（用户裁决：边缘直接消失、模糊一致，不雅观的白边不应保留）
+const fusionLab = read('scripts/unified-lab/src/components/LiquidDropletFusionLab.tsx');
+ok(/backgroundColor: isGlass \? 'transparent'/.test(fusionLab) &&
+  /boxShadow: isGlass\s*\? 'none'/.test(fusionLab) &&
+  /data-md3e-press-glow=\{isGlass \? undefined/.test(fusionLab) &&
+  /if \(material !== 'matte'\) return;/.test(fusionLab),
+  'P5+ 成员节点只是形状注册 + 命中区（零底色/零边框/零投影/零指尖白光）');
+ok(/sdfRoundedRect, smoothstep/.test(ulKernel) && /const bridge = Math\.max\(0, rawMin - q\.dist\)/.test(ulKernel) &&
+  /mag \*= 1 - smoothstep\(/.test(ulKernel),
+  'P5+ smin 融合区位移淡出：bridge 度量颈部吞并量，内边缘消失、外轮廓折射保留');
+ok(/verify-field-fusion\.cjs/.test(suite) && /field-fusion/.test(suite),
+  'P5+ 吸附融合边缘回归脚本纳入总编排');
 ok(/symmetric: true/.test(bridge) && /symmetric\?: boolean/.test(read('scripts/unified-lab/src/glass/fluidPhysics.ts')) &&
   /isTrackControl\(el\)/.test(bridge),
   'P5+ MD3 对称按压 + 轨道型跳过液滴拉伸（代码级契约）');

@@ -337,6 +337,9 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
 
   const updateDropGlow = (el: HTMLDivElement | null, clientX: number, clientY: number) => {
     if (!el) return;
+    // 玻璃材质下成员只是「形状注册 + 命中区」，光学由 smin 合并层统一渲染；
+    // 再叠成员内部径向白光会让融合颈部两侧亮度不一致（用户所指小偏差）。
+    if (material !== 'matte') return;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return;
     const px = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
@@ -435,7 +438,7 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
           ref={(el) => {
             nodeRefs.current[d.id] = el;
           }}
-          data-md3e-press-glow="1"
+          data-md3e-press-glow={isGlass ? undefined : '1'}
           onPointerDown={onDropDown(d)}
           onPointerMove={onDropMove(d)}
           onPointerUp={onDropEnd(d)}
@@ -446,15 +449,16 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
             height: d.radius * 2,
             left: d.initX - d.radius,
             top: d.initY - d.radius,
-            backgroundColor: isGlass
-              ? hexWithAlpha(theme.primaryContainer, material === 'dessert' ? 0.16 : 0.08)
-              : theme.primaryContainer,
+            // 吸附融合时成员各自的圆形边框 / 投影 / 糖浆底会穿过 smin 颈部，
+            // 形成「边缘仍在 + 模糊不一致」的接缝。玻璃态全部撤掉：
+            // 唯一可见轮廓与 blur/refraction/tint 均由容器合并层提供。
+            backgroundColor: isGlass ? 'transparent' : theme.primaryContainer,
             color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onPrimaryContainer,
             border: isGlass
-              ? `1px solid ${hexWithAlpha('#ffffff', theme.isDark ? 0.24 : 0.45)}`
+              ? '0px solid transparent'
               : `1px solid ${theme.outlineVariant}`,
             boxShadow: isGlass
-              ? '0 10px 26px rgba(0,0,0,0.22)'
+              ? 'none'
               : '0 4px 12px rgba(0,0,0,0.12)',
             textShadow: isGlass
               ? theme.isDark
