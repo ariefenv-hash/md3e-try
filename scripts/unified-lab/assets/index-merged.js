@@ -17216,9 +17216,9 @@ void main() {
   }
   function sampleCurveY(y1, y2, t) {
     const ay = 1 - 3 * y2 + 3 * y1;
-    const by = 3 * y2 - 6 * y1;
+    const by2 = 3 * y2 - 6 * y1;
     const cy = 3 * y1;
-    return ((ay * t + by) * t + cy) * t;
+    return ((ay * t + by2) * t + cy) * t;
   }
   function sampleCurveDerivativeX(x1, x2, t) {
     const ax = 1 - 3 * x2 + 3 * x1;
@@ -17471,8 +17471,8 @@ void main() {
     const qy = Math.abs(py - (s.y + hy)) - (hy - r);
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   }
-  function distToSegment(px, py, ax, ay, bx, by) {
-    const vx = bx - ax, vy = by - ay;
+  function distToSegment(px, py, ax, ay, bx, by2) {
+    const vx = bx - ax, vy = by2 - ay;
     const wx = px - ax, wy = py - ay;
     const len2 = vx * vx + vy * vy;
     const t = len2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
@@ -17634,9 +17634,9 @@ void main() {
     lutCache.set(profile, res);
     return res;
   }
-  function surfaceField(px, py, bx, by, r, round, out) {
+  function surfaceField(px, py, bx, by2, r, round, out) {
     const qx = Math.abs(px) - bx;
-    const qy = Math.abs(py) - by;
+    const qy = Math.abs(py) - by2;
     if (round && qx > 0 && qy > 0) {
       const len = Math.hypot(qx, qy) || 1;
       out.sd = len - r;
@@ -18179,6 +18179,133 @@ void main() {
   // src/glass/controlBridge.tsx
   var import_react2 = __toESM(require_react(), 1);
 
+  // src/glass/interactionSpring.ts
+  var makeChannel = (value, response = 0.5, damping = 1) => ({ value, velocity: 0, target: value, response, damping });
+  function springOmega(response) {
+    return 2 * Math.PI / Math.max(Number.MIN_VALUE, response);
+  }
+  function stepInteractionChannel(s, dt) {
+    if (dt <= 0 || s.value === s.target && s.velocity === 0) return false;
+    const omega = springOmega(s.response);
+    const a = omega * s.damping;
+    const u = s.value - s.target;
+    const e = Math.exp(-a * dt);
+    if (s.damping >= 1) {
+      const r = Math.sqrt(Math.max(0, a * a - omega * omega));
+      if (r < 1e-9) {
+        const c = s.velocity + a * u;
+        s.value = s.target + (u + c * dt) * e;
+        s.velocity = (s.velocity - a * c * dt) * e;
+      } else {
+        const r1 = -a + r, r2 = -a - r;
+        const c2 = (s.velocity - r1 * u) / (r2 - r1), c1 = u - c2;
+        s.value = s.target + c1 * Math.exp(r1 * dt) + c2 * Math.exp(r2 * dt);
+        s.velocity = c1 * r1 * Math.exp(r1 * dt) + c2 * r2 * Math.exp(r2 * dt);
+      }
+    } else {
+      const b = Math.sqrt(omega * omega - a * a);
+      const sin = Math.sin(dt * b), cos = Math.cos(dt * b);
+      const v = (s.velocity + a * u) / b;
+      const f = cos * u + sin * v;
+      s.value = s.target + e * f;
+      s.velocity = e * (b * (cos * v) - b * (u * sin)) - e * (f * a);
+    }
+    const d = s.target - s.value, w = s.velocity * (2 * s.damping / omega);
+    if (d * d + w * w <= 1e-6) {
+      s.value = s.target;
+      s.velocity = 0;
+      return false;
+    }
+    return true;
+  }
+  function retarget(s, target, behavior) {
+    s.target = target;
+    s.response = behavior.response;
+    s.damping = behavior.damping;
+  }
+  var FLEX_SPEC = {
+    regular: {
+      edges: [44, 160],
+      ultraSmall: 120,
+      lift: { small: 16, range: [16, 4] },
+      scaleDistance: { small: 2e3, range: [6e3, 24e3] },
+      movement: { points: 10, min: 0.9, max: 1.1, normalization: 1e4 },
+      behavior: {
+        trackingResponse: [0.262, 0.314],
+        trackingDamping: 0.625,
+        releaseResponse: [0.4, 0.36],
+        releaseDamping: [0.375, 0.6]
+      },
+      glow: { small: { big: 1, little: 1 }, big: [1, 0], little: [0.3, 0.2] }
+    },
+    menu: {
+      lift: 0,
+      scaleDistance: 6e3,
+      movement: 5,
+      glow: { big: 0, little: 0.5 },
+      behavior: {
+        trackingResponse: 0.15,
+        trackingDamping: 0.5,
+        releaseResponse: 0.6,
+        releaseDamping: 0.5
+      }
+    },
+    lens: {
+      edges: [37, 70],
+      movement: [10, 100],
+      movementMin: [0.9, 0.75],
+      movementMax: [1.1, 1.15],
+      normalization: [2e3, 2500],
+      behavior: {
+        trackingResponse: [0.444, 0.5],
+        trackingDamping: [0.56, 0.9],
+        releaseResponse: [0.444, 0.5],
+        releaseDamping: [0.56, 1]
+      }
+    },
+    integrator: 0.3,
+    glow: {
+      response: 0.1,
+      release: 0.5,
+      dissipation: { distance: 50, little: 0.5, scale: 2, response: 0.5 },
+      releaseScale: 4,
+      scaleResponse: 0.5,
+      tracking: { first: 0.15, response: 15e-4, smoothing: 1 },
+      side: { times: 1.5, max: 160 }
+    },
+    lensLift: { response: 0.27, damping: 0.625, impulse: 0.032 },
+    lensUnlift: { response: 0.5, damping: 0.7, impulse: 0.016 },
+    lensHang: 0.22
+  };
+  var clamp01 = (v) => Math.max(0, Math.min(1, v));
+  var lerp = (p, a, b) => (1 - p) * a + p * b;
+  var by = (v, t) => typeof v === "number" ? v : lerp(t, v[0], v[1]);
+  var edge = (v, [a, b]) => clamp01((v - a) / (b - a));
+  function flexSpecification(size) {
+    const R = FLEX_SPEC.regular;
+    const [w, h] = size;
+    const long = Math.max(w, h), small = long < R.ultraSmall;
+    const p = edge(Math.min(w, h), R.edges);
+    return {
+      long,
+      small,
+      lift: small ? R.lift.small : lerp(p, R.lift.range[0], R.lift.range[1]),
+      scaleDistance: small ? R.scaleDistance.small : lerp(p, R.scaleDistance.range[0], R.scaleDistance.range[1]),
+      behaviorT: small ? 0 : edge(long, R.edges),
+      movement: R.movement
+    };
+  }
+  function flexBehavior(size, active) {
+    const spec = flexSpecification(size);
+    const b = FLEX_SPEC.regular.behavior;
+    const t = spec.behaviorT;
+    return active ? { response: by(b.trackingResponse, t), damping: by(b.trackingDamping, t) } : { response: by(b.releaseResponse, t), damping: by(b.releaseDamping, t) };
+  }
+  function flexPressScale(size) {
+    const spec = flexSpecification(size);
+    return (spec.long + spec.lift) / spec.long;
+  }
+
   // src/glass/fluidPhysics.ts
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
@@ -18245,9 +18372,9 @@ void main() {
   }
   var CONNECT_STRETCH = 1.02;
   var SNAP_STRETCH = 1.3;
-  function dropletStretch(ax, ay, ar, bx, by, br) {
+  function dropletStretch(ax, ay, ar, bx, by2, br) {
     const sumR = Math.max(1, ar + br);
-    return Math.hypot(bx - ax, by - ay) / sumR;
+    return Math.hypot(bx - ax, by2 - ay) / sumR;
   }
   var TensionHysteresis = class {
     constructor() {
@@ -18283,9 +18410,9 @@ void main() {
       this.connected.clear();
     }
   };
-  function computeMagneticPull(ax, ay, ar, bx, by, br, captureRange, connected, strength = 1) {
+  function computeMagneticPull(ax, ay, ar, bx, by2, br, captureRange, connected, strength = 1) {
     const dx = bx - ax;
-    const dy = by - ay;
+    const dy = by2 - ay;
     const dist = Math.hypot(dx, dy);
     if (dist < 1e-3 || strength <= 0) {
       return { px: 0, py: 0, influence: 0 };
@@ -18369,10 +18496,12 @@ void main() {
   }
 
   // src/glass/opticsSpring.ts
-  var OPTICAL_PRESS_FACTOR = 1.28;
+  var CONTROL_SIZE = [48, 48];
+  var OPTICAL_PRESS_FACTOR = flexPressScale(CONTROL_SIZE);
   function createOpticalSpring(filterId, explicitBase) {
     const base = explicitBase || getFilterBaseScale(filterId);
-    const state = { value: 1, velocity: 0, target: 1 };
+    const c = makeChannel(1, 0.5, 1);
+    retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
     let raf = 0;
     let last = 0;
     let pressed = false;
@@ -18380,10 +18509,10 @@ void main() {
     const loop = (t) => {
       const dt = last ? Math.min(0.05, (t - last) / 1e3) : 1 / 60;
       last = t;
-      const running = stepSpring(state, dt, M3_SPRING_EXPRESSIVE_FAST);
+      const running = stepInteractionChannel(c, dt);
       const activeBase = getFilterBaseScale(filterId) || base;
-      setFilterScale(filterId, activeBase * state.value);
-      const done = !running && !pressed && Math.abs(state.value - 1) < 2e-3;
+      setFilterScale(filterId, activeBase * c.value);
+      const done = !running && !pressed && Math.abs(c.value - 1) < 2e-3;
       if (done) {
         raf = 0;
         last = 0;
@@ -18405,7 +18534,7 @@ void main() {
         if (prefersReducedMotion()) return;
         pressed = true;
         settledCb = null;
-        state.target = OPTICAL_PRESS_FACTOR;
+        retarget(c, OPTICAL_PRESS_FACTOR, flexBehavior(CONTROL_SIZE, true));
         kick();
       },
       release(onSettled) {
@@ -18414,7 +18543,7 @@ void main() {
           return;
         }
         pressed = false;
-        state.target = 1;
+        retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
         settledCb = onSettled ?? null;
         if (raf) return;
         onSettled?.();
@@ -18425,9 +18554,9 @@ void main() {
         if (raf) cancelAnimationFrame(raf);
         raf = 0;
         last = 0;
-        state.value = 1;
-        state.velocity = 0;
-        state.target = 1;
+        c.value = 1;
+        c.velocity = 0;
+        retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
         const activeBase = getFilterBaseScale(filterId) || base;
         setFilterScale(filterId, activeBase);
       }
@@ -18931,10 +19060,10 @@ void main() {
       const tick = (now) => {
         const dt = st.lastTs ? Math.min(0.032, (now - st.lastTs) / 1e3) : 1 / 60;
         st.lastTs = now;
-        const rSx = stepSpring(st.sx, dt, M3_SPRING_EXPRESSIVE_FAST, 15e-4);
-        const rSy = stepSpring(st.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 15e-4);
-        const rTx = stepSpring(st.tx, dt, M3_SPRING_EXPRESSIVE_FAST, 0.05);
-        const rTy = stepSpring(st.ty, dt, M3_SPRING_EXPRESSIVE_FAST, 0.05);
+        const rSx = stepInteractionChannel(st.sx, dt);
+        const rSy = stepInteractionChannel(st.sy, dt);
+        const rTx = stepInteractionChannel(st.tx, dt);
+        const rTy = stepInteractionChannel(st.ty, dt);
         st.el.setAttribute("data-md3e-warping", "1");
         st.el.style.setProperty("--md3e-warp-sx", st.sx.value.toFixed(4));
         st.el.style.setProperty("--md3e-warp-sy", st.sy.value.toFixed(4));
@@ -18971,13 +19100,14 @@ void main() {
         if (rect.width < 10 || rect.height < 10) return;
         const symmetric = isGroupedButton(el2);
         let st = taffyMap.current.get(el2);
+        const tracking = flexBehavior([rect.width, rect.height], true);
         if (!st) {
           st = {
             el: el2,
-            sx: { value: 1, velocity: 0, target: 1 },
-            sy: { value: 1, velocity: 0, target: 1 },
-            tx: { value: 0, velocity: 0, target: 0 },
-            ty: { value: 0, velocity: 0, target: 0 },
+            sx: makeChannel(1, tracking.response, tracking.damping),
+            sy: makeChannel(1, tracking.response, tracking.damping),
+            tx: makeChannel(0, tracking.response, tracking.damping),
+            ty: makeChannel(0, tracking.response, tracking.damping),
             active: true,
             startX: clientX,
             startY: clientY,
@@ -18997,6 +19127,10 @@ void main() {
           st.height = rect.height;
           st.pointerType = pointerType;
           st.symmetric = symmetric;
+          for (const c of [st.sx, st.sy, st.tx, st.ty]) {
+            c.response = tracking.response;
+            c.damping = tracking.damping;
+          }
         }
         st.releaseGuard?.();
         st.releaseGuard = guardSelection(el2);
@@ -19052,10 +19186,11 @@ void main() {
         st.active = false;
         st.releaseGuard?.();
         st.releaseGuard = void 0;
-        st.sx.target = 1;
-        st.sy.target = 1;
-        st.tx.target = 0;
-        st.ty.target = 0;
+        const release = flexBehavior([st.width, st.height], false);
+        retarget(st.sx, 1, release);
+        retarget(st.sy, 1, release);
+        retarget(st.tx, 0, release);
+        retarget(st.ty, 0, release);
         kickTaffy(st);
       },
       [kickTaffy]
@@ -19320,7 +19455,9 @@ void main() {
       order: [...ENGINE_ORDER],
       overrideKey: ENGINE_OVERRIDE_KEY,
       downgradeOnly: true,
-      nativeBackdrop: "opt-in + try/catch + \u81EA\u52A8\u56DE\u843D",
+      chromeBaseline: 153,
+      diagnosticsOnly: true,
+      nativeBackdrop: "not adopted (\xA736: 158 \u53EA\u662F bugfix\uFF0C\u5FEB\u7167\u5168\u91CF\u91CD\u7ED8\u6162)",
       cssFallback: "\u80CC\u666F\u526F\u672C + \u7EAF CSS \u6A21\u7CCA\uFF0C\u7EDD\u4E0D\u767D\u5C4F"
     };
   }
@@ -25861,11 +25998,11 @@ void main() {
       y: Math.sin(angleRadians) * radius + cy
     };
   }
-  function lerp(start, stop, fraction) {
+  function lerp2(start, stop, fraction) {
     return (1 - fraction) * start + fraction * stop;
   }
   function lerpPoint(p0, p1, fraction) {
-    return { x: lerp(p0.x, p1.x, fraction), y: lerp(p0.y, p1.y, fraction) };
+    return { x: lerp2(p0.x, p1.x, fraction), y: lerp2(p0.y, p1.y, fraction) };
   }
   function positiveModulo(num, mod) {
     return (num % mod + mod) % mod;
@@ -25990,10 +26127,10 @@ void main() {
       return new _Cubic([
         x0,
         y0,
-        lerp(x0, x1, 1 / 3),
-        lerp(y0, y1, 1 / 3),
-        lerp(x0, x1, 2 / 3),
-        lerp(y0, y1, 2 / 3),
+        lerp2(x0, x1, 1 / 3),
+        lerp2(y0, y1, 1 / 3),
+        lerp2(x0, x1, 2 / 3),
+        lerp2(y0, y1, 2 / 3),
         x1,
         y1
       ]);
@@ -26650,7 +26787,7 @@ void main() {
         const [c1, c2] = this.morphMatch[i];
         const pts = new Float64Array(8);
         for (let k = 0; k < 8; k++) {
-          pts[k] = lerp(c1.points[k], c2.points[k], progress);
+          pts[k] = lerp2(c1.points[k], c2.points[k], progress);
         }
         const cubic = new Cubic(pts);
         if (firstCubic === null) firstCubic = cubic;
@@ -30211,7 +30348,7 @@ void main() {
       },
       [writeCorners]
     );
-    const retarget = (0, import_react20.useCallback)(() => {
+    const retarget2 = (0, import_react20.useCallback)(() => {
       for (let i = 0; i < springs.current.length; i++) {
         springs.current[i].outer.target = outerTargetFor(i);
         springs.current[i].inner.target = innerTargetFor(i);
@@ -30219,8 +30356,8 @@ void main() {
       if (rafRef.current === null) rafRef.current = requestAnimationFrame((t) => tick(t, t - 16));
     }, [tick, checkedIdx, pressedIdx]);
     (0, import_react20.useEffect)(() => {
-      retarget();
-    }, [retarget]);
+      retarget2();
+    }, [retarget2]);
     (0, import_react20.useEffect)(
       () => () => {
         if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -33525,8 +33662,8 @@ void main() {
             setPostCommitFrame(null);
             setPhase("dragging");
             const rect = e.currentTarget.getBoundingClientRect();
-            const edge = e.clientX - rect.left < rect.width / 2 ? "left" : "right";
-            setSwipeEdge(edge);
+            const edge2 = e.clientX - rect.left < rect.width / 2 ? "left" : "right";
+            setSwipeEdge(edge2);
             try {
               e.currentTarget.setPointerCapture(e.pointerId);
             } catch {
@@ -33538,7 +33675,7 @@ void main() {
               lastProgress: 0,
               lastTime: performance.now(),
               velocity: 0,
-              edge
+              edge: edge2
             };
           },
           onPointerMove: (e) => {
@@ -37470,10 +37607,10 @@ Animatable.animateTo(target, spring(
     const bx = 3 * (x2 - x1) - cx;
     const ax = 1 - cx - bx;
     const cy = 3 * y1;
-    const by = 3 * (y2 - y1) - cy;
-    const ay = 1 - cy - by;
+    const by2 = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by2;
     const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
-    const sampleY = (t) => ((ay * t + by) * t + cy) * t;
+    const sampleY = (t) => ((ay * t + by2) * t + cy) * t;
     const sampleDX = (t) => (3 * ax * t + 2 * bx) * t + cx;
     return (x) => {
       if (x <= 0) return 0;
@@ -37966,10 +38103,10 @@ Animatable.animateTo(target, spring(
     const bx = 3 * (x2 - x1) - cx;
     const ax = 1 - cx - bx;
     const cy = 3 * y1;
-    const by = 3 * (y2 - y1) - cy;
-    const ay = 1 - cy - by;
+    const by2 = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by2;
     const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
-    const sampleY = (t) => ((ay * t + by) * t + cy) * t;
+    const sampleY = (t) => ((ay * t + by2) * t + cy) * t;
     const sampleDX = (t) => (3 * ax * t + 2 * bx) * t + cx;
     return (x) => {
       if (x <= 0) return 0;

@@ -2728,3 +2728,70 @@ Android 触控 / 折叠屏待人工核。
 **留口**：本地 Chrome 153 headless 实测 `navigator.gpu=false` 且 HTML-in-Canvas
 三符号全无，157/158 原生档位视觉未实机核；「非数倍增强」是证据缺失下的保守结论
 （README 自述劣势 + 全仓零量化倍数），不是测过快慢对比。
+
+---
+
+## §37 整合真正更准确的交互逻辑 + 兼容基线钉在 153
+
+**触发**：用户裁决「153 之后若无一定值得保留的版本就允许降级到 153 能兼容的程度」，
+并明确「确保整合真正的更加准确的交互逻辑，而不是之前的那一套」。
+
+### 37.1 「之前那一套」的问题
+
+| | 旧路线 | §37 新路线 |
+| --- | --- | --- |
+| 求解器 | AOSP `M3_SPRING_EXPRESSIVE_FAST`（k=800, ζ=0.6）半隐式欧拉数值积分，`dt` 截断 0.032 有积分漂移 | 二阶阻尼振子**解析解**：欠阻尼 / 临界 / 过阻尼双实根三分支 |
+| 参数 | 一套参数从按下用到松手 | 按压 `trackingResponse/trackingDamping`、松手 `releaseResponse/releaseDamping` 两套 |
+| 按压倍率 | 写死 `1.28` | `flexPressScale` 按控件尺寸自适应派生（48×48 → 4/3） |
+| 静止态语义 | 无显式契约 | `FLEX_REST_TARGETS=[1,1,0,0]` + `restGlow=0`，**平时扁平、按压才抬成一滴玻璃** |
+
+真源：`robinWongM/liquid-glass@src/glass/motion/flex.js` 的 `step()` / `specification()` /
+`targets()` / `retarget()`，与 `src/glass/platform/ios26_5.ts:163-173` 的 `flex` 规格；
+对照 `menuMorph.ts:step()` 与 `motion/spring.ts:springCoefficients()`。
+**口径诚实**：官方只给语义，全部常数为参考仓 iOS 26.5（build `23F77`）逆向值，未经真机标定。
+
+### 37.2 落点
+
+| 文件 | 改动 |
+| --- | --- |
+| `interactionSpring.ts`（新） | 解析弹簧 `stepInteractionChannel` + `FLEX_SPEC` 真值 + `flexBehavior` 双套行为 + `flexPressScale` / `flexSoftLimit` / 静止契约 |
+| `opticsSpring.ts` | 换解析弹簧 + 双套 behavior；按压倍率改 `flexPressScale([48,48])`；静止 value=1、零 rAF |
+| `controlBridge.tsx` | `kickTaffy` 的 4 通道改解析弹簧；`startTaffy` 按尺寸设 tracking；`releaseTaffy` 用 `retarget(..., release)` 回 `[1,1,0,0]` |
+| `unionPulse.ts` | 删掉自留的临界近似 `springValue`，统一到 `stepInteractionChannel` |
+| `engineCapabilities.ts` | `chromeBaseline: 153`、`diagnosticsOnly: true`、`canUseNativeBackdrop` 恒 false、契约改「不采纳」 |
+
+**同帧合成**保留：`setFilterScale` 仍在单个 rAF 内命令式直写 DOM、零 React 重渲染
+（对应参考仓 `frame.ts` 的 `commit/flushSync` 语义）。`frame.ts` 的整页 ticker/painter 调度**不搬**。
+
+### 37.3 逐值证据（不是目测）
+
+`verify-interaction.cjs` 把参考仓 `flex.js` 用 esbuild **独立打包成对照组**，
+在相同 `[48,48]` 尺寸、相同 tracking 行为、5 个 `dt`（0.016/0.016/0.032/0.05/0.1）下：
+
+```
+最大误差 < 1e-9（实测 2.22e-16 浮点级）
+```
+
+另断言三分支行为：欠阻尼会过冲、临界/过阻尼不过冲且精确落在 target；
+按压与松手参数确实不同；`UnionPulse` 快开慢收与静止零开销不变。
+
+**真 Chrome 153 全组件三态实测**（12 slider / 2 switch / 85 button）：
+
+- 静止：`active=0`、`spring=0`、无 `url(#)` 折射 → 扁平
+- 按压：`active=1`、`spring=1`、出现 `url("#md3e-glass-spring-1")`、filter 数 7→21
+- 拖拽：Button 的 `--md3e-warp-sx` 1.1009 → 1.1547、`--md3e-pull-x` 0 → 6.55px（跟手，非图标先动底板后动）
+- 松手：`active=0`、`spring=0`、变量清空、`backdrop-filter: none`
+- 全组件静止扫描：≥60 节点零常驻折射、零形变残留、零原生 canvas 层
+- 零 JS 错误 / 零请求失败 / 零 HTTP≥400
+
+### 37.4 终态
+
+`node scripts/verify-package-suite.cjs` → **8/8 步 · 红线 10/10 · 58.4s 全绿**。
+`verify-interaction` 47 项、`verify-package` 63 项、`verify-section35` 85 项、
+`verify-glass` 122 项、`verify-restrained-*` 17/18 项、`verify-read-first` 40 项、
+drop-in 57 文件 / 220 import；43 锁 0 差异；三态×明暗最低对比度 6.47、
+静止 `url=1`/`filter=7`/cap=3、帧 p50 16.7ms 均保持。
+
+**留口**：Flex 常数是参考仓逆向值，未经真机标定；headless 软合成不等于真机 GPU，
+iOS Safari / Firefox / Android 触控待人工核；157/158 原生分支因本地 153 未能实机核，
+但 §36 已确认无需依赖。

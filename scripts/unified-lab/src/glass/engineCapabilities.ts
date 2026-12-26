@@ -1,13 +1,18 @@
 /**
- * engineCapabilities —— Chrome 158+ / HTML-in-Canvas / WebGPU 渐进兼容层
+ * engineCapabilities —— 只读能力诊断层（§36/§37：兼容基线钉在 Chrome 153）
  * ============================================================================
- * 本层只做「能力探测 + 分档 + 可覆盖 + 自动回落」，**不把 158 变成运行门槛**。
+ * 本层只做「能力探测 + 分档 + 可覆盖 + 自动回落」，**不把任何高版本变成运行门槛**。
  * 参考来源（仅借语义，不搬实现）：robinWongM/liquid-glass 的
  * `htmlInCanvasSupported()` 与 `getSharedDevice()`；官方状态见 docs/官方参考对照.md。
  *
- * 四档（从强到弱）：
- *   native158  HTML-in-Canvas + WebGPU 均在 → 可启用原生 backdrop 快照增强
- *   webgpu     仅 WebGPU → 可启用 GPU 计时观测，折射仍走 SVG 位移图
+ * §36 核查（docs/CHROME158-NECESSITY.md）：158 只修了 157 的 HTML-in-Canvas
+ * 滚动绘制 bug；153 之后没有任何「必须保留高版本」的特色或数倍性能优化。
+ * §37 起 **native158 档位纯诊断，不再启用任何原生增强**（LiquidGlassScope
+ * 已不挂载 attachNativeBackdrop）；保留档位名只为历史可观测性。
+ *
+ * 四档（从强到弱，均为只读诊断，不改变渲染路线）：
+ *   native158  HTML-in-Canvas + WebGPU 均在（仅标记，不启用快照）
+ *   webgpu     仅 WebGPU（可标记 GPU 计时能力，折射仍走 SVG 位移图）
  *   svg        Chromium 系 → 现有 feDisplacementMap + backdrop-filter 路径
  *   css        其余内核 → 背景副本 + 纯 CSS 模糊回落，绝不白屏
  *
@@ -97,9 +102,9 @@ export function resolveEngine(override?: string | null): EngineSnapshot {
   };
 }
 
-/** 是否允许尝试原生 HTML-in-Canvas backdrop 快照增强 */
-export function canUseNativeBackdrop(s: EngineSnapshot = resolveEngine()): boolean {
-  return s.engine === 'native158' && s.htmlInCanvas && s.drawElementImageToTexture;
+/** §36 起恒 false：原生 backdrop 快照增强明确不采纳（只读诊断，不启用） */
+export function canUseNativeBackdrop(_s: EngineSnapshot = resolveEngine()): boolean {
+  return false;
 }
 
 /** 是否允许 GPU 时间戳观测（仅 webgpu 及以上） */
@@ -113,7 +118,9 @@ export function engineCapabilitiesContract() {
     order: [...ENGINE_ORDER],
     overrideKey: ENGINE_OVERRIDE_KEY,
     downgradeOnly: true,
-    nativeBackdrop: 'opt-in + try/catch + 自动回落',
+    chromeBaseline: 153,
+    diagnosticsOnly: true,
+    nativeBackdrop: 'not adopted (§36: 158 只是 bugfix，快照全量重绘慢)',
     cssFallback: '背景副本 + 纯 CSS 模糊，绝不白屏',
   };
 }

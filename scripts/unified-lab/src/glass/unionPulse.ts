@@ -22,64 +22,55 @@ export const UNION_PULSE = {
   epsilon: 0.01,
 };
 
-/** 二阶弹簧解析解（damping>=1 临界分支），与参考仓 menuMorph.step 同族 */
-function springValue(from: number, to: number, velocity: number, dt: number,
-  response: number, damping: number): { value: number; velocity: number } {
-  const omega = (2 * Math.PI) / Math.max(0.001, response);
-  const a = omega * damping, u = from - to, e = Math.exp(-a * dt);
-  const c = velocity + a * u;
-  return { value: to + (u + c * dt) * e, velocity: (velocity - a * c * dt) * e };
-}
+/* §37：弹簧统一走 interactionSpring 的完整解析解
+   （欠阻尼 / 临界 / 过阻尼双实根三分支），不再自留一份临界近似。 */
+import { makeChannel, stepInteractionChannel, type InteractionChannel } from './interactionSpring';
 
 export class UnionPulse {
-  private value_ = 0;
-  private velocity = 0;
-  private target = 0;
-  private response = UNION_PULSE.off[0];
-  private damping = UNION_PULSE.off[1];
+  private ch: InteractionChannel = makeChannel(0, UNION_PULSE.off[0], UNION_PULSE.off[1]);
   private t = 0;
   private holdAt = -1;
 
   /** 按钮点击展开 / 收起小菜单 */
   go(open: boolean, nowMs: number): void {
     this.advance(nowMs);
-    this.target = open ? UNION_PULSE.peak : 0;
     const [r, d] = open ? UNION_PULSE.on : UNION_PULSE.off;
-    this.response = r; this.damping = d;
+    this.ch.target = open ? UNION_PULSE.peak : 0;
+    this.ch.response = r;
+    this.ch.damping = d;
     this.holdAt = open ? nowMs + UNION_PULSE.holdMs : -1;
   }
 
+  private off(): void {
+    this.ch.target = 0;
+    this.ch.response = UNION_PULSE.off[0];
+    this.ch.damping = UNION_PULSE.off[1];
+    this.holdAt = -1;
+  }
+
   advance(nowMs: number): void {
-    if (this.holdAt >= 0 && nowMs >= this.holdAt) {
-      this.target = 0;
-      this.response = UNION_PULSE.off[0];
-      this.damping = UNION_PULSE.off[1];
-      this.holdAt = -1;
-    }
+    if (this.holdAt >= 0 && nowMs >= this.holdAt) this.off();
     // 掉帧/后台恢复后按 ≤16ms 子步推进，避免大 dt 让弹簧卡在未收敛状态
     let remain = Math.max(0, Math.min(2, (nowMs - this.t) / 1000));
     this.t = nowMs;
     while (remain > 0) {
       const dt = Math.min(0.016, remain);
       remain -= dt;
-      const s = springValue(this.value_, this.target, this.velocity, dt, this.response, this.damping);
-      this.value_ = s.value; this.velocity = s.velocity;
-      if (this.holdAt >= 0 && this.t - remain * 1000 >= this.holdAt) {
-        this.target = 0; this.response = UNION_PULSE.off[0]; this.damping = UNION_PULSE.off[1]; this.holdAt = -1;
-      }
+      stepInteractionChannel(this.ch, dt);
+      if (this.holdAt >= 0 && this.t - remain * 1000 >= this.holdAt) this.off();
     }
-    if (this.settled) { this.value_ = this.target; this.velocity = 0; }
+    if (this.settled) { this.ch.value = this.ch.target; this.ch.velocity = 0; }
   }
 
   get settled(): boolean {
-    return this.holdAt < 0 && Math.abs(this.value_ - this.target) < UNION_PULSE.epsilon
-      && Math.abs(this.velocity) < UNION_PULSE.epsilon;
+    return this.holdAt < 0 && Math.abs(this.ch.value - this.ch.target) < UNION_PULSE.epsilon
+      && Math.abs(this.ch.velocity) < UNION_PULSE.epsilon;
   }
 
   /** 当前融合强度（0..peak），直接对应 gaussianRadius */
   value(nowMs = this.t): number {
     this.advance(nowMs);
-    return Math.max(0, Math.min(UNION_PULSE.peak, this.value_));
+    return Math.max(0, Math.min(UNION_PULSE.peak, this.ch.value));
   }
 }
 

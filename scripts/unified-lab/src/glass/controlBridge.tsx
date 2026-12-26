@@ -16,7 +16,10 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { M3ThemeTokens } from '../aosp/dynamicColor';
-import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringState } from '../aosp/spring';
+import {
+  flexBehavior, makeChannel, retarget, stepInteractionChannel,
+  type InteractionChannel,
+} from './interactionSpring';
 import {
   clampDessertOptions,
   resolveDessertAppearance,
@@ -80,10 +83,10 @@ interface PressEntry {
 
 interface TaffyState {
   el: HTMLElement;
-  sx: SpringState;
-  sy: SpringState;
-  tx: SpringState;
-  ty: SpringState;
+  sx: InteractionChannel;
+  sy: InteractionChannel;
+  tx: InteractionChannel;
+  ty: InteractionChannel;
   active: boolean;
   startX: number;
   startY: number;
@@ -647,10 +650,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     const tick = (now: number) => {
       const dt = st.lastTs ? Math.min(0.032, (now - st.lastTs) / 1000) : 1 / 60;
       st.lastTs = now;
-      const rSx = stepSpring(st.sx, dt, M3_SPRING_EXPRESSIVE_FAST, 0.0015);
-      const rSy = stepSpring(st.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 0.0015);
-      const rTx = stepSpring(st.tx, dt, M3_SPRING_EXPRESSIVE_FAST, 0.05);
-      const rTy = stepSpring(st.ty, dt, M3_SPRING_EXPRESSIVE_FAST, 0.05);
+      // §37：Liquid Glass Flex 解析弹簧（按压 tracking / 松手 release 双套行为），
+      // 取代旧的 AOSP k=800 ζ=0.6 半隐式欧拉单套积分；解析解无 dt 漂移。
+      const rSx = stepInteractionChannel(st.sx, dt);
+      const rSy = stepInteractionChannel(st.sy, dt);
+      const rTx = stepInteractionChannel(st.tx, dt);
+      const rTy = stepInteractionChannel(st.ty, dt);
 
       st.el.setAttribute('data-md3e-warping', '1');
       st.el.style.setProperty('--md3e-warp-sx', st.sx.value.toFixed(4));
@@ -699,13 +704,15 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
 
       const symmetric = isGroupedButton(el);
       let st = taffyMap.current.get(el);
+      // §37：按压期一律用 tracking 行为，松手由 releaseTaffy 换 release 行为
+      const tracking = flexBehavior([rect.width, rect.height], true);
       if (!st) {
         st = {
           el,
-          sx: { value: 1, velocity: 0, target: 1 },
-          sy: { value: 1, velocity: 0, target: 1 },
-          tx: { value: 0, velocity: 0, target: 0 },
-          ty: { value: 0, velocity: 0, target: 0 },
+          sx: makeChannel(1, tracking.response, tracking.damping),
+          sy: makeChannel(1, tracking.response, tracking.damping),
+          tx: makeChannel(0, tracking.response, tracking.damping),
+          ty: makeChannel(0, tracking.response, tracking.damping),
           active: true,
           startX: clientX,
           startY: clientY,
@@ -725,6 +732,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         st.height = rect.height;
         st.pointerType = pointerType;
         st.symmetric = symmetric;
+        for (const c of [st.sx, st.sy, st.tx, st.ty]) {
+          c.response = tracking.response;
+          c.damping = tracking.damping;
+        }
       }
 
       st.releaseGuard?.();
@@ -787,10 +798,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       st.active = false;
       st.releaseGuard?.();
       st.releaseGuard = undefined;
-      st.sx.target = 1;
-      st.sy.target = 1;
-      st.tx.target = 0;
-      st.ty.target = 0;
+      // §37：Flex 静止契约 [1,1,0,0] + release 行为（临界/轻欠阻尼回弹，无过冲环）
+      const release = flexBehavior([st.width, st.height], false);
+      retarget(st.sx, 1, release);
+      retarget(st.sy, 1, release);
+      retarget(st.tx, 0, release);
+      retarget(st.ty, 0, release);
       kickTaffy(st);
     },
     [kickTaffy],

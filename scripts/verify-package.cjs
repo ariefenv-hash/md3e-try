@@ -61,8 +61,8 @@ function parseRgb(s) {
 
 (async () => {
   /* ---------------- ① 静态红线 ---------------- */
-  // §35：新增 5 个纯计算模块（engineCapabilities / nativeBackdrop / gaussianField / unionPulse / fieldProfiler）
-  T(srcFiles.length === 69, '① 新真源 src/ 69 文件齐备（§35 +5）', srcFiles.length);
+  // §35 +5（engineCapabilities/nativeBackdrop/gaussianField/unionPulse/fieldProfiler），§37 +1（interactionSpring）
+  T(srcFiles.length === 70, '① 新真源 src/ 70 文件齐备（§35 +5 / §37 +1）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');
@@ -82,7 +82,8 @@ function parseRgb(s) {
     '① 融合实验室统一为 LiquidDropletFusionLab');
   for (const f of ['dragPhysics.ts', 'motionTransitions.ts', 'semanticPill.ts',
     'containerField.ts', 'GlassFieldScope.tsx', 'GlassSurface.tsx',
-    'engineCapabilities.ts', 'nativeBackdrop.ts', 'gaussianField.ts', 'unionPulse.ts', 'fieldProfiler.ts'])
+    'engineCapabilities.ts', 'nativeBackdrop.ts', 'gaussianField.ts', 'unionPulse.ts', 'fieldProfiler.ts',
+    'interactionSpring.ts'])
     T(fs.existsSync(path.join(UL, 'src/glass', f)), '① 物理/场核心模块齐备：' + f);
 
   const html = read(path.join(UL, 'index.html'));
