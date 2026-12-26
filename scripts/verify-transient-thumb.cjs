@@ -47,7 +47,7 @@ const SNAP = () => {
     translucent: els.filter((e) => /rgba\(/.test(getComputedStyle(e).backgroundColor || '')).length,
     // P5+ clear drop：按压时仅边缘环带折射（无 blur）、独立 scale 放大、位图按拇指自身尺寸
     dropClear: els.filter((e) => /url\(/.test(bf(e)) && !/blur\(/.test(bf(e))).length,
-    scaled: els.filter((e) => e.style.getPropertyValue('scale') === '1.55').length,
+    scaled: els.filter((e) => e.style.getPropertyValue('--md3e-transient-drop-scale') === '1.55').length,
     dropFit: els.filter((e) => /url\(/.test(bf(e))).map((e) => {
       const id = (bf(e).match(/#(md3e-glass-[^"')]+)/) || [])[1];
       const img = id ? document.getElementById(id)?.querySelector('feImage') : null;

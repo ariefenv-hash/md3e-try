@@ -146,6 +146,23 @@ ok(/verify-fusion-perf\.cjs/.test(suite) && /fusion-perf/.test(suite),
 ok(/symmetric: true/.test(bridge) && /symmetric\?: boolean/.test(read('scripts/unified-lab/src/glass/fluidPhysics.ts')) &&
   /isTrackControl\(el\)/.test(bridge),
   'P5+ MD3 对称按压 + 轨道型跳过液滴拉伸（代码级契约）');
+// P5+ 可读性 / 开关放大居中 / 吸附融合组件场景（§25）
+const uxScenes = read('scripts/unified-lab/src/components/FusionComponentScenarios.tsx');
+const aospSwitch = read('scripts/unified-lab/src/components/AospExpressiveSwitch.tsx');
+const aospSlider = read('scripts/unified-lab/src/components/AospExpressiveSlider.tsx');
+ok(/export const CONTROL_TRANSIENT_DROP_VAR/.test(bridge) &&
+  /setProperty\(CONTROL_TRANSIENT_DROP_VAR/.test(bridge),
+  'P5+ clear drop 放大倍率改由 CSS 变量传递（不再写独立 scale 属性）');
+ok(/var\(--md3e-transient-drop-scale/.test(aospSwitch) && /scale: 'none'/.test(aospSwitch),
+  'P5+ 开关小球放大并入同一 transform（按下放大不偏上）');
+ok(/emphasis\?: boolean/.test(aospSlider) && /emphasis\s*\? 'font-mono tabular-nums font-bold text-base/.test(aospSlider),
+  'P5+ 滑块参数读数强化档（默认参数可读性）');
+ok(/连接按钮组/.test(uxScenes) && /工具栏逻辑分组/.test(uxScenes) &&
+  /浮动工具栏/.test(uxScenes) && /FAB 菜单/.test(uxScenes) &&
+  /GlassFieldScope/.test(uxScenes) && /FusionComponentScenarios/.test(read('scripts/unified-lab/src/components/OpticalRefractionStage.tsx')),
+  'P5+ 吸附融合落到 4 类真实组件场景（而非只画几个液滴）');
+ok(/verify-ux-scenes\.cjs/.test(suite) && /ux-scenes/.test(suite),
+  'P5+ 可读性 / 开关居中 / 组件场景回归脚本纳入总编排');
 
 // ④ 零渐变（源码 + 已部署产物）
 const grad = /linear-gradient|radial-gradient|conic-gradient/;

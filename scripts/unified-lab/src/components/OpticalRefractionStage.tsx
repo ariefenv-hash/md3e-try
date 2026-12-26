@@ -45,6 +45,7 @@ import { AospExpressiveSwitch } from './AospExpressiveSwitch';
 import { AospRippleSurface } from './AospRippleSurface';
 import { FluidSegmentedLensPill } from './FluidSegmentedLensPill';
 import type { LabConfigState } from './InteractiveLab';
+import { FusionComponentScenarios } from './FusionComponentScenarios';
 import { LiquidDropletFusionLab } from './LiquidDropletFusionLab';
 import { M3LoadingIndicator } from './M3LoadingIndicator';
 import { MaterialButtonGroupDemo } from './MaterialButtonGroupDemo';
@@ -847,6 +848,24 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
           dessert={dessert}
           blurPx={glass.blurPx}
           backdropVisual={backdropVisual}
+        />
+      </GlassSurface>
+
+      {/* 3.5 吸附融合的组件场景：按钮组 / 工具栏分组 / 浮动工具栏 / FAB 菜单（§25） */}
+      <GlassSurface
+        tier="card"
+        material={material}
+        theme={theme}
+        dessert={dessert}
+        radius={SHAPE.extraLarge}
+        refraction="interactive"
+        className="p-5"
+        style={{ boxShadow: SHADOW.level1 }}
+      >
+        <FusionComponentScenarios
+          theme={theme}
+          material={material}
+          blurPx={glass.blurPx}
         />
       </GlassSurface>
 

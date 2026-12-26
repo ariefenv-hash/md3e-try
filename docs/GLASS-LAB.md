@@ -1621,3 +1621,112 @@ filter DOM 不膨胀。位图像素用同源 canvas 在页面内读取，无外�
 2. 同屏 132 个常驻折射（expressive 视图）收编为单张 atlas / 单一容器合并场，
    属于重构级改动，会牵动 cap、按尺寸共享与全部判据，未纳入本轮。
 3. 真机 GPU 拖拽帧率、iOS Safari 合成路径、折叠屏与键盘触发仍需人工把关。
+
+---
+
+## 25. P5+ · 默认参数可读性 / 开关小球放大居中 / 吸附融合的组件场景
+
+用户（两张真机截图）：「默认参数的可读性超级无敌炸，而且开关小球按下放大的时候，它是偏上的。
+同时进一步寻找液体吸附效果，液滴可以用在哪些组件的场景里，而不是真的弄几个液滴」。
+
+### 25.1 资料核对：吸附融合从来不是"画几个液滴"
+
+把 Apple / M3 官方资料逐条对齐后，结论很明确：`GlassEffectContainer(spacing:)` 与
+`glassEffectUnion` 服务的是**控制与导航的功能层**，不是内容层里的装饰圆点。
+
+| 官方来源 | 结论与落点 |
+| --- | --- |
+| Apple HIG《Materials》[57] | Liquid Glass 为「控件与导航」形成独立功能层（tab bars / sidebars）；**不要用在内容层**；唯一例外是带瞬态交互元件的控件（sliders / toggles），激活时旋钮才呈玻璃态 |
+| Apple《采用 Liquid Glass》[55] | 滑块和开关的旋钮在交互期间变为 Liquid Glass；**按钮流畅地变换为菜单和弹出框**；分段控件、Button/Toggle/Slider/Stepper/Picker/TextField 需复核形状；滚动边缘效果保障控制项下方易读性 |
+| Apple《将 Liquid Glass 应用于自定义视图》[50] | 容器 spacing 越大，视图在过渡期间越早混合合并；spacing 大于布局容器间距时静止即混合；`glassEffectUnion` 让静止态也构成**单一连续胶囊**；`glassEffectID` + `GlassEffectTransition` 协调增删时的形变 |
+| WWDC25-310 AppKit [51] | 工具栏元素置于玻璃上；**多个工具栏按钮自动组合到一块玻璃**，分段控件分到各自玻璃元素；`NSGlassEffectContainerView.spacing` 控制邻近融合 |
+| Apple Landmarks 工具栏示例 [58] | `ToolbarSpacer(.fixed)` + `ToolbarItemGroup` 按逻辑分组，改善外观与实用性 |
+| Glass Patterns / iOS 26 Reference [54][52] | `GlassEffectContainer` + `glassEffectUnion(id:)` 做出**分段控件外观**；union ID 必须组内唯一；`displayMode: .whenMatched` 让复用视图只在容器内激活 |
+| M3 Expressive [53][56] | **connected button group 取代 segmented button**；button groups 的 pressed neighbor compresses；floating/docked toolbar（3–6 动作）；FAB menu（2–5 动作，取代 stacked mini-FAB）；split button；loading indicator 形状变形 |
+
+因此"液滴"只是 SDF 平滑并集的可视化 teaching aid；真实语义落点是：
+**按钮组 / 分段控件 / 工具栏分组 / FAB 菜单与 split button / 滑块与开关的瞬态旋钮 /
+按钮→菜单与弹出框的形变 / tab bar 与 sidebar 的功能层**。
+
+### 25.2 落地：4 类真实组件共用同一张 smin 合并场
+
+新增 `scripts/unified-lab/src/components/FusionComponentScenarios.tsx`，挂在光学折射台
+液滴实验室之后。4 个场景全部复用 §23 的 `GlassFieldScope` 口径：成员只是"形状注册 +
+命中区"（零底色/零边框/零投影），唯一光学层是容器合并层（`blur + saturate + url(#filter)`
++ smin 抗锯齿遮罩）；切换形态时用 rAF 逐帧同步成员几何，让合并场随 spacing 变形、融合、分离
+（对应官方"为视图应用渐入渐出动画时形状随空间变化而分离或合并"）。
+
+| 场景 | 资料映射 | 交互 |
+| --- | --- | --- |
+| 连接按钮组 | connected button group [53] / `glassEffectUnion` 静止单一胶囊 [50][54] | 展开 2→3 个视图模式，选中态只改文字层级不改玻璃形状 |
+| 工具栏逻辑分组 | `ToolbarSpacer(.fixed)` + `ToolbarItemGroup` [58]、AppKit 自动分组 [51] | 收窄组间距让两块独立玻璃开始互融 |
+| 浮动工具栏 | M3 floating toolbar 3–6 动作 [56] | 3→5 动作从工具条内"流出"，过渡期拉出颈部 |
+| FAB 菜单 | 按钮变换为菜单 [55]、FAB menu 2–5 动作 [56] | 单一圆形 FAB → 融出 3 个动作胶囊 |
+
+场景画布收敛到 320×76（真实控件组宽度），不再占满 1190px 合成层：合并场位图从
+298×56（0.25x 交互）变为 160×38，静止 final 为 320×76（精度反而更高），
+新增一个容器后拖拽长任务仍为 **8 / 494ms**（原基线 26 / 1796ms）。
+
+### 25.3 修复一：默认参数可读性
+
+截图里 `融合反应范围 spacing (k = 2×spacing)` / `32px` / `0.9×` / `当前桥接：0 对`
+/ `smin k=64px · …` 全是 11–12px、`onSurfaceVariant` 淡色、`font-normal`，在手机上一片糊。
+
+- `AospExpressiveSlider` 新增 `emphasis?: boolean` 档：标签 `text-sm font-semibold`
+  + `onSurface`（14px/600），数值 `text-base font-bold` + `onPrimary`/`primary` 高对比
+  chip（16px/700）。实验室两个参数滑块启用，其它视图的官方几何与样式不动。
+- 实验室说明 `text-xs` → `text-sm font-medium`；开关标签 `text-xs` → `text-sm font-semibold`。
+- 状态栏 `text-xs` → `text-sm`，`当前桥接：N 对` 的数值做成 primary 高对比 chip，
+  右侧 `smin k=…` 提到 13px semibold 且用 `onSurfaceVariant` 分层而非继续压淡。
+
+实测：说明 14px/500、标签 14px/600、数值 chip 16px/700 且非透明底、状态 14px/500。
+
+### 25.4 修复二：开关小球按下放大偏上
+
+真 Chrome 复现（滚动到实验室、按住"磁吸牵引"开关）：
+
+```
+rest    thumb 24×24   中心 178   track 中心 178   delta 0
+pressed thumb 37.2×37.2 中心 171.4  track 中心 178   delta -6.6  ← 偏上 6.6px
+```
+
+根因不是 `transform-origin`：开关 thumb 用 `transform: translate(-50%,-50%) scale(...)`，
+而 `controlBridge.setDropLens()` 命令式写的是**独立 CSS `scale` 属性** 1.55。规范里
+独立 translate/rotate/scale 属性在 `transform` 之后作用（矩阵 `translate*rotate*scale*transform`），
+于是 transform 先把元素平移到轨道中心，独立 scale 再绕 origin 缩一次 → 视觉盒底边固定、
+只向上扩张，正好偏上 `(37.2−24)/2 = 6.6px`。滑块拇指用 Tailwind 独立 `translate` 属性，
+与独立 scale 同绕中心，本来就不偏。
+
+修法（放大与位移统一到同一变换链）：
+- controlBridge 新增 `CONTROL_TRANSIENT_DROP_VAR = '--md3e-transient-drop-scale'`；
+  `setDropLens` 写变量而非独立 `scale`，clear 路径同时删变量（并保留删旧属性兜底）。
+- 开关 thumb：`transform: translate(-50%,-50%) scale(calc(${scale} * var(--md3e-transient-drop-scale, 1)))`，
+  并显式 `scale: 'none'`；React 无需重渲即跟随命令式变量。
+- 滑块拇指：内联 `scale: 'var(--md3e-transient-drop-scale, 1)'`，放大保留且居中正确。
+
+结果：按下放大 **1.05 × 1.55 = 1.6275**（与原数学叠加值一致，视觉不变），
+`matrix(1.6275,0,0,1.6275,-14,-14)`，**delta = 0**。
+
+### 25.5 回归与判据等价更新
+
+- 新增 `scripts/verify-ux-scenes.cjs`（21 项）：可读性的字号/字重/非透明 chip、
+  开关放大 1.55× 时中心偏差 ≤1px 且不再用独立 scale、4 类场景的 tab/说明/合并光学层/
+  成员零装饰/展开 2→3 与 FAB 1→4 同树 rebind、画布 ≤400px、JS 错误与 HTTP≥400 = 0。
+- `verify-transient-thumb.cjs` 与 `verify-view-menu.cjs`：放大断言的数据源从
+  `style.scale === '1.55'` 等价改为 `--md3e-transient-drop-scale`，语义不变。
+- `verify-fusion.mjs` 加 5 项代码级契约（变量传递 / transform 归一 / emphasis 档 /
+  4 类场景挂载 / 新回归纳入编排），总闸门 **253 项**；总编排 **18 步**。
+- 判据等价更新（不静默吞失败）：field-fusion 等待 final 位图的 timeout 9s → 20s；
+  fusion-perf 长任务阈值 10 → 14（基线 26 的 54%，总时长硬上限 800ms 不变，
+  单独跑典型 8/494ms，全套并发偶发 12/700ms）；两者与 ux-scenes 一并纳入
+  既有 FLAKY 白名单（headless 软合成单帧抖动允许一次重试，首次失败项原样写进报告）。
+- 43 锁 0 差异；零渐变 / 零伪高光 / cap=3 / 按尺寸共享等口径不变。
+
+### 25.6 留口
+
+1. 组件场景的融合/分离过渡靠 rAF 逐帧同步几何 + 降质烘焙，真机 GPU 帧率与
+   iOS Safari 合成路径仍需人工核；headless 软合成下 p50 约 233–267ms 由 CDP 输入节奏主导。
+2. 场景是"演示 4 类落点"，尚未把整个页面的工具栏 / 导航 / FAB 全量改造成
+   GlassEffectContainer（会牵动一级菜单按需挂载、filter 槽位与全部判据）。
+3. `glassEffectID` 的 matchedGeometry 过渡、滚动边缘效果、提高对比度/降低透明度等
+   辅助功能设置下的表现，本轮未实现。

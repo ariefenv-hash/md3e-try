@@ -36,6 +36,8 @@ export type ExpressiveSliderSize = 'xs' | 'm' | 'l';
 
 export interface AospExpressiveSliderProps {
   label: string;
+  /** 参数读数强化档：实验室默认参数用 14px 标签 + 16px 高对比数值 chip（§25） */
+  emphasis?: boolean;
   value: number;
   min?: number;
   max?: number;
@@ -124,6 +126,7 @@ const LABEL_OUT_DURATION_MS = 117;
 
 export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
   label,
+  emphasis = false,
   value,
   min = 0,
   max = 100,
@@ -317,14 +320,16 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
 
   return (
     <div className={compact ? 'space-y-1' : 'space-y-2'}>
-      <div className="flex items-center justify-between text-xs">
+      <div className={`flex items-center justify-between gap-2 ${emphasis ? 'text-sm' : 'text-xs'}`}>
         <span
-          className={compact ? 'font-normal' : 'font-medium'}
+          className={emphasis ? 'font-semibold' : compact ? 'font-normal' : 'font-medium'}
           style={{
             color: theme
-              ? compact
-                ? theme.onSurfaceVariant
-                : theme.onSurface
+              ? emphasis
+                ? theme.onSurface
+                : compact
+                  ? theme.onSurfaceVariant
+                  : theme.onSurface
               : undefined,
           }}
         >
@@ -332,8 +337,12 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
         </span>
         <span
           ref={valueTextRef}
-          className="font-mono tabular-nums font-semibold"
-          style={{ color: theme?.onSurface }}
+          className={emphasis
+            ? 'font-mono tabular-nums font-bold text-base rounded-lg px-2 py-0.5'
+            : 'font-mono tabular-nums font-semibold'}
+          style={emphasis
+            ? { color: theme?.onPrimary ?? theme?.onSurface, backgroundColor: theme?.primary ?? 'transparent' }
+            : { color: theme?.onSurface }}
         >
           {formatDisplay(clamped)}
         </span>
@@ -478,6 +487,9 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
             ...(glass.isGlass
               ? glass.lensThumb(activePrimary, { pressed: isPressed, isChecked: true })
               : { backgroundColor: activePrimary }),
+            // 独立 translate（Tailwind -translate-x/y-1/2）与独立 scale 同绕中心，
+            // 放大居中正确；变量由 controlBridge 的 clear-drop 路径写入。
+            scale: 'var(--md3e-transient-drop-scale, 1)',
             boxShadow: isFocused
               ? `0 0 0 3px ${hexWithAlpha(activePrimary, 0.35)}`
               : glass.isGlass

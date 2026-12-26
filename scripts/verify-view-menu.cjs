@@ -179,7 +179,7 @@ const visibleTarget = (sel) => {
         `③ ${v} · 按钮中心对称微胀、零 pull`, JSON.stringify(g.during.warping.slice(0, 2)));
       T(g.after.warping.length === 0, `③ ${v} · 按钮松手收敛`, g.after.warping.length);
     }
-    // 瞬态 clear drop：按压小球仍有边缘折射 + 1.55× 放大
+    // 瞬态 clear drop：按压小球仍有边缘折射 + 1.55× 放大（CSS 变量传递，居中不偏上）
     const tb = await page.evaluate(visibleTarget, '[style*="--md3e-control-glass-transient"]');
     if (tb) {
       await page.mouse.move(tb.x, tb.y); await page.mouse.down(); await page.waitForTimeout(650);
@@ -187,7 +187,7 @@ const visibleTarget = (sel) => {
         const els = [...document.querySelectorAll('[style*="--md3e-control-glass-transient"]')];
         const hit = els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter || ''));
         return hit.map((e) => ({ bf: e.style.getPropertyValue('backdrop-filter'),
-          scale: e.style.getPropertyValue('scale'), cls: String(e.className || '').slice(0, 50),
+          scale: e.style.getPropertyValue('--md3e-transient-drop-scale') || e.style.getPropertyValue('scale'), cls: String(e.className || '').slice(0, 50),
           dropId: e.dataset.md3eTransientDropId, rest: e.dataset.md3eControlGlassRest }));
       });
       console.log('drop', v, JSON.stringify(drop));

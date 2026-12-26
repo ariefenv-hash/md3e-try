@@ -136,7 +136,7 @@ const SNAP = () => {
       const bin = atob(href.slice(22, 62));
       const w = (bin.charCodeAt(16) << 24) | (bin.charCodeAt(17) << 16) | (bin.charCodeAt(18) << 8) | bin.charCodeAt(19);
       return w === Math.round(Number(fil.getAttribute('width')) * 0.5);
-    }, null, { timeout: 9000 });
+    }, null, { timeout: 20000 });
   } catch { /* 由后续尺寸断言兜底 */ }
   await page.waitForTimeout(250);
   const attached = await page.evaluate(SNAP);

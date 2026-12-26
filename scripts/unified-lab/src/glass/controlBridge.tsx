@@ -67,6 +67,9 @@ export const CONTROL_GLASS_TRANSIENT_REST = 'none';
 export const CONTROL_GLASS_REST_VAR = '--md3e-control-glass-resting';
 /** 瞬态元件按压放大量（iOS 26 / bilalgursen Switch lensScale / g1455 kGlassDropScale） */
 export const CONTROL_TRANSIENT_DROP_SCALE = 1.55;
+/** 瞬态 clear drop 放大倍率用 CSS 变量传递，避免独立 scale 属性与
+ *  AospExpressiveSwitch 的 transform 平移组合时把小球顶上去（见 §25） */
+export const CONTROL_TRANSIENT_DROP_VAR = '--md3e-transient-drop-scale';
 /** 瞬态 clear drop 的环带折射倍率（g1455 kGlassDropOptics 等价：中心不位移、仅边缘弯折） */
 export const CONTROL_TRANSIENT_DROP_REFRACTION = 8;
 
@@ -335,7 +338,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     const v = `saturate(1.22) url(#${id})`;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
-    el.style.setProperty('scale', String(CONTROL_TRANSIENT_DROP_SCALE));
+    el.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_TRANSIENT_DROP_SCALE));
     el.dataset.md3eTransientDropId = id;
   }, []);
 
@@ -611,13 +614,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         // 瞬态拇指按压结束一律熄灭：回写静态 none 基线与扁平底色
         if (isTransientControl(p.el)) {
           clearLens(p.el);
-          p.el.style.removeProperty('scale');
+          p.el.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR); p.el.style.removeProperty('scale');
           delete p.el.dataset.md3eTransientDropId;
           restoreTransientBody(p.el);
         }
         for (const t of p.extras) {
           clearLens(t);
-          t.style.removeProperty('scale');
+          t.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR); t.style.removeProperty('scale');
           delete t.dataset.md3eTransientDropId;
           restoreTransientBody(t);
         }
@@ -826,7 +829,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     if (mode !== 'matte') return;
     for (const [token, rec] of activeEls.current.entries()) {
       clearLens(rec.el);
-      rec.el.style.removeProperty('scale');
+      rec.el.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR); rec.el.style.removeProperty('scale');
       activeControlLenses.delete(token);
     }
     activeEls.current.clear();
@@ -846,7 +849,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       p.spring.stop();
       releaseSpringSlot(p.slotId);
       clearLens(p.el);
-      for (const t of p.extras) { clearLens(t); t.style.removeProperty('scale'); delete t.dataset.md3eTransientDropId; }
+      for (const t of p.extras) { clearLens(t); t.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR); t.style.removeProperty('scale'); delete t.dataset.md3eTransientDropId; }
     }
     pressed.current.clear();
     stopAllTaffy();
@@ -909,7 +912,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         p.dropRo?.disconnect();
         releaseSpringSlot(p.slotId);
         clearLens(p.el);
-        for (const t of p.extras) { clearLens(t); t.style.removeProperty('scale'); delete t.dataset.md3eTransientDropId; }
+        for (const t of p.extras) { clearLens(t); t.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR); t.style.removeProperty('scale'); delete t.dataset.md3eTransientDropId; }
       }
       pressed.current.clear();
       stopAllTaffy();

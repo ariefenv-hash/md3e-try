@@ -549,7 +549,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
           <h3 className="font-display text-base font-semibold" style={{ color: theme.onSurface }}>
             液态水滴吸附融合实验室（smin 平滑并集 + 滞回状态机）
           </h3>
-          <p className="text-xs leading-relaxed" style={{ color: theme.onSurfaceVariant }}>
+          <p className="text-sm leading-relaxed font-medium" style={{ color: theme.onSurfaceVariant }}>
             拖动任意水滴靠近彼此：进入磁吸范围后自动产生轻柔吸附牵引，接触（≤{CONNECT_STRETCH}×）即融合出折射颈部，拉远至 ≥{SNAP_STRETCH}× 时弹性断开并触发果冻回弹。
           </p>
         </div>
@@ -575,7 +575,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
               thumbUncheckedHex={theme.outline}
               thumbUncheckedIconHex={theme.surfaceContainerHighest}
             />
-            <span className="text-xs font-medium whitespace-nowrap" style={{ color: theme.onSurface }}>
+            <span className="text-sm font-semibold whitespace-nowrap" style={{ color: theme.onSurface }}>
               磁吸牵引
             </span>
           </div>
@@ -600,7 +600,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
               thumbUncheckedHex={theme.outline}
               thumbUncheckedIconHex={theme.surfaceContainerHighest}
             />
-            <span className="text-xs font-medium whitespace-nowrap" style={{ color: theme.onSurface }}>
+            <span className="text-sm font-semibold whitespace-nowrap" style={{ color: theme.onSurface }}>
               glassEffectUnion
             </span>
           </div>
@@ -621,7 +621,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
         <AospExpressiveSlider
           size="xs"
-          compact
+          emphasis
           label="融合反应范围 spacing (k = 2×spacing)"
           value={spacing}
           min={8}
@@ -637,7 +637,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
         />
         <AospExpressiveSlider
           size="xs"
-          compact
+          emphasis
           label="水滴磁吸强度"
           value={magnetStrength}
           min={0}
@@ -690,13 +690,16 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
       </div>
 
       <div
-        className="flex flex-wrap items-center justify-between gap-2 text-xs px-1"
-        style={{ color: theme.onSurfaceVariant }}
+        className="flex flex-wrap items-center justify-between gap-2 text-sm px-1"
+        style={{ color: theme.onSurface }}
       >
-        <span>
-          当前桥接：<strong style={{ color: theme.onSurface }}>{status.connectedPairs} 对</strong> · {status.phase}
+        <span className="font-medium">
+          当前桥接：<strong
+            className="font-mono tabular-nums font-bold rounded-md px-1.5 py-0.5"
+            style={{ color: theme.onPrimary, backgroundColor: theme.primary }}
+          >{status.connectedPairs} 对</strong> · {status.phase}
         </span>
-        <span className="font-mono text-[11px] tabular-nums">
+        <span className="font-mono text-[13px] font-semibold tabular-nums" style={{ color: theme.onSurfaceVariant }}>
           smin k={spacing * 2}px · connect {CONNECT_STRETCH}× / snap {SNAP_STRETCH}×
         </span>
       </div>

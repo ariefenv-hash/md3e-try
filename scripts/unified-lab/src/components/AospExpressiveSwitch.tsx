@@ -761,7 +761,11 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
                 backgroundColor: checked ? onPrimaryHex : thumbUncheckedHex,
               }),
           color: checked ? accentHex : thumbUncheckedIconHex,
-          transform: `translate(-50%, -50%) scale(${scale})`,
+          // 放大与位移合并进同一个 transform：独立 scale 属性会在 transform 之后
+          // 再绕 origin 缩一次，把小球顶上去（实测偏上 6.6px，见 §25）。
+          // CSS 变量由 controlBridge 命令式写入，React 无需重渲。
+          transform: `translate(-50%, -50%) scale(calc(${scale} * var(--md3e-transient-drop-scale, 1)))`,
+          scale: 'none',
           transition: ease.thumb,
         }}
         className={`pointer-events-none absolute top-1/2 z-30 flex items-center justify-center rounded-full shadow-xs ${
