@@ -17,8 +17,8 @@ import {
   releaseGlassFilter,
   schedulePrewarm,
   supportsBackdropRefraction,
-  type BakedMap,
   type BakeQuality,
+  type BakedMap,
   type FieldShape,
   type GlassComponentSpec,
   type GlassField,
@@ -27,21 +27,17 @@ import {
 export interface GlassFieldActions {
   registerMember(id: string, el: HTMLElement): void;
   unregisterMember(id: string): void;
-  /** interactive=true 表示拖拽/回弹高频更新，走单槽旁路缓存；分辨率与 final 完全一致 */
   syncMembers(interactive?: boolean): void;
-  /** 交互结束后显式精修：用 final 质量重绑同一棵 filter 树 */
-  settle(): void;
-  /** §32 同帧同步：在调用方那一帧内读成员布局并烘焙，不另排 rAF，
-   *  让「成员图标」与「容器合并底板」在同一浏览器合成帧落位（零先后速率差）。 */
   syncNow(interactive?: boolean): void;
+  settle(): void;
 }
 
 const NoopActions: GlassFieldActions = {
   registerMember: () => {},
   unregisterMember: () => {},
   syncMembers: () => {},
-  settle: () => {},
   syncNow: () => {},
+  settle: () => {},
 };
 
 export interface GlassFieldState {
@@ -167,13 +163,9 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     const id = filterRef.current || ensureContainerFilter(spec, map);
     if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
     filterRef.current = id;
-    // 重复 settle 由 mapKey 的 final 缓存命中兜底（无重烘焙，仅同图 rebind）；
-    // 拖拽期位图与此处严格同尺寸，不靠"停下再补精度"换观感
+
+    // 拖拽期每帧零 React 重渲：命令式更新合并遮罩与容器属性，保证元素与玻璃底板同帧合成
     if (quality === 'interactive') {
-      // 【§32 每帧零 React 提交】拖拽帧只命令式更新合并层遮罩与容器 filter 标记。
-      // 成员 transform 由调用方在同一帧写入，build 立刻 getBoundingClientRect
-      // 读同一位置 → 图标与底板同帧合成，不再出现「图标先出来、底板慢半拍」。
-      // 依据：samasante "geometry driven by motion values ... without re-rendering React"。
       const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
       if (layer && map.maskUrl) {
         const u = `url(${map.maskUrl})`;
@@ -181,8 +173,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         (layer.style as unknown as Record<string, string>).webkitMaskImage = u;
       }
       host.setAttribute('data-md3e-glass-field-filter', id);
+      host.setAttribute('data-md3e-glass-field-members', String(shapes.length));
       return;
     }
+
     setState({ filterId: id, map, field, spacing, union });
   }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
 
@@ -194,42 +188,43 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       if (liveRafRef.current) return;
       liveRafRef.current = requestAnimationFrame(() => {
         liveRafRef.current = 0;
-        // 高频拖拽/回弹走单槽旁路（不冲静态 LRU）；静止同步与 settle 走 final。
-        // 两者烘焙分辨率相同，移动过程零降采样。
         buildRef.current(interactive ? 'interactive' : 'final');
       });
       return;
     }
-    schedulePrewarm(build);
-  }, [build, live]);
+    schedulePrewarm(() => buildRef.current('final'));
+  }, [live]);
 
   const scheduleRef = useRef(schedule);
   scheduleRef.current = schedule;
 
   useEffect(() => {
-    if (members.current.size > 0) build();
+    if (members.current.size > 0) build('final');
   }, [build, layoutKey]);
 
   const actions = useMemo<GlassFieldActions>(
     () => ({
       registerMember(id, el) {
         members.current.set(id, el);
-        scheduleRef.current();
+        scheduleRef.current(false);
       },
       unregisterMember(id) {
-        if (members.current.delete(id)) scheduleRef.current();
+        if (members.current.delete(id)) scheduleRef.current(false);
       },
-      syncMembers(interactive?: boolean) {
-        scheduleRef.current(Boolean(interactive));
+      syncMembers(interactive = false) {
+        scheduleRef.current(interactive);
+      },
+      syncNow(interactive = false) {
+        buildRef.current(interactive ? 'interactive' : 'final');
       },
       settle() {
         const host = hostRef.current;
         if (!host || !members.current.size) return;
-        if (liveRafRef.current) { cancelAnimationFrame(liveRafRef.current); liveRafRef.current = 0; }
+        if (liveRafRef.current) {
+          cancelAnimationFrame(liveRafRef.current);
+          liveRafRef.current = 0;
+        }
         buildRef.current('final');
-      },
-      syncNow(interactive?: boolean) {
-        buildRef.current(interactive ? 'interactive' : 'final');
       },
     }),
     [],

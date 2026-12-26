@@ -699,7 +699,7 @@ export const OnlineFontLibrary: React.FC<OnlineFontLibraryProps> = ({ theme }) =
   };
 
   const fontCard = (f: OnlineFontItem) => (
-    <GlassSurface key={f.name} tier="card" theme={theme} radius={16} className="flex flex-col gap-2 p-4 shadow-xs">
+    <GlassSurface key={f.name} tier="card" theme={theme} radius={16} refraction="never" className="flex flex-col gap-2 p-4 shadow-xs">
       <div className="flex items-start justify-between gap-2 border-b pb-2" style={{ borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.45 : 1) }}>
         <div className="min-w-0">
           <div className="truncate text-sm font-semibold" style={{ color: theme.onSurface }}>{f.name}</div>
@@ -752,7 +752,7 @@ export const OnlineFontLibrary: React.FC<OnlineFontLibraryProps> = ({ theme }) =
   );
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={16} className="p-5 shadow-xs space-y-4">
+    <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-5 shadow-xs space-y-4">
       <div className="min-w-0">
         <h3 className="text-sm font-semibold" style={{ color: theme.onSurface }}>
           在线字体馆 · 42 项 CDN 字体

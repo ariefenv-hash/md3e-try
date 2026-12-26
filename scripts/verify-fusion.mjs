@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..');
-const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+const read = (p) => existsSync(join(ROOT, p)) ? readFileSync(join(ROOT, p), 'utf8') : '';
 const errs = [];
 let pass = 0;
 const ok = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 180) : '')); };

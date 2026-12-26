@@ -1,20 +1,28 @@
 "use client";
 /**
- * LiquidDropletFusionLab —— 可拖拽液态水滴吸附融合实验室（smin + 滞回状态机）
+ * LiquidDropletFusionLab —— iOS 26 GlassEffectContainer × MD3e 统一液态吸附与形变融合实验室
  * ============================================================================
- * 1. 三个可自由拖拽的液态玻璃水滴（A / B / C）共享 GlassFieldScope（live 模式），
- *    在拖动期间以 rAF 节流原位重绑同一棵向心 Snell feDisplacementMap filter 树与
- *    smin 抗锯齿轮廓遮罩，实现真实 60fps 光学颈部融合。
- * 2. 结合 `fluidPhysics.ts`（参照 runvendo/fluidkit `tension.ts`）：
- *    - 靠近时触发柔和磁吸牵引（computeMagneticPull）；
- *    - 接触阈值 CONNECT_STRETCH = 1.02 融合桥接，伴随轻微弹性融合脉冲；
- *    - 拉扯阈值 SNAP_STRETCH = 1.30 弹性断开，伴随果冻回弹振荡（stepSpring）。
- * 3. 全量参数控制使用原生 MD3e 组件（AospExpressiveSlider / AospExpressiveSwitch / M3Button）。
+ * 整合重构原本割裂的两套实验室，并全面修正远端 misuse 问题：
+ *  1. 全部切换器、参数滑块、模式开关均使用纯正 MD3e 原生控件（零浏览器默认 <button> tabs）；
+ *  2. 模式一（drag-fusion）：支持「自由表面张力滞回吸附（1.02×融合 / 1.30×断开）」与 Apple 官方
+ *     「Eraser ↔ Pencil 橡皮筋限定位移回弹（rubberBand2 + DRAG_SETTLE_MS=380ms）」双模式切换；
+ *  3. 模式二（fab-morph）：真正的 `glassEffectID` 液态萌发——点击 FAB 时，动作项由 FAB 中心原点
+ *     `(x0, y0)` 按 `M3_SPRING_EXPRESSIVE_FAST` 弹簧流出、拉出连续光学脐带颈部并平滑收断；
+ *  4. 模式三（toolbar-group）：Apple `ToolbarItemGroup` + `ToolbarSpacer(.fixed)` 分组与间隔联动；
+ *  5. 模式四（button-group）：M3 Expressive Connected Button Group 与 `glassEffectUnion` 单一胶囊融合。
+ *  6. 全流程采用 `GlassFieldScope` 命令式 `syncNow(true)` + `bridge` 融合区边界淡出，成员节点零内轮廓接缝。
  */
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { hexToRgbaWave, hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringState } from '../aosp/spring';
 import type { DessertOptions, GlassMaterial } from '../glass/dessertTheme';
+import {
+  DRAG_SETTLE_EASE,
+  DRAG_SETTLE_MS,
+  DRAG_TENSION,
+  dragTravelLimit,
+  rubberBand2,
+} from '../glass/dragPhysics';
 import {
   CONNECT_STRETCH,
   SNAP_STRETCH,
@@ -27,25 +35,57 @@ import {
 } from '../glass/fluidPhysics';
 import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
-import { RotateCcw } from '../icons';
+import { MOTION_FIELD_MS } from '../glass/motionTransitions';
+import {
+  AlignLeft,
+  Archive,
+  Bookmark,
+  Check,
+  Edit3,
+  Eraser,
+  Heart,
+  Plus,
+  RotateCcw,
+  Share2,
+  Sliders,
+} from '../icons';
 import { AospExpressiveSlider } from './AospExpressiveSlider';
 import { AospExpressiveSwitch } from './AospExpressiveSwitch';
 import type { LabConfigState } from './InteractiveLab';
-import { M3Button } from './m3/M3Primitives';
+import { M3Button, M3SegmentedGroup, type M3SegmentOption } from './m3/M3Primitives';
 
+export type FusionPatternId = 'drag-fusion' | 'fab-morph' | 'toolbar-group' | 'button-group';
+type DragSubMode = 'free-tension' | 'rubber-band';
+
+const PATTERN_OPTIONS: M3SegmentOption<FusionPatternId>[] = [
+  { value: 'drag-fusion', label: '自由吸附 / 橡皮擦↔铅笔' },
+  { value: 'fab-morph', label: 'FAB 液态萌发' },
+  { value: 'toolbar-group', label: 'ToolbarItemGroup' },
+  { value: 'button-group', label: '连通按钮组' },
+];
+
+const DRAG_SUBMODE_OPTIONS: M3SegmentOption<DragSubMode>[] = [
+  { value: 'free-tension', label: '自由表面张力（滞回停驻）' },
+  { value: 'rubber-band', label: '橡皮擦 ↔ 铅笔（松手回弹）' },
+];
+
+/* ---------------------------------------------------------------------------
+ * 子场景 A1：自由表面张力液滴吸附（Eraser / Pencil / Sliders）
+ * ------------------------------------------------------------------------- */
 interface DropletDef {
   id: string;
   label: string;
   sublabel: string;
+  icon: 'eraser' | 'pencil' | 'sliders';
   radius: number;
   initX: number;
   initY: number;
 }
 
-const DROPLETS: DropletDef[] = [
-  { id: 'drop-a', label: 'A', sublabel: '主液滴', radius: 42, initX: 165, initY: 112 },
-  { id: 'drop-b', label: 'B', sublabel: '磁吸核', radius: 38, initX: 256, initY: 112 },
-  { id: 'drop-c', label: 'C', sublabel: '卫星滴', radius: 34, initX: 356, initY: 112 },
+const FREE_DROPLETS: DropletDef[] = [
+  { id: 'drop-a', label: 'A', sublabel: '橡皮擦', icon: 'eraser', radius: 42, initX: 140, initY: 112 },
+  { id: 'drop-b', label: 'B', sublabel: '铅笔', icon: 'pencil', radius: 40, initX: 256, initY: 112 },
+  { id: 'drop-c', label: 'C', sublabel: '参数核', icon: 'sliders', radius: 34, initX: 372, initY: 112 },
 ];
 
 interface DropletSpring {
@@ -64,7 +104,13 @@ function makeSprings(def: DropletDef): DropletSpring {
   };
 }
 
-interface FusionFieldInnerProps {
+function renderDropletIcon(icon: DropletDef['icon']) {
+  if (icon === 'eraser') return <Eraser size={18} aria-hidden="true" />;
+  if (icon === 'pencil') return <Edit3 size={18} aria-hidden="true" />;
+  return <Sliders size={18} aria-hidden="true" />;
+}
+
+const FreeTensionDroplets: React.FC<{
   theme: M3ThemeTokens;
   material: GlassMaterial;
   spacing: number;
@@ -72,17 +118,7 @@ interface FusionFieldInnerProps {
   magnetStrength: number;
   onStatusChange: (status: { connectedPairs: number; phase: string }) => void;
   resetSignal: number;
-}
-
-const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
-  theme,
-  material,
-  spacing,
-  magnetEnabled,
-  magnetStrength,
-  onStatusChange,
-  resetSignal,
-}) => {
+}> = ({ theme, material, spacing, magnetEnabled, magnetStrength, onStatusChange, resetSignal }) => {
   const actions = useGlassFieldActions();
   const scopePrefix = useId();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -101,15 +137,11 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
   } | null>(null);
   const rafRef = useRef(0);
   const stillRef = useRef(0);
-  const reboundRef = useRef(0);
   const lastTsRef = useRef(0);
   const lastReportedRef = useRef('');
 
-  // 初始化弹簧字典
   if (Object.keys(springsRef.current).length === 0) {
-    for (const d of DROPLETS) {
-      springsRef.current[d.id] = makeSprings(d);
-    }
+    for (const d of FREE_DROPLETS) springsRef.current[d.id] = makeSprings(d);
   }
 
   const applyNodeStyle = useCallback((d: DropletDef) => {
@@ -134,10 +166,10 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
   const evaluateTension = useCallback(
     (allowImpulse: boolean) => {
       let nearestStretch = Infinity;
-      for (let i = 0; i < DROPLETS.length; i++) {
-        for (let j = i + 1; j < DROPLETS.length; j++) {
-          const da = DROPLETS[i];
-          const db = DROPLETS[j];
+      for (let i = 0; i < FREE_DROPLETS.length; i++) {
+        for (let j = i + 1; j < FREE_DROPLETS.length; j++) {
+          const da = FREE_DROPLETS[i];
+          const db = FREE_DROPLETS[j];
           const sa = springsRef.current[da.id];
           const sb = springsRef.current[db.id];
           const st = dropletStretch(sa.x.value, sa.y.value, da.radius, sb.x.value, sb.y.value, db.radius);
@@ -149,9 +181,8 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
             const dy = sb.y.value - sa.y.value;
             const horizontal = Math.abs(dx) >= Math.abs(dy);
             if (res.event === 'connect') {
-              // 融合瞬间产生轻柔的向内吸收膨胀
-              const boostX = horizontal ? 1.16 : 0.9;
-              const boostY = horizontal ? 0.9 : 1.16;
+              const boostX = horizontal ? 1.14 : 0.91;
+              const boostY = horizontal ? 0.91 : 1.14;
               sa.sx.value = boostX;
               sa.sy.value = boostY;
               sb.sx.value = boostX;
@@ -161,13 +192,12 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
               sb.sx.target = 1;
               sb.sy.target = 1;
             } else if (res.event === 'snap') {
-              // 断开瞬间产生明显的果冻回弹（回缩拉弹）
-              const recoilX = horizontal ? 0.84 : 1.18;
-              const recoilY = horizontal ? 1.18 : 0.84;
-              sa.sx.velocity += (recoilX - sa.sx.value) * 26;
-              sa.sy.velocity += (recoilY - sa.sy.value) * 26;
-              sb.sx.velocity += (recoilX - sb.sx.value) * 26;
-              sb.sy.velocity += (recoilY - sb.sy.value) * 26;
+              const recoilX = horizontal ? 0.85 : 1.16;
+              const recoilY = horizontal ? 1.16 : 0.85;
+              sa.sx.velocity += (recoilX - sa.sx.value) * 24;
+              sa.sy.velocity += (recoilY - sa.sy.value) * 24;
+              sb.sx.velocity += (recoilX - sb.sx.value) * 24;
+              sb.sy.velocity += (recoilY - sb.sy.value) * 24;
             }
           }
         }
@@ -175,13 +205,13 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
 
       const count = tensionRef.current.connectedCount();
       if (count > 0 && nearestStretch >= 1.14) {
-        reportStatus(count, `颈部牵拉 (${nearestStretch.toFixed(2)}× / ${SNAP_STRETCH}× 断开)`);
+        reportStatus(count, `颈部黏连牵拉 (${nearestStretch.toFixed(2)}× / ${SNAP_STRETCH}× 断开)`);
       } else if (count > 0) {
-        reportStatus(count, `已吸附融合 (滞回维持 ≤ ${SNAP_STRETCH}×)`);
+        reportStatus(count, `已融合滞留 (松手保持位置 · 拉远至 ${SNAP_STRETCH}× 分离)`);
       } else if (nearestStretch <= 1.45) {
-        reportStatus(0, `进入磁吸圈 (≤ ${CONNECT_STRETCH}× 融合)`);
+        reportStatus(0, `进入表面张力磁吸圈 (≤ ${CONNECT_STRETCH}× 融合)`);
       } else {
-        reportStatus(0, '独立浮游 · 拖动任意水滴靠近');
+        reportStatus(0, '独立浮游 · 拖动任意工具液滴靠近');
       }
     },
     [reportStatus],
@@ -195,17 +225,16 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       const maxW = box?.clientWidth ?? 520;
       const maxH = box?.clientHeight ?? 224;
 
-      // 磁吸力叠加在非拖拽的邻居水滴目标上，让水滴靠近时仿佛有表面张力互相靠近
       const activeId = dragRef.current?.id ?? null;
       const pullTargets: Record<string, { dx: number; dy: number }> = {};
-      for (const d of DROPLETS) pullTargets[d.id] = { dx: 0, dy: 0 };
+      for (const d of FREE_DROPLETS) pullTargets[d.id] = { dx: 0, dy: 0 };
 
       if (magnetEnabled && activeId) {
-        const activeDef = DROPLETS.find((d) => d.id === activeId);
+        const activeDef = FREE_DROPLETS.find((d) => d.id === activeId);
         const activeSp = activeDef ? springsRef.current[activeDef.id] : null;
         if (activeDef && activeSp) {
-          const captureRange = Math.max(26, spacing * 1.65);
-          for (const other of DROPLETS) {
+          const captureRange = Math.max(28, spacing * 1.65);
+          for (const other of FREE_DROPLETS) {
             if (other.id === activeDef.id) continue;
             const otherSp = springsRef.current[other.id];
             const connected = tensionRef.current.isConnected(activeDef.id, other.id);
@@ -228,12 +257,11 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
 
       let moving = false;
       let maxResidual = 0;
-      for (const d of DROPLETS) {
+      for (const d of FREE_DROPLETS) {
         const sp = springsRef.current[d.id];
         if (d.id !== activeId) {
           const homeX = clamp(sp.x.target, d.radius + 10, maxW - d.radius - 10);
           const homeY = clamp(sp.y.target, d.radius + 10, maxH - d.radius - 10);
-          // 临时把磁吸偏移施加在目标点上，拖拽结束后自动弹回原位
           const savedTx = sp.x.target;
           const savedTy = sp.y.target;
           sp.x.target = clamp(homeX + pullTargets[d.id].dx, d.radius + 8, maxW - d.radius - 8);
@@ -251,35 +279,33 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
         const rsy = stepSpring(sp.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 0.002);
         if (rsx || rsy) moving = true;
         applyNodeStyle(d);
-        maxResidual = Math.max(maxResidual,
+        maxResidual = Math.max(
+          maxResidual,
           Math.abs(sp.x.value - sp.x.target) + Math.abs(sp.x.velocity),
           Math.abs(sp.y.value - sp.y.target) + Math.abs(sp.y.velocity),
           Math.abs(sp.sx.value - sp.sx.target) + Math.abs(sp.sx.velocity),
-          Math.abs(sp.sy.value - sp.sy.target) + Math.abs(sp.sy.velocity));
+          Math.abs(sp.sy.value - sp.sy.target) + Math.abs(sp.sy.velocity),
+        );
       }
 
       evaluateTension(true);
-      // 拖拽与回弹期同步走降质；静态同步会被 settle() 的 final 覆盖
-      actions.syncMembers(true);
+      actions.syncNow(true);
 
-      // 收敛守卫：渐近弹簧若长期只剩亚像素残余，强制落位并掐断常驻 rAF，
-      // 否则静止后仍会每帧 syncMembers + 重烘焙（隐性 CPU 常驻消耗）。
-      // 松手后的回弹循环设硬上限：无论弹簧是否渐近收敛，都在有限帧内落位并精修，
-      // 杜绝「吸附态滞回抖动 → rAF 常驻 → 每帧 interactive 烘焙覆盖 final」。
-      reboundRef.current = dragRef.current ? 0 : reboundRef.current + 1;
-      const forceSettle = reboundRef.current >= 12;
       stillRef.current = !dragRef.current && maxResidual < 0.2 ? stillRef.current + 1 : 0;
-      if (forceSettle || stillRef.current >= 8) {
-        for (const d of DROPLETS) {
+      if (stillRef.current >= 8) {
+        for (const d of FREE_DROPLETS) {
           const sp = springsRef.current[d.id];
-          for (const k of ['x', 'y', 'sx', 'sy'] as const) {
-            sp[k].value = sp[k].target;
-            sp[k].velocity = 0;
-          }
+          sp.x.value = sp.x.target;
+          sp.y.value = sp.y.target;
+          sp.sx.value = sp.sx.target;
+          sp.sy.value = sp.sy.target;
+          sp.x.velocity = 0;
+          sp.y.velocity = 0;
+          sp.sx.velocity = 0;
+          sp.sy.velocity = 0;
           applyNodeStyle(d);
         }
         stillRef.current = 0;
-        reboundRef.current = 0;
         rafRef.current = 0;
         lastTsRef.current = 0;
         actions.settle();
@@ -288,7 +314,6 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       } else {
         rafRef.current = 0;
         lastTsRef.current = 0;
-        // 弹簧收敛 / 拖拽 rAF 循环终止：一次性精修回 final 质量
         actions.settle();
       }
     },
@@ -302,7 +327,6 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
     }
   }, [stepAll]);
 
-  // 居中排列水滴（初次挂载与点击重置）
   const layoutInitial = useCallback(
     (animate: boolean) => {
       const box = containerRef.current;
@@ -310,13 +334,13 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       const h = box?.clientHeight ?? 224;
       const cx = w / 2;
       const cy = h / 2;
-      const spread = Math.min(118, Math.max(76, w * 0.21));
+      const spread = Math.min(126, Math.max(82, w * 0.22));
       const positions = [
         { x: cx - spread, y: cy },
         { x: cx, y: cy },
         { x: cx + spread, y: cy },
       ];
-      DROPLETS.forEach((d, idx) => {
+      FREE_DROPLETS.forEach((d, idx) => {
         const sp = springsRef.current[d.id];
         sp.x.target = positions[idx].x;
         sp.y.target = positions[idx].y;
@@ -334,24 +358,25 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       });
       tensionRef.current.clear();
       evaluateTension(false);
-      actions.syncMembers();
+      actions.syncMembers(false);
       if (animate) kick();
     },
     [actions, applyNodeStyle, evaluateTension, kick],
   );
 
   useEffect(() => {
-    DROPLETS.forEach((d) => {
+    FREE_DROPLETS.forEach((d) => {
       const el = nodeRefs.current[d.id];
       if (el) actions.registerMember(`${scopePrefix}-${d.id}`, el);
     });
     layoutInitial(false);
     const box = containerRef.current;
-    const ro = box && typeof ResizeObserver !== 'undefined'
-      ? new ResizeObserver(() => {
-          if (!dragRef.current) actions.syncMembers();
-        })
-      : null;
+    const ro =
+      box && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (!dragRef.current) actions.syncMembers(false);
+          })
+        : null;
     if (ro && box) ro.observe(box);
 
     return () => {
@@ -359,18 +384,13 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
       dragRef.current?.releaseGuard?.();
-      DROPLETS.forEach((d) => actions.unregisterMember(`${scopePrefix}-${d.id}`));
+      FREE_DROPLETS.forEach((d) => actions.unregisterMember(`${scopePrefix}-${d.id}`));
     };
   }, [actions, scopePrefix, layoutInitial]);
 
   useEffect(() => {
     if (resetSignal > 0) layoutInitial(true);
   }, [resetSignal, layoutInitial]);
-
-  /** §28 零伪高光：成员节点任何材质下都不再叠指尖径向白光，仅保留语义标记 */
-  const updateDropGlow = (el: HTMLDivElement | null) => {
-    el?.setAttribute('data-md3e-pressed', '1');
-  };
 
   const onDropDown = (d: DropletDef) => (e: React.PointerEvent<HTMLDivElement>) => {
     const box = containerRef.current;
@@ -390,12 +410,16 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       lastTs: e.timeStamp,
       releaseGuard: guardSelection(box),
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    if (!prefersReducedMotion()) {
-      sp.sx.target = 1.1;
-      sp.sy.target = 1.1;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic pointer safe */
     }
-    updateDropGlow(nodeRefs.current[d.id]);
+    if (!prefersReducedMotion()) {
+      sp.sx.target = 1.09;
+      sp.sy.target = 1.09;
+    }
+    nodeRefs.current[d.id]?.setAttribute('data-md3e-pressed', '1');
     kick();
   };
 
@@ -406,10 +430,8 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
     const rect = box.getBoundingClientRect();
     const sp = springsRef.current[d.id];
 
-    const nx = clamp(e.clientX - rect.left + drag.offsetX, d.radius + 8, rect.width - d.radius - 8);
-    const ny = clamp(e.clientY - rect.top + drag.offsetY, d.radius + 8, rect.height - d.radius - 8);
-    sp.x.target = nx;
-    sp.y.target = ny;
+    sp.x.target = clamp(e.clientX - rect.left + drag.offsetX, d.radius + 8, rect.width - d.radius - 8);
+    sp.y.target = clamp(e.clientY - rect.top + drag.offsetY, d.radius + 8, rect.height - d.radius - 8);
 
     const dt = Math.max(8, e.timeStamp - drag.lastTs);
     const vx = (e.clientX - drag.lastX) / dt;
@@ -419,12 +441,10 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
     drag.lastTs = e.timeStamp;
 
     if (!prefersReducedMotion()) {
-      const warp = computeVelocityWarp(vx, vy, { speedRef: 1.1, maxStretch: 0.22 });
-      sp.sx.target = warp.sx * 1.07;
-      sp.sy.target = warp.sy * 1.07;
+      const warp = computeVelocityWarp(vx, vy, { speedRef: 1.1, maxStretch: 0.2 });
+      sp.sx.target = warp.sx * 1.06;
+      sp.sy.target = warp.sy * 1.06;
     }
-
-    updateDropGlow(nodeRefs.current[d.id]);
     kick();
   };
 
@@ -437,13 +457,12 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
     sp.sx.target = 1;
     sp.sy.target = 1;
     nodeRefs.current[d.id]?.removeAttribute('data-md3e-pressed');
-    // 松手即精修；若随后还有回弹，循环终止时会再 settle（指纹去重）
-    actions.settle();
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
-      // ignore
+      /* ignore */
     }
+    actions.settle();
     kick();
   };
 
@@ -456,7 +475,7 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       className="relative h-[224px] w-full select-none"
       style={{ touchAction: 'none' }}
     >
-      {DROPLETS.map((d) => (
+      {FREE_DROPLETS.map((d) => (
         <div
           key={d.id}
           ref={(el) => {
@@ -472,38 +491,544 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
             height: d.radius * 2,
             left: d.initX - d.radius,
             top: d.initY - d.radius,
-            // 吸附融合时成员各自的圆形边框 / 投影 / 糖浆底会穿过 smin 颈部，
-            // 形成「边缘仍在 + 模糊不一致」的接缝。玻璃态全部撤掉：
-            // 唯一可见轮廓与 blur/refraction/tint 均由容器合并层提供。
+            // 玻璃态下节点本身保持全透明无边框：唯一轮廓与光学折射全部交由容器 smin 合并场统一呈现
             backgroundColor: isGlass ? 'transparent' : theme.primaryContainer,
             color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onPrimaryContainer,
-            border: isGlass
-              ? '0px solid transparent'
-              : `1px solid ${theme.outlineVariant}`,
-            boxShadow: isGlass
-              ? 'none'
-              : '0 4px 12px rgba(0,0,0,0.12)',
+            border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+            boxShadow: isGlass ? 'none' : '0 4px 12px rgba(0,0,0,0.12)',
             textShadow: isGlass
               ? theme.isDark
-                ? '0 1px 3px rgba(0,0,0,0.6)'
-                : '0 1px 2px rgba(255,255,255,0.8)'
+                ? '0 1px 4px rgba(0,0,0,0.65)'
+                : '0 1px 3px rgba(255,255,255,0.85)'
               : undefined,
             transformOrigin: 'center',
             willChange: 'transform, left, top',
           }}
         >
-          <span className="font-display text-base font-bold leading-none pointer-events-none">
-            {d.label}
+          <span className="pointer-events-none flex items-center justify-center">
+            {renderDropletIcon(d.icon)}
           </span>
-          <span className="text-[10px] font-medium opacity-80 mt-0.5 pointer-events-none">
-            {d.sublabel}
-          </span>
+          <span className="text-[10px] font-semibold mt-0.5 pointer-events-none">{d.sublabel}</span>
         </div>
       ))}
     </div>
   );
 };
 
+/* ---------------------------------------------------------------------------
+ * 子场景 A2：Apple 官方 Eraser ↔ Pencil 固定位置橡皮筋临时拖拽（松手即弹回）
+ * ------------------------------------------------------------------------- */
+const RubberBandEraserPencil: React.FC<{
+  theme: M3ThemeTokens;
+  material: GlassMaterial;
+  spacing: number;
+  onStatusChange: (status: { connectedPairs: number; phase: string }) => void;
+}> = ({ theme, material, spacing, onStatusChange }) => {
+  const actions = useGlassFieldActions();
+  const scopePrefix = useId();
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const gesture = useRef<{ id: string; x: number; y: number } | null>(null);
+  const pending = useRef<{ dx: number; dy: number } | null>(null);
+  const rafRef = useRef(0);
+  const settleRaf = useRef(0);
+  const GAP = 160;
+  const LIMIT = dragTravelLimit(GAP, Math.min(spacing, 64));
+
+  useEffect(() => {
+    for (const id of ['eraser', 'pencil']) {
+      const el = refs.current[id];
+      if (el) actions.registerMember(`${scopePrefix}-${id}`, el);
+    }
+    onStatusChange({ connectedPairs: 0, phase: '固定基准位 · 长按拖向对方进入 spacing 颈部融合' });
+    return () => {
+      for (const id of ['eraser', 'pencil']) actions.unregisterMember(`${scopePrefix}-${id}`);
+    };
+  }, [actions, scopePrefix, onStatusChange]);
+
+  useEffect(
+    () => () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (settleRaf.current) cancelAnimationFrame(settleRaf.current);
+    },
+    [],
+  );
+
+  const pump = () => {
+    rafRef.current = 0;
+    const g = gesture.current;
+    const p = pending.current;
+    if (!g || !p) return;
+    const el = refs.current[g.id];
+    if (!el) return;
+    el.style.transform = `translate3d(${p.dx.toFixed(2)}px, ${p.dy.toFixed(2)}px, 0)`;
+    actions.syncNow(true);
+    const merged = Math.hypot(GAP - Math.abs(p.dx), p.dy) <= 44 * 2 + spacing;
+    onStatusChange({
+      connectedPairs: merged ? 1 : 0,
+      phase: merged
+        ? `rubberBand 限定融合中 (上限 ${LIMIT}px)`
+        : '橡皮筋拖拽跟手中 · 继续拉近激活 smin 融合',
+    });
+  };
+
+  const onMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const g = gesture.current;
+    if (!g) return;
+    const { dx, dy } = rubberBand2(e.clientX - g.x, e.clientY - g.y, LIMIT, DRAG_TENSION);
+    pending.current = { dx, dy };
+    if (!rafRef.current) rafRef.current = requestAnimationFrame(pump);
+  };
+
+  const end = (cancelled: boolean) => {
+    const g = gesture.current;
+    if (!g) return;
+    gesture.current = null;
+    pending.current = null;
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    }
+    if (settleRaf.current) {
+      cancelAnimationFrame(settleRaf.current);
+      settleRaf.current = 0;
+    }
+    const el = refs.current[g.id];
+    if (!el) return;
+    el.style.transition = `transform ${DRAG_SETTLE_MS}ms ${DRAG_SETTLE_EASE}`;
+    el.style.transform = 'translate3d(0px, 0px, 0px)';
+    onStatusChange({
+      connectedPairs: 0,
+      phase: cancelled ? '手势取消 · 即刻回弹归位' : '松手 · 380ms 弹性复位归位',
+    });
+    const started = performance.now();
+    const tick = () => {
+      actions.syncNow(true);
+      if (performance.now() - started < DRAG_SETTLE_MS) {
+        settleRaf.current = requestAnimationFrame(tick);
+      } else {
+        settleRaf.current = 0;
+        el.style.transition = 'none';
+        actions.settle();
+      }
+    };
+    settleRaf.current = requestAnimationFrame(tick);
+  };
+
+  const isGlass = material !== 'matte';
+  const items = [
+    { id: 'eraser', label: '橡皮擦', icon: <Eraser size={20} aria-hidden="true" />, offset: -GAP / 2 },
+    { id: 'pencil', label: '铅笔', icon: <Edit3 size={20} aria-hidden="true" />, offset: GAP / 2 },
+  ];
+
+  return (
+    <div
+      ref={hostRef}
+      data-md3e-skip-taffy="1"
+      className="relative flex h-[224px] w-full items-center justify-center select-none"
+      style={{ touchAction: 'none' }}
+    >
+      {items.map((it) => (
+        <button
+          key={it.id}
+          ref={(el) => {
+            refs.current[it.id] = el;
+          }}
+          type="button"
+          aria-label={it.label}
+          onPointerDown={(e) => {
+            gesture.current = { id: it.id, x: e.clientX, y: e.clientY };
+            pending.current = { dx: 0, dy: 0 };
+            if (settleRaf.current) {
+              cancelAnimationFrame(settleRaf.current);
+              settleRaf.current = 0;
+            }
+            const el = e.currentTarget;
+            el.style.transition = 'none';
+            el.style.transform = 'translate3d(0px, 0px, 0px)';
+            try {
+              el.setPointerCapture?.(e.pointerId);
+            } catch {
+              /* ignore */
+            }
+          }}
+          onPointerMove={onMove}
+          onPointerUp={() => end(false)}
+          onPointerCancel={() => end(true)}
+          className="absolute z-10 flex flex-col items-center justify-center rounded-full cursor-grab active:cursor-grabbing"
+          style={{
+            left: `calc(50% + ${it.offset - 36}px)`,
+            top: 'calc(50% - 36px)',
+            width: 72,
+            height: 72,
+            backgroundColor: isGlass ? 'transparent' : theme.primaryContainer,
+            color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onPrimaryContainer,
+            border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+            touchAction: 'none',
+          }}
+        >
+          {it.icon}
+          <span className="mt-0.5 text-[10px] font-semibold">{it.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+};
+
+/* ---------------------------------------------------------------------------
+ * 子场景 B：FAB → 菜单液态萌发（真正从母液滴中心 (x0,y0) 弹簧流出 · glassEffectID）
+ * ------------------------------------------------------------------------- */
+const FabMorphScene: React.FC<{
+  theme: M3ThemeTokens;
+  material: GlassMaterial;
+  onStatusChange: (status: { connectedPairs: number; phase: string }) => void;
+}> = ({ theme, material, onStatusChange }) => {
+  const actions = useGlassFieldActions();
+  const prefix = useId();
+  const fabRef = useRef<HTMLButtonElement | null>(null);
+  const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [expanded, setExpanded] = useState(false);
+
+  const MENU_ITEMS = useMemo(
+    () => [
+      { id: 'act-edit', label: '编辑', dx: 82, icon: <Edit3 size={16} aria-hidden="true" /> },
+      { id: 'act-share', label: '分享', dx: 162, icon: <Share2 size={16} aria-hidden="true" /> },
+      { id: 'act-archive', label: '归档', dx: 242, icon: <Archive size={16} aria-hidden="true" /> },
+    ],
+    [],
+  );
+
+  // 每个菜单项的 X 坐标与缩放直接从 FAB 原点 (0, scale=0.25) 按弹簧长出来
+  const xSprings = useRef<SpringState[]>(MENU_ITEMS.map(() => ({ value: 0, velocity: 0, target: 0 })));
+  const sSprings = useRef<SpringState[]>(MENU_ITEMS.map(() => ({ value: 0.25, velocity: 0, target: 0.25 })));
+  const rafRef = useRef(0);
+
+  useEffect(() => {
+    const fab = fabRef.current;
+    if (fab) actions.registerMember(`${prefix}-fab`, fab);
+    MENU_ITEMS.forEach((it, i) => {
+      const el = itemRefs.current[i];
+      if (el) actions.registerMember(`${prefix}-${it.id}`, el);
+    });
+    return () => {
+      actions.unregisterMember(`${prefix}-fab`);
+      MENU_ITEMS.forEach((it) => actions.unregisterMember(`${prefix}-${it.id}`));
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [actions, prefix, MENU_ITEMS]);
+
+  useEffect(() => {
+    MENU_ITEMS.forEach((it, i) => {
+      xSprings.current[i].target = expanded ? it.dx : 0;
+      sSprings.current[i].target = expanded ? 1 : 0.25;
+    });
+    onStatusChange({
+      connectedPairs: expanded ? 3 : 0,
+      phase: expanded
+        ? 'glassEffectID 萌发完成 · 菜单胶囊从 FAB 液滴分蘖而出'
+        : '单一 FAB 待命 · 点击展开看动作从气泡内部流出',
+    });
+
+    let last = 0;
+    const tick = (now: number) => {
+      const dt = last ? Math.min(0.032, (now - last) / 1000) : 1 / 60;
+      last = now;
+      let moving = false;
+      MENU_ITEMS.forEach((_, i) => {
+        const rx = stepSpring(xSprings.current[i], dt, M3_SPRING_EXPRESSIVE_FAST, 0.25);
+        const rs = stepSpring(sSprings.current[i], dt, M3_SPRING_EXPRESSIVE_FAST, 0.005);
+        if (rx || rs) moving = true;
+        const el = itemRefs.current[i];
+        if (el) {
+          const x = xSprings.current[i].value;
+          const sc = clamp(sSprings.current[i].value, 0.25, 1.12);
+          el.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) scale(${sc.toFixed(3)})`;
+          el.style.opacity = clamp((sc - 0.28) / 0.65, 0, 1).toFixed(2);
+          el.style.pointerEvents = expanded && sc > 0.65 ? 'auto' : 'none';
+        }
+      });
+      actions.syncNow(true);
+      if (moving) {
+        rafRef.current = requestAnimationFrame(tick);
+      } else {
+        rafRef.current = 0;
+        actions.settle();
+      }
+    };
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = requestAnimationFrame(tick);
+  }, [expanded, actions, MENU_ITEMS, onStatusChange]);
+
+  const isGlass = material !== 'matte';
+
+  return (
+    <div
+      data-md3e-skip-taffy="1"
+      className="relative flex h-[224px] w-full items-center justify-center select-none overflow-x-auto"
+    >
+      <div className="relative h-14 w-[340px] shrink-0">
+        {MENU_ITEMS.map((it, i) => (
+          <button
+            key={it.id}
+            ref={(el) => {
+              itemRefs.current[i] = el;
+            }}
+            type="button"
+            tabIndex={expanded ? 0 : -1}
+            onClick={() => setExpanded(false)}
+            className="absolute left-3 top-2 z-10 inline-flex h-10 w-[72px] items-center justify-center gap-1 rounded-full text-xs font-semibold cursor-pointer"
+            style={{
+              backgroundColor: isGlass ? 'transparent' : theme.secondaryContainer,
+              color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onSecondaryContainer,
+              border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+              transformOrigin: 'center',
+              opacity: 0,
+            }}
+          >
+            {it.icon}
+            <span>{it.label}</span>
+          </button>
+        ))}
+
+        <button
+          ref={fabRef}
+          type="button"
+          aria-expanded={expanded}
+          aria-label={expanded ? '收起液态 FAB 菜单' : '展开液态 FAB 菜单'}
+          onClick={() => setExpanded((v) => !v)}
+          className="absolute left-3 top-0.5 z-20 flex h-[52px] w-[52px] items-center justify-center rounded-full cursor-pointer"
+          style={{
+            backgroundColor: isGlass ? 'transparent' : theme.primary,
+            color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onPrimary,
+            border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              transform: `rotate(${expanded ? 45 : 0}deg)`,
+              transition: `transform ${MOTION_FIELD_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+            }}
+          >
+            <Plus size={22} aria-hidden="true" />
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/* ---------------------------------------------------------------------------
+ * 子场景 C：ToolbarItemGroup + ToolbarSpacer 逻辑分组玻璃融合
+ * ------------------------------------------------------------------------- */
+const ToolbarGroupScene: React.FC<{
+  theme: M3ThemeTokens;
+  material: GlassMaterial;
+  spacing: number;
+  union: boolean;
+  onStatusChange: (status: { connectedPairs: number; phase: string }) => void;
+}> = ({ theme, material, spacing, union, onStatusChange }) => {
+  const actions = useGlassFieldActions();
+  const prefix = useId();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [compactGap, setCompactGap] = useState(false);
+
+  const TOOLS = useMemo(
+    () => [
+      { id: 'fav', label: '收藏', icon: <Heart size={18} aria-hidden="true" /> },
+      { id: 'share', label: '分享', icon: <Share2 size={18} aria-hidden="true" /> },
+      { id: 'mark', label: '书签', icon: <Bookmark size={18} aria-hidden="true" /> },
+      { id: 'tune', label: '调参', icon: <Sliders size={18} aria-hidden="true" /> },
+    ],
+    [],
+  );
+
+  useEffect(() => {
+    TOOLS.forEach((t, i) => {
+      const el = refs.current[i];
+      if (el) actions.registerMember(`${prefix}-${t.id}`, el);
+    });
+    return () => {
+      TOOLS.forEach((t) => actions.unregisterMember(`${prefix}-${t.id}`));
+    };
+  }, [actions, prefix, TOOLS]);
+
+  useEffect(() => {
+    const gap = compactGap ? 14 : 56;
+    const fusedAcross = union || gap <= spacing * 1.15;
+    onStatusChange({
+      connectedPairs: fusedAcross ? 3 : 2,
+      phase: fusedAcross
+        ? `ToolbarSpacer 收窄至 ${gap}px → 两组互融为单一玻璃条`
+        : `两组各自组内融合（间距 ${gap}px > spacing ${spacing}px）`,
+    });
+    const started = performance.now();
+    let raf = 0;
+    const pump = () => {
+      actions.syncNow(true);
+      if (performance.now() - started < MOTION_FIELD_MS) {
+        raf = requestAnimationFrame(pump);
+      } else {
+        actions.settle();
+      }
+    };
+    raf = requestAnimationFrame(pump);
+    return () => cancelAnimationFrame(raf);
+  }, [compactGap, spacing, union, actions, onStatusChange]);
+
+  const isGlass = material !== 'matte';
+  const groupGap = compactGap ? 14 : 56;
+
+  return (
+    <div
+      data-md3e-skip-taffy="1"
+      className="flex h-[224px] w-full flex-col items-center justify-center gap-5 select-none"
+    >
+      <div className="flex items-center">
+        {TOOLS.map((t, i) => (
+          <React.Fragment key={t.id}>
+            {i === 2 && (
+              <div
+                aria-hidden="true"
+                style={{
+                  width: groupGap,
+                  transition: `width ${MOTION_FIELD_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+                }}
+              />
+            )}
+            <button
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              aria-label={t.label}
+              onClick={() => setCompactGap((v) => !v)}
+              className={`z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-pointer ${
+                i === 0 || i === 2 ? '' : 'ml-1.5'
+              }`}
+              style={{
+                backgroundColor: isGlass ? 'transparent' : theme.secondaryContainer,
+                color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onSecondaryContainer,
+                border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+              }}
+            >
+              {t.icon}
+            </button>
+          </React.Fragment>
+        ))}
+      </div>
+
+      <M3Button
+        theme={theme}
+        variant="outlined"
+        size="s"
+        onClick={() => setCompactGap((v) => !v)}
+      >
+        {compactGap ? '拉开 ToolbarSpacer（两组独立）' : '收窄 ToolbarSpacer（两组互融）'}
+      </M3Button>
+    </div>
+  );
+};
+
+/* ---------------------------------------------------------------------------
+ * 子场景 D：MD3e 连通按钮组 × glassEffectUnion
+ * ------------------------------------------------------------------------- */
+const ConnectedButtonGroupScene: React.FC<{
+  theme: M3ThemeTokens;
+  material: GlassMaterial;
+  spacing: number;
+  union: boolean;
+  onStatusChange: (status: { connectedPairs: number; phase: string }) => void;
+}> = ({ theme, material, spacing, union, onStatusChange }) => {
+  const actions = useGlassFieldActions();
+  const prefix = useId();
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [selected, setSelected] = useState(0);
+  const [showThird, setShowThird] = useState(true);
+
+  const ITEMS = useMemo(
+    () => [
+      { id: 'grid', label: '网格', icon: <AlignLeft size={16} aria-hidden="true" /> },
+      { id: 'list', label: '列表', icon: <Sliders size={16} aria-hidden="true" /> },
+      ...(showThird ? [{ id: 'cols', label: '分栏', icon: <Bookmark size={16} aria-hidden="true" /> }] : []),
+    ],
+    [showThird],
+  );
+
+  useEffect(() => {
+    ITEMS.forEach((it, i) => {
+      const el = refs.current[i];
+      if (el) actions.registerMember(`${prefix}-${it.id}`, el);
+    });
+    return () => {
+      ITEMS.forEach((it) => actions.unregisterMember(`${prefix}-${it.id}`));
+    };
+  }, [actions, prefix, ITEMS]);
+
+  useEffect(() => {
+    const fused = union || spacing >= 12;
+    onStatusChange({
+      connectedPairs: fused ? ITEMS.length - 1 : 0,
+      phase: fused
+        ? 'glassEffectUnion：相邻项无缝组合成单一连续玻璃胶囊'
+        : '低 spacing：各项退化为独立圆角胶囊（调大上方 spacing 滑块体验实时熔合）',
+    });
+    actions.syncMembers(false);
+  }, [ITEMS.length, spacing, union, actions, onStatusChange]);
+
+  const isGlass = material !== 'matte';
+
+  return (
+    <div
+      data-md3e-skip-taffy="1"
+      className="flex h-[224px] w-full flex-col items-center justify-center gap-5 select-none"
+    >
+      <div className="flex items-center gap-2">
+        {ITEMS.map((it, i) => {
+          const active = i === selected;
+          return (
+            <button
+              key={it.id}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setSelected(i)}
+              className="z-10 inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold cursor-pointer"
+              style={{
+                backgroundColor: isGlass
+                  ? 'transparent'
+                  : active
+                    ? theme.primaryContainer
+                    : theme.surfaceContainerHigh,
+                color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onSurface,
+                border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+              }}
+            >
+              {active ? <Check size={15} aria-hidden="true" /> : it.icon}
+              <span>{it.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <M3Button
+        theme={theme}
+        variant="outlined"
+        size="s"
+        onClick={() => setShowThird((v) => !v)}
+      >
+        {showThird ? '收起第 3 项（缩回两项）' : '展开第 3 项（液态并入）'}
+      </M3Button>
+    </div>
+  );
+};
+
+/* ---------------------------------------------------------------------------
+ * 对外导出：统一后的 iOS 26 GlassEffectContainer × MD3e 实验台
+ * ------------------------------------------------------------------------- */
 export interface LiquidDropletFusionLabProps {
   theme: M3ThemeTokens;
   config: LabConfigState;
@@ -521,53 +1046,95 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
   blurPx,
   backdropVisual,
 }) => {
+  const [pattern, setPattern] = useState<FusionPatternId>('drag-fusion');
+  const [dragSubMode, setDragSubMode] = useState<DragSubMode>('free-tension');
   const [spacing, setSpacing] = useState(32);
   const [union, setUnion] = useState(false);
   const [magnetEnabled, setMagnetEnabled] = useState(true);
   const [magnetStrength, setMagnetStrength] = useState(0.9);
   const [resetSignal, setResetSignal] = useState(0);
-  const [status, setStatus] = useState({ connectedPairs: 0, phase: '独立浮游 · 拖动任意水滴靠近' });
+  const [status, setStatus] = useState({ connectedPairs: 0, phase: '独立浮游 · 拖动任意工具液滴靠近' });
 
   const wave = hexToRgbaWave(theme.primary, 0.24);
   const sparkle = { r: 1, g: 1, b: 1, a: config.sparkleAlpha };
+  const handleStatusChange = useCallback((next: { connectedPairs: number; phase: string }) => {
+    setStatus(next);
+  }, []);
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="space-y-1 max-w-2xl">
           <h3 className="font-display text-base font-semibold" style={{ color: theme.onSurface }}>
-            液态水滴吸附融合实验室（smin 平滑并集 + 滞回状态机）
+            iOS 26 GlassEffectContainer × 真实液态吸附与形态演化实验室
           </h3>
-          <p className="text-sm leading-relaxed font-medium" style={{ color: theme.onSurfaceVariant }}>
-            拖动任意水滴靠近彼此：进入磁吸范围后自动产生轻柔吸附牵引，接触（≤{CONNECT_STRETCH}×）即融合出折射颈部，拉远至 ≥{SNAP_STRETCH}× 时弹性断开并触发果冻回弹。
+          <p className="text-xs leading-relaxed" style={{ color: theme.onSurfaceVariant }}>
+            彻底整合修复液态吸附的官方工程落点：所有切换器均为原生 MD3e 控件，成员共用同一张{' '}
+            <code className="font-mono text-[11px]">IQ smin</code> 共享位移场，并通过融区{' '}
+            <code className="font-mono text-[11px]">bridge</code> 边界淡出消除内部接缝。
           </p>
         </div>
 
+        <M3SegmentedGroup
+          theme={theme}
+          ariaLabel="选择液态吸附模式"
+          options={PATTERN_OPTIONS}
+          value={pattern}
+          onChange={setPattern}
+          rippleMode={config.mode}
+          compact
+        />
+      </div>
+
+      {/* 参数控制栏（全量 MD3e 控件，按当前场景按需显示） */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {pattern === 'drag-fusion' ? (
+          <M3SegmentedGroup
+            theme={theme}
+            ariaLabel="拖拽吸附策略切换"
+            options={DRAG_SUBMODE_OPTIONS}
+            value={dragSubMode}
+            onChange={setDragSubMode}
+            rippleMode={config.mode}
+            compact
+          />
+        ) : (
+          <span className="text-xs font-medium" style={{ color: theme.onSurfaceVariant }}>
+            {pattern === 'fab-morph'
+              ? '点击左侧 + 按钮观察动作胶囊从 FAB 液滴原点生长萌发'
+              : pattern === 'toolbar-group'
+                ? '调节 spacing 与 ToolbarSpacer 体验分组自动融合与分隔'
+                : '调节 spacing 与 glassEffectUnion 体验连接按钮组的单一连续胶囊'}
+          </span>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <AospExpressiveSwitch
-              checked={magnetEnabled}
-              onChange={setMagnetEnabled}
-              ariaLabel="水滴磁吸牵引开关"
-              mode={config.mode}
-              waveColor={wave}
-              sparkleColor={sparkle}
-              sparkleStrength={config.sparkleStrength}
-              distortionStrength={config.distortionStrength}
-              systemUiShape={config.systemUiShape}
-              speedMultiplier={config.speedMultiplier}
-              densityScale={config.densityScale}
-              accentHex={theme.primary}
-              onPrimaryHex={theme.onPrimary}
-              inactiveTrackHex={theme.surfaceContainerHighest}
-              outlineHex={theme.outline}
-              thumbUncheckedHex={theme.outline}
-              thumbUncheckedIconHex={theme.surfaceContainerHighest}
-            />
-            <span className="text-sm font-semibold whitespace-nowrap" style={{ color: theme.onSurface }}>
-              磁吸牵引
-            </span>
-          </div>
+          {pattern === 'drag-fusion' && dragSubMode === 'free-tension' && (
+            <div className="flex items-center gap-2">
+              <AospExpressiveSwitch
+                checked={magnetEnabled}
+                onChange={setMagnetEnabled}
+                ariaLabel="水滴磁吸牵引开关"
+                mode={config.mode}
+                waveColor={wave}
+                sparkleColor={sparkle}
+                sparkleStrength={config.sparkleStrength}
+                distortionStrength={config.distortionStrength}
+                systemUiShape={config.systemUiShape}
+                speedMultiplier={config.speedMultiplier}
+                densityScale={config.densityScale}
+                accentHex={theme.primary}
+                onPrimaryHex={theme.onPrimary}
+                inactiveTrackHex={theme.surfaceContainerHighest}
+                outlineHex={theme.outline}
+                thumbUncheckedHex={theme.outline}
+                thumbUncheckedIconHex={theme.surfaceContainerHighest}
+              />
+              <span className="text-xs font-medium whitespace-nowrap" style={{ color: theme.onSurface }}>
+                表面张力磁吸
+              </span>
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             <AospExpressiveSwitch
@@ -589,29 +1156,31 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
               thumbUncheckedHex={theme.outline}
               thumbUncheckedIconHex={theme.surfaceContainerHighest}
             />
-            <span className="text-sm font-semibold whitespace-nowrap" style={{ color: theme.onSurface }}>
+            <span className="text-xs font-medium whitespace-nowrap" style={{ color: theme.onSurface }}>
               glassEffectUnion
             </span>
           </div>
 
-          <M3Button
-            theme={theme}
-            variant="outlined"
-            size="s"
-            rippleMode={config.mode}
-            icon={<RotateCcw className="h-3.5 w-3.5" />}
-            onClick={() => setResetSignal((n) => n + 1)}
-          >
-            复位水滴
-          </M3Button>
+          {pattern === 'drag-fusion' && dragSubMode === 'free-tension' && (
+            <M3Button
+              theme={theme}
+              variant="outlined"
+              size="s"
+              rippleMode={config.mode}
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+              onClick={() => setResetSignal((n) => n + 1)}
+            >
+              复位液滴
+            </M3Button>
+          )}
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2">
         <AospExpressiveSlider
           size="xs"
-          emphasis
-          label="融合反应范围 spacing (k = 2×spacing)"
+          compact
+          label="GlassEffectContainer(spacing:) (k = 2×spacing)"
           value={spacing}
           min={8}
           max={72}
@@ -626,10 +1195,14 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
         />
         <AospExpressiveSlider
           size="xs"
-          emphasis
-          label="水滴磁吸强度"
+          compact
+          label={
+            pattern === 'drag-fusion' && dragSubMode === 'free-tension'
+              ? '表面张力磁吸强度'
+              : '折射位移放大系数 (thickness)'
+          }
           value={magnetStrength}
-          min={0}
+          min={0.2}
           max={1.6}
           step={0.1}
           formatValue={(v) => `${v.toFixed(1)}×`}
@@ -660,36 +1233,68 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
           renderFieldLayer={material !== 'matte'}
           fieldTint={hexWithAlpha(
             theme.primaryContainer,
-            material === 'dessert' ? 0.34 : 0.18,
+            material === 'dessert' ? 0.36 : 0.2,
           )}
           fieldBlurPx={Math.max(2, Math.round(blurPx * 0.24))}
-          appearanceKey={`${material}-${theme.variant}-${theme.isDark ? 'd' : 'l'}`}
+          appearanceKey={`${pattern}-${dragSubMode}-${material}-${theme.variant}-${theme.isDark ? 'd' : 'l'}`}
           className="relative z-10 w-full"
         >
-          <FusionFieldInner
-            theme={theme}
-            material={material}
-            spacing={spacing}
-            magnetEnabled={magnetEnabled}
-            magnetStrength={magnetStrength}
-            onStatusChange={setStatus}
-            resetSignal={resetSignal}
-          />
+          {pattern === 'drag-fusion' && dragSubMode === 'free-tension' && (
+            <FreeTensionDroplets
+              theme={theme}
+              material={material}
+              spacing={spacing}
+              magnetEnabled={magnetEnabled}
+              magnetStrength={magnetStrength}
+              onStatusChange={handleStatusChange}
+              resetSignal={resetSignal}
+            />
+          )}
+          {pattern === 'drag-fusion' && dragSubMode === 'rubber-band' && (
+            <RubberBandEraserPencil
+              theme={theme}
+              material={material}
+              spacing={spacing}
+              onStatusChange={handleStatusChange}
+            />
+          )}
+          {pattern === 'fab-morph' && (
+            <FabMorphScene
+              theme={theme}
+              material={material}
+              onStatusChange={handleStatusChange}
+            />
+          )}
+          {pattern === 'toolbar-group' && (
+            <ToolbarGroupScene
+              theme={theme}
+              material={material}
+              spacing={spacing}
+              union={union}
+              onStatusChange={handleStatusChange}
+            />
+          )}
+          {pattern === 'button-group' && (
+            <ConnectedButtonGroupScene
+              theme={theme}
+              material={material}
+              spacing={spacing}
+              union={union}
+              onStatusChange={handleStatusChange}
+            />
+          )}
         </GlassFieldScope>
       </div>
 
       <div
-        className="flex flex-wrap items-center justify-between gap-2 text-sm px-1"
-        style={{ color: theme.onSurface }}
+        className="flex flex-wrap items-center justify-between gap-2 text-xs px-1"
+        style={{ color: theme.onSurfaceVariant }}
       >
-        <span className="font-medium">
-          当前桥接：<strong
-            className="font-mono tabular-nums font-bold rounded-md px-1.5 py-0.5"
-            style={{ color: theme.onPrimary, backgroundColor: theme.primary }}
-          >{status.connectedPairs} 对</strong> · {status.phase}
+        <span>
+          当前桥接：<strong style={{ color: theme.onSurface }}>{status.connectedPairs} 处</strong> · {status.phase}
         </span>
-        <span className="font-mono text-[13px] font-semibold tabular-nums" style={{ color: theme.onSurfaceVariant }}>
-          smin k={spacing * 2}px · connect {CONNECT_STRETCH}× / snap {SNAP_STRETCH}×
+        <span className="font-mono text-[11px] tabular-nums">
+          smin k={spacing * 2}px · syncNow(60fps 零 React 重渲)
         </span>
       </div>
     </div>

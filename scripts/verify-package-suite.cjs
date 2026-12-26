@@ -1,0 +1,83 @@
+/**
+ * verify-package-suite —— §33 新真源总编排（零 npm 运行时依赖）
+ * 用法：node scripts/verify-package-suite.cjs
+ *
+ * 真源替换后，原 23 步 verify-fusion-suite.cjs 的判据针对 §32 架构，
+ * 保留为历史资产不再执行；新真源以本编排为准。
+ */
+const { execSync } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = path.resolve(__dirname, '..');
+const OUT = path.join(ROOT, 'docs/PACKAGE-REPORT.md');
+const started = new Date();
+const head = () => { try { return execSync('git rev-parse --short HEAD', { cwd: ROOT, encoding: 'utf8' }).trim(); }
+  catch { return 'unknown'; } };
+
+const steps = [
+  { id: 'read-first', name: '读前索引入口闸门（漏挂/断链/漏登记）', cmd: 'node scripts/verify-read-first.mjs' },
+  { id: 'branch-gate', name: 'glass-lab 分支闸门（43 锁 / 零降采样 / 部署相对化）', cmd: 'node scripts/verify-glass.mjs' },
+  { id: 'dropin', name: 'drop-in 自包含自检', cmd: 'node drop-in/verify.mjs' },
+  { id: 'package', name: '§33 新真源综合验收（静态红线 + 真 Chrome 全场景）', cmd: 'node scripts/verify-package.cjs' },
+];
+const redlines = [
+  ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
+  ['玻璃层零 CSS 渐变', () => !/linear-gradient|radial-gradient|conic-gradient/.test(
+    fs.readdirSync(path.join(ROOT, 'scripts/unified-lab/src/glass')).map((f) => fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass', f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, ''))],
+  ['源码零 @/ 别名导入', () => !/from '@\//.test(fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/App.tsx'), 'utf8'))],
+  ['部署 JS / CSS 与真源一致', () => {
+    const js = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/assets/index-merged.js'));
+    const site = fs.readFileSync('/data/workspace/_site/md3e-try/liquid-glass-lab/assets/index-merged.js');
+    const css = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/assets/index-merged.css'));
+    const siteCss = fs.readFileSync('/data/workspace/_site/md3e-try/liquid-glass-lab/assets/index-merged.css');
+    return js.equals(site) && css.equals(siteCss);
+  }],
+  ['index.html 子路径相对化', () => !/src="\/assets|href="\/assets/.test(fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/index.html'), 'utf8'))],
+  ['activeLensCap=3 契约', () => /CONTROL_LENS_CAP\s*=\s*3/.test(fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8'))],
+];
+
+(async () => {
+  const rows = [], failed = [];
+  for (const st of steps) {
+    const t0 = Date.now();
+    try {
+      const out = execSync(st.cmd, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 600000 });
+      const tail = (out.trim().split('\n').filter(Boolean).slice(-2).join(' | ') || 'ok').slice(0, 260);
+      rows.push(`✅ ${st.id.padEnd(14)} ${((Date.now() - t0) / 1000).toFixed(1)}s  ${tail}`);
+      console.log(rows[rows.length - 1]);
+    } catch (e) {
+      const msg = String(e.stdout || '') + String(e.stderr || '');
+      rows.push(`❌ ${st.id.padEnd(14)} ${((Date.now() - t0) / 1000).toFixed(1)}s  ${msg.trim().slice(-260)}`);
+      failed.push(st.id);
+      console.log(rows[rows.length - 1]);
+    }
+  }
+  const rlFail = [];
+  for (const [name, fn] of redlines) {
+    let ok = false;
+    try { ok = Boolean(fn()); } catch { ok = false; }
+    if (!ok) rlFail.push(name);
+    rows.push(`${ok ? '✅' : '❌'} redline  ${name}`);
+    console.log(rows[rows.length - 1]);
+  }
+  const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
+  const verdict = failed.length === 0 && rlFail.length === 0;
+  const report = [
+    '# §33 新真源自动化验收报告', '',
+    `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
+    `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
+    `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,
+    `- 历史资产：原 23 步 \`verify-fusion-suite.cjs\` 针对 §32 架构，保留但不再执行`, '',
+    '## 步骤', '', ...rows.map((r) => '- ' + r), '',
+    '## 留口', '',
+    '- headless 软合成帧数值不等于真机 GPU；iOS Safari / Firefox 真内核、Android 触控、折叠屏待人工核。',
+    '- 本环境缺 `@types/react` 等类型声明，未独立复现包方 `tsc --noEmit` 0 错；以 esbuild 逐字节可复现 + 真 Chrome 零运行时错误佐证。',
+    '- 新真源重新引入 `1px` 光学亮边与按压指尖微光、棱镜色散，与此前「零伪高光 / 零色散」红线语义不同，按用户「使用这个版本」裁决整体采用并登记。',
+    '- 舞台内悬浮 Optical Lens 圆盘与卡片标题有视觉重叠，属包方 Layer1 浮层设计，未擅自改动。',
+  ].join('\n');
+  fs.writeFileSync(OUT, report);
+  console.log(`\n报告 → ${OUT}`);
+  console.log(`总编排：${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length} · ${secs}s`);
+  console.log(verdict ? '  ✅ 新真源完整自动化测试全绿' : '  ❌ 新真源验收未全绿');
+  if (!verdict) process.exit(1);
+})();

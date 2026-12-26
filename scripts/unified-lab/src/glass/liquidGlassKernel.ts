@@ -184,8 +184,7 @@ function surfaceField(
 }
 
 /* ---------------------------------------------------------------------------
- * ④ 位移图烘焙（64 行分块 + LRU 缓存；支持单形状与 smin 容器合并场；
- *    交互期与静止期同分辨率，零交互降采样）
+ * ④ 位移图烘焙（64 行分块 + LRU 缓存；支持单形状与 smin 容器合并场）
  * ------------------------------------------------------------------------- */
 export interface BakedMap {
   url: string;
@@ -202,7 +201,6 @@ export const MAP_CACHE_LIMIT = 64;
 const mapCache = new Map<string, BakedMap>();
 
 export type BakeQuality = 'interactive' | 'final';
-/** 交互期烘焙走单槽旁路，不占用静态共享树的 64 槽 LRU（拖拽帧不冲缓存） */
 const interactiveMap = new Map<string, BakedMap>();
 
 function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: BakeQuality): string {
@@ -258,10 +256,7 @@ export function bakeDisplacementMap(
   const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
   const round = isCapsule || g.corner === 'round';
 
-  // 位移图分辨率与交互质量**无关**：移动/拖拽过程绝不再降采样（用户裁决：降完采样
-  // 反而极度影响观感，屏幕分辨率越高越明显）。interactive 与 final 只区分缓存归属
-  //（单槽旁路 vs 64 槽 LRU），位图尺寸严格一致，松手不发生精度跳变。
-  // 成员坐标 / bezel / radius 全部按 dispScale 自洽缩放，折射 scale 用 CSS px 不变。
+  // 交互期与静止期保持同分辨率烘焙（零降采样导致的停手精度跳变），仅区分缓存归属
   const activeField = g.field && g.field.members.length > 0 ? g.field : undefined;
   const dispScale = w * h > 160_000 ? 0.5 : 1;
   const dw = Math.max(2, Math.round(w * dispScale));
@@ -321,12 +316,7 @@ export function bakeDisplacementMap(
               const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
               // C1 平滑淡出：避免合并场与平坦内部相接处出现硬环
               mag = lut[idx] * smoothstep(1.0, 0.72, d);
-              // 吸附融合区淡出（用户裁决：边缘应直接消失、融为一体）：
-              // bridge = 原始硬并集 SDF − smin 合并场 SDF，度量「此处被融合颈部吞掉多少」。
-              // 普通外边界 bridge≈0 → 正常边缘折射；两成员交界 / 颈部 bridge 大 →
-              // 位移带沿原圆轮廓残留一条内边缘，与统一 blur/tint 不一致。
-              // 让这些位置只由遮罩提供一致的模糊与糖浆底，不叠折射边。
-              // raw（硬并集）由 fieldGradient 同 pass 返回，不再逐成员重算 SDF
+              // 吸附融合区淡出：消除成员内轮廓接缝，由合并场遮罩提供完整融合边界
               const bridge = Math.max(0, q.raw - q.dist);
               mag *= 1 - smoothstep(
                 Math.max(0.2, dBezel * 0.03),

@@ -135,7 +135,7 @@ export const CurveAndMathPanel: React.FC<CurveAndMathPanelProps> = ({
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <GlassSurface tier="card" theme={theme} radius={16} className="lg:col-span-7 p-5 shadow-xs flex flex-col justify-between">
+        <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="lg:col-span-7 p-5 shadow-xs flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <span className="text-xs font-medium" style={{ color: theme.onSurface }}>
               {activeMode === 'systemui'
@@ -274,7 +274,7 @@ export const CurveAndMathPanel: React.FC<CurveAndMathPanelProps> = ({
         </GlassSurface>
 
         <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
-          <GlassSurface tier="card" theme={theme} radius={16} className="p-4">
+          <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-4">
             <div className="text-sm font-semibold" style={{ color: theme.onSurface }}>
               01. 三角分布白噪声 (triangleNoise)
             </div>
@@ -285,7 +285,7 @@ export const CurveAndMathPanel: React.FC<CurveAndMathPanelProps> = ({
             </p>
           </GlassSurface>
 
-          <GlassSurface tier="card" theme={theme} radius={16} className="p-4">
+          <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-4">
             <div className="text-sm font-semibold" style={{ color: theme.onSurface }}>
               02. 三层旋转圆网格湍流 (turbulence)
             </div>
@@ -295,7 +295,7 @@ export const CurveAndMathPanel: React.FC<CurveAndMathPanelProps> = ({
             </p>
           </GlassSurface>
 
-          <GlassSurface tier="card" theme={theme} radius={16} className="p-4">
+          <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-4">
             <div className="text-sm font-semibold" style={{ color: theme.onSurface }}>
               03. 中心迁移与环形边缘 (softRing)
             </div>
@@ -305,7 +305,7 @@ export const CurveAndMathPanel: React.FC<CurveAndMathPanelProps> = ({
             </p>
           </GlassSurface>
 
-          <GlassSurface tier="card" theme={theme} radius={16} className="p-4">
+          <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-4">
             <div className="text-sm font-semibold" style={{ color: theme.onSurface }}>
               04. 预乘 Alpha 合成 (SkBlendMode::kSrcOver)
             </div>

@@ -446,7 +446,7 @@ export function StretchOverscrollDemo({ theme }: StretchDemoProps) {
       tier="card"
       theme={theme}
       radius={SHAPE.extraLarge}
-      refraction="interactive"
+      refraction="never"
       frost={0.32}
       surfaceTint={glass.isGlass ? hexWithAlpha(theme.surfaceContainerLow, glass.isDark ? 0.44 : 0.56) : undefined}
       className="p-6 space-y-5 shadow-xs"

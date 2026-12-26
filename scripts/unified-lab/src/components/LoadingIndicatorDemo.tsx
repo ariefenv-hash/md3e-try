@@ -40,7 +40,7 @@ export function LoadingIndicatorDemo({ theme }: LoadingIndicatorDemoProps) {
       tier="card"
       theme={theme}
       radius={SHAPE.extraLarge}
-      refraction="interactive"
+      refraction="never"
       className="p-6 space-y-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">

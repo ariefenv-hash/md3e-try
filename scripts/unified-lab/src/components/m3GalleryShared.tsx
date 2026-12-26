@@ -101,7 +101,7 @@ export function Cell({ title, note, children, span }: { title: string; note: str
     <GlassSurface
       tier="card"
       radius={SHAPE.extraLarge}
-      refraction="interactive"
+      refraction="never"
       frost={0.32}
       className={`p-5 shadow-xs ${span ?? ''}`}
       style={{

@@ -2400,3 +2400,105 @@ cap=3、静止零 backdrop-filter（常驻折射契约）、LRU 64 均不变。
 - `verify-drag-merge.cjs` 首跑发现两处并修复：脚本误读 `run.syncFrames`
   （应为 `run.during.syncFrames`）；产品侧 `setPointerCapture` 对合成 PointerEvent
   无 active pointer 会抛错，已包 try/catch，手势不中断。
+
+---
+
+## 33. 采用用户上传包为新真源（整体顶替）与最小可读性修复
+
+用户上传 `md3e-liquid-glass-lab-package.tar.gz.txt` 并指令「自己看，分析，然后如果没有什么问题了的话，使用这个版本」。
+
+### 33.1 文件与内容分析
+
+不是文本，是 **gzip 压缩的 tar 包**（17.8MB → 28MB，`gzip -t` 通过），104 个文件：
+完整 Vite 项目（`src/` 64 文件、`public/` 离线字体/图标/壁纸、`dist/` 生产产物、
+`package.json` / `vite.config.ts` / `tsconfig.json` / `bun.lock`），
+附 `CHANGELOG_SYNC_SUMMARY.md`（收编为 `docs/PACKAGE-SYNC-SUMMARY.md`）。
+
+包方自述**远端同步基线 = `origin/glass-lab` 的 `5fd8399`（§32 收官提交）**，
+并逐文件比对 Apple iOS 26 HIG / WWDC25 与 M3 Expressive 后，对远端提出 6 项批判，
+重构成**三层玻璃架构**：
+- Layer 1 浮动光学/控制层：完整折射 + 棱镜色散 + 1px 光学亮边；
+- Layer 2 瞬态混合控件：静止 crisp MD3e，按压/拖拽蜕变为 1.38× 清透凸透镜
+  （Slider 从 2px 细针展开为 14px），零静止 `url(#)` 占用；
+- Layer 3 内容层：38 处 `refraction="never"`，展示画廊零叠糊、零观察器。
+
+核心变更：`FusionComponentScenarios` 被统一的 `LiquidDropletFusionLab` 取代
+（自由滞回吸附 / 橡皮筋回弹 / FAB 萌发 / ToolbarItemGroup / 连通按钮组 4 类语义，
+全 MD3e 控件驱动）；`controlBridge` 分治对称/非对称物理；`Switch` 合并双 transform
+修垂直漂移；`fluidPhysics` 加 `TensionHysteresis`；`liquidGlassKernel` /
+`containerField` / `GlassFieldScope` 保留并沿用 §32 的 `syncNow` 同帧命令式同步。
+`dragPhysics` / `motionTransitions` / `semanticPill` 三模块**原样吸收 §31/§32 成果**。
+
+### 33.2 独立复核（没有只听包方摘要）
+
+- **dist 真 Chrome（根路径）**：标题正确、`#root` 6353 字符、7 section、7 filter，
+  **JS 错误 0 / 请求失败 0 / HTTP≥400 0**；无上次「自己看，然后合并」那轮的
+  `displayName` 循环依赖白屏。
+- **子路径等价部署**（`/md3e-try/liquid-glass-lab/`）：同样零错误零 404；
+  `withBasePath` 已把 3 张壁纸运行时转成相对 URL，实测
+  `url("wallpapers/wallpaper_indigo_prism_…jpg")`。
+- **部署必需适配 3 处**（不碰任何 UI / 光学逻辑）：
+  `dist/index.html` 的 `/assets/...` → `./assets/...`（指向收编的 `index-merged.*`）；
+  编译 CSS 的 10 处 `url("/fonts/...")` → `url("../fonts/...")`；
+  `build.cjs` 作为唯一构建入口用 esbuild 从新 `src/main.tsx` 重打包，
+  产物与真源逐字节一致。
+- **静态红线**：`src/glass` 零 CSS 渐变、源码零 `@/` 别名导入、
+  零原生 `<select>`/`<input type=range|checkbox>`、`never` 38 / `always` 10、
+  `CONTROL_LENS_CAP = 3`；43 个哈希锁文件 0 差异。
+
+### 33.3 发现并修掉的 2 处真实问题（§33 最小增量）
+
+1. **顶栏「深色模式」按钮白字浅底**：`M3Button variant="filled"` 用
+   `theme.onPrimary`（近白）作前景，而 `glassControlStyles.surfaceTint` 在 dessert
+   下**一律返回 `appearance.syrup`**（`primaryContainer` 派生浅色 / 低 alpha），
+   无视传入的 `theme.primary` → `rgb(255,255,255)` on `rgba(226,223,255,0.18)`，
+   截图里几乎看不见。
+2. **三态选中态「Dessert · 糖浆」同样白字浅底**（`M3SegmentedGroup` 的
+   `SegmentButton` 选中态同路径）；点击 Matte/Liquid 后底变深 `primary` 反而正常，
+   所以只有默认首屏受影响。
+
+修复（不改底色、不改折射链、不动包的三层架构）：
+`GlassControlContext` 新增 `surfaceTintForeground(hex, light, dark)`，
+用 `appearance.tintRGB` × `syrupAlpha` 与 `theme.surface` 近似合成 hex 作底板，
+交给既有 `resolveSemanticForeground`（`contrastRatioHex`）在
+`onPrimary` / `onSurface` 间择高；`M3Button` 与 `SegmentButton` 两处 fg 接线。
+实测白字自动转 `rgb(27,27,33)` 深字，**6 组合最低对比度 6.47**（≥ AA 4.5），
+顶栏按钮与选中态截图均清晰可读。
+
+### 33.4 架构语义变更（按用户裁决整体采用，如实登记）
+
+- 新真源**重新引入** `1px` 光学亮边（`opticalRimColor`）、按压指尖径向微光
+  （`[data-md3e-press-glow]::after`）与默认 10% 棱镜色散，并把「远端过度清除边界亮线」
+  列为缺陷之一。**这与 §20/§28 的「零伪高光 / 零色散」红线语义不同**；
+  按本轮「使用这个版本」的裁决整体采用，不擅自回删。
+- 静止活跃 `url(#)` 折射从旧架构 100+ 降到 **1**（`<filter>` 7 棵），
+  静止帧 p50 **16.7ms**；用户 §30 已裁决性能结案，此处仅记架构带来的实际改善。
+- `package.json` 含 npm 运行时依赖、`vite.config.ts` / `tsconfig.json` 配置 `@` 别名
+  （**源码未使用**），与「零 npm 运行时依赖」旧口径不同；部署产物仍是
+  零外部运行时依赖的自包含 `index-merged.js`（esbuild IIFE）。
+
+### 33.5 验证体系切换（整体可控）
+
+原 23 步 `verify-fusion-suite.cjs` 的 44 项静态判据针对 §32 架构，替换真源后失效
+（`FusionComponentScenarios` 移除、桥契约重写等），**保留为历史资产不再执行**；
+新增 `scripts/verify-package.cjs`（57 项：静态红线 / 43 锁 / drop-in 自检 /
+esbuild 可复现 / 子路径零错误 / 三态×明暗 6 组合可读性 / 滑块瞬态 /
+4 类融合场景切换 / 帧观察值）与 `scripts/verify-package-suite.cjs`（总编排），
+报告写 `docs/PACKAGE-REPORT.md`。
+
+`verify-glass.mjs` 的 CSS 字体相对化判据做了**等价更新**（新 Tailwind 副本用
+`url("../fonts/...")` 带引号）；`verify-fusion.mjs` 的 `read()` 改为安全读取
+（文件不存在返回空串而非抛 ENOENT），两者均在此登记，不静默放宽。
+
+**终态**：`4/4 步 · 红线 6/6 · 31.1s` 全绿；`verify-package` 57 项、
+`verify-glass` 122 项、`verify-read-first` 40 项、`drop-in/verify` 57 文件 / 220 import /
+0 悬空·别名·孤岛。真 Chrome 子路径零 JS 错误 / 零 404，静止 `url=1` / `filter=7` /
+cap=3，6 组合最低对比度 6.47，帧 p50 16.7ms。
+
+**留口**：
+- 本环境缺 `@types/react` 等类型声明，**未独立复现包方 `tsc --noEmit` 0 错**；
+  以 esbuild 逐字节可复现构建 + 真 Chrome 零运行时错误佐证。
+- 舞台内悬浮 `Optical Lens` 圆盘与卡片标题在 y≈811~842 区域有视觉重叠，
+  属包方 Layer1 浮层设计（`pointer-events-none`），未擅自改动。
+- headless 软合成不等于真机 GPU；iOS Safari / Firefox 真内核、Android 触控、
+  折叠屏、多指并发待人工核；§26.5 atlas / nine-slice 骨架仍未启动。

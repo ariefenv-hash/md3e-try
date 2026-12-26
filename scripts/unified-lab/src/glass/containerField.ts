@@ -31,7 +31,9 @@ export function sdfRoundedRect(px: number, py: number, s: FieldShape): number {
 
 /** 全部成员一次求并：采样前唯一一次合并 pass；同时返回硬并集供融合区度量复用 */
 export function mergedSdfWithRaw(
-  px: number, py: number, field: GlassField,
+  px: number,
+  py: number,
+  field: GlassField,
 ): { d: number; raw: number } {
   const k = fieldBlendK(field);
   let sd = sdfRoundedRect(px, py, field.members[0]);

@@ -404,7 +404,7 @@ export const VariableFontPlayground: React.FC<VariableFontPlaygroundProps> = ({ 
 
   return (
     <div className="space-y-5">
-      <GlassSurface tier="card" theme={theme} radius={16} className="p-5 shadow-xs space-y-5">
+      <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-5 shadow-xs space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: theme.onSurface }}>

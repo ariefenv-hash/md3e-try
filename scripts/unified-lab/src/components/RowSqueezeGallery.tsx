@@ -168,7 +168,7 @@ export const RowSqueezeGallery: React.FC<RowSqueezeGalleryProps> = ({
   ];
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={16} className="p-5 shadow-xs space-y-6">
+    <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-5 shadow-xs space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b pb-4" style={{ borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.5 : 1) }}>
         <div>
           <h3 className="text-base font-semibold" style={{ color: theme.onSurface }}>

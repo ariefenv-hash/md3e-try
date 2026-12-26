@@ -236,7 +236,7 @@ export const SourceInspector: React.FC = React.memo(() => {
         </p>
       </div>
 
-      <GlassSurface tier="card" theme={theme} radius={16} className="overflow-hidden shadow-xs">
+      <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="overflow-hidden shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3" style={{ borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.5 : 1) }}>
           <div className="flex flex-wrap items-center gap-1.5">
             {TABS.map((tab) => (

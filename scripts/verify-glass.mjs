@@ -184,7 +184,8 @@ const ulComponents = execFileSync('find', [join(ROOT, UL + 'src/components'), '-
 ok(ulComponents.every((f) => !/from '\.\.\/glass'/.test(readFileSync(f, 'utf8'))),
   '收编源码 5 处聚合导入已直连（循环依赖切断）', ulComponents.length);
 const ulCss = read(UL + 'assets/index-merged.css');
-ok(!/url\(\/fonts\//.test(ulCss) && /url\(\.\.\/fonts\//.test(ulCss),
+// §33 等价更新：新真源 Tailwind 编译副本用 url("../fonts/...") 带引号，语义等价
+ok(!/url\(\/?["']?\/fonts\//.test(ulCss) && /url\(["']?\.\.\/fonts\//.test(ulCss),
   '收编 CSS 字体 URL 相对化（子路径部署零 404）');
 const ulHtml = read(UL + 'index.html');
 ok(/assets\/index-merged\.js/.test(ulHtml) && /assets\/index-merged\.css/.test(ulHtml) &&

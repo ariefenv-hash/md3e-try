@@ -207,10 +207,8 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
           spec.refraction * (spec.refractionScale ?? 1),
         );
         setReady(true);
-        // 【P5+ 常驻折射】'always' 面板静止态即挂共享位移图，不走 acquireLens 名额；
-        // 仅 'interactive' 由 pointer/focus 交互路径按需申请（仍受 activeLensCap=3 约束）。
-        // 常驻层是静态合成（一次性 feImage 位图 + filter 树），静止零 rAF 空转。
-        if (refraction === 'always') setActive(true);
+        // P3 根因修复：always 只预烘焙位移图，不在静止态持续挂 url(#...) 占据名额；
+        // 真实边缘折射统一由 pointer enter / down 交互路径触发（受 activeLensCap=3 约束）。
       };
 
       // 预热首帧（只烘焙位移图，不激活静止滤镜）
@@ -262,8 +260,7 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       const io = new IntersectionObserver(
         ([entry]) => {
           if (entry.isIntersecting) {
-            // 常驻面板重入视口即恢复折射；interactive 仍由交互路径按需申请
-            if (refraction === 'always' && ready) setActive(true);
+            // 静止重入视口不自动激活折射，由交互路径按需申请
           } else {
             springRef.current?.stop();
             if (slotIdRef.current) {
@@ -314,7 +311,6 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
 
     const enter = useCallback(() => {
       if (mode === 'matte' || refraction === 'never' || !ready || !filterRef.current) return;
-      if (refraction === 'always') return;   // 已常驻，不抢交互名额
       if (acquireLens(tokenRef.current)) {
         setActive(true);
       }
@@ -327,12 +323,12 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       }
       setSlotId('');
       releaseLens(tokenRef.current);
-      setActive(refraction === 'always');    // 常驻面板松手不熄灭
-    }, [refraction]);
+      setActive(false);
+    }, []);
 
     const triggerPress = useCallback(() => {
       if (mode === 'matte' || refraction === 'never' || !ready) return;
-      if (refraction !== 'always' && !acquireLens(tokenRef.current)) return;
+      if (!acquireLens(tokenRef.current)) return;
       setActive(true);
       if (!springPress || prefersReducedMotion()) return;
       const map = mapRef.current;
@@ -375,7 +371,7 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
     );
 
     const blurPx = (spec.frost * 5 * (look.frost ?? 1)).toFixed(2);
-    const isDarkTheme = theme?.isDark ?? false;
+    const isContentOnly = mode === 'matte' || refraction === 'never';
 
     return (
       <div
@@ -383,17 +379,21 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
         data-md3e-glass="GlassSurface"
         data-md3e-glass-tier={tier}
         data-md3e-glass-mode={mode}
-        data-md3e-glass-state={isRefracting ? 'refracting' : 'resting'}
+        data-md3e-glass-state={isContentOnly ? 'content' : isRefracting ? 'refracting' : 'resting'}
         data-md3e-glass-filter={currentFilterId || undefined}
         className={`overflow-hidden ${className}`}
         style={{
           ...surfaceStyle.host,
-          ...(mode === 'matte' && theme
+          ...(isContentOnly && theme
             ? {
                 backgroundColor:
-                  tier === 'card' || tier === 'control'
-                    ? theme.surfaceContainerLow
-                    : theme.surfaceContainer,
+                  mode === 'matte'
+                    ? tier === 'card' || tier === 'control'
+                      ? theme.surfaceContainerLow
+                      : theme.surfaceContainer
+                    : tier === 'card' || tier === 'control'
+                      ? `${theme.surfaceContainerLow}e8`
+                      : `${theme.surfaceContainer}ee`,
                 border: `1px solid ${theme.outlineVariant}`,
               }
             : {}),
@@ -466,8 +466,8 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
           </div>
         )}
 
-        {/* 玻璃折射 + 糖浆着色层（Chromium 原生 backdrop-filter） */}
-        {mode !== 'matte' && (
+        {/* 玻璃折射 + 糖浆着色层（仅浮动控件与光学舞台，内容卡不叠加模糊避免层叠失焦） */}
+        {mode !== 'matte' && refraction !== 'never' && (
           <div
             aria-hidden="true"
             data-md3e-glass-layer={isRefracting ? 'refracting' : 'resting'}

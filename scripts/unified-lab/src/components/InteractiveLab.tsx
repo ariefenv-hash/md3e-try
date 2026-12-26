@@ -636,7 +636,7 @@ export const InteractiveLab: React.FC<InteractiveLabProps> = ({
         </div>
 
         {/* Live Uniform Telemetry Bar */}
-        <GlassSurface tier="card" theme={theme} radius={16} className="grid grid-cols-2 sm:grid-cols-5 gap-3 px-4 py-3 text-xs">
+        <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="grid grid-cols-2 sm:grid-cols-5 gap-3 px-4 py-3 text-xs">
           <div>
             <div style={{ color: theme.onSurfaceVariant }}>State</div>
             <div className="mt-0.5 font-mono font-semibold tabular-nums" style={{ color: theme.onSurface }}>
@@ -676,7 +676,7 @@ export const InteractiveLab: React.FC<InteractiveLabProps> = ({
       </div>
 
       {/* Right Parameter & Shader Deck */}
-      <GlassSurface tier="card" theme={theme} radius={16} className="lg:col-span-4 flex flex-col justify-between p-5 shadow-sm">
+      <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="lg:col-span-4 flex flex-col justify-between p-5 shadow-sm">
         <div className="space-y-5">
           {/* Engine Mode Segmented Switch */}
           <div>

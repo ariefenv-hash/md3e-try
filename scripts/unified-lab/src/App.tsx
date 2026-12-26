@@ -2,7 +2,7 @@
 /**
  * MD3e × Liquid Glass Lab —— 统一视觉语言与真实折射应用主入口
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { hexWithAlpha, type ThemeVariant } from './aosp/dynamicColor';
 import { useGlobalStretchOverscroll } from './aosp/globalStretch';
 import {
@@ -14,8 +14,8 @@ import {
 } from './glass/dessertTheme';
 import { GlassSurface } from './glass/GlassSurface';
 import { resolveGlassControlStyle } from './glass/glassControlStyles';
-import { setThumbEnlargeEnabled, MOTION_MEDIUM_MS } from './glass/motionTransitions';
 import { LiquidGlassScope } from './glass/LiquidGlassScope';
+import { playViewEnterTransition } from './glass/motionTransitions';
 import { Moon, Sun } from './icons';
 import { withBasePath } from './lib/publicPath';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
@@ -46,24 +46,18 @@ import { StretchOverscrollDemo } from './components/StretchOverscrollDemo';
 import { VariableFontPlayground } from './components/VariableFontPlayground';
 import { WavyCircularDemo } from './components/WavyCircularProgressDemo';
 import { WavyProgressDemo } from './components/WavyLinearProgressDemo';
-import { M3Button } from './components/m3/M3Primitives';
+import { M3Button, M3SegmentedGroup } from './components/m3/M3Primitives';
 import { SHADOW, SHAPE } from './components/m3GalleryShared';
 import type { FrameworkUniformSnapshot } from './aosp/RippleEngine';
 
 type SuiteTab = 'interactive' | 'expressive' | 'm3' | 'typography' | 'system';
-/** 一级菜单：选择要展示的视图 / 组件分组，未选中的视图完全不挂载（性能优先） */
-type ViewTab = 'stage' | 'materials' | SuiteTab | 'contract';
 
-const COMPONENT_VIEWS: SuiteTab[] = ['interactive', 'expressive', 'm3', 'typography', 'system'];
-const VIEWS: { value: ViewTab; label: string }[] = [
-  { value: 'stage', label: '光学折射台' },
-  { value: 'materials', label: '三态材质对照' },
+const SUITE_TABS: { value: SuiteTab; label: string }[] = [
   { value: 'interactive', label: '交互涟漪与几何' },
-  { value: 'expressive', label: 'Expressive 动效' },
-  { value: 'm3', label: 'M3 核心与结构' },
-  { value: 'typography', label: '动态配色与字体' },
-  { value: 'system', label: 'AOSP 系统移植' },
-  { value: 'contract', label: '技术契约' },
+  { value: 'expressive', label: 'Expressive 动效组件' },
+  { value: 'm3', label: 'M3 核心与结构组件' },
+  { value: 'typography', label: '动态配色与可变字体' },
+  { value: 'system', label: 'AOSP 系统移植与源码' },
 ];
 
 export default function App() {
@@ -73,17 +67,12 @@ export default function App() {
   const [material, setMaterial] = useState<GlassMaterial>('dessert');
   const [dessert, setDessert] = useState<DessertOptions>(DESSERT_DEFAULTS);
   const [backdropKind, setBackdropKind] = useState<StageBackdropKind>('botanical');
-  const [view, setView] = useState<ViewTab>('stage');
-  // §31 手柄放大实验：默认关闭，仅测试用（偏离 MDC 状态列表即时切换语义）
-  const [thumbEnlarge, setThumbEnlarge] = useState(false);
-  const isComponentView = COMPONENT_VIEWS.includes(view as SuiteTab);
+  const [suiteTab, setSuiteTab] = useState<SuiteTab>('interactive');
+  const suiteHostRef = useRef<HTMLDivElement | null>(null);
 
-  /** 【§28 全组件实测修复】切换一级菜单复位滚动：旧视图的长页面滚动量会让新视图
-   *  首屏组件整体落在视口裁剪区外，always 常驻折射被熄灭（表现为切过去没玻璃）。 */
-  const selectView = (v: ViewTab) => {
-    setView(v);
-    if (typeof window !== 'undefined') window.scrollTo(0, 0);
-  };
+  useEffect(() => {
+    playViewEnterTransition(suiteHostRef.current);
+  }, [suiteTab]);
 
   const setStretchTarget = useGlobalStretchOverscroll();
   const theme = useMemo(() => resolveTheme(config, isDark), [config, isDark]);
@@ -93,20 +82,6 @@ export default function App() {
   const handleVariantChange = (v: ThemeVariant) => {
     setConfig((prev) => ({ ...prev, themeVariant: v }));
   };
-
-  useEffect(() => { setThumbEnlargeEnabled(thumbEnlarge); }, [thumbEnlarge]);
-
-  /** §31 补充过渡动画：一级菜单/材质/明暗/变体变化时给主区一次轻量淡入位移，
-   *  用 Web Animations API，不改 CSS 副本、不加 rAF 空转、不改几何盒模型。 */
-  useEffect(() => {
-    const el = document.getElementById('md3e-main-content');
-    if (!el || typeof el.animate !== 'function') return;
-    const a = el.animate(
-      [{ opacity: 0.72, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
-      { duration: MOTION_MEDIUM_MS, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
-    );
-    return () => a.cancel();
-  }, [view, material, isDark, activeVariant]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -176,25 +151,33 @@ export default function App() {
 
             <nav
               aria-label="主导航"
-              className="md3e-menu-desktop min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="hidden md:flex min-w-0 items-center gap-6 text-sm font-medium overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              style={{ color: theme.onSurfaceVariant }}
             >
-              {VIEWS.map((v) => (
-                <button
-                  key={v.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === v.value}
-                  data-md3e-view-tab={v.value}
-                  onClick={() => selectView(v.value)}
-                  className="whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors"
-                  style={{
-                    color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,
-                    backgroundColor: view === v.value ? theme.primaryContainer : 'transparent',
-                  }}
-                >
-                  {v.label}
-                </button>
-              ))}
+              <a
+                href="#stage"
+                className="hover:underline whitespace-nowrap shrink-0 transition-colors"
+              >
+                光学折射台
+              </a>
+              <a
+                href="#materials"
+                className="hover:underline whitespace-nowrap shrink-0 transition-colors"
+              >
+                三态材质对照
+              </a>
+              <a
+                href="#components"
+                className="hover:underline whitespace-nowrap shrink-0 transition-colors"
+              >
+                MD3e 组件矩阵
+              </a>
+              <a
+                href="#architecture"
+                className="hover:underline whitespace-nowrap shrink-0 transition-colors"
+              >
+                技术契约
+              </a>
             </nav>
 
             <div className="flex items-center shrink-0">
@@ -212,36 +195,9 @@ export default function App() {
           </div>
         </header>
 
-        {/* 一级菜单：选中哪个组件分组就只挂载哪个，其余视图零 DOM、零常驻折射 */}
-        <nav
-          aria-label="组件展示一级菜单"
-          data-md3e-primary-menu="1"
-          className="md3e-menu-mobile sticky top-[60px] z-30 gap-2 overflow-x-auto border-b px-6 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          style={{ borderColor: hexWithAlpha(theme.outlineVariant, 0.6), backgroundColor: theme.surface }}
-        >
-          {VIEWS.map((v) => (
-            <button
-              key={v.value}
-              type="button"
-              role="tab"
-              aria-selected={view === v.value}
-              data-md3e-view-tab={v.value}
-              onClick={() => selectView(v.value)}
-              className="whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium"
-              style={{
-                color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,
-                backgroundColor: view === v.value ? theme.primaryContainer : 'transparent',
-              }}
-            >
-              {v.label}
-            </button>
-          ))}
-        </nav>
-
-        <div ref={setStretchTarget} data-md3e-view={view}>
-          <main id="md3e-main-content" className="mx-auto max-w-7xl px-6 py-10 space-y-16">
+        <div ref={setStretchTarget}>
+          <main className="mx-auto max-w-7xl px-6 py-10 space-y-16">
             {/* Hero & Live Optical Refraction Stage */}
-            {view === 'stage' && (
             <section id="stage" className="scroll-mt-24 space-y-6">
               <div className="max-w-3xl space-y-3">
                 <div
@@ -282,14 +238,10 @@ export default function App() {
                 backdropKind={backdropKind}
                 onBackdropChange={setBackdropKind}
                 onResetDessert={() => setDessert(DESSERT_DEFAULTS)}
-                thumbEnlarge={thumbEnlarge}
-                onThumbEnlargeChange={setThumbEnlarge}
               />
             </section>
-            )}
 
             {/* 三态材质同台光学对照 */}
-            {view === 'materials' && (
             <section id="materials" className="scroll-mt-24 space-y-5">
               <div className="max-w-3xl space-y-2">
                 <h2
@@ -396,10 +348,8 @@ export default function App() {
                 </div>
               </div>
             </section>
-            )}
 
-            {/* MD3e 全量组件矩阵（一级菜单按分组按需挂载） */}
-            {isComponentView && (
+            {/* MD3e 全量组件矩阵（Segmented 切换工作区，兼顾流畅帧率与全量展示） */}
             <section id="components" className="scroll-mt-24 space-y-6">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="max-w-2xl space-y-2">
@@ -410,14 +360,24 @@ export default function App() {
                     AOSP / MDC 移植组件全集
                   </h2>
                   <p className="text-sm leading-relaxed" style={{ color: theme.onSurfaceVariant }}>
-                    通过顶部一级菜单选择分组，选中后才挂载对应组件（未选中的分组零 DOM、零常驻折射）；所有 M3 卡片容器已与当前材质模式（
+                    切换下方分组以交互体验全部 26 个移植模块；所有 M3 卡片容器已与当前材质模式（
                     <code className="font-mono text-xs">{material}</code>）联动。
                   </p>
                 </div>
 
+                <M3SegmentedGroup
+                  theme={theme}
+                  ariaLabel="组件分类导航"
+                  options={SUITE_TABS}
+                  value={suiteTab}
+                  onChange={setSuiteTab}
+                  rippleMode={config.mode}
+                  compact
+                />
               </div>
 
-              {view === 'interactive' && (
+              <div ref={suiteHostRef}>
+                {suiteTab === 'interactive' && (
                 <div className="space-y-12">
                   <InteractiveLab
                     isDark={isDark}
@@ -434,7 +394,7 @@ export default function App() {
                 </div>
               )}
 
-              {view === 'expressive' && (
+              {suiteTab === 'expressive' && (
                 <div className="space-y-12">
                   <ExpressiveControlsGallery isDark={isDark} config={config} theme={theme} />
                   <ComponentGallery config={config} isDark={isDark} theme={theme} />
@@ -454,32 +414,30 @@ export default function App() {
                 </div>
               )}
 
-              {view === 'm3' && (
+              {suiteTab === 'm3' && (
                 <div className="space-y-12">
                   <M3CoreComponentsGallery theme={theme} config={config} />
                   <M3StructuralComponentsGallery theme={theme} config={config} />
                 </div>
               )}
 
-              {view === 'typography' && (
+              {suiteTab === 'typography' && (
                 <div className="space-y-12">
                   <AmbientBackdrop config={config} onConfigChange={setConfig} theme={theme} />
                   <VariableFontPlayground theme={theme} />
                 </div>
               )}
 
-              {view === 'system' && (
+              {suiteTab === 'system' && (
                 <div className="space-y-12">
                   <RomAndAospPortSuite theme={theme} isDark={isDark} />
                   <SourceInspector />
                 </div>
               )}
+              </div>
             </section>
 
-            )}
-
             {/* 技术契约与光学参数表 */}
-            {view === 'contract' && (
             <section id="architecture" className="scroll-mt-24 space-y-4">
               <h2
                 className="font-display text-2xl font-bold tracking-tight"
@@ -491,6 +449,7 @@ export default function App() {
                 tier="card"
                 theme={theme}
                 radius={SHAPE.large}
+                refraction="never"
                 className="overflow-x-auto"
               >
                 <table className="w-full min-w-[640px] text-left text-xs">
@@ -517,34 +476,34 @@ export default function App() {
                   >
                     {[
                       [
-                        'Snell 向心位移场',
-                        'n=1.5 · 128-entry LUT · 128 - nx * mag * 127',
-                        '修正在线版向外采样涂抹与 SourceGraphic 覆盖折射的问题，边缘形成真实聚光弯折。',
+                        '分级玻璃层次（Content vs Control）',
+                        'Layer 1 悬浮控制 · Layer 2 瞬态液滴 · Layer 3 纯净内容卡',
+                        '严格对齐 iOS 26 HIG：内容卡片保持 refraction="never" 零叠糊，悬浮工具栏、拖拽棱镜与按压瞬间才启用真实折射。',
                       ],
                       [
-                        '按尺寸共享小位移图',
-                        '同尺寸本体共用一张 PNG · LRU 64',
-                        '静止零 url 折射、交互态 cap=3 限流；容器级支持 IQ smin 平滑并集共享位移场。',
+                        'Snell 向心位移场与色散',
+                        'n=1.5 · 128-entry LUT · R/G/B feDisplacementMap',
+                        '修正向外涂抹伪像与 SourceGraphic 覆盖，按尺寸共享 64 行平滑 PNG 位移图并在倒角呈现实景聚光与棱镜色散。',
                       ],
                       [
-                        '三通道棱镜色散',
-                        'R/G/B feDisplacementMap + feColorMatrix',
-                        '通过 Prism Dispersion 滑块可实时在玻璃倒角处呈现真实光学色散棱边。',
+                        '同场 smin 液滴吸附融合',
+                        'GlassEffectContainer · IQ smin · TensionHysteresis · rubberBand2',
+                        '统一拖拽吸附、滞回停驻与橡皮筋松手回弹；中桥随距离淡化接缝、FAB 子动作从母体内部渐进萌发。',
                       ],
                       [
-                        '跨内核副本折射',
-                        'Chromium backdrop-filter / Safari·Firefox 副本偏移',
-                        '不支持 SVG backdrop-filter 的内核自动启用定位副本折射，确保全平台可见折射。',
+                        '瞬态清透滑块与开关液滴',
+                        'Thumb 4dp → 14px Clear Glass Drop + Convex Lens',
+                        '静止态保留 MD3e 锐利对比，按压瞬间蜕变为具 1px 光学亮边与实景折射的清透水滴，修复 2dp 细针不可折射缺陷。',
                       ],
                       [
-                        '弹簧协同驱动',
-                        'M3_SPRING_EXPRESSIVE_FAST (k=800, ζ=0.6)',
-                        '按压控件时圆角形变、WebGL2 涟漪与玻璃折射 scale 同步产生果冻弹性脉冲。',
+                        '弹簧协同与非对称微倾',
+                        'M3_SPRING_EXPRESSIVE_FAST (k=800, ζ=0.6) + Taffy Press',
+                        '独立悬浮按钮保留方向性跟手果冻微倾，连通单选组采用对称果冻弹性，WebGL2 涟漪与光学厚度脉冲同频触发。',
                       ],
                       [
                         '纯正 MD3e 控件链',
-                        'ExposedSelect / TextField / Slider / Switch / AVD Checkbox',
-                        '彻底替换所有浏览器默认表单控件，全站统一 MDC-Android 1.14.0 视觉与触达规范。',
+                        'M3SegmentedGroup / ExposedSelect / Slider / Switch / AVD Checkbox',
+                        '彻底消除任何浏览器默认表单或原生按钮拼接，全站统一 AOSP android-17.0.0_r1 与 MDC-Android 1.14.0 触达规范。',
                       ],
                     ].map(([name, impl, role]) => (
                       <tr key={name} style={{ borderColor: theme.outlineVariant }}>
@@ -559,7 +518,6 @@ export default function App() {
                 </table>
               </GlassSurface>
             </section>
-            )}
           </main>
 
           <footer

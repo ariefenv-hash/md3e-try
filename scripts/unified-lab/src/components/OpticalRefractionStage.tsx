@@ -45,7 +45,6 @@ import { AospExpressiveSwitch } from './AospExpressiveSwitch';
 import { AospRippleSurface } from './AospRippleSurface';
 import { FluidSegmentedLensPill } from './FluidSegmentedLensPill';
 import type { LabConfigState } from './InteractiveLab';
-import { FusionComponentScenarios } from './FusionComponentScenarios';
 import { LiquidDropletFusionLab } from './LiquidDropletFusionLab';
 import { M3LoadingIndicator } from './M3LoadingIndicator';
 import { MaterialButtonGroupDemo } from './MaterialButtonGroupDemo';
@@ -68,9 +67,6 @@ export interface OpticalRefractionStageProps {
   backdropKind: StageBackdropKind;
   onBackdropChange: (kind: StageBackdropKind) => void;
   onResetDessert: () => void;
-  /** §31 手柄放大实验（仅测试用，偏离 MDC 状态列表即时切换语义） */
-  thumbEnlarge: boolean;
-  onThumbEnlargeChange: (on: boolean) => void;
 }
 
 const MATERIAL_OPTIONS: { value: GlassMaterial; label: string }[] = [
@@ -107,8 +103,6 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
   backdropKind,
   onBackdropChange,
   onResetDessert,
-  thumbEnlarge,
-  onThumbEnlargeChange,
 }) => {
   const glass = useGlassControlStyle(theme);
   const [demoSwitch, setDemoSwitch] = useState(true);
@@ -177,9 +171,17 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
     p.raf = requestAnimationFrame(tick);
   };
 
-  /** §28 零伪高光：puck 按压不再叠径向白光，仅保留语义标记 */
-  const updatePuckGlow = () => {
-    puckWarpTargetRef.current?.setAttribute('data-md3e-pressed', '1');
+  const updatePuckGlow = (clientX: number, clientY: number) => {
+    const el = puckWarpTargetRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    const px = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
+    const py = clamp(((clientY - r.top) / r.height) * 100, 0, 100);
+    el.setAttribute('data-md3e-press-glow', '1');
+    el.setAttribute('data-md3e-pressed', '1');
+    el.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
+    el.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
   };
 
   useEffect(() => {
@@ -216,7 +218,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
       p.sx.target = 1.08;
       p.sy.target = 1.08;
     }
-    updatePuckGlow();
+    updatePuckGlow(e.clientX, e.clientY);
     kickPuck();
   };
 
@@ -239,7 +241,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
       p.sx.target = warp.sx * 1.07;
       p.sy.target = warp.sy * 1.07;
     }
-    updatePuckGlow();
+    updatePuckGlow(e.clientX, e.clientY);
     kickPuck();
   };
 
@@ -355,7 +357,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
         theme={theme}
         dessert={dessert}
         radius={SHAPE.extraLarge}
-        refraction="interactive"
+        refraction="never"
         className="p-5"
         style={{
           boxShadow: SHADOW.level1,
@@ -394,34 +396,23 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {/* §31 仅测试用：开关明确标注偏离源码，默认关闭 */}
-              <M3Button
-                theme={theme}
-                variant={thumbEnlarge ? 'filled' : 'tonal'}
-                size="s"
-                rippleMode={config.mode}
-                onClick={() => onThumbEnlargeChange(!thumbEnlarge)}
-              >
-                {thumbEnlarge ? '测试·手柄放大：开' : '测试·手柄放大：关'}
-              </M3Button>
-              <M3Button
-                theme={theme}
-                variant="outlined"
-                size="s"
-                rippleMode={config.mode}
-                icon={<RotateCcw className="h-3.5 w-3.5" />}
-                onClick={onResetDessert}
-              >
-                重置光学参数
-              </M3Button>
-            </div>
+            <M3Button
+              theme={theme}
+              variant="outlined"
+              size="s"
+              rippleMode={config.mode}
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+              onClick={onResetDessert}
+            >
+              重置光学参数
+            </M3Button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-2 pt-1">
             <AospExpressiveSlider
               size="xs"
               compact
+              emphasis
               label="甜度 / 糖浆浓度"
               value={dessert.sweetness}
               min={DESSERT_RANGES.sweetness[0]}
@@ -438,6 +429,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             <AospExpressiveSlider
               size="xs"
               compact
+              emphasis
               label="厚度 / 边缘折射"
               value={dessert.thickness}
               min={DESSERT_RANGES.thickness[0]}
@@ -454,6 +446,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             <AospExpressiveSlider
               size="xs"
               compact
+              emphasis
               label="表面雾霜"
               value={dessert.frost}
               min={DESSERT_RANGES.frost[0]}
@@ -470,6 +463,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             <AospExpressiveSlider
               size="xs"
               compact
+              emphasis
               label="棱镜色散 (RGB)"
               value={dessert.dispersion}
               min={DESSERT_RANGES.dispersion[0]}
@@ -652,6 +646,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
         >
           <div
             ref={puckWarpTargetRef}
+            data-md3e-press-glow="1"
             className="rounded-full"
             style={{ transformOrigin: 'center', willChange: 'transform' }}
           >
@@ -787,7 +782,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
               </div>
 
               <AospExpressiveSlider
-                label="Expressive 滑块 (2dp 按压压扁 + 6dp 轨道间隙)"
+                label={`Expressive 滑块 (${material === 'matte' ? '2dp 按压压扁' : '按压瞬时清透透镜'} + 6dp 轨道间隙)`}
                 value={demoSlider}
                 min={0}
                 max={100}
@@ -845,7 +840,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
         theme={theme}
         dessert={dessert}
         radius={SHAPE.extraLarge}
-        refraction="interactive"
+        refraction="never"
         className="p-5"
         style={{ boxShadow: SHADOW.level1 }}
       >
@@ -859,24 +854,6 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
         />
       </GlassSurface>
 
-      {/* 3.5 吸附融合的组件场景：按钮组 / 工具栏分组 / 浮动工具栏 / FAB 菜单（§25） */}
-      <GlassSurface
-        tier="card"
-        material={material}
-        theme={theme}
-        dessert={dessert}
-        radius={SHAPE.extraLarge}
-        refraction="interactive"
-        className="p-5"
-        style={{ boxShadow: SHADOW.level1 }}
-      >
-        <FusionComponentScenarios
-          theme={theme}
-          material={material}
-          blurPx={glass.blurPx}
-        />
-      </GlassSurface>
-
       {/* 4. iOS 26 流体磁吸分段透镜胶囊（Fluid Magnetic Segmented Lens Pill） */}
       <GlassSurface
         tier="card"
@@ -884,7 +861,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
         theme={theme}
         dessert={dessert}
         radius={SHAPE.extraLarge}
-        refraction="interactive"
+        refraction="never"
         className="p-5"
         style={{ boxShadow: SHADOW.level1 }}
       >

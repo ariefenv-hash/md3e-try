@@ -1,0 +1,26 @@
+# §33 新真源自动化验收报告
+
+- 分支：`glass-lab @ 5fd8399`（真源：`md3e-liquid-glass-lab-package` / 基线 `5fd8399`）
+- 编排：`node scripts/verify-package-suite.cjs` · 37.3s
+- 结果：**4/4 步 · 红线 6/6**
+- 历史资产：原 23 步 `verify-fusion-suite.cjs` 针对 §32 架构，保留但不再执行
+
+## 步骤
+
+- ✅ read-first     0.6s    ✓ 43 个原有 drop-in 文件逐字节 0 差异 | 40 通过 / 0 失败
+- ✅ branch-gate    1.3s  ✅ glass-lab 闸门 · 122 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 槽位池 / 甜品玻璃契约
+- ✅ dropin         11.9s  ✅ drop-in 自检 · 57 文件 · 220 个相对 import · 40 条聚合导出 · 0 悬空 / 0 别名 / 0 孤岛 · 宿主无关
+- ✅ package        23.1s  组合 6 · 最低对比度 seg=6.47 nav=6.47 · 静止 url=1/7 · 帧 p50=16.7ms |   ✅ 新真源综合验收 · 57 项全绿 · 静态红线 / 43 锁 / 子路径 / 三态×明暗 / 瞬态 / 融合场景
+- ✅ redline  43 文件锁逐字节 0 差异
+- ✅ redline  玻璃层零 CSS 渐变
+- ✅ redline  源码零 @/ 别名导入
+- ✅ redline  部署 JS / CSS 与真源一致
+- ✅ redline  index.html 子路径相对化
+- ✅ redline  activeLensCap=3 契约
+
+## 留口
+
+- headless 软合成帧数值不等于真机 GPU；iOS Safari / Firefox 真内核、Android 触控、折叠屏待人工核。
+- 本环境缺 `@types/react` 等类型声明，未独立复现包方 `tsc --noEmit` 0 错；以 esbuild 逐字节可复现 + 真 Chrome 零运行时错误佐证。
+- 新真源重新引入 `1px` 光学亮边与按压指尖微光、棱镜色散，与此前「零伪高光 / 零色散」红线语义不同，按用户「使用这个版本」裁决整体采用并登记。
+- 舞台内悬浮 Optical Lens 圆盘与卡片标题有视觉重叠，属包方 Layer1 浮层设计，未擅自改动。

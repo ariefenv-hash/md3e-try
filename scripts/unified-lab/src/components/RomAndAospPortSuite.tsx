@@ -234,7 +234,7 @@ const PredictiveBackCard: React.FC<{ theme: M3ThemeTokens; isDark: boolean }> = 
   const thresholdMet = progress > 0.42;
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={24} className="flex flex-col justify-between gap-4 p-6">
+    <GlassSurface tier="card" theme={theme} radius={24} refraction="never" className="flex flex-col justify-between gap-4 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold" style={{ color: theme.onSurface }}>
@@ -579,7 +579,7 @@ const PixelBiometricAndChargingCard: React.FC<{ theme: M3ThemeTokens }> = ({ the
   };
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={24} className="flex flex-col justify-between gap-4 p-6">
+    <GlassSurface tier="card" theme={theme} radius={24} refraction="never" className="flex flex-col justify-between gap-4 p-6">
       <div>
         <h3 className="text-base font-semibold" style={{ color: theme.onSurface }}>
           Pixel SystemUIGoogle 屏下指纹驻留与充电涟漪
@@ -773,7 +773,7 @@ const ExpressiveQsAndRomExtensionsCard: React.FC<{ theme: M3ThemeTokens }> = ({ 
   const netFmt = formatLineageNetworkTraffic(trafficKbps, trafficUnit);
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={24} className="flex flex-col justify-between gap-5 p-6">
+    <GlassSurface tier="card" theme={theme} radius={24} refraction="never" className="flex flex-col justify-between gap-5 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold" style={{ color: theme.onSurface }}>
@@ -1236,7 +1236,7 @@ const EdgeStretchCard: React.FC<{ theme: M3ThemeTokens }> = ({ theme }) => {
   }, [renderFrame]);
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={24} className="flex flex-col justify-between gap-4 p-6">
+    <GlassSurface tier="card" theme={theme} radius={24} refraction="never" className="flex flex-col justify-between gap-4 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold" style={{ color: theme.onSurface }}>
@@ -1886,7 +1886,7 @@ const SwipeRefreshCard: React.FC<{ theme: M3ThemeTokens; isDark: boolean }> = ({
   }, [boxSize, drawSpinner, paletteColors.length, phase, updatePillDom]);
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={24} className="flex flex-col justify-between gap-4 p-6 lg:col-span-2">
+    <GlassSurface tier="card" theme={theme} radius={24} refraction="never" className="flex flex-col justify-between gap-4 p-6 lg:col-span-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold" style={{ color: theme.onSurface }}>

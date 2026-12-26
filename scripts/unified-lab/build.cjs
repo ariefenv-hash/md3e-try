@@ -31,6 +31,7 @@ if (process.argv.includes('--rebuild')) {
     'src/main.tsx', '--bundle', '--format=iife', '--jsx=automatic',
     '--loader:.css=empty', `--outfile=${jsOut}`,
     '--define:process.env.NODE_ENV="production"',
+    '--log-level=error',
   ], { cwd: SRC, stdio: 'pipe' });
 } else {
   fs.copyFileSync(path.join(SRC, 'assets/index-merged.js'), jsOut);

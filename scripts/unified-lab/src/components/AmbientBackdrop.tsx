@@ -399,6 +399,7 @@ export const AmbientBackdrop: React.FC<AmbientBackdropProps> = ({
           tier="card"
           theme={theme}
           radius={24}
+          refraction="never"
           className="grid gap-6 p-6 lg:grid-cols-12 transition-colors duration-300"
         >
           {/* ===== 左栏：Wallpaper Picker & QuantizerWsmeans Extractor ===== */}

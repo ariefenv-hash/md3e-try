@@ -23,23 +23,22 @@
  * Web 复刻 —— DECELERATE_INTERPOLATOR（DecelerateInterpolator f(t)=1-(1-t)²）用 CSS linear()
  * 逐点采样精确复刻；FAST_OUT_LINEAR_IN（androidx PathInterpolator(0.4,0,1,1)）即同值贝塞尔。
  */
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { hexWithAlpha, M3ThemeTokens } from '../aosp/dynamicColor';
-import { resolveSemanticForeground } from '../glass/semanticPill';
-import { MOTION_SHORT_MS, getThumbEnlargeEnabled, subscribeThumbEnlarge, motionTransition,
-  CONTROL_THUMB_ENLARGE_SCALE } from '../glass/motionTransitions';
 import type {
   AospRippleEngineMode,
   RippleColorRGBA,
   SystemUiRippleShape,
 } from '../aosp/RippleEngine';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
+import { MOTION_SHORT_MS, motionTransition } from '../glass/motionTransitions';
+import { resolveSemanticForeground } from '../glass/semanticPill';
 
 export type ExpressiveSliderSize = 'xs' | 'm' | 'l';
 
 export interface AospExpressiveSliderProps {
   label: string;
-  /** 参数读数强化档：实验室默认参数用 14px 标签 + 16px 高对比数值 chip（§25） */
+  /** 参数读数强化档：高对比度数值读数胶囊 */
   emphasis?: boolean;
   value: number;
   min?: number;
@@ -109,6 +108,7 @@ const SIZE_TOKENS: Record<
 
 const THUMB_WIDTH_REST = 4;
 const THUMB_WIDTH_PRESSED = 2;
+const THUMB_WIDTH_GLASS_PRESSED = 14;
 const THUMB_TRACK_GAP = 6;
 const STOP_INDICATOR_SIZE = 4;
 
@@ -288,24 +288,23 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
     }
   };
 
-  // 【§31 手柄放大实验（仅测试用）】默认严格走 MDC 状态列表 4dp→2dp；
-  // 开关开启时不再收窄，让桥的 clear drop 1.55× 放大直接显出折射质感（与开关小球同构）。
-  const thumbEnlarge = useSyncExternalStore(subscribeThumbEnlarge, getThumbEnlargeEnabled, () => false);
+  // Matte 保持严格 AOSP 4dp -> 2dp；Liquid/Dessert 按压时扩展为 14px 清透玻璃液滴拇指，
+  // 让底层轨道边缘与背景色彩透过凸透镜产生真实 Snell 弯曲折射（修正远端 2px 针尖不可折射问题）。
   const handleWidth = isPressed
-    ? (thumbEnlarge ? THUMB_WIDTH_REST : THUMB_WIDTH_PRESSED)
+    ? glass.isGlass
+      ? THUMB_WIDTH_GLASS_PRESSED
+      : THUMB_WIDTH_PRESSED
     : THUMB_WIDTH_REST;
-  const handleTransition = motionTransition(
-    ['width', 'scale', 'background-color', 'backdrop-filter'], MOTION_SHORT_MS);
-  const halfGap = handleWidth * 0.5 + THUMB_TRACK_GAP;
+  const handleTransition = glass.isGlass
+    ? motionTransition(['width', 'scale', 'background-color', 'border-color', 'box-shadow'], MOTION_SHORT_MS)
+    : undefined;
+  const halfGap = (isPressed && glass.isGlass ? THUMB_WIDTH_GLASS_PRESSED * 0.35 : handleWidth * 0.5) + THUMB_TRACK_GAP;
   const pct = ratio * 100;
 
   const activePrimary = theme?.primary ?? accentHex;
   const activeOnPrimary = theme?.onPrimary ?? '#ffffff';
   const inactiveTrackBg = theme?.secondaryContainer;
   const tooltipBg = theme?.inverseSurface;
-  // 【§29 指示条可读性护栏】旧版白字 + 玻璃糖浆浅底对比度近乎 0；
-  // 前景在 inverseOnSurface / onSurface 语义色间按底板实际对比度择高，
-  // 白底自动转深字。色源仍只读 M3ThemeTokens，零硬编码糖果色。
   const tooltipBase = tooltipBg ?? (glass.isDark ? '#f8fafc' : '#0f172a');
   const tooltipFg = resolveSemanticForeground(
     tooltipBase,
@@ -313,28 +312,20 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
     theme?.onSurface ?? '#1b1b1f',
   );
 
-  /**
-   * 【单一共享折射场 · nine-slice "not rebaking"】
-   * 原来 activeTrack / inactiveTrack 各自挂一份 `--md3e-control-glass` 常驻折射：
-   * 拖动时两半边宽度连续变化，桥按实时尺寸反复烘焙新 filter 树，且各树的
-   * filter region 与半边实际宽度不匹配，交界处就出现「左右半边互相覆盖」。
-   * 现把 bridge 变量收敛到 role=slider 宿主：宿主尺寸拖动期间恒定 → 共享位图
-   * 与 filter region 一次烘焙、零重烘焙；两半边只保留纯色糖浆底，不重复叠 backdrop。
-   * 依据：nordify/css-liquid-glass HOW-IT-WORKS §3 / §9、gentpan/liquidglass SKILL.md。
-   */
-  const splitGlassVars = (style: React.CSSProperties): { solid: React.CSSProperties; bridge: React.CSSProperties } => {
+  // 将共享折射变量收敛至 role="slider" 稳定宿主（拖拽期零重烘焙）；两半轨道只保留纯粹语义底色
+  const splitGlassVars = (s: React.CSSProperties): { solid: React.CSSProperties; bridge: React.CSSProperties } => {
     const solid: Record<string, unknown> = {};
     const bridge: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(style as Record<string, unknown>)) {
-      if (k === 'backdropFilter' || k === 'WebkitBackdropFilter' || k.startsWith('--md3e-control-glass')) bridge[k] = v;
-      else solid[k] = v;
+    for (const [k, v] of Object.entries(s as Record<string, unknown>)) {
+      if (k === 'backdropFilter' || k === 'WebkitBackdropFilter' || k.startsWith('--md3e-control-glass')) {
+        bridge[k] = v;
+      } else {
+        solid[k] = v;
+      }
     }
     return { solid: solid as React.CSSProperties, bridge: bridge as React.CSSProperties };
   };
-  // 【§29 配色回到旧版】左侧 activeTrack 原来经 surfaceTint 被换成
-  // appearance.syrup（primaryContainer 派生淡色），比 AOSP 原版 primary 纯色淡得多。
-  // 改用 semanticPill：底色严格保持 activePrimary，只叠唯一共享折射链；
-  // splitGlassVars 仍把 bridge 变量收敛到 role=slider 宿主（§27 不变）。
+
   const activeTrackStyle: React.CSSProperties = glass.isGlass
     ? glass.semanticPill(activePrimary)
     : { backgroundColor: activePrimary };
@@ -386,12 +377,16 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
         </span>
         <span
           ref={valueTextRef}
-          className={emphasis
-            ? 'font-mono tabular-nums font-bold text-base rounded-lg px-2 py-0.5'
-            : 'font-mono tabular-nums font-semibold'}
-          style={emphasis
-            ? { color: theme?.onPrimary ?? theme?.onSurface, backgroundColor: theme?.primary ?? 'transparent' }
-            : { color: theme?.onSurface }}
+          className={
+            emphasis
+              ? 'font-mono tabular-nums font-bold text-base rounded-lg px-2 py-0.5'
+              : 'font-mono tabular-nums font-semibold'
+          }
+          style={
+            emphasis
+              ? { color: theme?.onPrimary ?? theme?.onSurface, backgroundColor: theme?.primary ?? 'transparent' }
+              : { color: theme?.onSurface }
+          }
         >
           {formatDisplay(clamped)}
         </span>
@@ -495,8 +490,7 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
           );
         })}
 
-        {/* Floating Value Indicator Pill on Drag —— 进出场 83/117ms 仅动 opacity/transform，
-            位置与手柄 1:1（MDC 标签 revealFraction 只作用于淡入淡出与位移，不滞后于拇指） */}
+        {/* Floating Value Indicator Pill on Drag */}
         <div
           ref={tooltipRef}
           aria-hidden="true"
@@ -520,8 +514,7 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
           {formatDisplay(clamped)}
         </div>
 
-        {/* Expressive Vertical Bar Handle (4dp -> 2dp on press) ——
-            BaseSlider.updateThumbWidthWhenPressed 即时生效，无宽度动画（L3460-3470） */}
+        {/* Expressive Handle: Matte (4dp->2dp) / Liquid & Dessert (4dp -> 14px Clear Glass Drop) */}
         <div
           ref={handleRef}
           aria-hidden="true"
@@ -532,17 +525,15 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
             ...(glass.isGlass
               ? glass.lensThumb(activePrimary, { pressed: isPressed, isChecked: true })
               : { backgroundColor: activePrimary }),
-            // 独立 translate（Tailwind -translate-x/y-1/2）与独立 scale 同绕中心，
-            // 放大居中正确；变量由 controlBridge 的 clear-drop 路径写入。
-            scale: thumbEnlarge && isPressed
-              ? String(CONTROL_THUMB_ENLARGE_SCALE)
-              : 'var(--md3e-transient-drop-scale, 1)',
+            scale: 'var(--md3e-transient-drop-scale, 1)',
             transition: handleTransition,
             boxShadow: isFocused
               ? `0 0 0 3px ${hexWithAlpha(activePrimary, 0.35)}`
-              : glass.isGlass
-                ? `0 2px 6px rgba(0,0,0,0.22)`
-                : undefined,
+              : glass.isGlass && isPressed
+                ? `0 4px 14px rgba(0,0,0,0.28)`
+                : glass.isGlass
+                  ? `0 2px 6px rgba(0,0,0,0.18)`
+                  : undefined,
           }}
           className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 rounded-full"
         />

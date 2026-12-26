@@ -101,7 +101,7 @@ export const SpringLabDemo: React.FC<SpringLabDemoProps> = ({ theme }) => {
   const underDamped = damping < 1;
 
   return (
-    <GlassSurface tier="card" theme={theme} radius={16} className="p-5 shadow-xs space-y-4">
+    <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="p-5 shadow-xs space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="flex items-center gap-2 text-sm font-semibold" style={{ color: theme.onSurface }}>

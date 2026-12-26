@@ -140,7 +140,7 @@ export const M3Button: React.FC<M3ButtonProps> = ({
 
   const fg =
     variant === 'filled'
-      ? theme.onPrimary
+      ? glass.surfaceTintForeground(theme.primary, theme.onPrimary, theme.onSurface)
       : variant === 'tonal'
         ? theme.onSecondaryContainer
         : variant === 'outlined' && glass.isGlass
@@ -243,7 +243,9 @@ function SegmentButton<T extends string>({
   const glassStyle = selected
     ? glass.surfaceTint(theme.primary, glass.isDessert ? 0.8 : 0.7, 0.54)
     : glass.frostedTrack(theme.surfaceContainerHigh, glass.isDark ? 0.36 : 0.42);
-  const fg = selected ? theme.onPrimary : theme.onSurface;
+  const fg = selected
+    ? glass.surfaceTintForeground(theme.primary, theme.onPrimary, theme.onSurface)
+    : theme.onSurface;
   const wave = hexToRgbaWave(selected ? theme.onPrimary : theme.primary, 0.22);
 
   return (

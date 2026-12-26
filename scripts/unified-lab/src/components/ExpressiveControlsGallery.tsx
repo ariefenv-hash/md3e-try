@@ -64,7 +64,7 @@ export const ExpressiveControlsGallery: React.FC<ExpressiveControlsGalleryProps>
       tier="card"
       theme={theme}
       radius={SHAPE.extraLarge}
-      refraction="interactive"
+      refraction="never"
       className="flex flex-col justify-between gap-5 p-6 lg:col-span-2"
     >
       {/* MDC-Android 1.14.0 Checkbox AVD · Switch · Slider

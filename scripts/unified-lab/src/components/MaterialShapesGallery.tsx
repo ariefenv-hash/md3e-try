@@ -131,7 +131,7 @@ export function MaterialShapesGallery({ theme }: { theme: M3ThemeTokens }) {
         </p>
       </div>
 
-      <GlassSurface tier="card" theme={theme} radius={16} className="overflow-hidden">
+      <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b" style={{ borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.5 : 1) }}>
           {CATEGORIES.map((c) => (
             <M3FilterChip
@@ -178,7 +178,7 @@ export function MaterialShapesGallery({ theme }: { theme: M3ThemeTokens }) {
       </GlassSurface>
 
       {/* Morph 形变演示卡（Morph.kt match 逐段配对插值） */}
-      <GlassSurface tier="card" theme={theme} radius={16} className="overflow-hidden">
+      <GlassSurface tier="card" theme={theme} radius={16} refraction="never" className="overflow-hidden">
         <div className="px-4 py-3 border-b flex items-center justify-between gap-3" style={{ borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.5 : 1) }}>
           <div className="text-sm font-semibold" style={{ color: theme.onSurface }}>Morph 形变演示</div>
           <span className="font-mono text-[10px]" style={{ color: theme.onSurfaceVariant }}>
