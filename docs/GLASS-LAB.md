@@ -2684,3 +2684,47 @@ headless 软合成不等于真机 GPU，iOS Safari / Firefox / Android 触控待
 `gaussian` 柔和系数、`UnionPulse` 的 20/0.07/0.42/300ms 属参考仓逆向数值，
 未经真机标定；headless 软合成不等于真机 GPU，iOS Safari / Firefox /
 Android 触控 / 折叠屏待人工核。
+
+---
+
+## §36 Chrome 158 必要性核查与兼容层精简
+
+**触发**：用户裁决「仔细看有哪些是真的必须 158 才能跑；非必要功能一概而过，
+有替代的也一概而过，除非很突出的特色功能或数倍增强的性能优化」。
+
+完整核查见 `docs/CHROME158-NECESSITY.md`（逐项判定表 + 源码行号 + 本地 Chrome 153
+能力探测实测）。**核心结论：没有一条功能「必须 Chrome 158」。**
+
+- 参考仓 `site/main.tsx:125` 的 `Gate = chromium >= 158 || go`，`go` 来自
+  `KnownBug` 页的 **Continue anyway** —— 157 本来就能跑全部功能；
+  `Unsupported` 文案写的是 "Chromium 157 or later"。
+- `README.md:32`：158 只修了 157 的「滚动时局部未绘制」bug，不是新增能力。
+  HTML-in-Canvas 在 **157 已默认开启**（官方对照 :162, :247-248）。
+- `renderer.ts:149-153` 的能力探测只查 4 个符号；`renderer.ts:120` 的
+  `timestamp-query` 是**可选 feature**，缺失照常跑。
+- 参考仓 README 自述 **"Every change redraws the whole GlassRoot,
+  so scrolling a large one is slow"** —— 不是数倍性能增强，全仓零量化倍数证据。
+
+### 逐项处置
+
+| 能力 | 判定 |
+| --- | --- |
+| HTML-in-Canvas 整页快照 + `drawElementImageToTexture` | 有替代（Snell 位移图 + backdrop-filter 双路光源）；153 实测全支持；参考仓自述全量重绘慢 → 一概而过 |
+| WebGPU WGSL 材质合成 | 有替代（CPU 分块烘焙 + LRU 64）；§35 已借走数学层 → 一概而过 |
+| `timestamp-query` | 可选诊断；`fieldProfiler` 已覆盖 p50/p90 → 一概而过 |
+| 158 滚动绘制 bug 修复 | bugfix，本项目不接管整页绘制、结构上不受影响 → 一概而过 |
+| 液滴形变 / 菜单展开 / Flex / 容器融合 / 透镜 | **突出特色，已在本地实现**（`unionPulse` / `containerField` / `opticsSpring` / `OpticalRefractionStage` / `FluidSegmentedLensPill`），不依赖 158 → 已拿走 |
+
+**落地**：`LiquidGlassScope` 不再调用 `attachNativeBackdrop`，
+`data-md3e-glass-engine-native` 恒 `'0'`；`nativeBackdrop.ts` 降级为「不采纳登记」
+（恒返回 IDLE，保留 `nativeBackdropContract()` 与全部原因，防止后续会话重新把 158 当目标）。
+`engineCapabilities.ts` 的四档只读诊断、只降档不升档规则**保留**（零成本、有可观测价值）。
+`gaussianField` / `unionPulse` / `fieldProfiler` 属第 ⑤ 类已借特色，全部不动。
+
+**验收**：`verify-section35.cjs` 扩到 **85 项**（新增 §36 报告在册、不采纳契约、
+157 门槛/可选计时/Continue anyway 覆盖、5 个分支零原生 canvas DOM）。
+总编排 **7/7 步 · 红线 9/9 · 47.0s 全绿**。
+
+**留口**：本地 Chrome 153 headless 实测 `navigator.gpu=false` 且 HTML-in-Canvas
+三符号全无，157/158 原生档位视觉未实机核；「非数倍增强」是证据缺失下的保守结论
+（README 自述劣势 + 全仓零量化倍数），不是测过快慢对比。

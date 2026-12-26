@@ -1,14 +1,24 @@
 /**
- * nativeBackdrop —— 158+ 原生 HTML-in-Canvas 背景快照「可选增强」
+ * nativeBackdrop —— §36「不采纳登记」：原生 HTML-in-Canvas 背景快照
  * ============================================================================
- * 与参考仓 `robinWongM/liquid-glass` 的 `GlassRoot` 不同：**这里不接管整页渲染**。
- * 我们只在能力齐备时，用原生画布快照替换「手工背景副本」这一处开销；
- * 任何一步失败都静默回落到现有 SVG/背景副本路径，不改变布局、几何与取色。
+ * 【裁决结论】不实现、不挂载。依据 docs/CHROME158-NECESSITY.md：
  *
- * 这是「兼容 158」的落点：158 能用原生能力就用，153 / Safari / Firefox
- * 完全走原路径；不引入 npm 运行时依赖，不引用 GPUQueue 之外的私有 API。
+ *  1. 158 不是能力门槛，只是修了 157 的滚动绘制 bug；能力门槛是 157 +
+ *     WebGPU（参考仓 main.tsx 的 Gate 允许 157 "Continue anyway"）。
+ *  2. 本项目 CSS/SVG 链（feDisplacementMap 向心 Snell 位移图 +
+ *     backdrop-filter 双路光源）在 Chrome 153 上实测完整可用，有替代。
+ *  3. 参考仓 README 自述「每次变化重绘整个 GlassRoot，滚动大页面慢」，
+ *     不是数倍性能增强，全仓无任何量化倍数证据。
+ *  4. 参考仓真正的抓屏是 `GPUQueue.drawElementImageToTexture({source: el})`；
+ *     §35 那版只插入一张空 canvas 并调 `updateElementGeometry`，对视觉零贡献，
+ *     却会在线上 157/158 浏览器多插一层 DOM —— 属"为了兼容而兼容"的复杂度。
+ *
+ * 保留本文件与恒等句柄，是为了：
+ *  - 让「为什么不搬」永远可被后续会话查到，避免重新把 158 当成目标；
+ *  - 万一外部误调用 `attachNativeBackdrop`，安全返回 IDLE 而非抛错（silent 回落）。
+ *  `LiquidGlassScope` 自 §36 起不再调用它。
  */
-import { canUseNativeBackdrop, resolveEngine } from './engineCapabilities';
+import { resolveEngine } from './engineCapabilities';
 
 export interface NativeBackdropHandle {
   active: boolean;
@@ -22,54 +32,22 @@ const IDLE: NativeBackdropHandle = {
 };
 
 /**
- * 尝试挂载原生快照层。
- * @param host 作用域根节点（LiquidGlassScope 的 div）
- * @returns 句柄；`active=false` 表示已安全回落，调用方无需任何额外处理
+ * 恒返回 IDLE：明确不接管整页渲染、不新增 DOM 层。
+ * 仅读取能力档位填进 reason 供诊断，不做任何 GPU 申请或绘制。
  */
-export function attachNativeBackdrop(host: HTMLElement | null): NativeBackdropHandle {
-  if (!host) return IDLE;
+export function attachNativeBackdrop(_host: HTMLElement | null): NativeBackdropHandle {
   const snap = resolveEngine();
-  if (!canUseNativeBackdrop(snap)) {
-    return { active: false, engine: snap.engine, reason: 'unsupported:' + snap.reason, destroy() {} };
-  }
-  try {
-    const layer = document.createElement('canvas');
-    // HTML-in-Canvas：onpaint 由浏览器在元素几何变更时调度，无需 rAF 空转
-    layer.setAttribute('aria-hidden', 'true');
-    layer.dataset.md3eNativeBackdrop = '1';
-    Object.assign(layer.style, {
-      position: 'absolute', inset: '0', width: '100%', height: '100%',
-      pointerEvents: 'none', zIndex: '-1',
-    });
-    const ctx = (layer as HTMLCanvasElement & { gpu?: unknown }).gpu;
-    if (!ctx) return { active: false, engine: snap.engine, reason: 'no gpu canvas context', destroy() {} };
-    host.appendChild(layer);
-    let alive = true;
-    const onPaint = () => {
-      if (!alive) return;
-      try { layer.updateElementGeometry?.(host, { canvasTransform: new DOMMatrix() }); } catch { /* 单次失败不影响页面 */ }
-    };
-    layer.addEventListener?.('paint', onPaint);
-    return {
-      active: true, engine: snap.engine, reason: snap.reason,
-      destroy() {
-        alive = false;
-        layer.removeEventListener?.('paint', onPaint);
-        layer.remove();
-      },
-    };
-  } catch {
-    // 任何异常 → 回落，绝不抛到 React 渲染链
-    return { active: false, engine: snap.engine, reason: 'attach-failed', destroy() {} };
-  }
+  return { active: false, engine: snap.engine, reason: `not-adopted:${snap.reason}`, destroy() {} };
 }
 
 export function nativeBackdropContract() {
   return {
-    optIn: 'canUseNativeBackdrop(resolveEngine())',
+    adopted: false,
+    optIn: 'none',
     takeover: false,
-    fallback: 'silent → 现有 SVG / 背景副本路径',
+    fallback: 'silent → 现有 CSS / SVG 路径',
     layoutDelta: 0,
     rafIdle: 0,
+    basis: 'docs/CHROME158-NECESSITY.md',
   };
 }

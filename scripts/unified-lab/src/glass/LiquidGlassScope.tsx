@@ -13,8 +13,11 @@ import {
   type GlassPerfPolicy,
 } from './liquidGlassKernel';
 import { resolveEngine, engineCapabilitiesContract } from './engineCapabilities';
-import { attachNativeBackdrop } from './nativeBackdrop';
 import { publishFieldProfiler } from './fieldProfiler';
+/* §36 裁决：不挂载原生 HTML-in-Canvas 副本增强。
+ * 158 只是修 157 滚动绘制 bug 的版本，能力门槛是 157；本项目 CSS/SVG 回落链
+ * 在 153 上已完整可用，原生快照对视觉零贡献且会额外插入 DOM 层。
+ * 依据 docs/CHROME158-NECESSITY.md；nativeBackdrop.ts 保留为「不采纳登记」。 */
 
 interface GlassScopeValue {
   policy: GlassPerfPolicy;
@@ -63,20 +66,14 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
   style,
 }) => {
   const backdropRef = useRef<HTMLDivElement | null>(null);
-  // §35 158 兼容：能力探测只降档不升档，原生增强失败静默回落
+  // §35/§36：能力探测只降档不升档，纯只读诊断，不挂载任何原生 DOM 层
   const engine = useMemo(() => resolveEngine(), []);
-  const nativeRef = useRef<ReturnType<typeof attachNativeBackdrop> | null>(null);
 
   useEffect(() => {
     if (policy) setGlassPerfPolicy(policy);
   }, [policy]);
 
-  useEffect(() => {
-    publishFieldProfiler();
-    const handle = attachNativeBackdrop(backdropRef.current);
-    nativeRef.current = handle;
-    return () => { handle.destroy(); nativeRef.current = null; };
-  }, []);
+  useEffect(() => { publishFieldProfiler(); }, []);
 
   const value = useMemo<GlassScopeValue>(
     () => ({
@@ -99,7 +96,7 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
         data-md3e-glass-material={material}
         data-md3e-glass-engine={engine.engine}
         data-md3e-glass-engine-reason={engine.reason}
-        data-md3e-glass-engine-native={nativeRef.current?.active ? '1' : '0'}
+        data-md3e-glass-engine-native="0"
         data-md3e-glass-engine-order={engineCapabilitiesContract().order.join(',')}
         className={`relative isolate ${className}`}
         style={style}

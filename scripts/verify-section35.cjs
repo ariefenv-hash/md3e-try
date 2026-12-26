@@ -48,8 +48,10 @@ T(/data-md3e-glass-field-restrained="1"/.test(scope) && !/spacing \* 2\)\.toFixe
   '① 旧 k=2×spacing 可观测口径已移除');
 T(/smoothPx = fieldBlurPx \+ Math\.min\(2, gaussian \* 0\.05\)/.test(scope),
   '① gaussian 只作用于合并层柔和度，不改位图分辨率');
-T(/data-md3e-glass-engine=\{engine\.engine\}/.test(lgs) && /attachNativeBackdrop/.test(lgs),
-  '① 作用域暴露引擎档位并挂载可选原生副本增强');
+T(/data-md3e-glass-engine=\{engine\.engine\}/.test(lgs)
+  && !/attachNativeBackdrop\(/.test(lgs)
+  && /data-md3e-glass-engine-native="0"/.test(lgs),
+  '① 作用域暴露引擎档位；§36 起明确不挂载原生副本层（native 恒 0）');
 for (const f of NEW) T(!/from '[^.]/.test(read(f)), '① 新模块零 npm 运行时依赖：' + f);
 T(/from '\.\/engineCapabilities'/.test(read('nativeBackdrop.ts')), '① 原生增强只依赖同层能力模块');
 T(NEW.every((f) => !/linear-gradient|radial-gradient|conic-gradient/.test(read(f).replace(/\/\*[\s\S]*?\*\//g, ''))),
@@ -70,6 +72,7 @@ function load(f) {
 const EC = load('engineCapabilities.ts'), GF = load('gaussianField.ts');
 const UP = load('unionPulse.ts'), FP = load('fieldProfiler.ts'), CF = load('containerField.ts');
 const NAT = load('nativeBackdrop.ts');
+const REPORT = fs.readFileSync(path.join(ROOT, 'docs/CHROME158-NECESSITY.md'), 'utf8');
 
 T(EC.naturalEngine({ htmlInCanvas: true, webgpu: true, drawElementImageToTexture: true,
   svgBackdropFilter: true, timestampQuery: true }) === 'native158', '② 能力齐备 → native158');
@@ -81,6 +84,17 @@ T(EC.engineCapabilitiesContract().downgradeOnly === true,
   '② 覆盖只降档不升档（153 不能伪造 158 原生能力）');
 T(NAT.nativeBackdropContract().takeover === false && NAT.nativeBackdropContract().fallback.includes('silent'),
   '② 原生增强不接管整页、失败静默回落');
+/* §36：158 必要性核查结论与处置 */
+T(fs.existsSync(path.join(ROOT, 'docs/CHROME158-NECESSITY.md'))
+  && /没有一条功能「必须 Chrome 158」/.test(REPORT)
+  && /Chromium 157: an HTML-in-Canvas bug/.test(REPORT)
+  && /Every change redraws the whole/.test(REPORT),
+  '② §36 核查报告在册：158 是 bugfix、157 是门槛、参考仓自述全量重绘慢');
+T(NAT.nativeBackdropContract().adopted === false && NAT.attachNativeBackdrop(null).active === false,
+  '② §36 原生快照明确不采纳，句柄恒 IDLE');
+T(/htmlInCanvasSupported/.test(REPORT) && /timestamp-query/.test(REPORT)
+  && /Continue anyway/.test(REPORT),
+  '② 报告逐条覆盖能力探测 / 可选计时 / 157 可继续');
 const plan = GF.gaussianPlan(12, 1);
 T(plan.passes >= 1 && plan.variance > 0, '② gaussianPlan 有效', JSON.stringify(plan));
 const kern = GF.narrowKernel(Math.max(1, plan.variance));
@@ -159,6 +173,9 @@ const server = http.createServer((req, res) => {
         `③ ?glassEngine=${q || 'default'} 档位可观测`, JSON.stringify(info));
       T(info.order === 'css,svg,webgpu,native158', `③ ?glassEngine=${q || 'default'} 回落顺序`, info.order);
       T(info.filters >= 1, `③ ?glassEngine=${q || 'default'} filter 树存在`, String(info.filters));
+      T(info.native === '0', `③ ?glassEngine=${q || 'default'} 未插入原生快照层`, info.native);
+      const nativeCanvases = await page.locator('[data-md3e-native-backdrop]').count();
+      T(nativeCanvases === 0, `③ ?glassEngine=${q || 'default'} 零原生 canvas DOM`, String(nativeCanvases));
       if (q === 'css') T(info.engine === 'css', '③ css 强制回落生效', info.engine);
       if (q === 'svg') T(info.engine === 'svg', '③ svg 强制回落生效', info.engine);
       // 153 上 native158 覆盖必须被安全钳到自然档（不伪造能力）
