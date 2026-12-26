@@ -19039,6 +19039,7 @@ void main() {
             spec.refraction * (spec.refractionScale ?? 1)
           );
           setReady(true);
+          if (refraction === "always") setActive(true);
         };
         if (refraction === "always") build();
         else schedulePrewarm(build);
@@ -19084,6 +19085,7 @@ void main() {
         const io = new IntersectionObserver(
           ([entry]) => {
             if (entry.isIntersecting) {
+              if (refraction === "always" && ready) setActive(true);
             } else {
               springRef.current?.stop();
               if (slotIdRef.current) {
@@ -19130,6 +19132,7 @@ void main() {
       }, [canCopyRefract, mode, refraction, scope.revision, scope.backdropRef]);
       const enter = (0, import_react4.useCallback)(() => {
         if (mode === "matte" || refraction === "never" || !ready || !filterRef.current) return;
+        if (refraction === "always") return;
         if (acquireLens(tokenRef.current)) {
           setActive(true);
         }
@@ -19141,11 +19144,11 @@ void main() {
         }
         setSlotId("");
         releaseLens(tokenRef.current);
-        setActive(false);
-      }, []);
+        setActive(refraction === "always");
+      }, [refraction]);
       const triggerPress = (0, import_react4.useCallback)(() => {
         if (mode === "matte" || refraction === "never" || !ready) return;
-        if (!acquireLens(tokenRef.current)) return;
+        if (refraction !== "always" && !acquireLens(tokenRef.current)) return;
         setActive(true);
         if (!springPress || prefersReducedMotion()) return;
         const map = mapRef.current;
