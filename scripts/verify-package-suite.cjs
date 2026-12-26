@@ -22,7 +22,7 @@ const steps = [
   { id: 'restrained-math', name: '§34 克制融合几何回归（真源码零等值线采样）', cmd: 'node scripts/verify-restrained-blend.cjs' },
   { id: 'restrained-scene', name: '§34 固定双圆场景回归（遮罩像素级 + 回原位）', cmd: 'node scripts/verify-restrained-scene.cjs' },
   { id: 'section35', name: '§35 清旧实现 / 158 兼容 / 择优整合（静态+计算+4 档真 Chrome）', cmd: 'node scripts/verify-section35.cjs' },
-  { id: 'interaction', name: '§37 准确交互逻辑（参考仓逐值对照 + 真 Chrome 全组件三态实测）', cmd: 'node scripts/verify-interaction.cjs' },
+  { id: 'interaction', name: '§37/§38 准确交互逻辑 + 回归红线（参考仓逐值对照 + 真 Chrome 全组件多态实测）', cmd: 'node scripts/verify-interaction.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -59,6 +59,11 @@ const redlines = [
     const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/engineCapabilities.ts'), 'utf8');
     return /chromeBaseline: 153/.test(ec) && /stepInteractionChannel/.test(cb) && !/stepSpring/.test(cb);
   }],
+  ['§38 松手不撤销 hover 折射（旧 bug 回归红线）', () => {
+    const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    return /const deactivateIfIdle =/.test(cb) && /const isInteracting =/.test(cb)
+      && /onPointerUpCapture=\{[\s\S]{0,400}?deactivateIfIdle\(el\)/.test(cb);
+  }],
 ];
 
 (async () => {
@@ -88,7 +93,7 @@ const redlines = [
   const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
   const verdict = failed.length === 0 && rlFail.length === 0;
   const report = [
-    '# §37 新真源自动化验收报告', '',
+    '# §38 新真源自动化验收报告', '',
     `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
     `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
     `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,

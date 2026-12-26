@@ -39,6 +39,17 @@ T(/retarget\(st\.sx, 1, release\)/.test(bridge) && /flexBehavior\(\[rect\.width,
   '① 按压 tracking / 松手 release 双套行为落地');
 T(/chromeBaseline: 153/.test(ec) && /diagnosticsOnly: true/.test(ec),
   '① 兼容基线钉在 153、能力层纯诊断');
+/* §38：旧 bug「只有点击才有折射」的结构性修复 */
+T(/const isInteracting =/.test(bridge) && /const deactivateIfIdle =/.test(bridge),
+  '① §38 交互态判定 + 条件式撤销落地');
+T(/onPointerUpCapture=\{[\s\S]{0,400}?deactivateIfIdle\(el\)/.test(bridge)
+  && /onPointerCancelCapture=\{[\s\S]{0,400}?deactivateIfIdle\(el\)/.test(bridge)
+  && /onBlurCapture=\{\(e\) => deactivateIfIdle/.test(bridge),
+  '① 抬手 / 取消 / blur 三处均改条件撤销');
+T(/isInteracting\(el\)\)/.test(bridge) && /activateRef\.current\(el\)/.test(bridge),
+  '① 异步 finish 带 hover 恢复 + 幂等重激活兜底');
+T(!/onPointerUpCapture=\{[\s\S]{0,400}?[^I]deactivate\(el\)/.test(bridge),
+  '① 抬手路径已无无条件 deactivate（回归根因清除）');
 T(/export \* from '\.\/interactionSpring'/.test(idx), '① 聚合导出 interactionSpring');
 T(!/linear-gradient|radial-gradient|conic-gradient/.test(read('interactionSpring.ts').replace(/\/\*[\s\S]*?\*\//g, '')),
   '① 新模块零 CSS 渐变');
@@ -169,6 +180,7 @@ const server = http.createServer((req, res) => {
       const fld = document.querySelector('[data-md3e-control-glass-field]');
       return {
         pressed: e.hasAttribute('data-md3e-pressed'), glow: e.hasAttribute('data-md3e-press-glow'),
+        hovered: e.matches(':hover'), focus: e.matches(':focus'),
         warp: e.hasAttribute('data-md3e-warping'), sx: e.style.getPropertyValue('--md3e-warp-sx'),
         pull: e.style.getPropertyValue('--md3e-pull-x'), bf: getComputedStyle(e).backdropFilter,
         active: fld?.getAttribute('data-md3e-control-glass-active'),
@@ -190,20 +202,47 @@ const server = http.createServer((req, res) => {
       const rest = await snap(sel, i);
       T(rest.active === '0' && rest.spring === '0' && !/url\(/.test(rest.bf),
         `③ ${label} 静止扁平：无 url(#) 折射、弹簧槽 0`, JSON.stringify(rest));
-      await page.mouse.move(pt.x, pt.y);
+
+      /* §38：hover 本身就必须有折射 —— 证明不是「只有点击才有」 */
+      await page.mouse.move(pt.x, pt.y); await page.waitForTimeout(450);
+      const hover = await snap(sel, i);
+      T(hover.active === '1' && /url\(/.test(hover.bf) && hover.hovered === true,
+        `③ ${label} 悬停即有折射（不依赖点击）`, JSON.stringify(hover));
+
       await page.mouse.down(); await page.waitForTimeout(320);
       const down = await snap(sel, i);
       T(down.active === '1' && down.spring === '1' && /url\(/.test(down.bf) && down.urlCount > rest.urlCount,
-        `③ ${label} 按压才玻璃化：url(#) 折射 + 弹簧槽 1`, JSON.stringify(down));
+        `③ ${label} 按压切到弹簧槽折射`, JSON.stringify(down));
       await page.mouse.move(pt.x + 18, pt.y + 6); await page.waitForTimeout(180);
       const drag = await snap(sel, i);
       T(drag.active === '1' && drag.spring === '1', `③ ${label} 拖拽保持玻璃态`, JSON.stringify(drag));
+
+      /* §38 回归红线：松手后指针仍在控件上 → hover 折射必须保留 */
       await page.mouse.up(); await page.waitForTimeout(1000);
       const rel = await snap(sel, i);
-      T(rel.active === '0' && rel.spring === '0' && !/url\(/.test(rel.bf) && rel.urlCount <= rest.urlCount + 1,
-        `③ ${label} 松手回扁平、弹簧槽释放`, JSON.stringify(rel));
+      T(rel.hovered === true && rel.spring === '0' && /url\(/.test(rel.bf),
+        `③ ${label} 松手后仍 hover：折射保留、弹簧槽释放（旧 bug 回归红线）`, JSON.stringify(rel));
+      await page.evaluate(([s, j]) => document.querySelectorAll(s)[j].focus(), [sel, i]);
+      await page.waitForTimeout(400);
+      const focused = await snap(sel, i);
+      T(/url\(/.test(focused.bf) && focused.focus === true,
+        `③ ${label} 松手后 focus 保持折射（不靠再点一次）`, JSON.stringify(focused));
+
+      /* 真正移开才允许回落 */
+      await page.mouse.move(1400, 880); await page.waitForTimeout(900);
+      const away = await snap(sel, i);
+      T(away.hovered === false && away.spring === '0' && !/url\(/.test(away.bf),
+        `③ ${label} 真正移开才回扁平`, JSON.stringify(away));
+
+      /* 移回来能自行恢复，无需点击 */
+      await page.mouse.move(pt.x, pt.y); await page.waitForTimeout(600);
+      const back = await snap(sel, i);
+      T(/url\(/.test(back.bf) && back.spring === '0',
+        `③ ${label} 移回即恢复折射，无需点击`, JSON.stringify(back));
+      await page.mouse.move(1400, 880); await page.waitForTimeout(500);
+
       T(down.nativeCanvas === 0 && rel.nativeCanvas === 0, `③ ${label} 零原生快照层`);
-      return { rest, down, drag, rel };
+      return { rest, hover, down, drag, rel, focused, away, back };
     };
 
     const sw = await probe('[role="switch"]', 0, 'Switch 开关小球');

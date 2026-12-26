@@ -13,6 +13,11 @@
  *    - 连通按钮组内嵌项（role="radio"）走对称微胀（symmetric: true）；
  *    - 独立悬浮按钮 / Chip / FAB 保留克制的跟随手指微倾 + 面积守恒太妃糖拉伸（lean=5px）。
  * 4. 可观测状态以 DOM data-* 命令式同步（Zero per-frame React re-renders）。
+ * 5. §38 回归修复：**松手 ≠ 离开控件**。抬手 / 取消 / blur 一律走
+ *    `deactivateIfIdle`，只要仍处于 hover 或焦点在控件内就保留 hover 折射；
+ *    异步 `finish()` 再回到 hover 透镜，且带幂等重激活兜底。
+ *    旧 bug「只有点击才有折射」源于无条件 deactivate 删掉 hover 记录，
+ *    finish() 恢复不到 → clearLens → 鼠标不动就再无 pointerover 可重新激活。
  */
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { M3ThemeTokens } from '../aosp/dynamicColor';
@@ -519,6 +524,26 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   activateRef.current = activate;
   deactivateRef.current = deactivate;
 
+  /**
+   * §38 回归修复：松手 ≠ 离开控件。
+   * 指针仍悬停或焦点仍在控件内时，交互尚未结束，hover 折射必须保留。
+   * 旧 bug「只有点击才有折射」正是无条件 deactivate 删掉了 hover 记录，
+   * 而异步 finish() 恢复不到记录 → clearLens → 鼠标不动就再也不会激活。
+   */
+  const isInteracting = (el: HTMLElement | null): boolean => {
+    if (!el || !el.isConnected) return false;
+    try {
+      return el.matches(':hover') || el.contains(document.activeElement)
+        || el.matches(':focus-visible');
+    } catch { return false; }
+  };
+
+  /** 条件式撤销：仅在真正离开控件时归还 hover 透镜槽位 */
+  const deactivateIfIdle = useCallback((el: HTMLElement | null) => {
+    if (isInteracting(el)) return;
+    deactivate(el);
+  }, [deactivate]);
+
   const press = useCallback(
     (el: HTMLElement | null) => {
       if (!el || mode === 'matte' || prefersReducedTransparency()) return;
@@ -610,7 +635,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         releaseSpringSlot(p.slotId);
         const hovered = activeEls.current.get(key);
         if (hovered && hovered.el === el) {
+          // §38：松手后仍在 hover/focus → 回到 hover 透镜，而不是清成扁平
           setLens(el, hovered.filterId);
+        } else if (isInteracting(el)) {
+          // 记录被提前撤销时的兜底：幂等重新激活，恢复 hover 折射
+          activateRef.current(el);
+          const rec = activeEls.current.get(key);
+          if (rec) setLens(el, rec.filterId);
         } else {
           clearLens(el);
         }
@@ -822,7 +853,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         const el = drag.el;
         lastDownEl.current = null;
         releasePress(el);
-        deactivate(el);
+        deactivateIfIdle(el); // §38：仍在 hover/focus 时保留折射
         releaseTaffy(el);
         return;
       }
@@ -842,7 +873,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       window.removeEventListener('pointerup', onEnd);
       window.removeEventListener('pointercancel', onEnd);
     };
-  }, [moveTaffy, releasePress, deactivate, releaseTaffy]);
+  }, [moveTaffy, releasePress, deactivateIfIdle, releaseTaffy]);
 
   useEffect(() => {
     if (mode !== 'matte') return;
@@ -996,18 +1027,18 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           const el = findControl(e.target) ?? lastDownEl.current;
           lastDownEl.current = null;
           releasePress(el);
-          deactivate(el);
+          deactivateIfIdle(el); // §38：松手后仍在 hover/focus → 保留折射
           releaseTaffy(el);
         }}
         onPointerCancelCapture={(e) => {
           const el = findControl(e.target) ?? lastDownEl.current;
           lastDownEl.current = null;
           releasePress(el);
-          deactivate(el);
+          deactivateIfIdle(el);
           releaseTaffy(el);
         }}
         onFocusCapture={(e) => activate(findControl(e.target))}
-        onBlurCapture={(e) => deactivate(findControl(e.target))}
+        onBlurCapture={(e) => deactivateIfIdle(findControl(e.target))}
       >
         <div style={{ position: 'relative', zIndex: 1 }}>{children}</div>
       </div>

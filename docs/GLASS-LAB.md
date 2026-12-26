@@ -2795,3 +2795,58 @@ drop-in 57 文件 / 220 import；43 锁 0 差异；三态×明暗最低对比度
 **留口**：Flex 常数是参考仓逆向值，未经真机标定；headless 软合成不等于真机 GPU，
 iOS Safari / Firefox / Android 触控待人工核；157/158 原生分支因本地 153 未能实机核，
 但 §36 已确认无需依赖。
+
+---
+
+## §38 旧 bug 回归修复：「只有点击才有折射」
+
+**触发**：用户反馈「旧的 bug 貌似出现了回归，又变成了只有点击的时候才会有折射效果」。
+
+### 38.1 实测定位（不是目测）
+
+真 Chrome 153 对 `[role="switch"]` 逐态探测：
+
+| 态 | 修复前 `backdrop-filter` | 修复后 |
+| --- | --- | --- |
+| REST（鼠标在外） | `blur(5px) saturate(1.26)` | 同 |
+| HOVER | `… url("#md3e-glass-8")`，active=1 | 同 |
+| DOWN | `… url("#md3e-glass-spring-1")`，spring=1 | 同 |
+| **UP（hover+focus 仍为 true）** | **`none`**、active=0、spring=0、url 掉回 1 | **`… url("#md3e-glass-8")`**、active=1、spring=0 |
+| **再 focus** | **`none`** | **`… url("#md3e-glass-8")`** |
+
+即：**松手时把 hover 折射也一并清掉了**，且鼠标不动就不会再有 `pointerover`
+可重新激活 → 用户感知只剩「点击那一刻有折射」。
+
+### 38.2 根因
+
+`onPointerUpCapture` 与 window 的 `onEnd` 都**无条件 `deactivate(el)`**：
+它删掉 `activeEls` 的 hover 记录并 `clearLens`。而 `releasePress` 的 `finish()`
+是**异步**的（弹簧 release 回调或 720ms 兜底），等它执行
+`const hovered = activeEls.current.get(key)` 时记录已不存在 → 走 `clearLens` → 扁平。
+
+### 38.3 修复（`controlBridge.tsx`，不动物理层）
+
+- 新增 `isInteracting(el)`：`:hover` / `:focus-visible` / `el.contains(document.activeElement)`。
+- 新增 `deactivateIfIdle`：**松手 ≠ 离开控件**，仍处交互态则保留 hover 透镜槽位。
+  抬手 / 取消 / blur 三处（含 window 的 `onEnd`）全部改走它；`onPointerOutCapture`
+  真正离开时仍用原 `deactivate`。
+- `finish()` 增强：有 hover 记录 → `setLens` 回到 hover 透镜；记录被提前撤销但仍
+  interacting → `activateRef.current(el)` **幂等重激活**兜底；否则才 `clearLens`。
+- §37 的 Flex 解析弹簧、双套 tracking/release 行为、153 基线**全部不动**。
+
+### 38.4 验收断言本身也是回归帮凶（诚实登记）
+
+§37 的 `verify-interaction` 里写着
+`松手回扁平、弹簧槽释放`（断言 `active=0` 且无 `url(#)`），
+恰好把旧 bug **固化成了正确行为**，所以这次回归没被自动拦住。
+
+已重写为完整状态机 **8 态**：rest → hover（悬停即有折射，不依赖点击）→ down
+→ drag → up（仍 hover，折射保留、spring=0）→ focus（保持）→ 真正移开才回扁平
+→ 移回自行恢复（无需点击）。另加 5 条静态红线（条件撤销落地 / 三处调用 /
+finish 兜底 / 抬手路径无无条件 deactivate）。
+
+`verify-interaction` **63 项全绿**；总编排 **8/8 步 · 红线 11/11**；
+43 锁 0 差异、三态×明暗对比度 6.47、静止 `url=1`/`filter=7`/cap=3、帧 p50 16.7ms 均保持。
+
+**留口**：headless 软合成不等于真机 GPU；触控设备的 `pointerup` 后无 `:hover`
+语义，此处按「焦点仍在控件内」路径覆盖，真机触屏待人工核。
