@@ -2614,3 +2614,73 @@ cap=3，6 组合最低对比度 6.47，帧 p50 16.7ms。
 **留口**：window/radius 数值未经真机标定；`restrained` 目前只接在双圆拖拽场景，
 其他组件场景仍走原全局 smin（作为对照语义，未擅自改动）；
 headless 软合成不等于真机 GPU，iOS Safari / Firefox / Android 触控待人工核。
+
+---
+
+## §35 清除旧版错误实现、158 渐进兼容、参考仓择优整合
+
+**触发**：用户裁决「清除旧版相关的错误的实现，重新再做一版；他直接干到 158，
+想办法做兼容；其他实现方案尽可能只作参考（实际情况不同）；剩余组件里好的可以整合」。
+
+参考资料：`/data/workspace/robin-lg/液滴形变与消费链剖析.md`、
+`/data/workspace/robin-lg/官方参考对照.md`（269 行 / 20+ 官方一手来源）。
+该仓要求 Chrome 158+ 的 HTML-in-Canvas + WebGPU，本地 Chrome 153.0.8010.52
+**未实跑网页**，本轮全部为源码核读 + 官方对照 + 机制移植。
+
+### 35.1 清除的旧版错误实现（结构性，不是调参）
+
+| 清除项 | 原位置 | 处置 |
+| --- | --- | --- |
+| 全局 IQ polynomial `smin` 生产分支 | `containerField.ts` 的 `plan === undefined` 分支、`liquidGlassKernel.ts` 的条件生成 | 生产链统一走克制颈部；旧算法降级为 `legacyGlobalSmin`（`@deprecated`，仅供回归复现） |
+| `rubberBand2` 全程阻尼 | `dragPhysics.ts` | 删除；二维拖拽一律 `rubberClamp2`（界内 1:1 跟手） |
+| 旧 `k = 2×spacing` 可观测口径 | `GlassFieldScope` 的 `data-md3e-glass-field-k` | 改为颈半径硬预算 `neckRadius`，新添 `data-md3e-glass-field-gaussian` |
+| 位移图缓存键缺外观因子 | `liquidGlassKernel.ts:mapKey` | 补 `appearanceKey / dispersion / refractionScale / frostScale`（参考仓 `fieldKey` 口径），LRU 64 不变 |
+
+**判据诚实更正**：§34.4 表格曾写「36×2 法向角最大外扩 9.00px（=k/4）」，
+实测该量仅 **0.30px**；真正的结构性量是**中垂线上距离场被压低 k/4=9.00px**
+（IQ polynomial 末项 `-k·h·(1-h)` 在 `h=0.5` 恒等于 `k/4`）。
+`verify-restrained-blend.cjs` 的主断言已改为场压低量，零等值线外扩降为观察值登记；
+`k` 翻倍时压低量严格翻倍（9.00→18.00），仍证明「调 k 不是根治」。
+克制路线外扩 **0.000px** 与颈半宽 1.85px 结论不变。
+
+### 35.2 158 渐进兼容（不把 158 变成运行门槛）
+
+新增 `engineCapabilities.ts`：只读能力探测 → 四档 `css / svg / webgpu / native158`；
+`?glassEngine=` 与 `localStorage['md3e.glass.engine']` 可强制**降档**，
+**覆盖只可降不可升**（153 上写 `native158` 会被钳到自然档，绝不伪造能力）。
+`nativeBackdrop.ts` 在能力齐备时只替换「背景副本」这一处开销，
+**不接管整页渲染**，任何异常 `try/catch` 静默回落到现有 SVG 路径。
+`LiquidGlassScope` 暴露 `data-md3e-glass-engine / -reason / -native / -order` 四个可观测属性。
+真 Chrome 实测 5 个分支（默认 + 4 个覆盖）全部零 JS 错误、页面正常渲染。
+
+### 35.3 参考仓择优整合（只借数学/语义，不搬依赖）
+
+| 新模块 | 借的机制 | 落点 |
+| --- | --- | --- |
+| `gaussianField.ts` | `gaussianPlan` / `narrowKernel` / `softLimit` / `pulseEnvelope` / `fieldCacheKey` | 纯计算，零 DOM、零 npm、零显示分辨率降采样 |
+| `unionPulse.ts` | `MenuMorph` 的 `UNION=20` 快开慢收时序 | 「按钮展开小菜单」液滴感是**瞬态脉冲**，`value()` 写进 `gaussianRadius` 语义，收敛回 0、静止零开销 |
+| `fieldProfiler.ts` | `FrameProfiler` 的 batch 聚合 / p50/p90 / 1024 容量 | `performance.now()` CPU 侧观测，`window.__md3eFieldProfile()` 只读 |
+
+`GlassFieldScope` 新增可选 `gaussian`（默认 0）：只调合并光学层柔和度
+（`smoothPx = fieldBlurPx + min(2, gaussian*0.05)`）与外观缓存键，
+**不改位图尺寸、不动成员几何**；静止态与 §34 完全一致。
+
+**未搬**：HTML-in-Canvas 整页快照、WebGPU WGSL、React 19 + npm 依赖、
+`GPUQueue.drawElementImageToTexture`、23 通道 `MenuMorph` 状态机。
+理由：与「零外部运行时依赖 / 跨浏览器回落 / 子路径自包含」红线冲突，
+且该仓 README 自述「每次变化重绘整个 GlassRoot」，并非性能终极答案。
+
+### 35.4 终态验收
+
+`node scripts/verify-package-suite.cjs` → **7/7 步 · 红线 9/9 · 45.3s 全绿**。
+新增 `scripts/verify-section35.cjs`（72 项）：静态红线 + esbuild 编真源码的计算单测
++ 真 Chrome 4 档分支模拟。`verify-package` 62 项、`verify-glass` 122 项、
+`verify-restrained-blend` 17 项、`verify-restrained-scene` 18 项、
+`verify-read-first` 40 项、`drop-in/verify` 57 文件 / 220 import；
+43 文件锁 0 差异；三态 × 明暗最低对比度 6.47、静止 `url=1`/`filter=7`/cap=3、
+帧 p50 16.7ms 均保持。
+
+**留口**：158 原生档只在能力齐备时启用，本地 153 未能实跑原生分支视觉；
+`gaussian` 柔和系数、`UnionPulse` 的 20/0.07/0.42/300ms 属参考仓逆向数值，
+未经真机标定；headless 软合成不等于真机 GPU，iOS Safari / Firefox /
+Android 触控 / 折叠屏待人工核。

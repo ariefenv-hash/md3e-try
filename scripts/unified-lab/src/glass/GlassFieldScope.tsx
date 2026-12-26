@@ -66,11 +66,18 @@ export interface GlassFieldScopeProps {
   /** 对应 glassEffectUnion：无视距离合并为同一光学形状 */
   union?: boolean;
   /**
-   * §34 克制颈部通道：成员保持硬并集（各维持各的样式、周边凸起恒为 0），
+   * §34/§35 克制颈部通道：成员保持硬并集（各维持各的样式、周边凸起恒为 0），
    * 仅在边缘间隙 ≤ neckWindow 时向间隙局部加一条半径 ≤ neckRadius 的细颈。
-   * 关闭时沿用全局 smin（k = 2×spacing，数学上必然带 k/4 周边外扩）。
+   * §35 起默认开启；全局 smin（k = 2×spacing）旧路线已从生产链清除，
+   * 只保留 `legacyGlobalSmin` 供几何回归复现。
    */
   restrained?: boolean;
+  /**
+   * §35 融合层高斯柔和度（参考仓 `gaussianRadius` / `live.gaussian = p.union` 语义）。
+   * 由 UnionPulse 在按钮展开小菜单时给出「快开慢收」的瞬时值；
+   * 只影响合并光学层的柔和度与缓存键，**不改位图分辨率**（零降采样）。
+   */
+  gaussian?: number;
   /** 接近窗口（CSS px，默认 12）：gap ≤ window 才出现颈部 */
   neckWindow?: number;
   /** 颈半径硬上限（CSS px，默认 2.5）：即外扩预算 */
@@ -110,7 +117,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   children,
   spacing = 40,
   union = false,
-  restrained = false,
+  restrained = true,
+  gaussian = 0,
   neckWindow = 12,
   neckRadius = 2.5,
   neckJoinK = 0,
@@ -182,7 +190,7 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       bezel: bezel ?? base.bezel,
       refraction: refractionStrength ?? base.refraction,
       dispersion: dispersion ?? base.dispersion,
-      appearanceKey: [appearanceKey ?? '', fieldFingerprint(field)].join('#'),
+      appearanceKey: [appearanceKey ?? '', `g${gaussian.toFixed(2)}`, fieldFingerprint(field)].join('#'),
       refractionScale,
       field,
     };
@@ -205,7 +213,7 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     }
 
     setState({ filterId: id, map, field, spacing, union });
-  }, [spacing, union, restrained, neckWindow, neckRadius, neckJoinK, tier, bezel,
+  }, [spacing, union, restrained, gaussian, neckWindow, neckRadius, neckJoinK, tier, bezel,
     refractionStrength, dispersion, appearanceKey, refractionScale]);
 
   const buildRef = useRef(build);
@@ -279,10 +287,13 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
 
   const value = useMemo(() => state, [state]);
   const maskUrl = state.map?.maskUrl;
+  // §35：gaussian 只调合并光学层柔和度（等价于参考仓 gaussianRadius 的消费侧），
+  // 不动位移图尺寸、不动成员几何；静止 gaussian=0 时与 §34 完全一致。
+  const smoothPx = fieldBlurPx + Math.min(2, gaussian * 0.05);
   const fieldLayerFilter =
     state.filterId && supportsBackdropRefraction
-      ? `blur(${fieldBlurPx}px) saturate(1.32) url(#${state.filterId})`
-      : `blur(${Math.max(4, fieldBlurPx * 2)}px) saturate(1.32)`;
+      ? `blur(${smoothPx}px) saturate(1.32) url(#${state.filterId})`
+      : `blur(${Math.max(4, smoothPx * 2)}px) saturate(1.32)`;
 
   return (
     <ActionsContext.Provider value={actions}>
@@ -291,8 +302,9 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
           ref={hostRef}
           data-md3e-glass-field="container"
           data-md3e-glass-field-spacing={spacing}
-          data-md3e-glass-field-k={restrained ? neckRadius.toFixed(1) : (spacing * 2).toFixed(1)}
-          data-md3e-glass-field-restrained={restrained ? '1' : '0'}
+          data-md3e-glass-field-k={neckRadius.toFixed(1)}
+          data-md3e-glass-field-gaussian={gaussian.toFixed(2)}
+          data-md3e-glass-field-restrained="1"
           data-md3e-glass-field-neck-window={restrained ? neckWindow : undefined}
           data-md3e-glass-field-neck-radius={restrained ? neckRadius : undefined}
           data-md3e-glass-field-union={union ? '1' : '0'}

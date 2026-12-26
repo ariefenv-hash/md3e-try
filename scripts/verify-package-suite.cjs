@@ -21,6 +21,7 @@ const steps = [
   { id: 'package', name: '§33 新真源综合验收（静态红线 + 真 Chrome 全场景）', cmd: 'node scripts/verify-package.cjs' },
   { id: 'restrained-math', name: '§34 克制融合几何回归（真源码零等值线采样）', cmd: 'node scripts/verify-restrained-blend.cjs' },
   { id: 'restrained-scene', name: '§34 固定双圆场景回归（遮罩像素级 + 回原位）', cmd: 'node scripts/verify-restrained-scene.cjs' },
+  { id: 'section35', name: '§35 清旧实现 / 158 兼容 / 择优整合（静态+计算+4 档真 Chrome）', cmd: 'node scripts/verify-section35.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -40,6 +41,16 @@ const redlines = [
     const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
     const dp = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/dragPhysics.ts'), 'utf8');
     return /buildNeckPlan/.test(cf) && /NeckSegment/.test(cf) && /rubberClamp/.test(dp);
+  }],
+  ['§35 全局 smin 生产分支已清除（仅 legacy 对照）', () => {
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const dp = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/dragPhysics.ts'), 'utf8');
+    return /legacyGlobalSmin/.test(cf) && !/【旧路线】全局 smin/.test(cf) && !/export function rubberBand2/.test(dp);
+  }],
+  ['§35 158 兼容：只降档不升档 + 失败静默回落', () => {
+    const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/engineCapabilities.ts'), 'utf8');
+    const nb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/nativeBackdrop.ts'), 'utf8');
+    return /downgradeOnly: true/.test(ec) && /silent/.test(nb) && /takeover: false/.test(nb);
   }],
 ];
 

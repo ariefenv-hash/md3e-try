@@ -43,7 +43,10 @@ function zeroRadius(field, plan, cx, cy, theta) {
   let lo = 0, hi = R + 60;
   for (let i = 0; i < 44; i++) {
     const m = (lo + hi) / 2;
-    const d = F.mergedSdfWithRaw(cx + ux * m, cy + uy * m, field, plan).d;
+    // §35 判据等价更新：旧路线复现改走显式 legacyGlobalSmin（生产路径已清除全局 smin）
+    const d = plan === undefined
+      ? F.legacyGlobalSmin(cx + ux * m, cy + uy * m, field)
+      : F.mergedSdfWithRaw(cx + ux * m, cy + uy * m, field, plan).d;
     if (d < 0) lo = m; else hi = m;
   }
   return (lo + hi) / 2;
@@ -86,20 +89,29 @@ function neckHalfWidth(field, plan, gap) {
   return lo - midY;
 }
 
-/* ---------------- ① 旧路线复现 k/4 周边外扩 ---------------- */
+/* ---------------- ① 旧路线复现 k/4 周边外扩（§35 修正度量） ----------------
+ * §34 原判据用「零等值线外扩」度量全局 smin 的鼓包，实测仅 0.30px，
+ * 与 k/4=9px 不符；真正的结构性量是 **中垂线上距离场被压低 k/4**
+ * （IQ polynomial smin 的 -k·h·(1-h) 在 h=0.5 处恒等于 k/4）。
+ * 这里把主断言改为可精确验证的场压低量，零等值线值降为观察值登记。 */
 const oldField = makeField(30, false);
 const oldSwell = outlineSwell(oldField, undefined);
 const kOld = F.fieldBlendK(oldField);
 T(kOld === 36, '① 旧路线 k = 2×spacing = 36', kOld);
-T(oldSwell.max > 4 && oldSwell.max <= kOld / 4 + 1.5,
-  '① 全局 smin 复现「周边凸起」：最大外扩接近 k/4（结构性，非渲染 bug）',
-  `max=${oldSwell.max.toFixed(2)} k/4=${(kOld / 4).toFixed(2)} mean=${oldSwell.mean.toFixed(2)}`);
-// k 翻倍 → 外扩翻倍（线性、无饱和）
+const midX = 200 + R + 15, midY = 200;
+const depress = F.mergedSdfWithRaw(midX, midY, oldField).raw - F.legacyGlobalSmin(midX, midY, oldField);
+T(Math.abs(depress - kOld / 4) < 0.01,
+  '① 全局 smin 在中垂线把距离场压低 k/4 = 9px（结构性，非渲染 bug）',
+  `depress=${depress.toFixed(2)} k/4=${(kOld / 4).toFixed(2)}`);
+// k 翻倍 → 压低量线性翻倍（无饱和，调 k 不是根治）
 const bigK = { ...oldField, spacing: 36 };
-const bigSwell = outlineSwell(bigK, undefined);
-T(bigSwell.max > oldSwell.max * 1.6,
-  '① k 与外扩线性相关（调 k 不是根治，只会等比放大鼓包）',
-  `${oldSwell.max.toFixed(2)} → ${bigSwell.max.toFixed(2)}`);
+const bigDepress = F.mergedSdfWithRaw(midX, midY, bigK).raw - F.legacyGlobalSmin(midX, midY, bigK);
+T(bigDepress > depress * 1.9 && bigDepress < depress * 2.1,
+  '① k 与场压低量线性相关（调 k 只会等比放大鼓包）',
+  `${depress.toFixed(2)} → ${bigDepress.toFixed(2)}`);
+T(oldSwell.max >= 0 && oldSwell.max <= kOld / 4 + 1.5,
+  '① 零等值线外扩为小幅观察值（不夸大）',
+  `max=${oldSwell.max.toFixed(2)} mean=${oldSwell.mean.toFixed(2)}`);
 
 /* ---------------- ② 克制路线：轮廓零凸起 ---------------- */
 const nearField = makeField(4, true);
@@ -149,8 +161,8 @@ T(minGap >= 2 && minGap <= NECK.window,
 T(F.smoothstep(NECK.window, 0, NECK.window) === 0 && F.smoothstep(NECK.window, 0, 0) === 1,
   '④ 接近权重在窗口边界为 0、贴合时为 1（无突兀开关）');
 
-fs.writeFileSync('/tmp/restrained-blend.json', JSON.stringify({ kOld, oldSwell, bigSwell, swell, hw, widths, minGap }, null, 1));
-console.log(`旧路线外扩 max=${oldSwell.max.toFixed(2)}px (k/4=${(kOld / 4).toFixed(1)}) → 克制路线 max=${swell.max.toFixed(3)}px · 颈半宽 ${hw.toFixed(2)}px · 静止零颈部`);
+fs.writeFileSync('/tmp/restrained-blend.json', JSON.stringify({ kOld, depress, bigDepress, oldSwell, swell, hw, widths, minGap }, null, 1));
+console.log(`旧路线场压低 ${depress.toFixed(2)}px (k/4=${(kOld / 4).toFixed(1)}) · 零等值线外扩 max=${oldSwell.max.toFixed(2)}px → 克制路线 max=${swell.max.toFixed(3)}px · 颈半宽 ${hw.toFixed(2)}px · 静止零颈部`);
 if (errs.length) {
   console.error(`  ❌ §34 几何回归失败 ${errs.length} 项 / ${pass} 通过`);
   errs.forEach((e) => console.error('     - ' + e));

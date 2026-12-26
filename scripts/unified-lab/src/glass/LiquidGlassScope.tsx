@@ -12,6 +12,9 @@ import {
   setGlassPerfPolicy,
   type GlassPerfPolicy,
 } from './liquidGlassKernel';
+import { resolveEngine, engineCapabilitiesContract } from './engineCapabilities';
+import { attachNativeBackdrop } from './nativeBackdrop';
+import { publishFieldProfiler } from './fieldProfiler';
 
 interface GlassScopeValue {
   policy: GlassPerfPolicy;
@@ -60,10 +63,20 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
   style,
 }) => {
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  // §35 158 兼容：能力探测只降档不升档，原生增强失败静默回落
+  const engine = useMemo(() => resolveEngine(), []);
+  const nativeRef = useRef<ReturnType<typeof attachNativeBackdrop> | null>(null);
 
   useEffect(() => {
     if (policy) setGlassPerfPolicy(policy);
   }, [policy]);
+
+  useEffect(() => {
+    publishFieldProfiler();
+    const handle = attachNativeBackdrop(backdropRef.current);
+    nativeRef.current = handle;
+    return () => { handle.destroy(); nativeRef.current = null; };
+  }, []);
 
   const value = useMemo<GlassScopeValue>(
     () => ({
@@ -84,6 +97,10 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
         ref={backdropRef}
         data-md3e-glass-scope="true"
         data-md3e-glass-material={material}
+        data-md3e-glass-engine={engine.engine}
+        data-md3e-glass-engine-reason={engine.reason}
+        data-md3e-glass-engine-native={nativeRef.current?.active ? '1' : '0'}
+        data-md3e-glass-engine-order={engineCapabilitiesContract().order.join(',')}
         className={`relative isolate ${className}`}
         style={style}
       >

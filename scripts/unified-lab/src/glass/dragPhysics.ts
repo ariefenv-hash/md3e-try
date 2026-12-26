@@ -63,15 +63,8 @@ export function rubberClamp2(
   };
 }
 
-/** 二维限幅（旧口径，全程阻尼）：两轴各走一次橡皮筋，斜向拖拽同样有渐近上限 */
-export function rubberBand2(
-  dx: number,
-  dy: number,
-  limit: number,
-  tension = DRAG_TENSION,
-): { dx: number; dy: number } {
-  return { dx: rubberBand(dx, limit, tension), dy: rubberBand(dy, limit, tension) };
-}
+/* §35 已清除：`rubberBand2`（旧口径，把越界阻尼误套在全部位移上，
+   拖 34px 只走 12px，手感发死）。二维拖拽一律走 `rubberClamp2`。 */
 
 export function dragPhysicsContract() {
   return {

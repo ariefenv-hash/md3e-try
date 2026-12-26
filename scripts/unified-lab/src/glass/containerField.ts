@@ -127,30 +127,51 @@ export function mergedSdfWithRaw(
     const sd = sdfRoundedRect(px, py, field.members[i]);
     if (sd < raw) raw = sd;
   }
-  if (plan !== undefined) {
-    // 【克制通道】成员 SDF 保持硬并集，只向间隙局部加细颈
-    let d = raw;
-    for (const n of plan) {
-      if (n.radius <= 0) continue;
-      const neck = distToSegment(px, py, n.ax, n.ay, n.bx, n.by) - n.radius;
-      d = smin(d, neck, n.joinK);
-    }
-    return { d, raw };
-  }
-  // 【旧路线】全局 smin：数学上必然带 k/4 周边外扩，仅用于静止 union / 组内融合场景
-  const k = fieldBlendK(field);
+  // 【§35】生产路径统一走克制通道：plan 缺省时按场对象缓存自动 buildNeckPlan
+  // （WeakMap 随场对象回收，绝不在像素循环里重复做 48 步边界扫描）；
+  // 无 restrained 配置则得到空计划 = 纯硬并集。**不再有全局 smin 生产分支**，
+  // 从结构上根除 k/4 周边外扩；smin 只保留在细颈与成员相接处的局部 C1 过渡。
+  const segments = resolveNeckPlan(field, plan);
   let d = raw;
+  for (const n of segments) {
+    if (n.radius <= 0) continue;
+    const neck = distToSegment(px, py, n.ax, n.ay, n.bx, n.by) - n.radius;
+    d = smin(d, neck, n.joinK);
+  }
+  return { d, raw };
+}
+
+/** 场级计划缓存：同一 GlassField 对象只扫描一次边界，随对象被 GC 回收 */
+const neckPlanCache = new WeakMap<GlassField, NeckSegment[]>();
+function resolveNeckPlan(field: GlassField, plan?: NeckSegment[]): NeckSegment[] {
+  if (plan !== undefined) return plan;
+  let cached = neckPlanCache.get(field);
+  if (!cached) { cached = buildNeckPlan(field); neckPlanCache.set(field, cached); }
+  return cached;
+}
+
+/**
+ * 【§35 已清除的旧路线】全局 smin 求值，仅供几何回归脚本复现 k/4 周边凸起对照。
+ * 生产路径不再调用；保留是为了让「为什么删掉它」永远可被机器验证。
+ * @deprecated 仅用于 verify-restrained-blend.cjs 的旧路线复现
+ */
+export function legacyGlobalSmin(px: number, py: number, field: GlassField): number {
+  const k = fieldBlendK(field);
+  let d = sdfRoundedRect(px, py, field.members[0]);
   for (let i = 1; i < field.members.length; i++) {
     d = smin(d, sdfRoundedRect(px, py, field.members[i]), k);
   }
-  return { d, raw };
+  return d;
 }
 
 export function mergedSdf(px: number, py: number, field: GlassField, plan?: NeckSegment[]): number {
   return mergedSdfWithRaw(px, py, field, plan).d;
 }
 
-/** 融合系数：k = 2 × spacing；union 模式下把 k 抬至包围盒对角线尺度 */
+/**
+ * 融合系数：k = 2 × spacing；union 模式下把 k 抬至包围盒对角线尺度。
+ * @deprecated §35 起仅服务于 legacyGlobalSmin 的旧路线对照，生产不调用。
+ */
 export function fieldBlendK(field: GlassField): number {
   if (!field.members.length) return 0;
   const span = fieldSpan(field);

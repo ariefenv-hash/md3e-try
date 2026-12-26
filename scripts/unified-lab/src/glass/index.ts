@@ -14,3 +14,9 @@ export * from './LiquidGlassScope';
 export * from './GlassSurface';
 export * from './glassControlStyles';
 export * from './wrapped';
+/* §35：158 兼容 / 高斯融合场 / 菜单液滴脉冲 / 帧观测（纯计算，零运行时依赖） */
+export * from './engineCapabilities';
+export * from './nativeBackdrop';
+export * from './gaussianField';
+export * from './unionPulse';
+export * from './fieldProfiler';

@@ -226,6 +226,12 @@ function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: Ba
     g.profile ?? 'squircle',
     g.corner ?? 'squircle',
     g.finish ?? 'classic',
+    // §35：外观/材质因子全部纳入缓存键（参考仓 fieldKey 口径），
+    // 避免换口味、明暗、雾霜或色散后复用旧位图；LRU 64 上限不变。
+    g.appearanceKey ?? '',
+    g.dispersion ?? 0,
+    g.refractionScale ?? 1,
+    g.frostScale ?? 1,
     fieldFingerprint(g.field),
   ].join('|');
 }
@@ -283,13 +289,13 @@ export function bakeDisplacementMap(
     ? {
         spacing: activeField.spacing * dispScale,
         union: activeField.union,
-        restrained: activeField.restrained
-          ? {
-              window: activeField.restrained.window * dispScale,
-              radius: activeField.restrained.radius * dispScale,
-              joinK: activeField.restrained.joinK * dispScale,
-            }
-          : undefined,
+        // §35：所有容器场统一给克制颈部预算（缺省用 GlassFieldScope 默认值），
+        // 旧路线「plan=undefined → 全局 smin」在生产链中彻底消失。
+        restrained: {
+          window: (activeField.restrained?.window ?? 12) * dispScale,
+          radius: (activeField.restrained?.radius ?? 2.5) * dispScale,
+          joinK: (activeField.restrained?.joinK ?? 0) * dispScale,
+        },
         members: activeField.members.map((m) => ({
           x: m.x * dispScale,
           y: m.y * dispScale,
@@ -300,9 +306,9 @@ export function bakeDisplacementMap(
       }
     : undefined;
 
-  // §34 颈部几何预算：每帧/每次烘焙只算一次，像素循环复用（零逐像素重算）
-  // 仅克制通道传 plan；其余场景 plan=undefined 保持原全局 smin 路线不变
-  const neckPlan = scaledField?.restrained ? buildNeckPlan(scaledField) : undefined;
+  // §34/§35 颈部几何预算：每次烘焙只算一次，像素循环复用（零逐像素重算）。
+  // §35：恒生成 plan，不再存在「undefined → 全局 smin」的旧路线。
+  const neckPlan = scaledField ? buildNeckPlan(scaledField) : undefined;
 
   const dispCanvas = document.createElement('canvas');
   dispCanvas.width = dw;
