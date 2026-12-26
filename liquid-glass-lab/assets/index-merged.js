@@ -18945,6 +18945,18 @@ void main() {
     );
     activateRef.current = activate;
     deactivateRef.current = deactivate;
+    const isInteracting = (el2) => {
+      if (!el2 || !el2.isConnected) return false;
+      try {
+        return el2.matches(":hover") || el2.contains(document.activeElement) || el2.matches(":focus-visible");
+      } catch {
+        return false;
+      }
+    };
+    const deactivateIfIdle = (0, import_react2.useCallback)((el2) => {
+      if (isInteracting(el2)) return;
+      deactivate(el2);
+    }, [deactivate]);
     const press = (0, import_react2.useCallback)(
       (el2) => {
         if (!el2 || mode === "matte" || prefersReducedTransparency()) return;
@@ -19024,6 +19036,10 @@ void main() {
           const hovered = activeEls.current.get(key);
           if (hovered && hovered.el === el2) {
             setLens(el2, hovered.filterId);
+          } else if (isInteracting(el2)) {
+            activateRef.current(el2);
+            const rec = activeEls.current.get(key);
+            if (rec) setLens(el2, rec.filterId);
           } else {
             clearLens(el2);
           }
@@ -19208,7 +19224,7 @@ void main() {
           const el2 = drag.el;
           lastDownEl.current = null;
           releasePress(el2);
-          deactivate(el2);
+          deactivateIfIdle(el2);
           releaseTaffy(el2);
           return;
         }
@@ -19228,7 +19244,7 @@ void main() {
         window.removeEventListener("pointerup", onEnd);
         window.removeEventListener("pointercancel", onEnd);
       };
-    }, [moveTaffy, releasePress, deactivate, releaseTaffy]);
+    }, [moveTaffy, releasePress, deactivateIfIdle, releaseTaffy]);
     (0, import_react2.useEffect)(() => {
       if (mode !== "matte") return;
       for (const [token, rec] of activeEls.current.entries()) {
@@ -19374,18 +19390,18 @@ void main() {
           const el2 = findControl(e.target) ?? lastDownEl.current;
           lastDownEl.current = null;
           releasePress(el2);
-          deactivate(el2);
+          deactivateIfIdle(el2);
           releaseTaffy(el2);
         },
         onPointerCancelCapture: (e) => {
           const el2 = findControl(e.target) ?? lastDownEl.current;
           lastDownEl.current = null;
           releasePress(el2);
-          deactivate(el2);
+          deactivateIfIdle(el2);
           releaseTaffy(el2);
         },
         onFocusCapture: (e) => activate(findControl(e.target)),
-        onBlurCapture: (e) => deactivate(findControl(e.target)),
+        onBlurCapture: (e) => deactivateIfIdle(findControl(e.target)),
         children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { position: "relative", zIndex: 1 }, children })
       }
     ) });
