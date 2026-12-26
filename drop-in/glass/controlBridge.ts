@@ -27,6 +27,7 @@ import {
   type GlassMaterial,
 } from './dessertTheme';
 import type { GlassComponentSpec } from './liquidGlassKernel';
+import { SEMANTIC_CONTRAST_FLOOR } from './semanticPill';
 
 /** 与统一实验室侧共用的唯一契约（由 verify-fusion 断言一致） */
 export const CONTROL_GLASS_ATTR = '--md3e-control-glass';
@@ -92,5 +93,10 @@ export function controlGlassContract() {
     restVar: CONTROL_GLASS_REST_VAR,
     dropScale: CONTROL_TRANSIENT_DROP_SCALE,
     dropRefraction: CONTROL_TRANSIENT_DROP_REFRACTION,
+    // §29 增强：旧版语义底色的折射叠层 + 指示条对比度护栏 + 手势兜底契约
+    semanticPill: 'refractiveSemanticStyle → 旧版语义底色 + 唯一共享折射链（零 syrup 覆盖）',
+    contrastFloor: SEMANTIC_CONTRAST_FLOOR,
+    restChain: controlGlassVars().backdropFilter,
+    gestureFallback: 'lastDownEl / pressed sweep / spring retry',
   };
 }

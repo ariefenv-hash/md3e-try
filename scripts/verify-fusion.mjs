@@ -371,8 +371,10 @@ const ulApp = read(UL + 'src/App.tsx');
 ok(!/type="range"|<select\b/.test(tastingBar) && /AospExpressiveSliderGlass/.test(tastingBar) &&
    /resolveDessertAppearance/.test(tastingBar) && /appearance: 'none'/.test(tastingBar),
   '试吃台调试条零原生 range / 下拉，滑块与按钮全由组件填充样式渲染');
+// §29 等价更新：activeTrack / tooltip 改用 semanticPill（旧版语义底色），
+// 三处仍全部走 glassControlStyles 组件样式，未退回浏览器默认或裸色。
 ok(/glass\.lensThumb/.test(ulSlider) && /glass\.frostedTrack/.test(ulSlider) &&
-   /glass\.surfaceTint/.test(ulSlider),
+   /glass\.semanticPill/.test(ulSlider),
   '主站滑块 thumb / track / tooltip 三处全走 glassControlStyles 组件样式');
 ok(!/type="range"|<select\b/.test(ulApp), '主站 App 零浏览器默认滑块与下拉');
 ok(/data-tasting-slider=[{]k[}]/.test(tastingBar) && /gridTemplateColumns/.test(tastingBar),
@@ -419,11 +421,11 @@ const ulPill = read(UL + 'src/components/FluidSegmentedLensPill.tsx');
 ok(/splitGlassVars/.test(ulSlider) && /sliderBridge/.test(ulSlider),
   '§27 滑块两半边收敛到宿主单一共享折射场（nine-slice not rebaking）');
 ok(/\.\.\.activeSolid/.test(ulSlider) && /\.\.\.inactiveSolid/.test(ulSlider) &&
-  // surfaceTint 两处：activeTrackStyle 定义 + 气泡（tooltip），渲染段只剩剥离后的 solid
-  (clean(ulSlider).match(/glass\.surfaceTint\(/g) || []).length === 2 &&
+  // §29：semanticPill 两处（activeTrackStyle 定义 + tooltip），渲染段只剩剥离后的 solid
+  (clean(ulSlider).match(/glass\.semanticPill\(/g) || []).length === 2 &&
   (clean(ulSlider).match(/glass\.frostedTrack\(/g) || []).length === 1 &&
   /style=\{\{ height: `\$\{wrapperHeight\}px`, \.\.\.sliderBridge \}\}/.test(ulSlider),
-  '§27 轨道半边只留纯色糖浆底，不重复叠 backdrop（消灭左右覆盖）');
+  '§27/§29 轨道半边只留旧版语义纯色底，不重复叠 backdrop（消灭左右覆盖）');
 ok(/position: 'absolute'/.test(ulPill) && /top: 4/.test(ulPill) && /bottom: 4/.test(ulPill),
   '§27 胶囊活跃透镜内联锁定定位（修复 2px 塌缩白线）');
 ok(/§27 审核修正/.test(ulPill) && /不是.*smin 液滴融合/.test(ulPill),
@@ -457,6 +459,29 @@ ok(/pressRef\.current\(el\), 90/.test(bridge) && /pressRef\.current = press/.tes
 ok(/waitForFunction/.test(read('scripts/verify-view-menu.cjs')) &&
   /all-components|impl-audit/.test(suite),
   '§28 全组件实测 / 实现方式审核 / 确定性等待均纳入总编排');
+
+// ⑭ §29：旧版语义底色回归 + 指示条对比度护栏 + drop-in 能力增强
+const dpPill = read('drop-in/glass/semanticPill.ts');
+ok(dpPill === read(UL + 'src/glass/semanticPill.ts'), '§29 语义底色折射叠层两侧逐字节同构（契约唯一）');
+ok(/SEMANTIC_CONTRAST_FLOOR = 4\.5/.test(dpPill) && /refractiveSemanticStyle/.test(dpPill) &&
+  /resolveSemanticForeground/.test(dpPill) && /contrastRatioHex/.test(dpPill),
+  '§29 drop-in 新增能力：语义底色折射叠层 + WCAG 对比度择高（只读 A 层工具）');
+const pillImpl = clean(dpPill).slice(0, clean(dpPill).indexOf('export function semanticPillContract'));
+ok(!/linear-gradient\(|radial-gradient\(|conic-gradient\(/.test(pillImpl) &&
+  !/syrup/.test(pillImpl) && !/#[0-9a-fA-F]{6}/.test(pillImpl),
+  '§29 语义叠层零渐变 / 零 syrup 覆盖 / 零硬编码色');
+ok(/semanticPill: 'refractiveSemanticStyle/.test(dpBridge) && /contrastFloor: SEMANTIC_CONTRAST_FLOOR/.test(dpBridge) &&
+  /restChain: controlGlassVars\(\)/.test(dpBridge) && /gestureFallback/.test(dpBridge),
+  '§29 drop-in 契约快照增强：语义叠层 / 对比度下限 / restChain / 手势兜底');
+ok(dpIdx.includes("export * from './semanticPill'"), '§29 drop-in 玻璃层聚合导出语义叠层能力');
+ok(/verify-semantic-pill\.cjs/.test(suite), '§29 真 Chrome 语义底色/指示条回归纳入总编排');
+const semanticSlider = read(UL + 'src/components/AospExpressiveSlider.tsx');
+ok(/glass\.semanticPill\(activePrimary\)/.test(semanticSlider),
+  '§29 滑块左侧配色回到旧版 primary（零 syrup 覆盖）');
+ok(/resolveSemanticForeground/.test(semanticSlider) && /glass\.semanticPill\(tooltipBase\)/.test(semanticSlider),
+  '§29 指示条前景按对比度择高、底板不吃 syrup');
+ok(/semanticPill: \(hex: string\) => React.CSSProperties/.test(read(UL + 'src/glass/glassControlStyles.ts')),
+  '§29 玻璃控件样式层导出语义叠层入口');
 ok(/let scope: HTMLElement \| null = el;/.test(bridge) && /i < 3 && scope/.test(bridge),
   '§27 transientTargets 从命中点向下逐级查拇指（宿主收敛后不再漏掉 clear drop）');
 

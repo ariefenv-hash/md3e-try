@@ -18,3 +18,5 @@ export * from './GlassFieldScope';
 export * from './motionWarp';
 // P1（融合总规划）：本体接通唯一折射场的桥接契约（两侧同构，由 verify-fusion 断言）
 export * from './controlBridge';
+// §29：旧版语义底色折射叠层 + 指示条对比度护栏（两侧同构）
+export * from './semanticPill';

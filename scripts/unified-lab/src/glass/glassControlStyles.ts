@@ -18,6 +18,7 @@ import {
 } from './controlBridge';
 import type { DessertAppearance, DessertOptions, GlassMaterial } from './dessertTheme';
 import { useLiquidGlassScope } from './LiquidGlassScope';
+import { refractiveSemanticStyle } from './semanticPill';
 
 export interface GlassControlContext {
   material: GlassMaterial;
@@ -32,6 +33,8 @@ export interface GlassControlContext {
     opts?: { pressed?: boolean; isChecked?: boolean },
   ) => React.CSSProperties;
   frostedTrack: (hex: string, alpha?: number) => React.CSSProperties;
+  /** §29 旧版语义底色 + 唯一共享折射链：不吃 syrup 覆盖，色相/明度与 AOSP 原版一致 */
+  semanticPill: (hex: string) => React.CSSProperties;
 }
 
 type StyleWithVars = React.CSSProperties & Record<string, string | number | undefined>;
@@ -96,6 +99,10 @@ export function resolveGlassControlStyle(
    * 全由 press 门控）、`Switch.tsx`/`RangeSlider.tsx` restFrost=1；
    * PlugFox/g1455 `glass_controls.dart`（_lift 0→1、presence 0 at rest）；见 §20。
    */
+  /** §29：与 refractiveSemanticStyle 同源，供组件本体直接调用（零 syrup、零渐变） */
+  const semanticPill = (hex: string): React.CSSProperties =>
+    refractiveSemanticStyle(hex) as StyleWithVars;
+
   const lensThumb = (
     baseHex: string,
     opts?: { pressed?: boolean; isChecked?: boolean },
@@ -126,6 +133,7 @@ export function resolveGlassControlStyle(
     surfaceTint,
     lensThumb,
     frostedTrack,
+    semanticPill,
   };
 }
 

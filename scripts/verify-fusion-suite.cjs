@@ -55,11 +55,13 @@ const steps = [
     cmd: 'node scripts/verify-implementation-audit.mjs' },
   { id: 'all-components', name: '§28 全组件浏览器实测（8 视图 / 逐单元交互）',
     cmd: 'node scripts/verify-all-components.cjs' },
+  { id: 'semantic-pill', name: '§29 旧版语义底色 / 指示条对比度护栏回归',
+    cmd: 'node scripts/verify-semantic-pill.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项
 // 必须原样写进报告，绝不静默吞掉。静态闸门/类型检查不重试。
-const FLAKY = new Set(['p1p2', 'step2', 'step3', 'step4', 'scenarios', 'field-fusion', 'fusion-perf', 'ux-scenes', 'view-menu']);
+const FLAKY = new Set(['p1p2', 'step2', 'step3', 'step4', 'scenarios', 'field-fusion', 'fusion-perf', 'ux-scenes', 'view-menu', 'semantic-pill']);
 const results = [];
 for (const st of steps) {
   const t0 = Date.now();

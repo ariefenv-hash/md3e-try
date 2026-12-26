@@ -25,6 +25,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { hexWithAlpha, M3ThemeTokens } from '../aosp/dynamicColor';
+import { resolveSemanticForeground } from '../glass/semanticPill';
 import type {
   AospRippleEngineMode,
   RippleColorRGBA,
@@ -293,7 +294,15 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
   const activeOnPrimary = theme?.onPrimary ?? '#ffffff';
   const inactiveTrackBg = theme?.secondaryContainer;
   const tooltipBg = theme?.inverseSurface;
-  const tooltipFg = theme?.inverseOnSurface;
+  // 【§29 指示条可读性护栏】旧版白字 + 玻璃糖浆浅底对比度近乎 0；
+  // 前景在 inverseOnSurface / onSurface 语义色间按底板实际对比度择高，
+  // 白底自动转深字。色源仍只读 M3ThemeTokens，零硬编码糖果色。
+  const tooltipBase = tooltipBg ?? (glass.isDark ? '#f8fafc' : '#0f172a');
+  const tooltipFg = resolveSemanticForeground(
+    tooltipBase,
+    theme?.inverseOnSurface ?? '#ffffff',
+    theme?.onSurface ?? '#1b1b1f',
+  );
 
   /**
    * 【单一共享折射场 · nine-slice "not rebaking"】
@@ -313,8 +322,12 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
     }
     return { solid: solid as React.CSSProperties, bridge: bridge as React.CSSProperties };
   };
+  // 【§29 配色回到旧版】左侧 activeTrack 原来经 surfaceTint 被换成
+  // appearance.syrup（primaryContainer 派生淡色），比 AOSP 原版 primary 纯色淡得多。
+  // 改用 semanticPill：底色严格保持 activePrimary，只叠唯一共享折射链；
+  // splitGlassVars 仍把 bridge 变量收敛到 role=slider 宿主（§27 不变）。
   const activeTrackStyle: React.CSSProperties = glass.isGlass
-    ? glass.surfaceTint(activePrimary, glass.isDessert ? 0.68 : 0.56, 0.48)
+    ? glass.semanticPill(activePrimary)
     : { backgroundColor: activePrimary };
   const inactiveTrackStyle: React.CSSProperties = glass.isGlass
     ? glass.frostedTrack(inactiveTrackBg ?? (glass.isDark ? '#334155' : '#e2e8f0'), 0.28)
@@ -482,7 +495,7 @@ export const AospExpressiveSlider: React.FC<AospExpressiveSliderProps> = ({
             left: `clamp(16px, ${pct}%, calc(100% - 16px))`,
             bottom: `calc(50% + ${effectiveHandleHeight * 0.5 + 8}px)`,
             ...(glass.isGlass
-              ? glass.surfaceTint(tooltipBg ?? (glass.isDark ? '#f8fafc' : '#0f172a'), 0.72, 0.42)
+              ? glass.semanticPill(tooltipBase)
               : { backgroundColor: tooltipBg }),
             color: tooltipFg,
             transition: isPressed

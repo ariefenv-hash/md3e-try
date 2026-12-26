@@ -2044,3 +2044,71 @@ iOS Safari / Firefox 真内核、折叠屏、多指并发、真机 DPR>2 手感�
 §26.5 的 nine-slice tile / atlas / SDF 紧支撑稀疏化骨架未启动，
 本轮只落「not rebaking + 宿主收敛」这一刀；原包 11 处装饰渐变按顶替基线保留，
 玻璃层零渐变；线上域名在本环境直连 403，等价性以逐 blob sha + Pages 状态为准。
+
+---
+
+## 29. 旧版语义底色回归 / 指示条可读性护栏 / drop-in 能力增强
+
+用户三点：① 滑块左侧配色方式应按旧版来，新版太淡；② 按下后上方的小指示条
+文字是白的，若底板是白底，可读性几乎为 0；③ 增强 drop-in 的能力。
+
+### 29.1 根因（真 Chrome 枚举，非目测）
+
+两点同源：`glassControlStyles.surfaceTint` 在 dessert 模式下用
+`appearance.syrup`（`primaryContainer` 派生的淡色半透明）**覆盖**传入的底色。
+- 左侧 `activeTrack` 传的是 `theme.primary`（旧版 `#5A5892` 深紫），
+  实际渲染成淡紫糖浆 → 比 AOSP 原版淡得多；
+- 浮动数值指示条传的是 `theme.inverseSurface`（深色），实际被换成同一份淡糖浆底，
+  而 `color` 仍取 `theme.inverseOnSurface`（浅色模式近白）→ 白字浅底，
+  WCAG 对比度近乎 0。
+
+旧版真源核对：`drop-in/components/AospExpressiveSlider.tsx` 的 activeTrack
+就是 `backgroundColor: activePrimary`，tooltip 是 `inverseSurface` +
+`inverseOnSurface`。即「配色方式按旧版来」= 语义色底不被 syrup 替换。
+
+### 29.2 修复：语义底色折射叠层（两侧同构新增模块）
+
+新增 `semanticPill.ts`（`drop-in/glass/` 与 `scripts/unified-lab/src/glass/`
+**逐字节同构**），导出：
+- `refractiveSemanticStyle(hex)`：旧版语义纯色底 + 唯一桥契约的
+  `var(--resting, var(--active, none))` 共享折射链，零 syrup 覆盖；
+- `resolveSemanticForeground(bg, light, dark)`：用 A 层
+  `dynamicColor.contrastRatioHex` 在 `inverseOnSurface`/`onSurface` 语义色间择高，
+  白底自动转深字；
+- `semanticPillContract()` 快照，含 `SEMANTIC_CONTRAST_FLOOR = 4.5`。
+
+`glassControlStyles` 增加 `semanticPill` 入口；滑块 `activeTrack` 与 tooltip
+都改用它，`splitGlassVars` 仍把 bridge 变量收敛到 `role=slider` 宿主（§27 不变），
+半边只留 `backgroundColor`，`trackBf === 'none'`，不重复叠 backdrop。
+**零渐变、零硬编码糖果色 HEX、零伪高光、零新增渲染管线**。
+
+### 29.3 drop-in 能力增强
+
+- `drop-in/glass/index.ts` 聚合 `semanticPill`；自检 55→**56 文件**、216→**217 import**、
+  40 聚合导出、0 悬空/别名/孤岛；
+- `controlGlassContract()` 快照补 4 项：`semanticPill` 口径、`contrastFloor`、
+  `restChain`（由 `controlGlassVars()` 生成，可静态比对）、`gestureFallback`
+  （§27/§28 的 lastDownEl / pressed sweep / spring retry 兜底契约）；
+- 闸门新增 9 条 §29 断言：两侧逐字节同构、能力齐全、零 syrup/渐变、
+  契约快照增强、聚合导出、滑块与样式层接线、运行时回归纳入总编排；
+- 三处旧判据等价更新（surfaceTint → semanticPill、糖浆底 → 旧版语义纯色底、
+  能力判据排除 contract 口径字符串），都在此登记，不静默放宽。
+
+### 29.4 实测数字
+
+`verify-semantic-pill.cjs`（真 Chrome）覆盖 5 组矩阵
+（stage 明暗 / expressive / interactive 暗 / typography），**37 项全绿**：
+- 左侧底色 `#5a5892` **5/5 严格等于** `--md-sys-color-primary`；
+- 宿主仍 `blur(2px) saturate(1.28) url(#…)` 真实折射，半边 `backdrop-filter: none`；
+- 按压指示条底板 `rgb(49,48,54)`、文字 `rgb(243,239,247)`，
+  **对比度 11.52（5/5，最低 11.52 ≥ 4.5）**，且指示条自身挂
+  `blur(2px) saturate(1.28) url(#…)`，玻璃折射不丢；
+- JS 错误 0。连跑 2 轮稳定。
+
+### 29.5 留口
+
+指示条前景候选仍是 M3 语义色（不引入自定义对比色）；极端自定义种子色下
+M3 令牌自身的 AA 保证由 `dynamicColor` 承担，未另做逐口味重标定。
+真机 GPU 帧率、iOS Safari / Firefox 真内核、折叠屏、多指并发仍待人工核；
+§26.5 的 atlas / nine-slice 骨架未启动；原包 11 处装饰渐变按顶替基线保留，
+玻璃层零渐变；线上域名在本环境直连 403，等价性以逐 blob sha + Pages 状态为准。
