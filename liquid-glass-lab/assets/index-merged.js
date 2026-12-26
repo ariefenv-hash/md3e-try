@@ -17144,11 +17144,15 @@ void main() {
   };
   var DESSERT_DEMO_VARIANT = "expressive";
   var TIER_RECIPES = {
+    // 四种派生色全应用：每档一种，互不重复； syrup 系数维持原档位克制程度（L1 轻 / L2 主角）
     ambient: { source: "surfaceContainerHigh", syrup: 0.14 },
-    panel: { source: "surfaceContainerHigh", syrup: 0.22 },
-    card: { source: "primaryContainer", syrup: 0.26 },
+    panel: { source: "secondaryContainer", syrup: 0.22 },
+    card: { source: "tertiaryContainer", syrup: 0.26 },
     control: { source: "primaryContainer", syrup: 0.24 }
   };
+  var DESSERT_TIER_SOURCES = Object.freeze(
+    Object.keys(TIER_RECIPES).map((t) => TIER_RECIPES[t].source)
+  );
   function rgbOf(hex) {
     const a = argbFromHex(hex);
     return [redFromArgb(a), greenFromArgb(a), blueFromArgb(a)];
@@ -17181,6 +17185,7 @@ void main() {
       tier,
       theme.variant,
       dark ? "d" : "l",
+      recipe.source,
       theme[recipe.source],
       syrupAlpha.toFixed(3),
       opt.sweetness.toFixed(2),
@@ -19625,6 +19630,9 @@ void main() {
       };
     };
     const semanticPill = (hex) => refractiveSemanticStyle(hex);
+    const translucentPill = (hex, alpha = 0.42) => ({
+      ...refractiveSemanticStyle(hexWithAlpha(hex, alpha))
+    });
     const lensThumb = (baseHex, opts) => {
       const pressed = Boolean(opts?.pressed);
       if (!isGlass) return { backgroundColor: baseHex, boxShadow: "none" };
@@ -19647,7 +19655,8 @@ void main() {
       surfaceTint,
       lensThumb,
       frostedTrack,
-      semanticPill
+      semanticPill,
+      translucentPill
     };
   }
   function useGlassControlStyle(themeOverride) {
@@ -19660,6 +19669,35 @@ void main() {
       scope.dessert,
       bridge?.appearance
     );
+  }
+
+  // src/glass/motionTransitions.ts
+  var MOTION_SHORT_MS = 180;
+  var MOTION_MEDIUM_MS = 260;
+  var MOTION_FIELD_MS = 360;
+  var MOTION_EASE = "cubic-bezier(0.2, 0, 0, 1)";
+  function motionTransition(props, ms = MOTION_SHORT_MS, ease = MOTION_EASE) {
+    return props.map((p) => `${p} ${ms}ms ${ease}`).join(", ");
+  }
+  var CONTROL_THUMB_ENLARGE_ATTR = "data-md3e-thumb-enlarge";
+  var CONTROL_THUMB_ENLARGE_SCALE = 1.55;
+  var THUMB_EVENT = "md3e-thumb-enlarge-change";
+  function getThumbEnlargeEnabled() {
+    return typeof document !== "undefined" && document.documentElement.getAttribute(CONTROL_THUMB_ENLARGE_ATTR) === "1";
+  }
+  function setThumbEnlargeEnabled(on) {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    const next = on ? "1" : "0";
+    if (root.getAttribute(CONTROL_THUMB_ENLARGE_ATTR) === next) return;
+    root.setAttribute(CONTROL_THUMB_ENLARGE_ATTR, next);
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(THUMB_EVENT));
+  }
+  function subscribeThumbEnlarge(cb) {
+    if (typeof window === "undefined") return () => {
+    };
+    window.addEventListener(THUMB_EVENT, cb);
+    return () => window.removeEventListener(THUMB_EVENT, cb);
   }
 
   // src/icons/materialSymbols.ts
@@ -20267,7 +20305,12 @@ void main() {
         onChange(Number(next.toFixed(4)));
       }
     };
-    const handleWidth = isPressed ? THUMB_WIDTH_PRESSED : THUMB_WIDTH_REST;
+    const thumbEnlarge = (0, import_react5.useSyncExternalStore)(subscribeThumbEnlarge, getThumbEnlargeEnabled, () => false);
+    const handleWidth = isPressed ? thumbEnlarge ? THUMB_WIDTH_REST : THUMB_WIDTH_PRESSED : THUMB_WIDTH_REST;
+    const handleTransition = motionTransition(
+      ["width", "scale", "background-color", "backdrop-filter"],
+      MOTION_SHORT_MS
+    );
     const halfGap = handleWidth * 0.5 + THUMB_TRACK_GAP;
     const pct = ratio * 100;
     const activePrimary = theme?.primary ?? accentHex;
@@ -20453,7 +20496,8 @@ void main() {
                   ...glass.isGlass ? glass.lensThumb(activePrimary, { pressed: isPressed, isChecked: true }) : { backgroundColor: activePrimary },
                   // 独立 translate（Tailwind -translate-x/y-1/2）与独立 scale 同绕中心，
                   // 放大居中正确；变量由 controlBridge 的 clear-drop 路径写入。
-                  scale: "var(--md3e-transient-drop-scale, 1)",
+                  scale: thumbEnlarge && isPressed ? String(CONTROL_THUMB_ENLARGE_SCALE) : "var(--md3e-transient-drop-scale, 1)",
+                  transition: handleTransition,
                   boxShadow: isFocused ? `0 0 0 3px ${hexWithAlpha(activePrimary, 0.35)}` : glass.isGlass ? `0 2px 6px rgba(0,0,0,0.22)` : void 0
                 },
                 className: "pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 rounded-full"
@@ -30969,12 +31013,28 @@ void main() {
           { id: "act-3", x: 220, y: 18, w: 64, h: 40, label: "\u5F52\u6863" }
         ];
       }
+    },
+    {
+      id: "drag-merge",
+      title: "\u5DE5\u5177\u680F\u5206\u7EC4 \xB7 \u6309\u4F4F\u62D6\u62FD\u624D\u5438\u9644\uFF08\xA731 \u65B0\u7B56\u7565\uFF09",
+      source: "Apple GlassEffectContainer.spacing \u53CD\u5E94\u8303\u56F4 + \u7528\u6237\u6240\u8FF0\u300C\u4E24\u4E2A\u5C0F\u5706\u5757\uFF0C\u6309\u4F4F\u5176\u4E00\u79FB\u52A8\u624D\u878D\u5408\u300D",
+      note: "\u9ED8\u8BA4\u4E24\u5757\u5F7C\u6B64\u5206\u79BB\u3001\u9759\u6B62\u4E0D\u878D\u5408\uFF1B\u6309\u4F4F\u4EFB\u4E00\u5C0F\u5706\u5757\u62D6\u52A8\uFF0C\u8FDB\u5165 spacing \u53CD\u5E94\u8303\u56F4\u65F6\u957F\u51FA\u9888\u90E8\uFF0C\u677E\u624B\u53EF\u7EE7\u7EED\u628A\u73A9\u3002\u79FB\u52A8\u7AEF touch-action:none\uFF0C\u4E0D\u4F1A\u88AB\u9875\u9762\u6EDA\u52A8\u62A2\u624B\u52BF\u3002",
+      spacing: 30,
+      drag: true,
+      collapsedLabel: "\u4E24\u5757\u5206\u79BB \xB7 \u65E0\u5438\u9644",
+      expandedLabel: "\u62D6\u8FD1 \u2192 \u9888\u90E8\u878D\u5408",
+      membersFor: (_expanded, _selected, drag) => [
+        { id: "orb-a", x: 24, y: 20, w: 44, h: 44, label: "\u25CF" },
+        { id: "orb-b", x: 196 + (drag?.dx ?? 0), y: 20 + (drag?.dy ?? 0), w: 44, h: 44, label: "\u25CF" }
+      ]
     }
   ];
   var FusionScene = ({ theme, material, blurPx, scene }) => {
     const [expanded, setExpanded] = (0, import_react24.useState)(false);
     const [selected, setSelected] = (0, import_react24.useState)(0);
-    const members = scene.membersFor(expanded, selected);
+    const [drag, setDrag] = (0, import_react24.useState)();
+    const onDrag = (0, import_react24.useCallback)((dx, dy) => setDrag({ dx, dy }), []);
+    const members = scene.membersFor(expanded, selected, drag);
     const memberKey = members.map((m) => `${m.id}:${m.x},${m.y},${m.w},${m.h}`).join("|");
     return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "space-y-2", children: [
       /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1", children: [
@@ -31012,7 +31072,9 @@ void main() {
                 {
                   theme,
                   members,
-                  onSelect: scene.id === "button-group" ? setSelected : void 0
+                  onSelect: scene.id === "button-group" ? setSelected : void 0,
+                  onDrag: scene.drag ? onDrag : void 0,
+                  dragging: Boolean(scene.drag)
                 }
               )
             }
@@ -31037,7 +31099,7 @@ void main() {
       ] })
     ] });
   };
-  var SceneMembers = ({ theme, members, onSelect }) => {
+  var SceneMembers = ({ theme, members, onSelect, onDrag, dragging }) => {
     const actions = useGlassFieldActions();
     const prefix = (0, import_react24.useId)();
     const refs = (0, import_react24.useRef)({});
@@ -31057,7 +31119,7 @@ void main() {
       firstKey.current = key;
       let raf = 0;
       const start = performance.now();
-      const DURATION = 360;
+      const DURATION = MOTION_FIELD_MS;
       const tick = () => {
         actions.syncMembers(true);
         if (performance.now() - start < DURATION) raf = requestAnimationFrame(tick);
@@ -31066,6 +31128,13 @@ void main() {
       raf = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(raf);
     }, [actions, key]);
+    const dragRef = (0, import_react24.useRef)(null);
+    const [liveDrag, setLiveDrag] = (0, import_react24.useState)(false);
+    const memberTransition = motionTransition(
+      liveDrag ? ["color", "opacity"] : ["left", "top", "width", "height", "color", "opacity"],
+      MOTION_FIELD_MS,
+      MOTION_EASE
+    );
     return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "relative select-none", style: { height: 76, width: 320 }, children: members.map((m, i) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
       "button",
       {
@@ -31075,6 +31144,27 @@ void main() {
         type: "button",
         "aria-label": m.label,
         onClick: onSelect ? () => onSelect(i) : void 0,
+        onPointerDown: onDrag ? (e) => {
+          dragRef.current = { id: m.id, x: e.clientX, y: e.clientY };
+          setLiveDrag(true);
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        } : void 0,
+        onPointerMove: onDrag ? (e) => {
+          const d = dragRef.current;
+          if (!d || d.id !== m.id) return;
+          onDrag(e.clientX - d.x, e.clientY - d.y);
+          actions.syncMembers(true);
+        } : void 0,
+        onPointerUp: onDrag ? () => {
+          dragRef.current = null;
+          setLiveDrag(false);
+          actions.settle();
+        } : void 0,
+        onPointerCancel: onDrag ? () => {
+          dragRef.current = null;
+          setLiveDrag(false);
+          actions.settle();
+        } : void 0,
         className: "absolute z-10 flex items-center justify-center rounded-full cursor-pointer",
         style: {
           left: m.x,
@@ -31087,8 +31177,8 @@ void main() {
           color: m.selected ? theme.primary : theme.onSurface,
           fontSize: m.w > 60 ? 13 : 17,
           fontWeight: m.selected ? 800 : 600,
-          transition: "left 340ms cubic-bezier(0.2,0,0,1), top 340ms cubic-bezier(0.2,0,0,1), color 120ms linear",
-          touchAction: "manipulation"
+          transition: memberTransition,
+          touchAction: dragging ? "none" : "manipulation"
         },
         children: m.label
       },
@@ -31106,7 +31196,7 @@ void main() {
     return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "space-y-4", children: [
       /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { children: [
         /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "\u5438\u9644\u878D\u5408\u7684\u7EC4\u4EF6\u573A\u666F\uFF08GlassEffectContainer / glassEffectUnion\uFF09" }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "text-sm leading-relaxed font-medium", style: { color: theme.onSurfaceVariant }, children: "\u6DB2\u4F53\u5438\u9644\u4E0D\u662F\u753B\u51E0\u4E2A\u6DB2\u6EF4\uFF1A\u5B98\u65B9\u628A\u5B83\u7528\u5728\u63A7\u5236\u4E0E\u5BFC\u822A\u7684\u529F\u80FD\u5C42\u2014\u2014\u6309\u94AE\u7EC4\u3001\u5206\u6BB5\u63A7\u4EF6\u3001\u5DE5\u5177\u680F\u5206\u7EC4\u3001 FAB \u83DC\u5355\u4E0E\u6ED1\u5757/\u5F00\u5173\u7684\u77AC\u6001\u65CB\u94AE\u3002\u4E0B\u9762 4 \u7C7B\u771F\u5B9E\u63A7\u4EF6\u5171\u7528\u540C\u4E00\u5F20 smin \u5408\u5E76\u573A\uFF0C\u5207\u6362\u5F62\u6001\u65F6\u770B\u5F62\u72B6\u878D\u5408\u4E0E\u5206\u79BB\u3002" })
+        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("p", { className: "text-sm leading-relaxed font-medium", style: { color: theme.onSurfaceVariant }, children: "\u6DB2\u4F53\u5438\u9644\u4E0D\u662F\u753B\u51E0\u4E2A\u6DB2\u6EF4\uFF1A\u5B98\u65B9\u628A\u5B83\u7528\u5728\u63A7\u5236\u4E0E\u5BFC\u822A\u7684\u529F\u80FD\u5C42\u2014\u2014\u6309\u94AE\u7EC4\u3001\u5206\u6BB5\u63A7\u4EF6\u3001\u5DE5\u5177\u680F\u5206\u7EC4\u3001 FAB \u83DC\u5355\u4E0E\u6ED1\u5757/\u5F00\u5173\u7684\u77AC\u6001\u65CB\u94AE\u3002\u4E0B\u9762 5 \u7C7B\u771F\u5B9E\u63A7\u4EF6\u5171\u7528\u540C\u4E00\u5F20 smin \u5408\u5E76\u573A\uFF0C\u5207\u6362\u5F62\u6001\u65F6\u770B\u5F62\u72B6\u878D\u5408\u4E0E\u5206\u79BB\uFF1B\u6700\u540E\u4E00\u7C7B\u662F \xA731 \u65B0\u589E\u7684\u300C\u6309\u4F4F\u62D6\u62FD\u624D\u5438\u9644\u300D\u7B56\u7565\uFF08\u4ED3\u5E93\u6B64\u524D\u672A\u505A\uFF09\u3002" })
       ] }),
       /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "flex flex-wrap gap-2", role: "tablist", "aria-label": "\u5438\u9644\u878D\u5408\u7EC4\u4EF6\u573A\u666F", children: SCENES.map((s, i) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
         "button",
@@ -31121,7 +31211,7 @@ void main() {
             backgroundColor: i === active ? theme.primary : "transparent",
             borderColor: theme.outlineVariant
           },
-          children: ["\u8FDE\u63A5\u6309\u94AE\u7EC4", "\u5DE5\u5177\u680F\u5206\u7EC4", "\u6D6E\u52A8\u5DE5\u5177\u680F", "FAB \u83DC\u5355"][i]
+          children: ["\u8FDE\u63A5\u6309\u94AE\u7EC4", "\u5DE5\u5177\u680F\u5206\u7EC4", "\u6D6E\u52A8\u5DE5\u5177\u680F", "FAB \u83DC\u5355", "\u62D6\u62FD\u5438\u9644"][i]
         },
         s.id
       )) }),
@@ -31759,10 +31849,11 @@ void main() {
     const rotation = useChevronRotation(checked);
     const containerColor = variant === "filled" ? theme.primary : theme.secondaryContainer;
     const contentColor = variant === "filled" ? theme.onPrimary : theme.onSecondaryContainer;
-    const surfaceGlass = glass.surfaceTint(
-      containerColor,
-      variant === "filled" ? glass.isDessert ? 0.78 : 0.68 : glass.isDessert ? 0.56 : 0.44,
-      0.5
+    const surfaceGlass = glass.isGlass ? glass.translucentPill(containerColor, variant === "filled" ? 0.42 : 0.34) : { backgroundColor: containerColor };
+    const readableContentColor = glass.isGlass ? resolveSemanticForeground(containerColor, contentColor, theme.onSurface) : contentColor;
+    const splitTransition = motionTransition(
+      ["border-radius", "background-color", "color"],
+      MOTION_SHORT_MS
     );
     const innerCorner = checked ? 24 : pressedSide !== null ? 12 : 4;
     const leadingRadius = `999px ${innerCorner}px ${innerCorner}px 999px`;
@@ -31783,7 +31874,7 @@ void main() {
               onPointerLeave: () => setPressedSide(null),
               style: {
                 ...surfaceGlass,
-                color: contentColor,
+                color: readableContentColor,
                 borderRadius: leadingRadius,
                 minHeight: "48px",
                 // m3expressive_btn_min_height 48dp
@@ -31801,7 +31892,7 @@ void main() {
                 fontSize: "14px",
                 lineHeight: "20px",
                 fontWeight: 500,
-                transition: "none"
+                transition: splitTransition
               },
               children: [
                 /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { style: { width: "20px", height: "20px", display: "inline-flex" }, children: icon }),
@@ -31821,14 +31912,14 @@ void main() {
               onPointerLeave: () => setPressedSide(null),
               style: {
                 ...surfaceGlass,
-                color: contentColor,
+                color: readableContentColor,
                 borderRadius: trailingRadius,
                 minHeight: "48px",
                 width: "48px",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",
-                transition: "none"
+                transition: splitTransition
               },
               children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
                 "span",
@@ -31957,7 +32048,9 @@ void main() {
     onDessertChange,
     backdropKind,
     onBackdropChange,
-    onResetDessert
+    onResetDessert,
+    thumbEnlarge,
+    onThumbEnlargeChange
   }) => {
     const glass = useGlassControlStyle(theme);
     const [demoSwitch, setDemoSwitch] = (0, import_react27.useState)(true);
@@ -32242,18 +32335,31 @@ void main() {
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
-                M3Button,
-                {
-                  theme,
-                  variant: "outlined",
-                  size: "s",
-                  rippleMode: config.mode,
-                  icon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
-                  onClick: onResetDessert,
-                  children: "\u91CD\u7F6E\u5149\u5B66\u53C2\u6570"
-                }
-              )
+              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+                  M3Button,
+                  {
+                    theme,
+                    variant: thumbEnlarge ? "filled" : "tonal",
+                    size: "s",
+                    rippleMode: config.mode,
+                    onClick: () => onThumbEnlargeChange(!thumbEnlarge),
+                    children: thumbEnlarge ? "\u6D4B\u8BD5\xB7\u624B\u67C4\u653E\u5927\uFF1A\u5F00" : "\u6D4B\u8BD5\xB7\u624B\u67C4\u653E\u5927\uFF1A\u5173"
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+                  M3Button,
+                  {
+                    theme,
+                    variant: "outlined",
+                    size: "s",
+                    rippleMode: config.mode,
+                    icon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
+                    onClick: onResetDessert,
+                    children: "\u91CD\u7F6E\u5149\u5B66\u53C2\u6570"
+                  }
+                )
+              ] })
             ] }),
             /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-2 pt-1", children: [
               /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
@@ -37879,6 +37985,7 @@ Animatable.animateTo(target, spring(
     const [dessert, setDessert] = (0, import_react36.useState)(DESSERT_DEFAULTS);
     const [backdropKind, setBackdropKind] = (0, import_react36.useState)("botanical");
     const [view, setView] = (0, import_react36.useState)("stage");
+    const [thumbEnlarge, setThumbEnlarge] = (0, import_react36.useState)(false);
     const isComponentView = COMPONENT_VIEWS.includes(view);
     const selectView = (v) => {
       setView(v);
@@ -37890,6 +37997,18 @@ Animatable.animateTo(target, spring(
     const handleVariantChange = (v) => {
       setConfig((prev) => ({ ...prev, themeVariant: v }));
     };
+    (0, import_react36.useEffect)(() => {
+      setThumbEnlargeEnabled(thumbEnlarge);
+    }, [thumbEnlarge]);
+    (0, import_react36.useEffect)(() => {
+      const el2 = document.getElementById("md3e-main-content");
+      if (!el2 || typeof el2.animate !== "function") return;
+      const a = el2.animate(
+        [{ opacity: 0.72, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }],
+        { duration: MOTION_MEDIUM_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" }
+      );
+      return () => a.cancel();
+    }, [view, material, isDark, activeVariant]);
     (0, import_react36.useEffect)(() => {
       const root = document.documentElement;
       root.classList.toggle("dark", isDark);
@@ -38018,7 +38137,7 @@ Animatable.animateTo(target, spring(
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { ref: setStretchTarget, "data-md3e-view": view, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("main", { className: "mx-auto max-w-7xl px-6 py-10 space-y-16", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("main", { id: "md3e-main-content", className: "mx-auto max-w-7xl px-6 py-10 space-y-16", children: [
                 view === "stage" && /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("section", { id: "stage", className: "scroll-mt-24 space-y-6", children: [
                   /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "max-w-3xl space-y-3", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
@@ -38069,7 +38188,9 @@ Animatable.animateTo(target, spring(
                       onDessertChange: (next) => setDessert((prev) => ({ ...prev, ...next })),
                       backdropKind,
                       onBackdropChange: setBackdropKind,
-                      onResetDessert: () => setDessert(DESSERT_DEFAULTS)
+                      onResetDessert: () => setDessert(DESSERT_DEFAULTS),
+                      thumbEnlarge,
+                      onThumbEnlargeChange: setThumbEnlarge
                     }
                   )
                 ] }),
