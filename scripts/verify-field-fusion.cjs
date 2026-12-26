@@ -125,19 +125,20 @@ const SNAP = () => {
   T(flat(during), '③ 拖拽接触期成员仍零边缘、不叠指尖白光',
     JSON.stringify(during.drops.map((d) => [d.glow, d.pressed])));
   await page.mouse.up();
-  // 等待拖拽交互期的降质位图被 settle 精修回 final 尺寸，再取视觉口径
+  // §26 起交互期与静止期位图同分辨率，尺寸条件不再能区分质量；
+  // 改为等待松手后位图停止变化（settle 完成、最终几何落定）再取视觉口径。
   try {
     await page.waitForFunction(() => {
       const s = document.querySelector('[data-md3e-glass-field="container"]');
       const id = s?.getAttribute('data-md3e-glass-field-filter');
-      const fil = id ? document.getElementById(id) : null;
-      const href = fil?.querySelector('feImage')?.getAttribute('href');
+      const href = id ? document.getElementById(id)?.querySelector('feImage')?.getAttribute('href') : null;
       if (!href?.startsWith('data:image/png;base64,')) return false;
-      const bin = atob(href.slice(22, 62));
-      const w = (bin.charCodeAt(16) << 24) | (bin.charCodeAt(17) << 16) | (bin.charCodeAt(18) << 8) | bin.charCodeAt(19);
-      return w === Math.round(Number(fil.getAttribute('width')) * 0.5);
-    }, null, { timeout: 20000 });
-  } catch { /* 由后续尺寸断言兜底 */ }
+      const w = window;
+      if (w.__lastHref === href) { w.__stable = (w.__stable || 0) + 1; }
+      else { w.__lastHref = href; w.__stable = 0; }
+      return w.__stable >= 3;
+    }, null, { timeout: 20000, polling: 120 });
+  } catch { /* 由后续尺寸/边缘断言兜底 */ }
   await page.waitForTimeout(250);
   const attached = await page.evaluate(SNAP);
   console.log('attached', JSON.stringify({ ...attached, dispHref: attached.dispHref.slice(0, 32), filterIds: undefined }));

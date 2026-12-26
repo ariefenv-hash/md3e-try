@@ -184,7 +184,8 @@ function surfaceField(
 }
 
 /* ---------------------------------------------------------------------------
- * ④ 位移图烘焙（64 行分块 + LRU 缓存；支持单形状与 smin 容器合并场）
+ * ④ 位移图烘焙（64 行分块 + LRU 缓存；支持单形状与 smin 容器合并场；
+ *    交互期与静止期同分辨率，零交互降采样）
  * ------------------------------------------------------------------------- */
 export interface BakedMap {
   url: string;
@@ -257,12 +258,12 @@ export function bakeDisplacementMap(
   const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
   const round = isCapsule || g.corner === 'round';
 
-  // 位移图：超大型面板封顶 0.5x；拖拽交互期再折半（0.25x）把每帧烘焙像素降到 1/4，
-  // 松手静止后由 GlassFieldScope 的 settle pass 用 final 质量精修回同一棵 filter 树。
+  // 位移图分辨率与交互质量**无关**：移动/拖拽过程绝不再降采样（用户裁决：降完采样
+  // 反而极度影响观感，屏幕分辨率越高越明显）。interactive 与 final 只区分缓存归属
+  //（单槽旁路 vs 64 槽 LRU），位图尺寸严格一致，松手不发生精度跳变。
   // 成员坐标 / bezel / radius 全部按 dispScale 自洽缩放，折射 scale 用 CSS px 不变。
   const activeField = g.field && g.field.members.length > 0 ? g.field : undefined;
-  const baseScale = w * h > 160_000 ? 0.5 : 1;
-  const dispScale = quality === 'interactive' ? baseScale * 0.5 : baseScale;
+  const dispScale = w * h > 160_000 ? 0.5 : 1;
   const dw = Math.max(2, Math.round(w * dispScale));
   const dh = Math.max(2, Math.round(h * dispScale));
   const dBezel = Math.max(1, g.bezel * dispScale);

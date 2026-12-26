@@ -27,7 +27,7 @@ import {
 export interface GlassFieldActions {
   registerMember(id: string, el: HTMLElement): void;
   unregisterMember(id: string): void;
-  /** interactive=true 表示拖拽/回弹高频更新，走降质烘焙；静态同步走 final */
+  /** interactive=true 表示拖拽/回弹高频更新，走单槽旁路缓存；分辨率与 final 完全一致 */
   syncMembers(interactive?: boolean): void;
   /** 交互结束后显式精修：用 final 质量重绑同一棵 filter 树 */
   settle(): void;
@@ -163,7 +163,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     const id = filterRef.current || ensureContainerFilter(spec, map);
     if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
     filterRef.current = id;
-    // 重复 settle 由 mapKey 的 final 缓存命中兜底（无重烘焙，仅同图 rebind）
+    // 重复 settle 由 mapKey 的 final 缓存命中兜底（无重烘焙，仅同图 rebind）；
+    // 拖拽期位图与此处严格同尺寸，不靠"停下再补精度"换观感
     setState({ filterId: id, map, field, spacing, union });
   }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
 
@@ -175,7 +176,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       if (liveRafRef.current) return;
       liveRafRef.current = requestAnimationFrame(() => {
         liveRafRef.current = 0;
-        // 高频拖拽/回弹走降质烘焙；静态同步与 settle 走 final
+        // 高频拖拽/回弹走单槽旁路（不冲静态 LRU）；静止同步与 settle 走 final。
+        // 两者烘焙分辨率相同，移动过程零降采样。
         buildRef.current(interactive ? 'interactive' : 'final');
       });
       return;

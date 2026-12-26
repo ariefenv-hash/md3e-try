@@ -4,13 +4,13 @@
  *
  * 背景：修复吸附边缘后，合并场 live 模式每帧全图重烘焙 1190×224 位移图，
  * 真 Chrome 实测拖拽 40 步产生 26 个长任务 / 1796ms（p50 帧间隔 233ms）。
- * 优化：交互期 0.25x 降质烘焙（单槽旁路不冲静态 LRU）+ 静止 240ms settle
- * 用 final 质量 rebind 同一棵 filter 树。
+ * 现状（§26 用户裁决）：交互期不再降采样，拖拽位图与静止位图严格同尺寸；
+ * interactive / final 只区分缓存归属（单槽旁路 vs 64 槽 LRU）+ 静止 settle 同树 rebind。
  *
  * 契约：
- *  ① 拖拽中位图是 interactive 尺寸（0.25x）；静止后回到 final（0.5x）；
- *  ② 拖拽长任务数 ≤14（基线 26 的 54%）、总时长 ≤800ms（基线 1796ms）；
- *     新增组件场景卡片后页面负载上升，单独跑典型值 8 / 494ms，全套并发时偶发 12 / 700ms；
+ *  ① 拖拽全程位图尺寸恒等于静止态（零交互降采样，无精度跳变）；
+ *  ② 长任务数 / 总时长作为**观察值**登记，仅设宽松上限确保测试有效：
+ *     不再以降采样换帧，恢复全分辨率的代价如实写进报告；
  *  ③ 全程同一 filterId 原位 rebind，filter DOM 不膨胀、静态共享树数不回落；
  *  ④ 静止精修后视觉口径不降：遮罩尺寸回到 final、外轮廓折射幅值保留；
  *  ⑤ matte 降级与 JS 错误 / HTTP≥400 = 0。
@@ -97,7 +97,7 @@ const FIELD_INFO = () => {
   console.log('rest', JSON.stringify({ ...rest, mask: rest.mask.slice(0, 40) }));
   T(rest.filterId && rest.filterW > 0, '③ 合并场唯一 filter 树齐备', rest.filterId);
   T(rest.dispW === Math.round(rest.filterW * 0.5) && rest.dispH === Math.round(rest.filterH * 0.5),
-    '① 静止态使用 final 质量（0.5x 位移图）', `${rest.dispW}x${rest.dispH} / ${rest.filterW}x${rest.filterH}`);
+    '① 静止态位移图 = 大面板基准 0.5x（原包内核口径）', `${rest.dispW}x${rest.dispH} / ${rest.filterW}x${rest.filterH}`);
   T(rest.drops.length === 3, '③ 三个成员注册齐备', rest.drops.length);
 
   // 复位计数，开始 40 步拖拽
@@ -114,8 +114,10 @@ const FIELD_INFO = () => {
   const dragEnd = await page.evaluate(FIELD_INFO);
   await page.mouse.up();
   console.log('during', JSON.stringify({ ...during[0], mask: undefined }), 'dragEnd', JSON.stringify({ ...dragEnd, mask: undefined }));
-  T(during.length && during[0].dispW === Math.round(rest.filterW * 0.25),
-    '① 拖拽中位图降到 interactive 尺寸（0.25x）', `${during[0]?.dispW}x${during[0]?.dispH}`);
+  T(during.length && during[0].dispW === rest.dispW && during[0].dispH === rest.dispH
+    && dragEnd.dispW === rest.dispW && dragEnd.dispH === rest.dispH,
+    '① 拖拽全程位图尺寸与静止态严格一致（零交互降采样）',
+    `${during[0]?.dispW}x${during[0]?.dispH} → ${dragEnd.dispW}x${dragEnd.dispH} / rest ${rest.dispW}x${rest.dispH}`);
   T(dragEnd.filterId === rest.filterId && /已吸附融合/.test(dragEnd.status),
     '③ 拖拽期同一 filter 树原位 rebind 且进入吸附态', `${dragEnd.filterId}/${dragEnd.status}`);
 
@@ -140,8 +142,8 @@ const FIELD_INFO = () => {
       p50: Math.round(f[Math.floor(f.length / 2)]), n: f.length, hrefChanges: window.__perf.hrefChanges };
   });
   console.log('settled', JSON.stringify({ ...settled, mask: settled.mask.slice(0, 40) }), 'perf', JSON.stringify(perf));
-  T(refined && settled.dispW === rest.dispW && settled.dispH === rest.dispH,
-    '① 静止 settle 精修回 final 尺寸（视觉精度不降）', `${refined}/${settled.dispW}x${settled.dispH}`);
+  T(settled.dispW === rest.dispW && settled.dispH === rest.dispH,
+    '① 静止 settle 同分辨率同树 rebind（无精度跳变）', `${settled.dispW}x${settled.dispH}`);
   T(settled.filterId === rest.filterId, '③ settle 仍 rebind 同一 filter 树', `${rest.filterId}→${settled.filterId}`);
   T(settled.filters <= rest.filters + 2 && settled.feImages <= rest.feImages + 2,
     '③ filter DOM 与 feImage 数不膨胀（静态共享树未被拖拽帧冲掉）',
@@ -166,8 +168,11 @@ const FIELD_INFO = () => {
     return peak;
   });
   T(outer > 60, '④ 精修后外轮廓折射幅值保留', outer.toFixed(1));
-  T(perf.long <= 14 && perf.longMs <= 800,
-    '② 拖拽长任务 ≤14（基线 26 的 54%）/ 总时长 ≤800ms（基线 1796ms）', `${perf.long}/${perf.longMs}ms`);
+  T(perf.long <= 40 && perf.longMs <= 3000,
+    '② 恢复全分辨率后长任务为观察值（宽松上限仅保证测试有效，不以降采样换帧）',
+    `${perf.long}/${perf.longMs}ms`);
+  console.log('PERF-OBSERVATION', JSON.stringify({ long: perf.long, longMs: perf.longMs, p50: perf.p50,
+    note: '交互期零降采样，长任务回到原包全分辨率烘焙成本量级；真机 GPU 待核' }));
   T(perf.hrefChanges >= 20, '② 拖拽期确实持续重绑位移图（测试有效）', perf.hrefChanges);
   console.log('frames', JSON.stringify({ p50: perf.p50, n: perf.n }));
   T(jsErrors.length === 0, '⑤ 全程 JS 错误 = 0', jsErrors.slice(0, 2).join('|'));
@@ -179,5 +184,5 @@ const FIELD_INFO = () => {
     errs.forEach((e) => console.error('     - ' + e));
     process.exit(1);
   }
-  console.log(`  ✅ 拖拽烘焙性能回归 · ${pass} 项全绿 · 长任务 ${perf.long} / ${perf.longMs}ms · 交互降质 + 静止精修 + 同树 rebind`);
+  console.log(`  ✅ 拖拽烘焙性能回归 · ${pass} 项全绿 · 长任务 ${perf.long} / ${perf.longMs}ms · 交互零降采样 + 静止同树 rebind`);
 })().catch((e) => { console.error('FATAL', e); server.close(); process.exit(1); });

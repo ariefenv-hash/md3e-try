@@ -134,7 +134,10 @@ ok(/q\.raw - q\.dist/.test(ulKernel) && /mag \*= 1 - smoothstep\(/.test(ulKernel
 ok(/BakeQuality = 'interactive' \| 'final'/.test(read('scripts/unified-lab/src/glass/liquidGlassKernel.ts')) &&
   /interactive \? 'interactive' : 'final'/.test(read('scripts/unified-lab/src/glass/GlassFieldScope.tsx')) &&
   /buildRef\.current\('final'\)/.test(read('scripts/unified-lab/src/glass/GlassFieldScope.tsx')),
-  'P5+ 拖拽交互期降质烘焙 + 静止 settle 精修（同树 rebind、缓存旁路）');
+  'P5+ 交互期单槽旁路缓存 + 静止 settle 同树 rebind（分辨率恒定）');
+ok(/const dispScale = w \* h > 160_000 \? 0\.5 : 1;/.test(ulKernel) &&
+  !/quality === 'interactive' \? baseScale/.test(ulKernel),
+  'P5+ 位移图分辨率与交互质量无关（移动过程零降采样，用户裁决）');
 ok(/verify-field-fusion\.cjs/.test(suite) && /field-fusion/.test(suite),
   'P5+ 吸附融合边缘回归脚本纳入总编排');
 ok(/actions\.settle\(\)/.test(fusionLab) && /reboundRef\.current >= 12/.test(fusionLab) &&

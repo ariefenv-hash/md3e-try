@@ -17653,8 +17653,7 @@ void main() {
     const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
     const round = isCapsule || g.corner === "round";
     const activeField = g.field && g.field.members.length > 0 ? g.field : void 0;
-    const baseScale = w * h > 16e4 ? 0.5 : 1;
-    const dispScale = quality === "interactive" ? baseScale * 0.5 : baseScale;
+    const dispScale = w * h > 16e4 ? 0.5 : 1;
     const dw = Math.max(2, Math.round(w * dispScale));
     const dh = Math.max(2, Math.round(h * dispScale));
     const dBezel = Math.max(1, g.bezel * dispScale);
