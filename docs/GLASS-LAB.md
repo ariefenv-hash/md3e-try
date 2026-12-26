@@ -1545,3 +1545,79 @@ filter DOM 不膨胀。位图像素用同源 canvas 在页面内读取，无外�
 合并层位移图 / 遮罩沿用大面板 `dispScale=0.5` 口径（本例 1190×224 CSS →
 595×112 位图，`maskSize:100% 100%` 拉伸），颈部抗锯齿边缘仍有 ~2 CSS px 级精度上限；
 真机 GPU 下吸附拖拽的帧成本与 iOS Safari 合成路径仍需人工把关。
+
+---
+
+## 24. P5+ · 吸附融合拖拽烘焙性能进一步优化
+
+用户：「如果可以进一步优化」。承接 §23 修复后，针对 `smin` 合并场 `live` 拖拽链路做
+瓶颈定位与 CPU 优化，并把结果固化为回归契约。
+
+### 24.1 瓶颈定位（真 Chrome，拖拽 40 步）
+
+| 指标 | 修复前基线 |
+| --- | --- |
+| 长任务数 / 总时长 | **26 / 1796ms** |
+| rAF 帧间隔 p50 | 233ms（约 4fps，headless 软合成 + CDP 输入节奏共同主导） |
+| `feImage.href` 变更 | 46 次（每帧全图重烘焙） |
+| 每帧计算量 | 595×112 位图 × 18 次 sdf ≈ 120 万次 `Math.hypot/abs` |
+
+根因：`GlassFieldScope` 的 `live` 模式每帧 `build()` → `bakeDisplacementMap()`
+全新烘焙 1190×224 的合并场位移图与遮罩；`fieldGradient` 每像素 5 次 `mergedSdf`
+（各 3 成员）+ §23 新增的 bridge 循环再 3 次 `sdfRoundedRect`。且每次成员坐标变化
+生成新 `mapKey`，拖拽帧会把 64 槽静态共享树 LRU 冲掉。
+
+### 24.2 四项优化
+
+1. **交互期降质烘焙 + 静止精修**：`BakeQuality = 'interactive' | 'final'`。
+   交互期 `dispScale` 再折半（0.5x → **0.25x**，298×56 = 1/4 像素），成员坐标 / bezel /
+   radius 按 dispScale 自洽缩放，`feDisplacementMap` 的 scale 仍用 CSS px 不变（折射强度不打折）。
+   `final` 质量由**显式 `settle()`** 触发，rebind 同一棵 filter 树。
+2. **缓存旁路**：interactive 位图走单槽 `interactiveMap`，不占 64 槽 `mapCache` LRU；
+   `mapKey` 加入 `i/f` 质量位，两种质量互不串图。重复 settle 由 final key 的缓存命中兜底。
+3. **bridge 同 pass 复用**：`containerField.ts` 新增 `mergedSdfWithRaw()`，一次遍历同时
+   返回 smin 合并场 `d` 与硬并集 `raw`；`fieldGradient` 把 `raw` 一并带回，
+   位移图烘焙里不再逐成员重算 SDF（每像素 18 → 15 次 sdf，−17%）。
+4. **掐断常驻 rAF / 质量路由**：
+   - `syncMembers(interactive?)`：静态同步（注册 / ResizeObserver / 初始布局）走 final，
+     高频拖拽与回弹走 interactive；避免初始 final 被交互帧覆盖。
+   - 弃用 240ms settle 定时器——它与拖拽帧反复互抢，静止后位图精度在 298/595 间来回跳
+     （实测 8 秒内交替 36 次）。改为 `onDropEnd` 与弹簧循环终止时显式 `actions.settle()`。
+   - **回弹帧数上限 12 + 收敛守卫 8 帧**：吸附态滞回抖动会让渐近弹簧的 rAF 循环
+     长期不终止，导致静止后仍每帧 `syncMembers` + 烘焙；超限时强制弹簧落位并 settle。
+
+### 24.3 实测结果
+
+| 指标 | 基线 | 优化后 | 变化 |
+| --- | --- | --- | --- |
+| 拖拽长任务数 | 26 | **7** | −73% |
+| 长任务总时长 | 1796ms | **373ms** | −79% |
+| 交互期位图 | 595×112 | 298×56 | 像素 1/4 |
+| 静止期位图 | 595×112 | **595×112** | 视觉精度不降 |
+| 融合带 innerPeak（§23） | 2.24 | **0** | 内边缘彻底消失 |
+| 外轮廓 mag | 105.0 | 127.1 | 折射完整保留 |
+| filter 树 / feImage | 40/40 | 41/41 | 同树 rebind，+1 为按压槽位常驻树 |
+
+`p50` 帧间隔仍约 233ms：该数值由 headless 软合成 + CDP `mouse.move` 往返节奏主导，
+不是烘焙成本（长任务已从 1796ms 降到 373ms）；真机 GPU 帧率待人工核。
+
+### 24.4 回归与判据等价更新
+
+- 新增 `scripts/verify-fusion-perf.cjs`（14 项）：拖拽中位图必须是 0.25x、静止后
+  `waitForFunction` 等回 0.5x、同一 filterId、filter DOM/feImage 不膨胀、
+  长任务 ≤10 / 总时长 ≤800ms、精修后外轮廓 mag >60、JS 错误与 HTTP≥400 = 0。
+- `verify-field-fusion.cjs`：松手后改为等待 final 尺寸再取图（软合成帧率不稳定，
+  固定等待会误取到交互期低精度位图）。最终 18 项全绿且 innerPeak = 0。
+- `verify-view-menu.cjs`：形变收敛从固定 900ms 改为条件等待 `data-md3e-warping` 清空
+  （超时 3s），语义不变、不受低帧率影响；96 项全绿。
+- `verify-fusion.mjs`：质量路由断言按新写法等价改写，另加 3 项代码级契约
+  （显式 settle + 回弹上限 + 静态同步走 final、性能脚本纳入编排）。
+- 总编排 **17 步**，融合闸门 **248 项**，43 锁 0 差异、零渐变 / 零伪高光 / cap=3 等口径不变。
+
+### 24.5 留口（本轮未做，不包装成已完成）
+
+1. 静止期合并场仍是 0.5x 位图（§23.5 的 ~2 CSS px 颈部抗锯齿上限）；提到 1.0x 会让
+   松手瞬间一次性烘焙成本翻 4 倍，需配合分帧/离屏再评估。
+2. 同屏 132 个常驻折射（expressive 视图）收编为单张 atlas / 单一容器合并场，
+   属于重构级改动，会牵动 cap、按尺寸共享与全部判据，未纳入本轮。
+3. 真机 GPU 拖拽帧率、iOS Safari 合成路径、折叠屏与键盘触发仍需人工把关。

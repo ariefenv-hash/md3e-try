@@ -29,14 +29,24 @@ export function sdfRoundedRect(px: number, py: number, s: FieldShape): number {
   );
 }
 
-/** 全部成员一次求并：采样前唯一一次合并 pass */
-export function mergedSdf(px: number, py: number, field: GlassField): number {
+/** 全部成员一次求并：采样前唯一一次合并 pass；同时返回硬并集供融合区度量复用 */
+export function mergedSdfWithRaw(
+  px: number, py: number, field: GlassField,
+): { d: number; raw: number } {
   const k = fieldBlendK(field);
-  let d = sdfRoundedRect(px, py, field.members[0]);
+  let sd = sdfRoundedRect(px, py, field.members[0]);
+  let d = sd;
+  let raw = sd;
   for (let i = 1; i < field.members.length; i++) {
-    d = smin(d, sdfRoundedRect(px, py, field.members[i]), k);
+    sd = sdfRoundedRect(px, py, field.members[i]);
+    d = smin(d, sd, k);
+    if (sd < raw) raw = sd;
   }
-  return d;
+  return { d, raw };
+}
+
+export function mergedSdf(px: number, py: number, field: GlassField): number {
+  return mergedSdfWithRaw(px, py, field).d;
 }
 
 /** 融合系数：k = 2 × spacing；union 模式下把 k 抬至包围盒对角线尺度 */
@@ -87,13 +97,13 @@ export function fieldGradient(
   py: number,
   field: GlassField,
   bezelPx: number,
-): { nx: number; ny: number; dist: number } {
+): { nx: number; ny: number; dist: number; raw: number } {
   const eps = Math.max(1, Math.min(16, bezelPx * 0.3));
-  const dist = mergedSdf(px, py, field);
-  const dx = mergedSdf(px + eps, py, field) - mergedSdf(px - eps, py, field);
-  const dy = mergedSdf(px, py + eps, field) - mergedSdf(px, py - eps, field);
+  const c = mergedSdfWithRaw(px, py, field);
+  const dx = mergedSdfWithRaw(px + eps, py, field).d - mergedSdfWithRaw(px - eps, py, field).d;
+  const dy = mergedSdfWithRaw(px, py + eps, field).d - mergedSdfWithRaw(px, py - eps, field).d;
   const len = Math.hypot(dx, dy) || 1;
-  return { nx: dx / len, ny: dy / len, dist };
+  return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw };
 }
 
 /** 融合组成员上限（与活动透镜 cap 独立计数） */

@@ -47,6 +47,8 @@ const steps = [
     cmd: 'node scripts/verify-view-menu.cjs' },
   { id: 'field-fusion', name: 'P5+ smin 吸附融合边缘消失 / 模糊一致回归',
     cmd: 'node scripts/verify-field-fusion.cjs' },
+  { id: 'fusion-perf', name: 'P5+ 拖拽期烘焙性能 / 交互降质 + 静止精修回归',
+    cmd: 'node scripts/verify-fusion-perf.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项

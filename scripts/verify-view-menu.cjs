@@ -146,7 +146,12 @@ const visibleTarget = (sel) => {
     const during = await page.evaluate(SNAP);
     await page.mouse.up();
     await page.mouse.move(5, 5);
-    await page.waitForTimeout(900);
+    // 弹簧收敛在低帧率软合成下可能超过固定等待；改成条件等待（语义仍是「松手彻底清除」）
+    try {
+      await page.waitForFunction(() => document.querySelectorAll('[data-md3e-warping]').length === 0,
+        null, { timeout: 3000 });
+    } catch { /* 由 after 断言兜底 */ }
+    await page.waitForTimeout(120);
     const after = await page.evaluate(SNAP);
     return { during, after };
   };

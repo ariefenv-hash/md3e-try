@@ -128,11 +128,21 @@ ok(/backgroundColor: isGlass \? 'transparent'/.test(fusionLab) &&
   /data-md3e-press-glow=\{isGlass \? undefined/.test(fusionLab) &&
   /if \(material !== 'matte'\) return;/.test(fusionLab),
   'P5+ 成员节点只是形状注册 + 命中区（零底色/零边框/零投影/零指尖白光）');
-ok(/sdfRoundedRect, smoothstep/.test(ulKernel) && /const bridge = Math\.max\(0, rawMin - q\.dist\)/.test(ulKernel) &&
-  /mag \*= 1 - smoothstep\(/.test(ulKernel),
-  'P5+ smin 融合区位移淡出：bridge 度量颈部吞并量，内边缘消失、外轮廓折射保留');
+ok(/q\.raw - q\.dist/.test(ulKernel) && /mag \*= 1 - smoothstep\(/.test(ulKernel) &&
+  /mergedSdfWithRaw/.test(read('scripts/unified-lab/src/glass/containerField.ts')),
+  'P5+ smin 融合区位移淡出：bridge 度量颈部吞并量（raw 同 pass 复用），内边缘消失、外轮廓折射保留');
+ok(/BakeQuality = 'interactive' \| 'final'/.test(read('scripts/unified-lab/src/glass/liquidGlassKernel.ts')) &&
+  /interactive \? 'interactive' : 'final'/.test(read('scripts/unified-lab/src/glass/GlassFieldScope.tsx')) &&
+  /buildRef\.current\('final'\)/.test(read('scripts/unified-lab/src/glass/GlassFieldScope.tsx')),
+  'P5+ 拖拽交互期降质烘焙 + 静止 settle 精修（同树 rebind、缓存旁路）');
 ok(/verify-field-fusion\.cjs/.test(suite) && /field-fusion/.test(suite),
   'P5+ 吸附融合边缘回归脚本纳入总编排');
+ok(/actions\.settle\(\)/.test(fusionLab) && /reboundRef\.current >= 12/.test(fusionLab) &&
+  /settle\(\): void/.test(read('scripts/unified-lab/src/glass/GlassFieldScope.tsx')) &&
+  /scheduleRef\.current\(Boolean\(interactive\)\)/.test(read('scripts/unified-lab/src/glass/GlassFieldScope.tsx')),
+  'P5+ 显式 settle + 回弹帧数上限 + 静态同步走 final（无定时器拉锯 / 无常驻 rAF）');
+ok(/verify-fusion-perf\.cjs/.test(suite) && /fusion-perf/.test(suite),
+  'P5+ 拖拽烘焙性能回归脚本纳入总编排');
 ok(/symmetric: true/.test(bridge) && /symmetric\?: boolean/.test(read('scripts/unified-lab/src/glass/fluidPhysics.ts')) &&
   /isTrackControl\(el\)/.test(bridge),
   'P5+ MD3 对称按压 + 轨道型跳过液滴拉伸（代码级契约）');

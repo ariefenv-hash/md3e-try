@@ -125,7 +125,20 @@ const SNAP = () => {
   T(flat(during), '③ 拖拽接触期成员仍零边缘、不叠指尖白光',
     JSON.stringify(during.drops.map((d) => [d.glow, d.pressed])));
   await page.mouse.up();
-  await page.waitForTimeout(1200);
+  // 等待拖拽交互期的降质位图被 settle 精修回 final 尺寸，再取视觉口径
+  try {
+    await page.waitForFunction(() => {
+      const s = document.querySelector('[data-md3e-glass-field="container"]');
+      const id = s?.getAttribute('data-md3e-glass-field-filter');
+      const fil = id ? document.getElementById(id) : null;
+      const href = fil?.querySelector('feImage')?.getAttribute('href');
+      if (!href?.startsWith('data:image/png;base64,')) return false;
+      const bin = atob(href.slice(22, 62));
+      const w = (bin.charCodeAt(16) << 24) | (bin.charCodeAt(17) << 16) | (bin.charCodeAt(18) << 8) | bin.charCodeAt(19);
+      return w === Math.round(Number(fil.getAttribute('width')) * 0.5);
+    }, null, { timeout: 9000 });
+  } catch { /* 由后续尺寸断言兜底 */ }
+  await page.waitForTimeout(250);
   const attached = await page.evaluate(SNAP);
   console.log('attached', JSON.stringify({ ...attached, dispHref: attached.dispHref.slice(0, 32), filterIds: undefined }));
   T(/已吸附融合/.test(attached.status), '③ 成功进入「已吸附融合」态', attached.status);

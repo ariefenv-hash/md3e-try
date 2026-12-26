@@ -18,6 +18,7 @@ import {
   schedulePrewarm,
   supportsBackdropRefraction,
   type BakedMap,
+  type BakeQuality,
   type FieldShape,
   type GlassComponentSpec,
   type GlassField,
@@ -26,13 +27,17 @@ import {
 export interface GlassFieldActions {
   registerMember(id: string, el: HTMLElement): void;
   unregisterMember(id: string): void;
-  syncMembers(): void;
+  /** interactive=true 表示拖拽/回弹高频更新，走降质烘焙；静态同步走 final */
+  syncMembers(interactive?: boolean): void;
+  /** 交互结束后显式精修：用 final 质量重绑同一棵 filter 树 */
+  settle(): void;
 }
 
 const NoopActions: GlassFieldActions = {
   registerMember: () => {},
   unregisterMember: () => {},
   syncMembers: () => {},
+  settle: () => {},
 };
 
 export interface GlassFieldState {
@@ -115,7 +120,7 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     union,
   });
 
-  const build = useCallback(() => {
+  const build = useCallback((quality: BakeQuality = 'final') => {
     const host = hostRef.current;
     if (!host || !members.current.size) return;
     const box = host.getBoundingClientRect();
@@ -154,22 +159,24 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       refractionScale,
       field,
     };
-    const map = bakeDisplacementMap(box.width, box.height, dpr, spec);
+    const map = bakeDisplacementMap(box.width, box.height, dpr, spec, quality);
     const id = filterRef.current || ensureContainerFilter(spec, map);
     if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
     filterRef.current = id;
+    // 重复 settle 由 mapKey 的 final 缓存命中兜底（无重烘焙，仅同图 rebind）
     setState({ filterId: id, map, field, spacing, union });
   }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
 
   const buildRef = useRef(build);
   buildRef.current = build;
 
-  const schedule = useCallback(() => {
+  const schedule = useCallback((interactive = false) => {
     if (live) {
       if (liveRafRef.current) return;
       liveRafRef.current = requestAnimationFrame(() => {
         liveRafRef.current = 0;
-        buildRef.current();
+        // 高频拖拽/回弹走降质烘焙；静态同步与 settle 走 final
+        buildRef.current(interactive ? 'interactive' : 'final');
       });
       return;
     }
@@ -192,8 +199,14 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       unregisterMember(id) {
         if (members.current.delete(id)) scheduleRef.current();
       },
-      syncMembers() {
-        scheduleRef.current();
+      syncMembers(interactive?: boolean) {
+        scheduleRef.current(Boolean(interactive));
+      },
+      settle() {
+        const host = hostRef.current;
+        if (!host || !members.current.size) return;
+        if (liveRafRef.current) { cancelAnimationFrame(liveRafRef.current); liveRafRef.current = 0; }
+        buildRef.current('final');
       },
     }),
     [],

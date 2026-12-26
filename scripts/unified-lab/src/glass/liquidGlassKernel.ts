@@ -13,7 +13,7 @@
  *  7. P4 零伪高光：不再烘焙法线高光 PNG 双图，也不叠加 inset 亮边。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
-import { fieldFingerprint, fieldGradient, sdfRoundedRect, smoothstep } from './containerField';
+import { fieldFingerprint, fieldGradient, smoothstep } from './containerField';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim';
@@ -200,11 +200,16 @@ export interface BakedMap {
 export const MAP_CACHE_LIMIT = 64;
 const mapCache = new Map<string, BakedMap>();
 
-function mapKey(w: number, h: number, dpr: number, g: GlassGeometry): string {
+export type BakeQuality = 'interactive' | 'final';
+/** 交互期烘焙走单槽旁路，不占用静态共享树的 64 槽 LRU（拖拽帧不冲缓存） */
+const interactiveMap = new Map<string, BakedMap>();
+
+function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: BakeQuality): string {
   return [
     w,
     h,
     dpr,
+    quality === 'interactive' ? 'i' : 'f',
     g.bezel,
     g.radius,
     g.profile ?? 'squircle',
@@ -229,15 +234,21 @@ export function bakeDisplacementMap(
   cssHeight: number,
   dpr: number,
   g: GlassGeometry,
+  quality: BakeQuality = 'final',
 ): BakedMap {
   const w = Math.max(2, Math.round(cssWidth));
   const h = Math.max(2, Math.round(cssHeight));
   const safeDpr = Math.min(2, Math.max(1, dpr));
-  const key = mapKey(w, h, safeDpr, g);
-  const hit = mapCache.get(key);
-  if (hit) {
-    touchMap(key, hit);
-    return hit;
+  const key = mapKey(w, h, safeDpr, g, quality);
+  if (quality === 'interactive') {
+    const ih = interactiveMap.get(key);
+    if (ih) return ih;
+  } else {
+    const hit = mapCache.get(key);
+    if (hit) {
+      touchMap(key, hit);
+      return hit;
+    }
   }
 
   const bakeStart = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -246,9 +257,12 @@ export function bakeDisplacementMap(
   const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
   const round = isCapsule || g.corner === 'round';
 
-  // 位移图（物理分辨率 w*safeDpr × h*safeDpr，超大型面板封顶 0.5x 以保证 60fps 流畅）
+  // 位移图：超大型面板封顶 0.5x；拖拽交互期再折半（0.25x）把每帧烘焙像素降到 1/4，
+  // 松手静止后由 GlassFieldScope 的 settle pass 用 final 质量精修回同一棵 filter 树。
+  // 成员坐标 / bezel / radius 全部按 dispScale 自洽缩放，折射 scale 用 CSS px 不变。
   const activeField = g.field && g.field.members.length > 0 ? g.field : undefined;
-  const dispScale = w * h > 160_000 ? 0.5 : 1;
+  const baseScale = w * h > 160_000 ? 0.5 : 1;
+  const dispScale = quality === 'interactive' ? baseScale * 0.5 : baseScale;
   const dw = Math.max(2, Math.round(w * dispScale));
   const dh = Math.max(2, Math.round(h * dispScale));
   const dBezel = Math.max(1, g.bezel * dispScale);
@@ -311,12 +325,8 @@ export function bakeDisplacementMap(
               // 普通外边界 bridge≈0 → 正常边缘折射；两成员交界 / 颈部 bridge 大 →
               // 位移带沿原圆轮廓残留一条内边缘，与统一 blur/tint 不一致。
               // 让这些位置只由遮罩提供一致的模糊与糖浆底，不叠折射边。
-              let rawMin = Infinity;
-              for (let mi = 0; mi < scaledField.members.length; mi++) {
-                const sd = sdfRoundedRect(px + 0.5, py + 0.5, scaledField.members[mi]);
-                if (sd < rawMin) rawMin = sd;
-              }
-              const bridge = Math.max(0, rawMin - q.dist);
+              // raw（硬并集）由 fieldGradient 同 pass 返回，不再逐成员重算 SDF
+              const bridge = Math.max(0, q.raw - q.dist);
               mag *= 1 - smoothstep(
                 Math.max(0.2, dBezel * 0.03),
                 Math.max(2.0, dBezel * 0.42),
@@ -369,7 +379,12 @@ export function bakeDisplacementMap(
     effectiveRadius,
   };
   pushBakeTiming(typeof performance !== 'undefined' ? performance.now() - bakeStart : 0);
-  touchMap(key, baked);
+  if (quality === 'interactive') {
+    interactiveMap.clear();
+    interactiveMap.set(key, baked);
+  } else {
+    touchMap(key, baked);
+  }
   return baked;
 }
 
@@ -387,6 +402,7 @@ function pushBakeTiming(ms: number): void {
 }
 export function clearBakedMaps(): void {
   mapCache.clear();
+  interactiveMap.clear();
 }
 
 /* ---------------------------------------------------------------------------

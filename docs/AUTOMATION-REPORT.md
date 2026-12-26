@@ -1,6 +1,6 @@
 # 融合实验田 · 完整自动化测试报告
 
-> 生成：2026-12-26T11:26:54.557Z · 基线 `glass-lab @ d0bf8a8` · 站点 `liquid-glass-lab/`
+> 生成：2026-12-26T12:55:41.177Z · 基线 `glass-lab @ a9e9526` · 站点 `liquid-glass-lab/`
 > 由 `scripts/verify-fusion-suite.cjs` 一键生成；headless 软合成帧数据不等于真机 GPU。
 > 开工入口：`docs/必读索引.md`（v1）；第一步即跑 `scripts/verify-read-first.mjs` 查漏挂/断链/漏登记。
 
@@ -8,24 +8,25 @@
 
 | 步骤 | 命令 | 结果 | 耗时 |
 | --- | --- | --- | --- |
-| 读前索引入口闸门（漏挂/断链/漏登记） | `node scripts/verify-read-first.mjs` | ✅ 通过 | 0.9s |
-| 融合总闸门（P0+P2 契约） | `node scripts/verify-fusion.mjs` | ✅ 通过 | 1.7s |
-| glass-lab 分支闸门 | `node scripts/verify-glass.mjs` | ✅ 通过 | 1.5s |
-| drop-in 自包含自检 | `node drop-in/verify.mjs` | ✅ 通过 | 14.8s |
-| TypeScript --strict 增量检查 | `ln -sfn /data/workspace/.p4deps/node_modules node_modules` | ✅ 通过 | 13.1s |
-| P1+P2 运行时（真 Chrome） | `node scripts/verify-fusion-runtime.cjs` | ✅ 通过 | 14.0s |
-| Step 2 运行时 / 48 块压测 | `node scripts/verify-glass-runtime.cjs` | ✅ 通过 | 88.3s |
-| Step 3 运行时 / 26 同屏 + 触控 | `node scripts/verify-glass-step3.cjs` | ✅ 通过 | 30.7s |
-| Step 4 运行时 / 容器场 | `node scripts/verify-glass-step4.cjs` | ✅ 通过 | 14.7s |
-| P3 全场景压测与样式检查 | `node scripts/verify-fusion-scenarios.cjs --json=/tmp/fusion-scenarios.js` | ✅ 通过 | 51.8s |
-| P4 站点统一与零伪高光验收 | `node scripts/verify-p4-sites.cjs` | ✅ 通过 | 1.0s |
-| P5 折射稳定性（相邻 hover / 松手 / cap 驱逐） | `node scripts/verify-refraction-stability.cjs` | ✅ 通过 | 8.1s |
-| P5+ 折射常驻（静止/交互不熄灭 / 视口裁剪） | `node scripts/verify-persistent-refraction.cjs` | ✅ 通过 | 9.7s |
-| P5+ 瞬态拇指（静止扁平 / 按压才折射 / 松手熄灭） | `node scripts/verify-transient-thumb.cjs` | ✅ 通过 | 7.3s |
-| P5+ 一级菜单按需挂载 / MD3 对称形变 / 多组件性能 | `node scripts/verify-view-menu.cjs` | ✅ 通过 | 44.9s |
-| P5+ smin 吸附融合边缘消失 / 模糊一致回归 | `node scripts/verify-field-fusion.cjs` | ✅ 通过 | 14.4s |
+| 读前索引入口闸门（漏挂/断链/漏登记） | `node scripts/verify-read-first.mjs` | ✅ 通过 | 0.5s |
+| 融合总闸门（P0+P2 契约） | `node scripts/verify-fusion.mjs` | ✅ 通过 | 0.8s |
+| glass-lab 分支闸门 | `node scripts/verify-glass.mjs` | ✅ 通过 | 0.8s |
+| drop-in 自包含自检 | `node drop-in/verify.mjs` | ✅ 通过 | 6.7s |
+| TypeScript --strict 增量检查 | `ln -sfn /data/workspace/.p4deps/node_modules node_modules` | ✅ 通过 | 5.9s |
+| P1+P2 运行时（真 Chrome） | `node scripts/verify-fusion-runtime.cjs` | ✅ 通过 | 15.8s |
+| Step 2 运行时 / 48 块压测 | `node scripts/verify-glass-runtime.cjs` | ✅ 通过 | 84.4s |
+| Step 3 运行时 / 26 同屏 + 触控 | `node scripts/verify-glass-step3.cjs` | ✅ 通过 | 41.1s |
+| Step 4 运行时 / 容器场 | `node scripts/verify-glass-step4.cjs` | ✅ 通过 | 15.9s |
+| P3 全场景压测与样式检查 | `node scripts/verify-fusion-scenarios.cjs --json=/tmp/fusion-scenarios.js` | ✅ 通过 | 70.2s |
+| P4 站点统一与零伪高光验收 | `node scripts/verify-p4-sites.cjs` | ✅ 通过 | 0.6s |
+| P5 折射稳定性（相邻 hover / 松手 / cap 驱逐） | `node scripts/verify-refraction-stability.cjs` | ✅ 通过 | 8.7s |
+| P5+ 折射常驻（静止/交互不熄灭 / 视口裁剪） | `node scripts/verify-persistent-refraction.cjs` | ✅ 通过 | 10.1s |
+| P5+ 瞬态拇指（静止扁平 / 按压才折射 / 松手熄灭） | `node scripts/verify-transient-thumb.cjs` | ✅ 通过 | 8.0s |
+| P5+ 一级菜单按需挂载 / MD3 对称形变 / 多组件性能 | `node scripts/verify-view-menu.cjs` | ✅ 通过 | 49.3s |
+| P5+ smin 吸附融合边缘消失 / 模糊一致回归 | `node scripts/verify-field-fusion.cjs` | ✅ 通过 | 16.5s |
+| P5+ 拖拽期烘焙性能 / 交互降质 + 静止精修回归 | `node scripts/verify-fusion-perf.cjs` | ✅ 通过 | 16.8s |
 
-**合计 16/16 步通过 · 总耗时 319.1s**
+**合计 17/17 步通过 · 总耗时 353.9s**
 
 ## 2. 静态红线扫描
 
@@ -58,10 +59,10 @@
 - `<filter>` DOM：34~46（按档位共享 + 槽位池，不随本体膨胀）
 - HCT on-surface/surface 对比度下限：14.34
 - 活跃 lens 峰值：3 ≤ cap 3
-- 交互期帧 p50（软合成观察值）：min/med/max = 16.70/66.70/166.50 ms
-- 交互期帧 p95（软合成观察值）：min/med/max = 16.80/150.00/200.00 ms
-- 释放折射后静止帧 p50：min/med/max = 16.70/33.30/50.00 ms（桌面主口径 16.7ms；软合成观察上限 50ms）
-- 静止交互名额全归还（常驻层不占 acquireLens）：14/14 · 静止 p50 ≤34ms：12/14
+- 交互期帧 p50（软合成观察值）：min/med/max = 16.70/100.00/216.60 ms
+- 交互期帧 p95（软合成观察值）：min/med/max = 16.70/150.00/383.40 ms
+- 释放折射后静止帧 p50：min/med/max = 16.70/50.10/100.00 ms（桌面主口径 16.7ms；软合成观察上限 50ms）
+- 静止交互名额全归还（常驻层不占 acquireLens）：14/14 · 静止 p50 ≤34ms：3/14
 - 静止收敛二次采样：max attempts = 2（软合成瞬时抖动如实记录，判据不放宽）
 
 ## 4. 各步骤末行摘录
@@ -74,7 +75,7 @@
 ### 融合总闸门（P0+P2 契约）
 
 ```
-✅ 融合总闸门 · 245 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / P2 官方特色 9 项有落点
+✅ 融合总闸门 · 248 项全绿 · 契约唯一 / 43 文件锁 / 玻璃层零渐变 / 按尺寸共享小位图 / cap=3 / P2 官方特色 9 项有落点
 ```
 ### glass-lab 分支闸门
 
@@ -94,27 +95,27 @@
 ### P1+P2 运行时（真 Chrome）
 
 ```
-P4 零伪高光 {"rest":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0},"pressed":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0}} | 运行时汇总 {"shared":"","controls":57,"filterDom":40,"cap":"3","lensPeak":"3","gradHits":12,"geom":{"switch":0,"slider":0},"frames":{"p50":66.69999999999982,"p95":133.30000000000018,"over50":3,"n":5},"idle":{"n":36,"p50":16.699999999999818}} |   ✅ P1+P2 
+P4 零伪高光 {"rest":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0},"pressed":{"specularNodes":0,"glassInset":0,"whiteRim":0,"warpEdge":0}} | 运行时汇总 {"shared":"","controls":57,"filterDom":40,"cap":"3","lensPeak":"3","gradHits":12,"geom":{"switch":0,"slider":0},"frames":{"p50":150,"p95":216.5999999999999,"over50":3,"n":4},"idle":{"n":35,"p50":16.699999999999818}} |   ✅ P1+P2 运行时 · 52 项全绿 · 
 ```
 ### Step 2 运行时 / 48 块压测
 
 ```
-玻璃化运行时/压测 · 234 通过 / 0 失败 |   （资源 404 噪声 19 条，来自原组件既有在线字体/预设图外链；不计入玻璃层缺陷） |   数字：26 组件 × 3 态 = 78 组；hover 52/52；PNG 51/51；48 块 filter 5；maxLens 1；p50 16.7ms / p95 16.8ms；缓存上限 64 / 终态 64
+玻璃化运行时/压测 · 234 通过 / 0 失败 |   （资源 404 噪声 17 条，来自原组件既有在线字体/预设图外链；不计入玻璃层缺陷） |   数字：26 组件 × 3 态 = 78 组；hover 52/52；PNG 51/51；48 块 filter 5；maxLens 1；p50 16.7ms / p95 16.7ms；缓存上限 64 / 终态 64
 ```
 ### Step 3 运行时 / 26 同屏 + 触控
 
 ```
-  （资源 404 噪声 55 条，来自原组件既有在线字体/预设图外链） |   Step 3 收官验证 · 48 通过 / 0 失败 |   数字：26 同屏 mount 1395ms / 长任务 4 条(>50ms 4) / filter 4 / maxLens 3 / 并发槽位 2→3 / 烘焙 p95 19.9ms / DPR3 PNG 6 张 / 跨引擎 webkit:未装 firefox:未装
+  （资源 404 噪声 81 条，来自原组件既有在线字体/预设图外链） |   Step 3 收官验证 · 48 通过 / 0 失败 |   数字：26 同屏 mount 1341ms / 长任务 5 条(>50ms 5) / filter 4 / maxLens 2 / 并发槽位 2→3 / 烘焙 p95 36.2ms / DPR3 PNG 6 张 / 跨引擎 webkit:未装 firefox:未装
 ```
 ### Step 4 运行时 / 容器场
 
 ```
-Step 4 择优整合验证 · 43 通过 / 0 失败 |   数字：容器 filterDom 1 / 缓存 1·3·5 / 并发槽位 2 / 几何 delta 0px / 颈部宽窄 30.00→-13.00 |   （控制台噪声 9 条，来自原组件既有在线字体外链）
+Step 4 择优整合验证 · 43 通过 / 0 失败 |   数字：容器 filterDom 1 / 缓存 1·3·5 / 并发槽位 2 / 几何 delta 0px / 颈部宽窄 30.00→-13.00 |   （控制台噪声 11 条，来自原组件既有在线字体外链）
 ```
 ### P3 全场景压测与样式检查
 
 ```
-  静止交互名额全归还 14/14 · 静止 p50≤34ms 12/14 · 二次收敛 max=2 |   报告 → /tmp/fusion-scenarios.json |   ✅ 场景压测与样式检查 · 338 项全绿
+  静止交互名额全归还 14/14 · 静止 p50≤34ms 3/14 · 二次收敛 max=2 |   报告 → /tmp/fusion-scenarios.json |   ✅ 场景压测与样式检查 · 338 项全绿
 ```
 ### P4 站点统一与零伪高光验收
 
@@ -129,7 +130,7 @@ Step 4 择优整合验证 · 43 通过 / 0 失败 |   数字：容器 filterDom 
 ### P5+ 折射常驻（静止/交互不熄灭 / 视口裁剪）
 
 ```
-视口裁剪 {"far":{"refracting":2},"back":{"refracting":5}} | 静止帧观察值 {"n":24,"p50":50,"p95":66.69999999999982} |   ✅ 折射常驻验证 · 12 项全绿 · 静止 5 层常驻 / 交互名额 0 / 不熄灭
+视口裁剪 {"far":{"refracting":2},"back":{"refracting":5}} | 静止帧观察值 {"n":16,"p50":83.39999999999964,"p95":116.60000000000036} |   ✅ 折射常驻验证 · 12 项全绿 · 静止 5 层常驻 / 交互名额 0 / 不熄灭
 ```
 ### P5+ 瞬态拇指（静止扁平 / 按压才折射 / 松手熄灭）
 
@@ -139,12 +140,17 @@ release {"count":10,"url":0,"none":10,"opaque":10,"translucent":0,"dropClear":0,
 ### P5+ 一级菜单按需挂载 / MD3 对称形变 / 多组件性能
 
 ```
-drop expressive [{"bf":"saturate(1.22) url(\"#md3e-glass-626\")","scale":"1.55","cls":"pointer-events-none absolute top-1/2 z-30 flex ite","dropId":"md3e-glass-626","rest":"none"},{"bf":"saturate(1.22) url(\"#md3e-glass-623\")","scale":"1.55","cls":"pointer-events-none absolute top-1/2 -translate-x-","dropId":"md3e-glass-623","rest":"none"}] | frames {"n":22,"p50":50,"p95":66.69999999999709} |   ✅
+drop expressive [{"bf":"saturate(1.22) url(\"#md3e-glass-622\")","scale":"1.55","cls":"pointer-events-none absolute top-1/2 -translate-x-","dropId":"md3e-glass-622","rest":"none"}] | frames {"n":13,"p50":100,"p95":116.70000000000437} |   ✅ 一级菜单 / 形变 / 性能验证 · 96 项全绿 · 8 视图按需挂载 / 轨道零液滴拉伸 / 按钮中心对称 / 无残留
 ```
 ### P5+ smin 吸附融合边缘消失 / 模糊一致回归
 
 ```
-mag {"innerPeak":2.23606797749979,"outerPeak":127.31849826321388,"midY":61,"ax":239,"bx":277,"leftEdge":220} | matte {"clicked":true,"layer":false,"drops":[["rgb(226, 223, 255)","1px","rgba(0, 0, 0, 0.12) 0px 4px 12px 0px"],["rgb(226, 223, 255)","1px","rgba(0, 0, 0, 0.12) 0px 4px 12px 0px"],["rgb(226, 223, 255)","1px","rgba(0, 0, 0, 0.12) 0px 4px 12px 0px"]]} |   ✅ 吸附融合边缘回归 · 18 项全绿 · 边缘消失 / 遮罩连续 
+mag {"innerPeak":0,"outerPeak":127.09445306542689,"midY":61,"ax":239,"bx":276,"leftEdge":220} | matte {"clicked":true,"layer":false,"drops":[["rgb(226, 223, 255)","1px","rgba(0, 0, 0, 0.12) 0px 4px 12px 0px"],["rgb(226, 223, 255)","1px","rgba(0, 0, 0, 0.12) 0px 4px 12px 0px"],["rgb(226, 223, 255)","1px","rgba(0, 0, 0, 0.12) 0px 4px 12px 0px"]]} |   ✅ 吸附融合边缘回归 · 18 项全绿 · 边缘消失 / 遮罩连续 / 模糊一致 / 外折射保留
+```
+### P5+ 拖拽期烘焙性能 / 交互降质 + 静止精修回归
+
+```
+settled {"filterId":"md3e-glass-field-5","dispW":595,"dispH":112,"filterW":1190,"filterH":224,"scale":"28.80","mask":"url(\"data:image/png;base64,iVBORw0KGgoAA","filters":41,"feImages":41,"drops":[{"cx":603.75,"cy":400.921875},{"cx":678.0468444824219,"cy":420.46875},{"cx":838,"cy":400.5}],"status":"当前桥接：1 对 · 已吸附融合 (滞回维持 ≤ 1.3×)"} perf {"long":0,"longMs":0,"p50":267,"n":44,"hrefChanges":42} | fram
 ```
 
 ## 5. 诚实留口

@@ -100,6 +100,8 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
     releaseGuard?: () => void;
   } | null>(null);
   const rafRef = useRef(0);
+  const stillRef = useRef(0);
+  const reboundRef = useRef(0);
   const lastTsRef = useRef(0);
   const lastReportedRef = useRef('');
 
@@ -225,6 +227,7 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       }
 
       let moving = false;
+      let maxResidual = 0;
       for (const d of DROPLETS) {
         const sp = springsRef.current[d.id];
         if (d.id !== activeId) {
@@ -248,16 +251,45 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
         const rsy = stepSpring(sp.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 0.002);
         if (rsx || rsy) moving = true;
         applyNodeStyle(d);
+        maxResidual = Math.max(maxResidual,
+          Math.abs(sp.x.value - sp.x.target) + Math.abs(sp.x.velocity),
+          Math.abs(sp.y.value - sp.y.target) + Math.abs(sp.y.velocity),
+          Math.abs(sp.sx.value - sp.sx.target) + Math.abs(sp.sx.velocity),
+          Math.abs(sp.sy.value - sp.sy.target) + Math.abs(sp.sy.velocity));
       }
 
       evaluateTension(true);
-      actions.syncMembers();
+      // 拖拽与回弹期同步走降质；静态同步会被 settle() 的 final 覆盖
+      actions.syncMembers(true);
 
-      if (moving || dragRef.current) {
+      // 收敛守卫：渐近弹簧若长期只剩亚像素残余，强制落位并掐断常驻 rAF，
+      // 否则静止后仍会每帧 syncMembers + 重烘焙（隐性 CPU 常驻消耗）。
+      // 松手后的回弹循环设硬上限：无论弹簧是否渐近收敛，都在有限帧内落位并精修，
+      // 杜绝「吸附态滞回抖动 → rAF 常驻 → 每帧 interactive 烘焙覆盖 final」。
+      reboundRef.current = dragRef.current ? 0 : reboundRef.current + 1;
+      const forceSettle = reboundRef.current >= 12;
+      stillRef.current = !dragRef.current && maxResidual < 0.2 ? stillRef.current + 1 : 0;
+      if (forceSettle || stillRef.current >= 8) {
+        for (const d of DROPLETS) {
+          const sp = springsRef.current[d.id];
+          for (const k of ['x', 'y', 'sx', 'sy'] as const) {
+            sp[k].value = sp[k].target;
+            sp[k].velocity = 0;
+          }
+          applyNodeStyle(d);
+        }
+        stillRef.current = 0;
+        reboundRef.current = 0;
+        rafRef.current = 0;
+        lastTsRef.current = 0;
+        actions.settle();
+      } else if (moving || dragRef.current) {
         rafRef.current = requestAnimationFrame(stepAll);
       } else {
         rafRef.current = 0;
         lastTsRef.current = 0;
+        // 弹簧收敛 / 拖拽 rAF 循环终止：一次性精修回 final 质量
+        actions.settle();
       }
     },
     [actions, applyNodeStyle, evaluateTension, magnetEnabled, magnetStrength, spacing],
@@ -415,6 +447,8 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
     sp.sx.target = 1;
     sp.sy.target = 1;
     nodeRefs.current[d.id]?.removeAttribute('data-md3e-pressed');
+    // 松手即精修；若随后还有回弹，循环终止时会再 settle（指纹去重）
+    actions.settle();
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
