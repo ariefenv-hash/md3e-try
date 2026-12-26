@@ -19,7 +19,7 @@ const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = '/tmp/glassfield4';
-const ESBUILD = '/tmp/tscheck/node_modules/.bin/esbuild';
+const ESBUILD = '/data/workspace/.p4deps/node_modules/.bin/esbuild';
 const PORT = 5417;
 let pass = 0; const errs = [];
 const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 220) : '')); };

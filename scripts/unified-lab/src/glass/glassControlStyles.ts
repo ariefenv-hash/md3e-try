@@ -11,6 +11,7 @@ import { hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
 import {
   CONTROL_GLASS_ACTIVE_VAR,
   CONTROL_GLASS_ATTR,
+  CONTROL_GLASS_REST_VAR,
   CONTROL_GLASS_TRANSIENT_REST,
   CONTROL_GLASS_TRANSIENT_VAR,
   useControlGlassBridge,
@@ -37,10 +38,13 @@ type StyleWithVars = React.CSSProperties & Record<string, string | number | unde
 
 function bridgeVars(blurPx: number): StyleWithVars {
   const rest = `blur(${blurPx}px) saturate(1.28)`;
+  // 静止常驻折射由桥按尺寸注入 --md3e-control-glass-resting；React 只写 var 表达式，
+  // 重渲不会冲掉命令式折射，交互态仍由 ControlGlassBridge 覆盖属性。
+  const chain = `var(${CONTROL_GLASS_REST_VAR}, var(${CONTROL_GLASS_ACTIVE_VAR}, ${rest}))`;
   return {
     [CONTROL_GLASS_ATTR]: '1',
-    backdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${rest})`,
-    WebkitBackdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${rest})`,
+    backdropFilter: chain,
+    WebkitBackdropFilter: chain,
   };
 }
 

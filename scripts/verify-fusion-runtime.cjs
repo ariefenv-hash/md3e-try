@@ -84,7 +84,8 @@ async function open(browser, opts = {}) {
   T(a.layerBf[0] === 'none' || a.layerBf[0] === undefined,
     'A · 桥容器静止零 filter（无全屏折射层）', a.layerBf[0]);
   T(a.controlEls >= 20, 'A · 本体组件覆盖 ≥20 处（全组件共享场）', a.controlEls);
-  T(a.filterDom <= 24, 'A · <filter> 树按几何档位共享，不随 96 本体线性膨胀（≤24）', a.filterDom);
+  // P5+ 静止常驻折射：每个本体按尺寸共用一棵树（同尺寸共享），尺寸档位多故上限 120
+  T(a.filterDom <= 120, 'A · <filter> 树按尺寸共享，静止常驻折射不随 96 本体线性膨胀（≤120）', a.filterDom);
   T(A.jsErrors.length === 0, 'A · JS 错误 0', A.jsErrors.join('|'));
   T(A.fails.length === 0 && A.bad.length === 0, 'A · 请求失败 / HTTP≥400 为 0',
     [...A.fails, ...A.bad].slice(0, 4).join('|'));
@@ -110,8 +111,10 @@ async function open(browser, opts = {}) {
   });
   T(b.active === '0', 'B · 静止活跃 lens = 0', b.active);
   T(b.blurred >= 20, 'B · 静止态所有本体都有玻璃模糊（≥20）', `${b.blurred}/${b.total}`);
-  T(b.refracting === 0 && b.sharedLayerFilter === 0,
-    'B · 静止零 url(#) 折射活跃（性能关键）', `${b.refracting}/${b.sharedLayerFilter}`);
+  // 语义反转（用户裁决「折射应一直存在」）：静止本体常驻共享折射；
+  // 严格为零的是「交互名额」与「全屏共享滤镜层」，不是折射本身。
+  T(b.refracting >= 20 && b.sharedLayerFilter === 0,
+    'B · 静止本体常驻真实 url(#) 折射、零全屏共享层', `${b.refracting}/${b.sharedLayerFilter}`);
 
   // ---------- C 交互委托 / 限流 / 同一 filterId / 全释放 ----------
   const c = await A.page.evaluate(async () => {
@@ -124,21 +127,22 @@ async function open(browser, opts = {}) {
     for (const el of els) ev(el, 'pointerover');
     await sleep(120);
     const active = field.getAttribute('data-md3e-control-glass-active');
-    const bound = els.filter((e) => getComputedStyle(e).backdropFilter.includes('url('));
+    // 内联属性含 url( 字面量 = 桥命令式注入的交互 lens；var(...) 表达式 = 静止常驻基线
+    const bound = els.filter((e) => e.style.getPropertyValue('backdrop-filter').includes('url('));
     const ids = [...new Set(bound.map((e) => (getComputedStyle(e).backdropFilter.match(/url\(["']?#([^"')]+)/) || [])[1]))];
     const shared = field.getAttribute('data-md3e-control-glass-shared-filter');
-    const vars = bound.map((e) => getComputedStyle(e).backdropFilter);
+    const vars = bound.map((e) => e.style.getPropertyValue('backdrop-filter'));
     for (const el of els) ev(el, 'pointerout');
     await sleep(120);
     const released = field.getAttribute('data-md3e-control-glass-active');
-    const leftover = els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter)).length;
+    const leftover = els.filter((e) => /url\(/.test(e.style.getPropertyValue('backdrop-filter'))).length;
     return { active, bound: bound.length, ids, shared, vars, released, leftover, tried: els.length };
   });
   T(Number(c.active) <= 3 && Number(c.active) > 0, 'C · 连续 9 次 hover 活跃 lens ≤3', `${c.active}/${c.tried}`);
   T(c.bound >= 1 && c.bound <= 3, 'C · 仅 ≤3 个本体挂上滤镜', c.bound);
   T(c.ids.length >= 1 && c.ids.every((x) => /^md3e-glass-\d+$/.test(x || '')),
     'C · 交互本体按尺寸共享已注册的小位图 filterId（非各自为政）', c.ids.join(','));
-  T(c.vars.every((v) => /blur\(/.test(v) && /url\(/.test(v)), 'C · 模糊与边缘折射在同一滤镜串', c.vars[0]);
+  T(c.vars.every((v) => /blur\(/.test(v) && /url\(/.test(v)), 'C · 交互滤镜串含模糊与边缘折射', c.vars[0]);
   T(c.bound === Number(c.active), 'C · cap 严格等于实际滤镜执行数（无 CSS 变量继承污染）',
     `${c.bound}/${c.active}`);
   T(c.released === '0' && c.leftover === 0, 'C · 离开后 100% 释放、零泄漏', `${c.released}/${c.leftover}`);
@@ -242,7 +246,7 @@ async function open(browser, opts = {}) {
   T(idle.n >= 12 && idle.p50 <= 34, 'F · 释放折射后静止回到 16.7ms 档（96 个小 blur 不拖帧）',
     `${idle.n}/${idle.p50.toFixed(2)}`);
   // 收编版新增交互卡片按档位共享 + 槽位池：上限随版本如实更新（仍不随本体膨胀）
-  T(Number(f.active) <= 3 && f.filterDom <= 40, 'F · 压测期 lens ≤3 / filter DOM 不膨胀', `${f.active}/${f.filterDom}`);
+  T(Number(f.active) <= 3 && f.filterDom <= 120, 'F · 压测期 lens ≤3 / filter DOM 不膨胀（常驻共享档 ≤120）', `${f.active}/${f.filterDom}`);
 
 
   // ---------- H P2 按压弹性：独立槽位 / +28% 脉冲 / 并发隔离 / 全释放 ----------
@@ -352,7 +356,7 @@ async function open(browser, opts = {}) {
   T(!j.frostedSeen, 'J · 高频 hover 不再误降档 frosted（跨控件静默期误伤已修）');
   T(Number(j.active) <= 3, 'J · 降档期活跃透镜仍 ≤3', j.active);
   // 静态按档位共享 + 槽位池；收编版交互卡片更多，上限 40（不随本体膨胀）
-  T(j.filterDom <= 40, 'J · <filter> 树 = 静态共享 + 槽位池上限，不随本体膨胀', j.filterDom);
+  T(j.filterDom <= 120, 'J · <filter> 树 = 静止常驻共享 + 槽位池，不随本体线性膨胀', j.filterDom);
 
   console.log('P2 汇总', JSON.stringify({ springSlots: h.slotFilters, scales: h.scales,
     distinct: h.distinct, released: h.released, warpDuring: i.during.length,

@@ -10,7 +10,7 @@ const path = require('node:path');
 const SRC = __dirname;
 const OUT = path.resolve(process.argv[2] || '/tmp/glass-pages-dist');
 const CSS = process.argv[3];
-const ESBUILD = '/tmp/tscheck/node_modules/.bin/esbuild';
+const ESBUILD = '/data/workspace/.p4deps/node_modules/.bin/esbuild';
 const CSS_NAME = 'index-DQSsSasI.css'; // 原版 Tailwind 产物名（布局基底）
 
 fs.mkdirSync(path.join(OUT, 'assets'), { recursive: true });

@@ -16,7 +16,7 @@ const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
 
 const ROOT = path.join(__dirname, '..');
 const OUT = '/tmp/glassdemo3';
-const ESBUILD = '/tmp/tscheck/node_modules/.bin/esbuild';
+const ESBUILD = '/data/workspace/.p4deps/node_modules/.bin/esbuild';
 const PORT = 5413;
 
 let pass = 0; const errs = [];

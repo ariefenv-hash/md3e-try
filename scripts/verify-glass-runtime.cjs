@@ -11,7 +11,7 @@ const { chromium } = require('/opt/yb/runtimes/node/24/lib/node_modules/playwrig
 
 const ROOT = path.join(__dirname, '..');
 const OUT = '/tmp/glassdemo2';
-const ESBUILD = '/tmp/tscheck/node_modules/.bin/esbuild';
+const ESBUILD = '/data/workspace/.p4deps/node_modules/.bin/esbuild';
 const PORT = 5412;
 
 let pass = 0; const errs = [];

@@ -59,7 +59,7 @@
 # 重建已部署产物（默认复制收编模板，逐字节可复现）
 node scripts/unified-lab/build.cjs /tmp/md3e_pages/liquid-glass-lab /tmp/md3e_pages
 # 或加 --rebuild 从修复后源码重打包（功能等价，node_modules 相对路径注释随 cwd 变化）
-node scripts/unified-lab/build.cjs /tmp/out /tmp/md3e_pages /tmp/tscheck/node_modules/.bin/esbuild --rebuild
+node scripts/unified-lab/build.cjs /tmp/out /tmp/md3e_pages /data/workspace/.p4deps/node_modules/.bin/esbuild --rebuild
 ```
 
 `node scripts/glass-pages/verify.cjs` 在与线上等价的 `/md3e-try/…` 子路径下用真 Chrome

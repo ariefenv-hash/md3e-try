@@ -92,7 +92,8 @@ for (const c of ['CONTROL_SILENCE_MS', 'CONTROL_ENGINE_DOM', 'CONTROL_ENGINE_REF
 }
 
 // P5+ 瞬态交互元件（iOS 26 小球/拇指：静止扁平，按压才升起玻璃）
-for (const c of ['CONTROL_GLASS_TRANSIENT_VAR', 'CONTROL_GLASS_TRANSIENT_REST']) {
+for (const c of ['CONTROL_GLASS_TRANSIENT_VAR', 'CONTROL_GLASS_TRANSIENT_REST',
+  'CONTROL_GLASS_REST_VAR', 'CONTROL_TRANSIENT_DROP_SCALE', 'CONTROL_TRANSIENT_DROP_REFRACTION']) {
   const a = bridge.match(new RegExp(`export const ${c} = ([^;]+);`));
   const b = dpBridge.match(new RegExp(`export const ${c} = ([^;]+);`));
   ok(Boolean(a && b) && a[1].trim() === b[1].trim(), 'P5+ 两侧瞬态契约一致：' + c,
@@ -109,8 +110,11 @@ ok(/CONTROL_GLASS_TRANSIENT_VAR\]: '1'/.test(styles) &&
 ok(/: baseHex/.test(styles) && /hexWithAlpha\(baseHex, 0\.46\)/.test(styles),
   'P5+ 静止不透明扁平 / 按压 HCT 半透明糖浆（零渐变零伪高光）');
 ok(/transientTargets\(el\)/.test(bridge) && /extras/.test(bridge) &&
-  /for \(const t of p\.extras\) \{ clearLens\(t\); restoreTransientBody\(t\); \}/.test(bridge),
-  'P5+ press 联动瞬态拇指共用弹簧槽位、松手逐字回写 none 基线与扁平底色');
+  /for \(const t of p\.extras\) \{[\s\S]*?clearLens\(t\);[\s\S]*?removeProperty\('scale'\)[\s\S]*?restoreTransientBody\(t\);/.test(bridge),
+  'P5+ press 联动瞬态拇指、松手逐字回写 none 基线 / 去放大 / 扁平底色');
+ok(/ensureRestingRefraction\(/.test(bridge) && /CONTROL_GLASS_REST_VAR/.test(styles) &&
+  /dropEntryFor\(t\)/.test(bridge) && /setDropLens\(t, drop\.id\)/.test(bridge),
+  'P5+ 本体静止常驻共享折射（var 注入、重渲不丢）+ 瞬态 clear drop 专属位移图与放大');
 ok(/toTranslucent\(/.test(bridge) && /setTransientBody\(t\)/.test(bridge) &&
   !/linear-gradient|radial-gradient/.test(bridge),
   'P5+ 按压糖浆底由静止色值派生（零硬编码色 / 零渐变）');
@@ -145,9 +149,11 @@ ok(/syrupAlpha/.test(styles) && /对比度护栏/.test(styles), '对比度下限
 ok(/hexWithAlpha/.test(styles), '半透明糖浆由原取色方案 hex 派生');
 
 // ⑥ 性能：一份位图、一棵树、一次解析、限流 3、视口裁剪、静止零成本
-ok((bridge.match(/bakeDisplacementMap\(/g) || []).length === 1 &&
-   (bridge.match(/ensureGlassFilter\(/g) || []).length === 1,
-  '桥按尺寸惰性取共享位图与树（各恰好 1 处调用，无全屏烘焙）');
+// P5+ 新增瞬态 clear drop 专属位图：两处均为「按元素尺寸 + 共享缓存」，无全屏烘焙
+ok((bridge.match(/bakeDisplacementMap\(/g) || []).length === 2 &&
+   (bridge.match(/ensureGlassFilter\(/g) || []).length === 2 &&
+   /dropEntries\.current/.test(bridge) && /entryFor\(el\)/.test(bridge),
+  '桥按尺寸惰性取共享位图与树（本体 + 瞬态 clear drop 各一处，均无全屏烘焙）');
 ok(/entries\.current/.test(bridge) && /同尺寸本体共用/.test(bridge), '同尺寸本体共享同一张位移图');
 ok(!/host\.getBoundingClientRect|inset: 0/.test(bridge), '桥不烘焙全屏位图、不渲染全屏滤镜层');
 ok(/setGlassPerfPolicy\(\{ activeLensCap: CONTROL_LENS_CAP \}\)/.test(bridge), '模块求值期收敛 GlassSurface 静止预算');

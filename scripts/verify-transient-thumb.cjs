@@ -45,6 +45,18 @@ const SNAP = () => {
     none: els.filter((e) => bf(e) === 'none').length,
     opaque: els.filter((e) => /^rgb\([^)]+\)$|^#[0-9a-f]{6}$/i.test(getComputedStyle(e).backgroundColor || '')).length,
     translucent: els.filter((e) => /rgba\(/.test(getComputedStyle(e).backgroundColor || '')).length,
+    // P5+ clear drop：按压时仅边缘环带折射（无 blur）、独立 scale 放大、位图按拇指自身尺寸
+    dropClear: els.filter((e) => /url\(/.test(bf(e)) && !/blur\(/.test(bf(e))).length,
+    scaled: els.filter((e) => e.style.getPropertyValue('scale') === '1.55').length,
+    dropFit: els.filter((e) => /url\(/.test(bf(e))).map((e) => {
+      const id = (bf(e).match(/#(md3e-glass-[^"')]+)/) || [])[1];
+      const img = id ? document.getElementById(id)?.querySelector('feImage') : null;
+      // offsetWidth/Height 不受 transform / 独立 scale 影响，即拇指静止布局盒
+      const w = Number(img?.getAttribute('width') || 0);
+      const h = Number(img?.getAttribute('height') || 0);
+      return { fit: w > 0 && Math.abs(w - e.offsetWidth) <= 2 && Math.abs(h - e.offsetHeight) <= 2,
+        w, h, ew: e.offsetWidth, eh: e.offsetHeight };
+    }),
     insetGlow: els.filter((e) => /inset/.test(getComputedStyle(e).boxShadow || '')).length,
     styles: els.slice(0, 4).map((e) => ({ bf: bf(e).slice(0, 90), bg: getComputedStyle(e).backgroundColor })),
     active: field?.getAttribute('data-md3e-control-glass-active'),
@@ -105,7 +117,12 @@ const SNAP = () => {
   T(p && p.url >= 1, '③ 按压才升起真实 url(#) 折射', `${p?.url}/${p?.count}`);
   T(p && p.translucent >= 1, '③ 按压白色底退去为 HCT 半透明糖浆', `${p?.translucent}/${p?.count}`);
   T(p && Number(p.spring) >= 1, '③ 按压借独立弹簧槽位（scale 脉冲）', p?.spring);
+  T(p && p.dropClear >= 1, '③ 小球边缘为 clear drop 折射（无 blur 毛玻璃成分）', `${p?.dropClear}/${p?.url}`);
+  T(p && p.scaled >= 1, '③ 按下放大 1.55×（独立 scale 属性，不改布局盒）', p?.scaled);
+  T(p && p.dropFit.length >= 1 && p.dropFit.every((x) => x.fit),
+    '③ 边缘位移图按小球自身 CSS 尺寸烘焙（非命中根尺寸）', JSON.stringify(p?.dropFit));
   T(u && u.none === u.count && u.url === 0, '④ 松手回静态 none 基线、玻璃熄灭', `${u?.none}/${u?.count}, url=${u?.url}`);
+  T(u && u.scaled === 0, '④ 松手撤去 1.55× 放大（几何回 0 偏移）', u?.scaled);
   T(u && u.url === 0 && Number(u.spring) === 0 && Number(u.active) <= 3,
     '④ 松手瞬态拇指全熄灭、弹簧槽位归还（其它 hover 本体名额合法）', `${u?.url}/${u?.spring}/${u?.active}`);
   T(seq.every(([, v]) => v.insetGlow === 0), '③④ 全程零 inset 伪高光');

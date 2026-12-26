@@ -14,7 +14,7 @@ const sharp = require('/opt/yb/runtimes/node/24/lib/node_modules/sharp');
 const ROOT = path.join(__dirname, '..');
 const OUT = '/tmp/glass-tasting';
 const SHOTS = '/data/workspace/glass-step3-shots';
-const ESBUILD = '/tmp/tscheck/node_modules/.bin/esbuild';
+const ESBUILD = '/data/workspace/.p4deps/node_modules/.bin/esbuild';
 const PORT = 5414;
 
 function bundle() {

@@ -45,13 +45,19 @@ export const CONTROL_WARP_PREFIX = '--md3e-warp-';
 /** P5+ 瞬态控件契约（与统一实验室侧逐项同构）：静止扁平，仅按压升起玻璃 */
 export const CONTROL_GLASS_TRANSIENT_VAR = '--md3e-control-glass-transient';
 export const CONTROL_GLASS_TRANSIENT_REST = 'none';
+/** 本体静止常驻折射的 CSS 变量（与统一实验室侧逐项同构） */
+export const CONTROL_GLASS_REST_VAR = '--md3e-control-glass-resting';
+/** 瞬态元件按压放大量（iOS 26 / 跨端实现同值） */
+export const CONTROL_TRANSIENT_DROP_SCALE = 1.55;
+/** 瞬态 clear drop 环带折射倍率 */
+export const CONTROL_TRANSIENT_DROP_REFRACTION = 8;
 
 /** 静止零滤镜、交互由桥命令式注入同一 filterId 的样式标记 */
 export function controlGlassVars(): Record<string, string> {
   return {
     [CONTROL_GLASS_ATTR]: '1',
-    backdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${CONTROL_GLASS_TRANSIENT_REST})`,
-    WebkitBackdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${CONTROL_GLASS_TRANSIENT_REST})`,
+    backdropFilter: `var(${CONTROL_GLASS_REST_VAR}, var(${CONTROL_GLASS_ACTIVE_VAR}, ${CONTROL_GLASS_TRANSIENT_REST}))`,
+    WebkitBackdropFilter: `var(${CONTROL_GLASS_REST_VAR}, var(${CONTROL_GLASS_ACTIVE_VAR}, ${CONTROL_GLASS_TRANSIENT_REST}))`,
   };
 }
 
@@ -83,5 +89,8 @@ export function controlGlassContract() {
     warpPrefix: CONTROL_WARP_PREFIX,
     transientVar: CONTROL_GLASS_TRANSIENT_VAR,
     transientRest: CONTROL_GLASS_TRANSIENT_REST,
+    restVar: CONTROL_GLASS_REST_VAR,
+    dropScale: CONTROL_TRANSIENT_DROP_SCALE,
+    dropRefraction: CONTROL_TRANSIENT_DROP_REFRACTION,
   };
 }

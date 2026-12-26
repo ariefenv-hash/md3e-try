@@ -62,6 +62,13 @@ export const CONTROL_WARP_PREFIX = '--md3e-warp-';
  *  代码级依据见 docs/GLASS-LAB.md §20；属 D 层 Web 等价实现，非 AOSP 真值。 */
 export const CONTROL_GLASS_TRANSIENT_VAR = '--md3e-control-glass-transient';
 export const CONTROL_GLASS_TRANSIENT_REST = 'none';
+/** 本体控件静止常驻折射：桥按尺寸把共享 filterId 写进该 CSS 变量，
+ *  React 重渲只写 var(...) 表达式，不会冲掉命令式注入的真实折射。 */
+export const CONTROL_GLASS_REST_VAR = '--md3e-control-glass-resting';
+/** 瞬态元件按压放大量（iOS 26 / bilalgursen Switch lensScale / g1455 kGlassDropScale） */
+export const CONTROL_TRANSIENT_DROP_SCALE = 1.55;
+/** 瞬态 clear drop 的环带折射倍率（g1455 kGlassDropOptics 等价：中心不位移、仅边缘弯折） */
+export const CONTROL_TRANSIENT_DROP_REFRACTION = 8;
 
 function isTransientControl(el: HTMLElement | null): boolean {
   return Boolean(el && el.style.getPropertyValue(CONTROL_GLASS_TRANSIENT_VAR) === '1');
@@ -132,6 +139,8 @@ interface PressEntry {
   el: HTMLElement;
   /** 同一按压手势里联动升起的瞬态拇指（开关小球 / 滑块拇指） */
   extras: HTMLElement[];
+  /** 按压期监听拇指自身 Expressive 形变，尺寸变了就地换专属位移图 */
+  dropRo?: ResizeObserver;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -219,6 +228,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
 
   /** 尺寸 → 共享 filterId / 位图 / 规格：同尺寸本体共用，零重复烘焙 */
   const entries = useRef(new Map<string, SizedEntry>());
+  /** 瞬态 clear drop 按拇指自身尺寸共享的专属位移图（区别于命中根的共享 entry） */
+  const dropEntries = useRef(new Map<string, SizedEntry>());
+  const restingRef = useRef(new WeakSet<HTMLElement>());
   const activeEls = useRef(new Map<string, { el: HTMLElement; filterId: string }>());
   const pressed = useRef(new Map<string, PressEntry>());
   const taffyMap = useRef(new Map<HTMLElement, TaffyState>());
@@ -262,11 +274,59 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   );
 
   const clearLens = useCallback((el: HTMLElement) => {
+    // 基线优先取 React 写的 var(...) 表达式；静止常驻折射由 CSS 变量注入，重渲不丢
     const v = el.dataset.md3eControlGlassRest || restValue;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
     delete el.dataset.md3eControlGlassRest;
   }, [restValue]);
+
+  /** 瞬态 clear drop：按拇指自身 CSS 尺寸烘焙边缘环带位移图（无 tint / 无 blur / 中心不位移） */
+  const dropEntryFor = useCallback(
+    (el: HTMLElement): SizedEntry | null => {
+      // 用布局盒而非 getBoundingClientRect：后者含组件自身按压形变 / transform，
+      // 会让环带位移图比真实边缘短一截，放大后露出无折射的边圈。
+      const w = Math.max(2, Math.round(el.offsetWidth));
+      const h = Math.max(2, Math.round(el.offsetHeight));
+      if (w < 8 || h < 8) return null;
+      const dpr = Math.min(2, Math.max(1, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
+      const key = `drop:${w}x${h}@${dpr}|${appearance?.cacheKey ?? 'liquid'}`;
+      const hit = dropEntries.current.get(key);
+      if (hit) return hit;
+      const spec: GlassComponentSpec = {
+        name: 'TransientDrop',
+        tier: 'control',
+        ...GLASS_TIERS.control,
+        bezel: Math.max(4, Math.min(14, Math.round(Math.min(w, h) * 0.34))),
+        radius: Math.min(999, Math.round(Math.min(w, h) / 2)),
+        refraction: CONTROL_TRANSIENT_DROP_REFRACTION,
+        frost: 0,
+        dispersion: (appearance?.refractionScale ?? opts.thickness) > 0 ? 0.04 : 0,
+        appearanceKey: `drop:${appearance?.cacheKey ?? 'liquid'}`,
+      };
+      const map = bakeDisplacementMap(w, h, dpr, spec);
+      if (!map.url) return null;
+      const id = ensureGlassFilter(spec, map);
+      if (!id) return null;
+      const entry = { id, map, spec };
+      dropEntries.current.set(key, entry);
+      return entry;
+    },
+    [appearance?.cacheKey, appearance?.refractionScale, opts.thickness],
+  );
+
+  /** clear drop 折射：仅 url(#环带位移图)，不叠 blur（iOS 26 按住小球是 clear 玻璃） */
+  const setDropLens = useCallback((el: HTMLElement, id: string) => {
+    if (!el.dataset.md3eControlGlassRest) {
+      el.dataset.md3eControlGlassRest =
+        el.style.getPropertyValue('backdrop-filter') || CONTROL_GLASS_TRANSIENT_REST;
+    }
+    const v = `saturate(1.22) url(#${id})`;
+    el.style.setProperty('backdrop-filter', v);
+    el.style.setProperty('-webkit-backdrop-filter', v);
+    el.style.setProperty('scale', String(CONTROL_TRANSIENT_DROP_SCALE));
+    el.dataset.md3eTransientDropId = id;
+  }, []);
 
   /** 名额变动后对其余持有者做一次轻量重断言：任何外部覆盖导致的「旁边折射卡没」自愈 */
   const reassertLenses = useCallback(() => {
@@ -312,6 +372,57 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     },
     [appearance?.cacheKey, appearance?.frostScale, appearance?.refractionScale, opts.dispersion, opts.frost, opts.thickness],
   );
+
+  /**
+   * 静止常驻折射：给每个非瞬态本体控件按尺寸注入同一共享 filterId。
+   * 只写 CSS 变量（--md3e-control-glass-resting），不占 acquireLens 交互名额；
+   * 同尺寸共用一张位图 / 一棵 filter 树，零重复烘焙。
+   */
+  const restingSigRef = useRef('');
+  const ensureRestingRefraction = useCallback(() => {
+    const host = hostRef.current;
+    if (!host || mode === 'matte' || !supportsBackdropRefraction) return;
+    const sig = `${mode}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}|${blurPx}`;
+    if (restingSigRef.current !== sig) {
+      // 主题 / 甜度 / 厚度换档：撤旧常驻折射并释放旧共享树，
+      // 否则连续切换会让 <filter> DOM 按外观档位线性膨胀（折射卡没 + 性能崩）。
+      const old = Array.from(host.querySelectorAll(`[data-md3e-control-glass-resting]`)) as HTMLElement[];
+      for (const el of old) {
+        el.style.removeProperty(CONTROL_GLASS_REST_VAR);
+        delete el.dataset.md3eControlGlassResting;
+      }
+      restingRef.current = new WeakSet<HTMLElement>();
+      const inUse = new Set<string>([...activeEls.current.values()].map((r) => r.filterId));
+      for (const p of pressed.current.values()) inUse.add(p.slotId);
+      // 按压中正在用的 clear drop 位移图不能被换档释放
+      const dropInUse = Array.from(host.querySelectorAll('[data-md3e-transient-drop-id]')) as HTMLElement[];
+      for (const el of dropInUse) {
+        if (el.dataset.md3eTransientDropId) inUse.add(el.dataset.md3eTransientDropId);
+      }
+      for (const [k, e] of entries.current) {
+        if (inUse.has(e.id)) continue;
+        releaseGlassFilter(e.id);
+        entries.current.delete(k);
+      }
+      for (const [k, e] of dropEntries.current) {
+        if (inUse.has(e.id)) continue;
+        releaseGlassFilter(e.id);
+        dropEntries.current.delete(k);
+      }
+      restingSigRef.current = sig;
+    }
+    const nodes = Array.from(host.querySelectorAll(`[style*="${CONTROL_GLASS_ATTR}"]`)) as HTMLElement[];
+    for (const el of nodes) {
+      if (restingRef.current.has(el)) continue;
+      if (isTransientControl(el)) continue;
+      restingRef.current.add(el);
+      const entry = entryFor(el);
+      if (!entry) continue;
+      const v = `blur(${Math.max(1, Math.round(blurPx * 0.22))}px) saturate(1.28) url(#${entry.id})`;
+      el.style.setProperty(CONTROL_GLASS_REST_VAR, v);
+      el.dataset.md3eControlGlassResting = entry.id;
+    }
+  }, [mode, appearance?.cacheKey, opts.thickness, blurPx, entryFor]);
 
   const activate = useCallback(
     (el: HTMLElement | null) => {
@@ -403,8 +514,24 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       // 若事件直接命中瞬态拇指本体，也要把白底退去为糖浆色。
       if (isTransientControl(el)) setTransientBody(el);
       const extras = transientTargets(el).filter((t) => t !== el);
-      for (const t of extras) { setLens(t, slotId); setTransientBody(t); }
-      pressed.current.set(token, { slotId, spring, el, extras });
+      for (const t of extras) {
+        const drop = dropEntryFor(t);
+        if (drop) setDropLens(t, drop.id);   // 按小球自身尺寸的边缘环带折射 + 1.55× 放大
+        else setLens(t, slotId);              // 尺寸过小则回落共享槽位
+        setTransientBody(t);
+      }
+      // 组件自身 Expressive 形变会把拇指从 24 → 28dp：位移图必须跟着重绑，
+      // 否则放大后边缘会露出一圈无折射的空白（用户所述「边缘应有一层折射」）。
+      const dropRo = extras.length && typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            for (const t of extras) {
+              const drop = dropEntryFor(t);
+              if (drop && t.dataset.md3eTransientDropId !== drop.id) setDropLens(t, drop.id);
+            }
+          })
+        : undefined;
+      if (dropRo) for (const t of extras) dropRo.observe(t);
+      pressed.current.set(token, { slotId, spring, el, extras, dropRo });
       syncSpringAttr();
     },
     [mode, entryFor, setLens, syncSpringAttr],
@@ -426,6 +553,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         if (finished) return;                 // spring.release 与 720ms 兜底会双触发
         finished = true;
         if (p.timer) clearTimeout(p.timer);
+        p.dropRo?.disconnect();
         p.spring.stop();
         releaseSpringSlot(p.slotId);
         // 若指针仍悬停在控件上且仍持有共享名额，恢复共享滤镜而非清空导致 cap 泄漏
@@ -437,7 +565,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         }
         // 瞬态拇指按压结束一律熄灭：回写静态 none 基线与扁平底色
         if (isTransientControl(p.el)) restoreTransientBody(p.el);
-        for (const t of p.extras) { clearLens(t); restoreTransientBody(t); }
+        for (const t of p.extras) {
+          clearLens(t);
+          t.style.removeProperty('scale');
+          delete t.dataset.md3eTransientDropId;
+          restoreTransientBody(t);
+        }
       };
       p.spring.release(finish);
       p.timer = setTimeout(finish, 720);
@@ -646,15 +779,27 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     if (mode !== 'matte') return;
     for (const [token, rec] of activeEls.current.entries()) {
       clearLens(rec.el);
+      rec.el.style.removeProperty('scale');
       activeControlLenses.delete(token);
     }
     activeEls.current.clear();
+    // matte：撤掉静止常驻折射，回落扁平语义色
+    if (hostRef.current) {
+      const resting = Array.from(hostRef.current.querySelectorAll(
+        `[data-md3e-control-glass-resting]`)) as HTMLElement[];
+      for (const el of resting) {
+        el.style.removeProperty(CONTROL_GLASS_REST_VAR);
+        delete el.dataset.md3eControlGlassResting;
+      }
+      restingRef.current = new WeakSet<HTMLElement>();
+    }
     for (const p of pressed.current.values()) {
       if (p.timer) clearTimeout(p.timer);
+      p.dropRo?.disconnect();
       p.spring.stop();
       releaseSpringSlot(p.slotId);
       clearLens(p.el);
-      for (const t of p.extras) clearLens(t);
+      for (const t of p.extras) { clearLens(t); t.style.removeProperty('scale'); delete t.dataset.md3eTransientDropId; }
     }
     pressed.current.clear();
     stopAllTaffy();
@@ -691,7 +836,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           io.observe(el);
         }
       }
+      ensureRestingRefraction();
     };
+    ensureRestingRefraction();
     scan();
     const mo = new MutationObserver(scan);
     mo.observe(hostRef.current, { childList: true, subtree: true });
@@ -699,7 +846,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       io.disconnect();
       mo.disconnect();
     };
-  }, [deactivate, releasePress, stopTaffy]);
+  }, [deactivate, releasePress, stopTaffy, ensureRestingRefraction]);
 
   // 卸载清理
   useEffect(
@@ -712,14 +859,17 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       for (const p of pressed.current.values()) {
         if (p.timer) clearTimeout(p.timer);
         p.spring.stop();
+        p.dropRo?.disconnect();
         releaseSpringSlot(p.slotId);
         clearLens(p.el);
-        for (const t of p.extras) clearLens(t);
+        for (const t of p.extras) { clearLens(t); t.style.removeProperty('scale'); delete t.dataset.md3eTransientDropId; }
       }
       pressed.current.clear();
       stopAllTaffy();
       for (const e of entries.current.values()) releaseGlassFilter(e.id);
       entries.current.clear();
+      for (const e of dropEntries.current.values()) releaseGlassFilter(e.id);
+      dropEntries.current.clear();
     },
     [clearLens, stopAllTaffy],
   );

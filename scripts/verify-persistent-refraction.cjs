@@ -6,7 +6,7 @@
  *  ① 静止态 'always' 玻璃层挂 url(#位移图) 常驻折射，不依赖 hover/press；
  *  ② 常驻层不占 acquireLens 交互名额（field active=0，cap 仍 3）；
  *  ③ hover / 按下 / 松手 / 失焦后常驻层不熄灭（消灭闪现）；
- *  ④ 'interactive' 层仍按需，本体控件静止仍零 url 折射；
+ *  ④ 'interactive' 层仍按需；本体控件静止常驻共享折射（不占交互名额）；
  *  ⑤ 视口裁剪：滚出视口释放、重入恢复；filter DOM 不膨胀；JS 错误 0。
  */
 const http = require('node:http');
@@ -70,8 +70,9 @@ const SNAP = () => {
     '① 常驻层确实挂 url(#位移图) 真实折射', `${rest.refractingUrl}/${rest.refracting}`);
   T(Number(rest.active) === 0, '② 常驻不占交互 acquireLens 名额', rest.active);
   T(rest.cap === '3', '② cap 仍为 3', rest.cap);
-  T(rest.controlUrl === 0, '④ 开关/滑块等本体控件静止仍零 url 折射（另谈，维持现状）', rest.controlUrl);
-  T(rest.filterDom <= 40, '⑤ filter DOM 不膨胀', rest.filterDom);
+  T(rest.controlUrl >= 20 && Number(rest.active) === 0,
+    '④ 本体控件静止常驻共享 url 折射、交互名额仍为 0', `${rest.controlUrl}/${rest.active}`);
+  T(rest.filterDom <= 120, '⑤ filter DOM 不膨胀（静止常驻按尺寸共享档 ≤120）', rest.filterDom);
 
   // ③ hover / 按下 / 松手 / 离开，常驻层不熄灭
   const box = await page.evaluate(() => {

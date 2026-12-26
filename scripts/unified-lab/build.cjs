@@ -18,7 +18,7 @@ const OUT = path.resolve(process.argv[2] || '/tmp/liquid-glass-lab-dist');
 const SITE_ROOT = path.resolve(process.argv[3] || '/tmp/md3e_pages');
 const ESBUILD = (process.argv[4] && !process.argv[4].startsWith('--'))
   ? process.argv[4]
-  : '/tmp/tscheck/node_modules/.bin/esbuild';
+  : '/data/workspace/.p4deps/node_modules/.bin/esbuild';
 
 fs.mkdirSync(path.join(OUT, 'assets'), { recursive: true });
 

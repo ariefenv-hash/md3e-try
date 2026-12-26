@@ -15,7 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
-const TSC = '/tmp/tscheck/node_modules/.bin/tsc';
+const TSC = '/data/workspace/.p4deps/node_modules/.bin/tsc';
 const SITE = '/data/workspace/_site/md3e-try/liquid-glass-lab';
 const OUT = path.join(ROOT, 'docs/AUTOMATION-REPORT.md');
 const JSON_OUT = '/tmp/fusion-suite.json';
@@ -29,7 +29,7 @@ const steps = [
   { id: 'branch-gate', name: 'glass-lab 分支闸门', cmd: 'node scripts/verify-glass.mjs' },
   { id: 'dropin', name: 'drop-in 自包含自检', cmd: 'node drop-in/verify.mjs' },
   { id: 'tsc', name: 'TypeScript --strict 增量检查',
-    cmd: `ln -sfn /tmp/tscheck/node_modules node_modules; ${TSC} --noEmit --strict --noImplicitAny false --target ES2020 --module ESNext --moduleResolution bundler --jsx react-jsx --lib ES2020,DOM,DOM.Iterable --skipLibCheck drop-in/glass/*.ts drop-in/glass/*.tsx scripts/unified-lab/src/glass/controlBridge.tsx scripts/unified-lab/src/glass/glassControlStyles.ts scripts/unified-lab/src/glass/LiquidGlassScope.tsx; c=$?; rm -f node_modules; exit $c` },
+    cmd: `ln -sfn /data/workspace/.p4deps/node_modules node_modules; ${TSC} --noEmit --strict --noImplicitAny false --target ES2020 --module ESNext --moduleResolution bundler --jsx react-jsx --lib ES2020,DOM,DOM.Iterable --skipLibCheck drop-in/glass/*.ts drop-in/glass/*.tsx scripts/unified-lab/src/glass/controlBridge.tsx scripts/unified-lab/src/glass/glassControlStyles.ts scripts/unified-lab/src/glass/LiquidGlassScope.tsx; c=$?; rm -f node_modules; exit $c` },
   { id: 'p1p2', name: 'P1+P2 运行时（真 Chrome）', cmd: 'node scripts/verify-fusion-runtime.cjs' },
   { id: 'step2', name: 'Step 2 运行时 / 48 块压测', cmd: 'node scripts/verify-glass-runtime.cjs' },
   { id: 'step3', name: 'Step 3 运行时 / 26 同屏 + 触控', cmd: 'node scripts/verify-glass-step3.cjs' },
