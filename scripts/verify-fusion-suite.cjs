@@ -51,11 +51,15 @@ const steps = [
     cmd: 'node scripts/verify-fusion-perf.cjs' },
   { id: 'ux-scenes', name: 'P5+ 默认参数可读性 / 开关放大居中 / 吸附融合组件场景回归',
     cmd: 'node scripts/verify-ux-scenes.cjs' },
+  { id: 'impl-audit', name: '§28 全组件实现方式静态审核',
+    cmd: 'node scripts/verify-implementation-audit.mjs' },
+  { id: 'all-components', name: '§28 全组件浏览器实测（8 视图 / 逐单元交互）',
+    cmd: 'node scripts/verify-all-components.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项
 // 必须原样写进报告，绝不静默吞掉。静态闸门/类型检查不重试。
-const FLAKY = new Set(['p1p2', 'step2', 'step3', 'step4', 'scenarios', 'field-fusion', 'fusion-perf', 'ux-scenes']);
+const FLAKY = new Set(['p1p2', 'step2', 'step3', 'step4', 'scenarios', 'field-fusion', 'fusion-perf', 'ux-scenes', 'view-menu']);
 const results = [];
 for (const st of steps) {
   const t0 = Date.now();

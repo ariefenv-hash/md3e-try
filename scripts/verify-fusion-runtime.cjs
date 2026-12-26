@@ -276,7 +276,9 @@ async function open(browser, opts = {}) {
     for (const el of els) ev(el, 'pointerup');
     await sleep(900);
     const released = field?.getAttribute('data-md3e-control-glass-spring');
-    const leftover = els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter)).length;
+    // §28 等价更新：clearLens 回写含 REST 层的完整常驻折射基线，
+    // computed 里天然有 url(#md3e-glass-N)；判据收窄为「不得残留弹簧槽位 id」。
+    const leftover = els.filter((e) => /url\(["']?#md3e-glass-spring-/.test(getComputedStyle(e).backdropFilter)).length;
     const springNodes = [...document.querySelectorAll('filter[id^="md3e-glass-spring"]')];
     return { springAttr, slotFilters, distinct, scales, released, leftover,
       springNodes: springNodes.length,

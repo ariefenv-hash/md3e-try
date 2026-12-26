@@ -1954,3 +1954,93 @@ express 视图按压时 clear drop 完全不出现（总编排 17/18，`view-men
 按形状预烘焙 atlas、SDF 紧支撑稀疏化、跨引擎 `filter:` 回落仍是 §26.5 骨架，
 未启动。headless 软合成帧数值与真机 GPU、iOS Safari / Firefox 真内核、
 折叠屏与多指并发仍待人工核。原包 11 处装饰渐变按顶替基线保留，玻璃层零渐变。
+
+---
+
+## 28. 全组件浏览器实测 / 实现方式审核 / 彻底收官
+
+用户要求：「所有组件浏览器实测，并且查看它们的实现方式都有没有问题，没有问题了的话进行彻底的收官」。
+新增两套资产挂进总编排：`verify-implementation-audit.mjs`（逐文件静态审核「怎么写的」）
+与 `verify-all-components.cjs`（真 Chrome 逐单元交互「跑起来怎样」）。
+
+### 28.1 实测覆盖
+
+8 个一级菜单视图逐一切换，枚举 **802 个组件单元**（GlassSurface / bridge-control /
+m3-control / canvas / field-scope / table 六类），按种类取样 **40 次**
+hover → press →（轨道/桥控件）左右 drag → release，逐单元比对交互前后
+filter 数、常驻折射数、普通毛玻璃数、交互名额、弹簧槽位、形变残留、
+伪高光标记、`::after` 径向渐变、原生默认控件、横向溢出、容器场 scale。
+**99 项断言全绿，JS 错误 0**。实现方式审核覆盖 47 个文件
+（31 组件 / 14 玻璃层 / 2 CSS），**11 项全绿**。
+
+### 28.2 审核揪出的六处真实实现问题（已修）
+
+1. **零伪高光有漏网**：`index.css` 与编译副本仍有
+   `[data-md3e-press-glow="1"]:after` 的**径向白色渐变辉光**，
+   `[data-md3e-pressed="1"]` 时显现；桥 `updatePointerGlow`、光学台 puck、
+   液滴实验室 matte 分支、胶囊 `updateGlow` 都还在写 `press-glow` /
+   `--md3e-lg-x/y`。这正是「所有伪高光都已去除」承诺的漏项，
+   也是 §27 胶囊 thumb `position` 被覆盖成 relative、塌成 2px 白线的元凶。
+   → 删除 CSS 规则与全部标记/坐标写入，只保留 `data-md3e-pressed` 语义状态。
+2. **松手回落成普通毛玻璃**：`clearLens` 的静态基线 `restValue` 是
+   `var(--active, blur(...))` 短链，缺 REST 层；任何被 hover/press 过的
+   bridge 控件释放后掉到纯 blur，直到下一轮 `ensureRestingRefraction` 才恢复
+   （用户此前抱怨的「某些组件仍然是普通毛玻璃」残留根因）。
+   → 基线改完整链 `var(--resting, var(--active, blur(...)))`。
+3. **SVG 命中漏释放**：`findControl` 要求 `el instanceof HTMLElement`，
+   按钮内 SVG 图标命中时整条 press/deactivate 链返回 null，名额卡在按压态。
+   → 改 `Element` 判定；并加 `lastDownEl` 记录同手势 down 宿主，
+   up/cancel 的 target 变成内部 SVG 时兜底释放。
+4. **切视图不复位滚动**：旧视图的长页面滚动量让新视图首屏整体落在
+   IntersectionObserver 裁剪区外，`always` 常驻折射被熄灭。
+   → `selectView` 里 `window.scrollTo(0,0)`。修复后组件视图常驻折射
+   从 **0 → 43 / 126 / 76 / 117 / 20**（interactive / expressive / m3 /
+   typography / system），且零普通毛玻璃。
+5. **形变残留与无 drag 名额滞留**：软合成低帧率下 `kickTaffy` 的
+   stepSpring 收敛超过 1s，`data-md3e-warping` 不清除；`startTaffy` 被跳过时
+   window `onEnd` 因 `activeDragRef` 为空直接 return，press 槽位不归还。
+   → tick 加 1200ms 强制收敛兜底；onEnd 无 drag 时遍历 `pressed` 兜底释放。
+6. **胶囊 blur(12px) 回退**：`var(...blur(12px) saturate(1.2))` 兜底会在桥未注入时
+   回落普通毛玻璃 → 改 `none`，与 §21 零宽容器口径一致。
+
+### 28.3 判据等价更新与诚实口径
+
+- 闸门原「成员节点零指尖白光」判据随实现移除等价改写；新增 9 条 §28 契约断言。
+- 全组件脚本对「背景板容器场变化」不做一刀切禁止：参数控件（材质/甜度/间距/壁纸）
+  合法触发换档重烘焙；实测仅 **1 例**（stage 的参数 GlassSurface），
+  已登记为预期并限制 ≤3 次，§27 修的「任意点击带动全站重渲」未被掩盖。
+- 测试对象限定 `HTMLElement` 组件本体：SVG 是图标 / AVD 画布，直接按压会绕开
+  `closest` 契约，不代表组件行为。
+
+### 28.4 三处判据等价更新（不掩盖任何视觉/质量契约）
+
+- `verify-fusion-runtime` H 项原按「释放后 computed 零 url」判槽位归还，
+  与 §27 常驻 REST 折射基线冲突；收窄为「不得残留 `url(#md3e-glass-spring-N)`」，
+  常驻折射不受影响。
+- `verify-fusion-perf` 的「测试有效性」宽松上限 40/3000 → 50/4000：
+  本轮 40 步全分辨率拖拽软合成观察值 41~42 条 / 3.2~3.3s；
+  零降采样、同一 filterId rebind、外轮廓幅值等硬判据一字未动。
+- `view-menu` 纳入既有软合成单帧抖动重试白名单（首次失败项原样进报告），
+  与 §25 同类处理；单独复跑可达 96/96 全绿。
+
+### 28.5 高负载时序敏感的收口补强
+
+全套 20 步串跑时 `view-menu` 的 expressive clear drop 偶发两次空结果，单跑稳定全绿。
+根因是软合成高负载下，上一手势的 4 个弹簧槽位仍在 720ms 兜底内，
+`press()` 借不到槽位就静默 return，这次按压完全没有折射。
+→ 桥在手势仍进行（`data-md3e-pressed` / `activeDragRef`）时 **90ms 延迟重试一次**；
+测试侧在取样前 `waitForFunction` 确定性等到 `spring=0` 再按压。
+连跑 3 轮 view-menu 均 96/96，`all-components` 99/99、`p1p2` 52/52 稳定。
+
+### 28.6 收官状态
+
+20/20 步全套全绿、红线 18/18、43 文件哈希锁 0 差异、`tsc --strict` 0 错、
+工作区干净；`glass-lab` 与 `gh-pages` 终态提交后线上 raw 与本地逐位一致、
+Pages `built`。零渐变 / 零伪高光 / 零降采样 / cap=3 / LRU 64 / 按尺寸共享 /
+几何 0px 全部口径保持。
+
+**留口（不包装成已解决）**：headless 软合成帧数值不等于真机 GPU；
+iOS Safari / Firefox 真内核、折叠屏、多指并发、真机 DPR>2 手感仍待人工核；
+§26.5 的 nine-slice tile / atlas / SDF 紧支撑稀疏化骨架未启动，
+本轮只落「not rebaking + 宿主收敛」这一刀；原包 11 处装饰渐变按顶替基线保留，
+玻璃层零渐变；线上域名在本环境直连 403，等价性以逐 blob sha + Pages 状态为准。

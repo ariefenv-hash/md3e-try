@@ -194,16 +194,9 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
     };
   }, []);
 
-  const updateGlow = (clientX: number, clientY: number) => {
-    const thumb = thumbRef.current;
-    if (!thumb) return;
-    const r = thumb.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return;
-    const px = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
-    const py = clamp(((clientY - r.top) / r.height) * 100, 0, 100);
-    thumb.setAttribute('data-md3e-pressed', '1');
-    thumb.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
-    thumb.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
+  /** §28 零伪高光：透镜按压不再叠指尖径向白光，仅保留语义标记 */
+  const updateGlow = () => {
+    thumbRef.current?.setAttribute('data-md3e-pressed', '1');
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -239,7 +232,7 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
       p.sy.target = 0.98;
     }
     p.lift.target = prefersReducedMotion() ? 1 : 1.09;
-    updateGlow(e.clientX, e.clientY);
+    updateGlow();
     kick();
   };
 
@@ -269,7 +262,7 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
       p.sy.target = warp.sy;
     }
 
-    updateGlow(e.clientX, e.clientY);
+    updateGlow();
     kick();
   };
 
@@ -319,8 +312,8 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
           // 不再留一格写死 blur 的普通毛玻璃（matte 时回落不透明）。
           ...(isMatte ? {} : {
             '--md3e-control-glass': '1',
-            backdropFilter: 'var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))',
-            WebkitBackdropFilter: 'var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))',
+            backdropFilter: 'var(--md3e-control-glass-resting, var(--md3e-control-glass-active, none))',
+            WebkitBackdropFilter: 'var(--md3e-control-glass-resting, var(--md3e-control-glass-active, none))',
           } as React.CSSProperties),
         }}
       >

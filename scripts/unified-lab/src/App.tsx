@@ -75,6 +75,13 @@ export default function App() {
   const [view, setView] = useState<ViewTab>('stage');
   const isComponentView = COMPONENT_VIEWS.includes(view as SuiteTab);
 
+  /** 【§28 全组件实测修复】切换一级菜单复位滚动：旧视图的长页面滚动量会让新视图
+   *  首屏组件整体落在视口裁剪区外，always 常驻折射被熄灭（表现为切过去没玻璃）。 */
+  const selectView = (v: ViewTab) => {
+    setView(v);
+    if (typeof window !== 'undefined') window.scrollTo(0, 0);
+  };
+
   const setStretchTarget = useGlobalStretchOverscroll();
   const theme = useMemo(() => resolveTheme(config, isDark), [config, isDark]);
 
@@ -161,7 +168,7 @@ export default function App() {
                   role="tab"
                   aria-selected={view === v.value}
                   data-md3e-view-tab={v.value}
-                  onClick={() => setView(v.value)}
+                  onClick={() => selectView(v.value)}
                   className="whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors"
                   style={{
                     color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,
@@ -202,7 +209,7 @@ export default function App() {
               role="tab"
               aria-selected={view === v.value}
               data-md3e-view-tab={v.value}
-              onClick={() => setView(v.value)}
+              onClick={() => selectView(v.value)}
               className="whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium"
               style={{
                 color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,

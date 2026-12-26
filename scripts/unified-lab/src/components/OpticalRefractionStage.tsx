@@ -172,17 +172,9 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
     p.raf = requestAnimationFrame(tick);
   };
 
-  const updatePuckGlow = (clientX: number, clientY: number) => {
-    const el = puckWarpTargetRef.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return;
-    const px = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
-    const py = clamp(((clientY - r.top) / r.height) * 100, 0, 100);
-    el.setAttribute('data-md3e-press-glow', '1');
-    el.setAttribute('data-md3e-pressed', '1');
-    el.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
-    el.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
+  /** §28 零伪高光：puck 按压不再叠径向白光，仅保留语义标记 */
+  const updatePuckGlow = () => {
+    puckWarpTargetRef.current?.setAttribute('data-md3e-pressed', '1');
   };
 
   useEffect(() => {
@@ -219,7 +211,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
       p.sx.target = 1.08;
       p.sy.target = 1.08;
     }
-    updatePuckGlow(e.clientX, e.clientY);
+    updatePuckGlow();
     kickPuck();
   };
 
@@ -242,7 +234,7 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
       p.sx.target = warp.sx * 1.07;
       p.sy.target = warp.sy * 1.07;
     }
-    updatePuckGlow(e.clientX, e.clientY);
+    updatePuckGlow();
     kickPuck();
   };
 
@@ -643,7 +635,6 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
         >
           <div
             ref={puckWarpTargetRef}
-            data-md3e-press-glow="1"
             className="rounded-full"
             style={{ transformOrigin: 'center', willChange: 'transform' }}
           >

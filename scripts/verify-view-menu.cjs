@@ -182,7 +182,12 @@ const visibleTarget = (sel) => {
     // 瞬态 clear drop：按压小球仍有边缘折射 + 1.55× 放大（CSS 变量传递，居中不偏上）
     const tb = await page.evaluate(visibleTarget, '[style*="--md3e-control-glass-transient"]');
     if (tb) {
-      await page.mouse.move(tb.x, tb.y); await page.mouse.down(); await page.waitForTimeout(650);
+      // §28：软合成高负载下上一手势的弹簧槽位可能仍在 720ms 兜底内，
+      // 先确定性等到 spring=0 再按压，避免把时序抖动误判为实现回归。
+      await page.waitForFunction(() => document.querySelector('[data-md3e-control-glass-field]')
+        ?.getAttribute('data-md3e-control-glass-spring') === '0', null, { timeout: 4000 }).catch(() => {});
+      await page.waitForTimeout(200);
+      await page.mouse.move(tb.x, tb.y); await page.mouse.down(); await page.waitForTimeout(900);
       const drop = await page.evaluate(() => {
         const els = [...document.querySelectorAll('[style*="--md3e-control-glass-transient"]')];
         const hit = els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter || ''));
@@ -190,7 +195,10 @@ const visibleTarget = (sel) => {
           scale: e.style.getPropertyValue('--md3e-transient-drop-scale') || e.style.getPropertyValue('scale'), cls: String(e.className || '').slice(0, 50),
           dropId: e.dataset.md3eTransientDropId, rest: e.dataset.md3eControlGlassRest }));
       });
-      console.log('drop', v, JSON.stringify(drop));
+      console.log('drop', v, JSON.stringify(drop), 'state', await page.evaluate(() => {
+        const f = document.querySelector('[data-md3e-control-glass-field]');
+        return `${f?.getAttribute('data-md3e-control-glass-active')}/${f?.getAttribute('data-md3e-control-glass-spring')}`;
+      }));
       const drops = drop.filter((d) => d.scale === '1.55' || d.dropId);
       T(drops.length >= 1 && drops.every((d) => /url\(/.test(d.bf) && !/blur\(/.test(d.bf)),
         `③ ${v} · 瞬态小球按压 clear drop 边缘折射（无 blur）`, JSON.stringify(drops));

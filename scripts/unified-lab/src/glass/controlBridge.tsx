@@ -10,8 +10,8 @@
  *    结合 `computeTaffyPress` + `stepSpring(M3_SPRING_EXPRESSIVE_FAST)`，
  *    写入 `--md3e-pull-x/y` 与 `--md3e-warp-sx/sy`（CSS Transforms Level 2，
  *    松手回弹收敛后彻底清除属性，确保静止态 0px 几何偏移）。
- * 4. 仅在按压期间启用指尖跟随微光（`--md3e-lg-x/y` + `data-md3e-pressed="1"`），
- *    松手后完全淡出至 opacity 0；并启用 `guardSelection` 避免误选文本。
+ * 4. 按压期只标记 `data-md3e-pressed="1"` 语义状态（§28 已去指尖跟随白光）；
+ *    并启用 `guardSelection` 避免误选文本。
  * 【折射卡没修复】释放时回写静态 `var(...)` 基线而非删除内联属性（删了会永久变 none，
  *    React 不会补回）；静默期按控件而非全局；cap 满做 LRU 驱逐 + 静默期后重试；
  *    名额变动后 reassert 一次其余 lens；弹簧 finish 加幂等守卫避免二次归还槽位。
@@ -191,7 +191,9 @@ export function useControlGlassBridge(): ControlGlassBridgeValue | null {
 }
 
 function findControl(el: EventTarget | null): HTMLElement | null {
-  if (!(el instanceof HTMLElement)) return null;
+  // 【§28 全组件实测修复】命中点常是按钮内的 SVG 图标（SVGElement 不是 HTMLElement），
+  // 旧判断会让 press/deactivate 整条链返回 null，名额与形变卡在按压态。
+  if (!(el instanceof Element)) return null;
   return el.closest(`[style*="${CONTROL_GLASS_ATTR}"]`) as HTMLElement | null;
 }
 
@@ -217,11 +219,8 @@ function clearTaffyVars(el: HTMLElement): void {
   el.style.removeProperty('--md3e-pull-y');
   el.style.removeProperty('--md3e-warp-sx');
   el.style.removeProperty('--md3e-warp-sy');
-  el.style.removeProperty('--md3e-lg-x');
-  el.style.removeProperty('--md3e-lg-y');
   el.removeAttribute('data-md3e-warping');
   el.removeAttribute('data-md3e-pressed');
-  el.removeAttribute('data-md3e-press-glow');
 }
 
 export interface ControlGlassBridgeProps {
@@ -261,6 +260,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   const silenceByToken = useRef(new Map<string, number>());
   const lastUsed = useRef(new Map<string, number>());
   const activateRef = useRef<(el: HTMLElement | null) => void>(() => {});
+  /** 【§28】同一手势的 down 命中宿主：up/cancel 的 target 可能变成内部 SVG 图标，
+   *  只靠 findControl(target) 会漏释放名额（cap 滞留）。 */
+  const lastDownEl = useRef<HTMLElement | null>(null);
 
   const debugRef = useRef({ lastFilterId: '', activeCount: 0, quality: CONTROL_QUALITY_FULL });
   const syncDebug = useCallback(() => {
@@ -298,7 +300,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     hostRef.current?.setAttribute('data-md3e-control-glass-spring', String(pressed.current.size));
   }, []);
 
-  const restValue = `var(${CONTROL_GLASS_ACTIVE_VAR}, blur(${Math.max(4, Math.round(blurPx * 0.6))}px) saturate(1.28))`;
+  // 【§28 全组件实测修复】基线必须含 REST 层：旧短链回落后，被 hover/press 过的
+  // 控件松手会掉到「纯 blur 毛玻璃」，与常驻折射契约冲突（用户所述普通毛玻璃残留）。
+  const blurRest = `blur(${Math.max(4, Math.round(blurPx * 0.6))}px) saturate(1.28)`;
+  const restValue = `var(${CONTROL_GLASS_REST_VAR}, var(${CONTROL_GLASS_ACTIVE_VAR}, ${blurRest}))`;
 
   const setLens = useCallback(
     (el: HTMLElement, id: string) => {
@@ -563,6 +568,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   deactivateRef.current = deactivate;
   activateRef.current = activate;
 
+  const pressRef = useRef<(el: HTMLElement | null) => void>(() => {});
+
   const press = useCallback(
     (el: HTMLElement | null) => {
       if (!el || mode === 'matte' || prefersReducedTransparency()) return;
@@ -571,7 +578,15 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       const entry = entryFor(el);
       if (!entry) return;
       const slotId = acquireSpringSlot(entry.spec, entry.map);
-      if (!slotId) return;
+      if (!slotId) {
+        // 【§28 全组件实测】软合成/高负载下 4 个槽位可能被上一手势的 720ms 兜底
+        // 短暂占满；旧实现静默 return，这次按压就完全没折射（时序敏感卡没）。
+        // 手势仍在进行时延迟重试一次，自愈而不抢已释放的名额。
+        if (el.isConnected && (el.hasAttribute('data-md3e-pressed') || activeDragRef.current?.el === el)) {
+          setTimeout(() => pressRef.current(el), 90);
+        }
+        return;
+      }
       // 命中点恰是瞬态拇指本体时走 clear drop，而不是给小球灌一层 blur 弹簧镜
       if (isTransientControl(el)) {
         const d = dropEntryFor(el);
@@ -612,6 +627,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     },
     [mode, entryFor, setLens, syncSpringAttr],
   );
+  pressRef.current = press;
 
   const releasePress = useCallback(
     (el: HTMLElement | null) => {
@@ -683,6 +699,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   const kickTaffy = useCallback((st: TaffyState) => {
     if (st.raf) return;
     st.lastTs = 0;
+    // 【§28】headless 软合成 / 低帧率下 stepSpring 收敛可能超过 1s，
+    // 形变残留 data-md3e-warping；松开后累计 1200ms 强制收敛清零（几何仍回 0）。
+    const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const tick = (now: number) => {
       const dt = st.lastTs ? Math.min(0.032, (now - st.lastTs) / 1000) : 1 / 60;
       st.lastTs = now;
@@ -697,7 +716,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       st.el.style.setProperty('--md3e-pull-x', `${st.tx.value.toFixed(2)}px`);
       st.el.style.setProperty('--md3e-pull-y', `${st.ty.value.toFixed(2)}px`);
 
-      if (!st.active && !rSx && !rSy && !rTx && !rTy) {
+      const elapsed = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt;
+      if (!st.active && (!rSx && !rSy && !rTx && !rTy || elapsed > 1200)) {
         st.raf = 0;
         st.lastTs = 0;
         taffyMap.current.delete(st.el);
@@ -709,15 +729,14 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     st.raf = requestAnimationFrame(tick);
   }, []);
 
-  const updatePointerGlow = useCallback((el: HTMLElement, clientX: number, clientY: number) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return;
-    const px = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
-    const py = Math.max(0, Math.min(100, ((clientY - r.top) / r.height) * 100));
-    el.setAttribute('data-md3e-press-glow', '1');
+  /**
+   * 【§28 零伪高光收官】删除指尖跟随径向白光：CSS 规则与 press-glow 标记已全部移除，
+   * 玻璃边缘的亮度变化只由 feDisplacementMap 真实折射 + saturate 提供。
+   * 这里仅保留 data-md3e-pressed 语义状态（供无障碍/回归脚本观测按压期），
+   * 不再写 --md3e-lg-x/y 与任何渐变坐标。
+   */
+  const updatePointerGlow = useCallback((el: HTMLElement) => {
     el.setAttribute('data-md3e-pressed', '1');
-    el.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
-    el.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
   }, []);
 
   const startTaffy = useCallback(
@@ -775,7 +794,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       st.ty.target = 0;
 
       activeDragRef.current = { el, pointerId };
-      updatePointerGlow(el, clientX, clientY);
+      updatePointerGlow(el);
       kickTaffy(st);
     },
     [mode, kickTaffy, updatePointerGlow],
@@ -798,7 +817,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       st.tx.target = 0;
       st.ty.target = 0;
 
-      updatePointerGlow(drag.el, clientX, clientY);
+      updatePointerGlow(drag.el);
       kickTaffy(st);
     },
     [kickTaffy, updatePointerGlow],
@@ -836,11 +855,16 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     };
     const onEnd = (e: PointerEvent) => {
       const drag = activeDragRef.current;
-      if (!drag || e.pointerId !== drag.pointerId) return;
-      const el = drag.el;
-      releasePress(el);
-      deactivate(el);
-      releaseTaffy(el);
+      if (drag && e.pointerId === drag.pointerId) {
+        const el = drag.el;
+        releasePress(el);
+        deactivate(el);
+        releaseTaffy(el);
+        return;
+      }
+      // 【§28 全组件实测修复】startTaffy 被跳过（SVG 命中 / 轨道 / 编辑态）时
+      // activeDragRef 为空，旧实现直接 return，press 弹簧槽位会滞留。
+      for (const p of pressed.current.values()) releasePress(p.el);
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onEnd, { passive: true });
@@ -984,6 +1008,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         }}
         onPointerDownCapture={(e) => {
           const el = findControl(e.target);
+          lastDownEl.current = el;
           activate(el);
           press(el);
           if (el) startTaffy(el, e.clientX, e.clientY, e.pointerId, e.pointerType, e.target);
@@ -993,13 +1018,15 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           if (activeDragRef.current) moveTaffy(e.clientX, e.clientY);
         }}
         onPointerUpCapture={(e) => {
-          const el = findControl(e.target);
+          const el = findControl(e.target) ?? lastDownEl.current;
+          lastDownEl.current = null;
           releasePress(el);
           deactivate(el);
           releaseTaffy(el);
         }}
         onPointerCancelCapture={(e) => {
-          const el = findControl(e.target);
+          const el = findControl(e.target) ?? lastDownEl.current;
+          lastDownEl.current = null;
           releasePress(el);
           deactivate(el);
           releaseTaffy(el);

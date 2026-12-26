@@ -367,19 +367,9 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
     if (resetSignal > 0) layoutInitial(true);
   }, [resetSignal, layoutInitial]);
 
-  const updateDropGlow = (el: HTMLDivElement | null, clientX: number, clientY: number) => {
-    if (!el) return;
-    // 玻璃材质下成员只是「形状注册 + 命中区」，光学由 smin 合并层统一渲染；
-    // 再叠成员内部径向白光会让融合颈部两侧亮度不一致（用户所指小偏差）。
-    if (material !== 'matte') return;
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return;
-    const px = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
-    const py = clamp(((clientY - r.top) / r.height) * 100, 0, 100);
-    el.setAttribute('data-md3e-press-glow', '1');
-    el.setAttribute('data-md3e-pressed', '1');
-    el.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
-    el.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
+  /** §28 零伪高光：成员节点任何材质下都不再叠指尖径向白光，仅保留语义标记 */
+  const updateDropGlow = (el: HTMLDivElement | null) => {
+    el?.setAttribute('data-md3e-pressed', '1');
   };
 
   const onDropDown = (d: DropletDef) => (e: React.PointerEvent<HTMLDivElement>) => {
@@ -405,7 +395,7 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       sp.sx.target = 1.1;
       sp.sy.target = 1.1;
     }
-    updateDropGlow(nodeRefs.current[d.id], e.clientX, e.clientY);
+    updateDropGlow(nodeRefs.current[d.id]);
     kick();
   };
 
@@ -434,7 +424,7 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
       sp.sy.target = warp.sy * 1.07;
     }
 
-    updateDropGlow(nodeRefs.current[d.id], e.clientX, e.clientY);
+    updateDropGlow(nodeRefs.current[d.id]);
     kick();
   };
 
@@ -472,7 +462,6 @@ const FusionFieldInner: React.FC<FusionFieldInnerProps> = ({
           ref={(el) => {
             nodeRefs.current[d.id] = el;
           }}
-          data-md3e-press-glow={isGlass ? undefined : '1'}
           onPointerDown={onDropDown(d)}
           onPointerMove={onDropMove(d)}
           onPointerUp={onDropEnd(d)}

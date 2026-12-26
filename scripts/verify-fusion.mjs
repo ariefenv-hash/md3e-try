@@ -125,8 +125,9 @@ ok(/verify-view-menu\.cjs/.test(suite) && /view-menu/.test(suite),
 const fusionLab = read('scripts/unified-lab/src/components/LiquidDropletFusionLab.tsx');
 ok(/backgroundColor: isGlass \? 'transparent'/.test(fusionLab) &&
   /boxShadow: isGlass\s*\? 'none'/.test(fusionLab) &&
-  /data-md3e-press-glow=\{isGlass \? undefined/.test(fusionLab) &&
-  /if \(material !== 'matte'\) return;/.test(fusionLab),
+  !/data-md3e-press-glow/.test(fusionLab) &&
+  /const updateDropGlow = \(el: HTMLDivElement \| null\) =>/.test(fusionLab) &&
+  /el\?\.setAttribute\('data-md3e-pressed', '1'\)/.test(fusionLab),
   'P5+ 成员节点只是形状注册 + 命中区（零底色/零边框/零投影/零指尖白光）');
 ok(/q\.raw - q\.dist/.test(ulKernel) && /mag \*= 1 - smoothstep\(/.test(ulKernel) &&
   /mergedSdfWithRaw/.test(read('scripts/unified-lab/src/glass/containerField.ts')),
@@ -430,6 +431,32 @@ ok(/§27 审核修正/.test(ulPill) && /不是.*smin 液滴融合/.test(ulPill),
 ok(!/data-md3e-press-glow/.test(ulPill) && !/hexWithAlpha\('#ffffff'/.test(ulPill),
   '§27 胶囊零伪高光：去指尖光标记与白色亮边');
 ok(/§27/.test(glassLab), '§27 审核与落地登记入 GLASS-LAB');
+
+// ⑬ §28 收官：全组件浏览器实测 + 实现方式审核 + 零伪高光/名额收敛修复
+const ulCss = read(UL + 'assets/index-merged.css');
+ok(/verify-all-components\.cjs/.test(suite) && /verify-implementation-audit\.mjs/.test(suite),
+  '§28 全组件浏览器实测与实现方式静态审核纳入总编排');
+ok(/§28/.test(glassLab), '§28 全盘核验与收官登记入 GLASS-LAB');
+ok(!/data-md3e-press-glow/.test(bridge + ulPill + read(UL + 'src/components/OpticalRefractionStage.tsx') +
+  read(UL + 'src/components/LiquidDropletFusionLab.tsx')) && !/press-glow/.test(ulCss),
+  '§28 零伪高光：press-glow 标记与 ::after 径向白光规则彻底移除');
+ok(!/--md3e-lg-[xy]/.test(clean(bridge)) && !/radial-gradient\(circle at var\(--md3e-lg/.test(ulCss),
+  '§28 指尖跟随坐标变量与白光渐变零残留');
+ok(/const restValue = `var\(\$\{CONTROL_GLASS_REST_VAR\}/.test(bridge),
+  '§28 clearLens 回写含 REST 层的完整基线（松手不再回落纯 blur 毛玻璃）');
+ok(/if \(!\(el instanceof Element\)\) return null;/.test(bridge),
+  '§28 findControl 支持 SVGElement 命中（图标点击不再漏释放）');
+ok(/lastDownEl/.test(bridge) && /findControl\(e\.target\) \?\? lastDownEl\.current/.test(bridge),
+  '§28 同手势 down 宿主兜底 up/cancel 释放（名额不滞留）');
+ok(/elapsed > 1200/.test(bridge) && /for \(const p of pressed\.current\.values\(\)\) releasePress\(p\.el\)/.test(bridge),
+  '§28 形变收敛时间兜底 + 无 drag 时 press 名额兜底释放');
+ok(/selectView/.test(ulApp) && /window\.scrollTo\(0, 0\)/.test(ulApp),
+  '§28 切换一级菜单复位滚动（新视图 always 常驻折射不被视口裁剪熄灭）');
+ok(/pressRef\.current\(el\), 90/.test(bridge) && /pressRef\.current = press/.test(bridge),
+  '§28 弹簧槽位短暂占满时手势内延迟重试（高负载时序敏感自愈）');
+ok(/waitForFunction/.test(read('scripts/verify-view-menu.cjs')) &&
+  /all-components|impl-audit/.test(suite),
+  '§28 全组件实测 / 实现方式审核 / 确定性等待均纳入总编排');
 ok(/let scope: HTMLElement \| null = el;/.test(bridge) && /i < 3 && scope/.test(bridge),
   '§27 transientTargets 从命中点向下逐级查拇指（宿主收敛后不再漏掉 clear drop）');
 
