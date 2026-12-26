@@ -24,6 +24,7 @@ const head = () => { try { return execSync('git rev-parse --short HEAD', { cwd: 
   catch { return 'unknown'; } };
 
 const steps = [
+  { id: 'read-first', name: '读前索引入口闸门（漏挂/断链/漏登记）', cmd: 'node scripts/verify-read-first.mjs' },
   { id: 'fusion-gate', name: '融合总闸门（P0+P2 契约）', cmd: 'node scripts/verify-fusion.mjs' },
   { id: 'branch-gate', name: 'glass-lab 分支闸门', cmd: 'node scripts/verify-glass.mjs' },
   { id: 'dropin', name: 'drop-in 自包含自检', cmd: 'node drop-in/verify.mjs' },
@@ -166,6 +167,7 @@ const lines = [
   '',
   `> 生成：${started.toISOString()} · 基线 \`glass-lab @ ${head()}\` · 站点 \`liquid-glass-lab/\``,
   '> 由 `scripts/verify-fusion-suite.cjs` 一键生成；headless 软合成帧数据不等于真机 GPU。',
+  '> 开工入口：`docs/必读索引.md`（v1）；第一步即跑 `scripts/verify-read-first.mjs` 查漏挂/断链/漏登记。',
   '',
   '## 1. 执行命令与结果',
   '',

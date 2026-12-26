@@ -1,4 +1,6 @@
 # 液态玻璃 × MD3E 融合总规划（完整版）
+> ⛔ 开工入口：[必读索引](必读索引.md)（提改动前按分派表读对应几份）。
+
 
 > 基线：`ariefenv-hash/md3e-try @ glass-lab 82e88e2`、`gh-pages 070f02f`（2026-12-20）
 > 状态：**P0 / P1 / P2 / P3 / P4 / P5 已执行**（见 `docs/GLASS-LAB.md` §13–§17 与
