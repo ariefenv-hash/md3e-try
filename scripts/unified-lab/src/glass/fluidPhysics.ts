@@ -46,6 +46,8 @@ export interface TaffyPressOptions {
   /** 最小/最大缩放边界 */
   minScale?: number;
   maxScale?: number;
+  /** MD3 对称按压（中心微胀、零方向性位移）；false 为 iOS 液滴拉伸演示语义 */
+  symmetric?: boolean;
 }
 
 export interface TaffyPressResult {
@@ -79,6 +81,8 @@ export function computeTaffyPress(
   const maxSpan = opts.maxSpan ?? 64;
   const minScale = opts.minScale ?? 0.86;
   const maxScale = opts.maxScale ?? 1.24;
+  /** MD3 Expressive 语义：中心对称微胀、零方向性位移（iOS 液滴拉伸不可照搬） */
+  const symmetric = opts.symmetric ?? false;
 
   // 面积自适应按压微胀：小控件膨胀更明显，大卡片保持沉稳
   const pointerFactor = pointerType === 'mouse' ? 0.75 : 1.0;
@@ -100,6 +104,13 @@ export function computeTaffyPress(
 
   const ex = (reach * cx) / w;
   const ey = (reach * cy) / h;
+
+  // M3 的按压层是「整体状态变化 + 弹簧」，不是液滴一端被钉住另一端跟手。
+  // symmetric 模式：两轴同值、零 translate，拖拽滑块/开关时不会出现撕裂感。
+  if (symmetric) {
+    const swell = clamp(base * (1 + Math.min(0.035, reach / (maxSpan * 4))), minScale, Math.min(1.08, maxScale));
+    return { sx: swell, sy: swell, tx: 0, ty: 0, base, reach };
+  }
 
   const sx = clamp(base * (1 + ex - ey * squashRatio), minScale, maxScale);
   const sy = clamp(base * (1 + ey - ex * squashRatio), minScale, maxScale);

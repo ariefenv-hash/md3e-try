@@ -187,7 +187,17 @@ function shouldSkipTaffy(el: HTMLElement | null, target: EventTarget | null): bo
   if (!el) return true;
   if (editsText(target)) return true;
   if (el.closest('[data-md3e-skip-taffy="1"]')) return true;
+  // 轨道型控件（开关 / 滑块 / 分段 / 进度）：MD3 的拖拽是「拇指沿轨道移动」，
+  // 控件本体不做液滴拉伸。iOS 26 的一端钉住一端跟手形变照搬过来会与组件自身
+  // 的 thumb 位置驱动打架，视觉上就是一端偏移、另一端不动的撕裂。
+  if (isTrackControl(el)) return true;
   return false;
+}
+
+/** 含 role=switch/slider 或瞬态玻璃拇指的控件即轨道型，整体不参与形变 */
+function isTrackControl(el: HTMLElement): boolean {
+  if (el.matches('[role="switch"],[role="slider"],[data-md3e-track-control="1"]')) return true;
+  return Boolean(el.querySelector('[role="switch"],[role="slider"],[style*="--md3e-control-glass-transient"]'));
 }
 
 function clearTaffyVars(el: HTMLElement): void {
@@ -288,7 +298,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       // 会让环带位移图比真实边缘短一截，放大后露出无折射的边圈。
       const w = Math.max(2, Math.round(el.offsetWidth));
       const h = Math.max(2, Math.round(el.offsetHeight));
-      if (w < 8 || h < 8) return null;
+      // 细条滑块拇指（宽 4dp）也要有专属 clear drop，不能回落到 blur 弹簧镜
+      if (w < 3 || h < 3) return null;
       const dpr = Math.min(2, Math.max(1, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
       const key = `drop:${w}x${h}@${dpr}|${appearance?.cacheKey ?? 'liquid'}`;
       const hit = dropEntries.current.get(key);
@@ -415,12 +426,39 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     for (const el of nodes) {
       if (restingRef.current.has(el)) continue;
       if (isTransientControl(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8) {
+        // 零宽/零高容器（响应式收起态）不烘焙位图，也不能回落到 blur 毛玻璃基线；
+        // 写 none 且不进 WeakSet，尺寸恢复后下一轮 scan 会正常注入折射。
+        el.style.setProperty(CONTROL_GLASS_REST_VAR, 'none');
+        continue;
+      }
       restingRef.current.add(el);
       const entry = entryFor(el);
       if (!entry) continue;
       const v = `blur(${Math.max(1, Math.round(blurPx * 0.22))}px) saturate(1.28) url(#${entry.id})`;
       el.style.setProperty(CONTROL_GLASS_REST_VAR, v);
       el.dataset.md3eControlGlassResting = entry.id;
+    }
+    // 一级菜单按视图卸载组件后，旧视图占用的常驻折射树要即时归还，
+    // 否则「切换组件省性能」只省了 DOM、没省 filter 树。
+    const used = new Set<string>([...activeEls.current.values()].map((r) => r.filterId));
+    for (const p of pressed.current.values()) used.add(p.slotId);
+    for (const el of Array.from(host.querySelectorAll('[data-md3e-control-glass-resting]')) as HTMLElement[]) {
+      if (el.dataset.md3eControlGlassResting) used.add(el.dataset.md3eControlGlassResting);
+    }
+    for (const el of Array.from(host.querySelectorAll('[data-md3e-transient-drop-id]')) as HTMLElement[]) {
+      if (el.dataset.md3eTransientDropId) used.add(el.dataset.md3eTransientDropId);
+    }
+    for (const [k, e] of entries.current) {
+      if (used.has(e.id)) continue;
+      releaseGlassFilter(e.id);
+      entries.current.delete(k);
+    }
+    for (const [k, e] of dropEntries.current) {
+      if (used.has(e.id)) continue;
+      releaseGlassFilter(e.id);
+      dropEntries.current.delete(k);
     }
   }, [mode, appearance?.cacheKey, opts.thickness, blurPx, entryFor]);
 
@@ -503,7 +541,14 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       if (!entry) return;
       const slotId = acquireSpringSlot(entry.spec, entry.map);
       if (!slotId) return;
-      setLens(el, slotId);
+      // 命中点恰是瞬态拇指本体时走 clear drop，而不是给小球灌一层 blur 弹簧镜
+      if (isTransientControl(el)) {
+        const d = dropEntryFor(el);
+        if (d) setDropLens(el, d.id);
+        setTransientBody(el);
+      } else {
+        setLens(el, slotId);
+      }
       setLastFilterId(slotId);
       const spring = createOpticalSpring(
         slotId,
@@ -564,7 +609,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           clearLens(el);
         }
         // 瞬态拇指按压结束一律熄灭：回写静态 none 基线与扁平底色
-        if (isTransientControl(p.el)) restoreTransientBody(p.el);
+        if (isTransientControl(p.el)) {
+          clearLens(p.el);
+          p.el.style.removeProperty('scale');
+          delete p.el.dataset.md3eTransientDropId;
+          restoreTransientBody(p.el);
+        }
         for (const t of p.extras) {
           clearLens(t);
           t.style.removeProperty('scale');
@@ -684,13 +734,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       st.releaseGuard?.();
       st.releaseGuard = guardSelection(el);
 
-      const taffy = computeTaffyPress(0, 0, st.width, st.height, pointerType, {
-        stretch: 0.22,
-        lean: 7,
-        grow: true,
+      // MD3 对称按压层：两轴同值 + 零方向位移（不再照搬液滴拉伸）
+      const press = computeTaffyPress(0, 0, st.width, st.height, pointerType, {
+        stretch: 0.22, lean: 7, grow: true, symmetric: true,
       });
-      st.sx.target = taffy.sx;
-      st.sy.target = taffy.sy;
+      st.sx.target = press.sx;
+      st.sy.target = press.sy;
       st.tx.target = 0;
       st.ty.target = 0;
 
@@ -710,15 +759,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
 
       const dx = clientX - st.startX;
       const dy = clientY - st.startY;
-      const taffy = computeTaffyPress(dx, dy, st.width, st.height, st.pointerType, {
-        stretch: 0.24,
-        lean: 8,
-        grow: true,
+      const press = computeTaffyPress(dx, dy, st.width, st.height, st.pointerType, {
+        stretch: 0.24, lean: 8, grow: true, symmetric: true,
       });
-      st.sx.target = taffy.sx;
-      st.sy.target = taffy.sy;
-      st.tx.target = taffy.tx;
-      st.ty.target = taffy.ty;
+      st.sx.target = press.sx;
+      st.sy.target = press.sy;
+      st.tx.target = 0;
+      st.ty.target = 0;
 
       updatePointerGlow(drag.el, clientX, clientY);
       kickTaffy(st);

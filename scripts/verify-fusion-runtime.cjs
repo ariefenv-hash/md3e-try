@@ -72,12 +72,16 @@ async function open(browser, opts = {}) {
       layers: layers.length,
       layerBf: bf,
       controlEls: document.querySelectorAll('[style*="--md3e-control-glass"]').length,
+      menuTabs: new Set([...document.querySelectorAll('[data-md3e-view-tab]')]
+        .filter((e) => e.offsetParent !== null).map((e) => e.dataset.md3eViewTab)).size,
       filterDom: document.querySelectorAll('filter').length,
       defs: document.querySelectorAll('defs').length,
     };
   });
-  T(a.title === 'MD3e × Liquid Glass Lab' && a.bodyLen > 3000, 'A · 页面主体可用', `${a.title}/${a.bodyLen}`);
-  T(a.sections.length >= 7 && a.sections.includes('stage'), 'A · 7 section 与 #stage 齐备', a.sections.join(','));
+  // P5+ 一级菜单按需挂载：默认只渲染光学台视图，正文体量按单视图口径
+  T(a.title === 'MD3e × Liquid Glass Lab' && a.bodyLen > 1200, 'A · 页面主体可用（单视图口径）', `${a.title}/${a.bodyLen}`);
+  T(a.sections.length >= 1 && a.sections.includes('stage') && a.menuTabs >= 8,
+    'A · 一级菜单 8 视图 + 默认 #stage 单视图挂载', `${a.sections}/${a.menuTabs}`);
   T(a.field && a.layers === 1, 'A · 唯一桥容器（不渲染全屏滤镜层）', `${a.field}/${a.layers}`);
   T(a.sharedId === '' || /^md3e-glass-\d+$/.test(a.sharedId), 'A · 共享 filterId 惰性生成（静止为空）', a.sharedId);
   T(a.cap === '3', 'A · 活跃成员上限 3', a.cap);

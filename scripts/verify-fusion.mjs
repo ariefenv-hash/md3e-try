@@ -119,6 +119,11 @@ ok(/toTranslucent\(/.test(bridge) && /setTransientBody\(t\)/.test(bridge) &&
   !/linear-gradient|radial-gradient/.test(bridge),
   'P5+ 按压糖浆底由静止色值派生（零硬编码色 / 零渐变）');
 ok(/verify-transient-thumb\.cjs/.test(suite), 'P5+ 瞬态拇指运行时脚本纳入总编排');
+ok(/verify-view-menu\.cjs/.test(suite) && /view-menu/.test(suite),
+  'P5+ 一级菜单 / 对称形变 / 多组件性能脚本纳入总编排');
+ok(/symmetric: true/.test(bridge) && /symmetric\?: boolean/.test(read('scripts/unified-lab/src/glass/fluidPhysics.ts')) &&
+  /isTrackControl\(el\)/.test(bridge),
+  'P5+ MD3 对称按压 + 轨道型跳过液滴拉伸（代码级契约）');
 
 // ④ 零渐变（源码 + 已部署产物）
 const grad = /linear-gradient|radial-gradient|conic-gradient/;

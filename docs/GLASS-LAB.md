@@ -1360,3 +1360,104 @@ ENOENT、`git` dubious ownership 使 `package.json 与原包逐位一致` 红线
 收编成 1 张 atlas + 1 棵 filter 树（kernel 已有 `GlassField`/`fieldGradient`/`rebindGlassFilter`
 能力），或给静止常驻换「边缘环带 filter region」；两者都不动位图分辨率纪律，
 但需重新核对合并场采样 slot 与几何判据。
+
+---
+
+## 22. P5+ · MD3 形变纠偏、一级菜单按需挂载与多组件性能验收
+
+用户裁决：「MD3 终究跟液态玻璃原版的 iOS 不一样，拉伸拖拽的形变不能完全搬，
+拖一下滑块或者开关按钮非常丑，因为基本上就是一端偏移、另一端却没有；更多组件也需要测试
+并优化性能；同时设置一个一级菜单来选择组件进行展示，以节省性能」。
+
+### 22.1 形变问题：代码级根因
+
+`fluidPhysics.ts / computeTaffyPress()` 是按 iOS 26 液滴语义写的：
+`tx = sign(dx) * ((reach*cx*base)/2) + rubberband(dx, lean*0.7, 0.4)`
+（尾端微钉 + 整滴朝手指倾斜），`sx/sy = base*(1 + ex - ey*squashRatio)` 面积守恒挤压；
+`controlBridge.tsx / startTaffy|moveTaffy` 把 `--md3e-pull-x/y`、`--md3e-warp-sx/sy`
+写到**命中控件根节点**，`index.css` 用 `translate` + `scale` 落地。
+
+MD3 的滑块/开关语义是「拇指沿轨道移动、控件本体不动」，轨道位置由组件自身 rAF 驱动
+（`AospExpressiveSwitch` 的 `useLayoutEffect` + 弹簧、`AospExpressiveSlider` 的 handle）。
+两套位置驱动叠加，就是用户看到的"一端偏移、另一端没有"的撕裂。
+
+### 22.2 修复（不照搬，收敛到 MD3 语义）
+
+- `fluidPhysics.ts`：`TaffyPressOptions.symmetric` —— 启用时两轴同值
+  `swell = clamp(base*(1+min(0.035, reach/(maxSpan*4))), ..., 1.08)`、`tx=ty=0`；
+  原液滴拉伸分支保留给专门的 iOS 26 演示（不改变其语义），只是桥不再调用它。
+- `controlBridge.tsx`：
+  - `isTrackControl(el)`：`role=switch/slider` 或含 `--md3e-control-glass-transient` 拇指
+    或 `data-md3e-track-control`；`shouldSkipTaffy()` 对轨道型直接 return，
+    **拖拽轨道型控件零形变**（不写任何 pull/warp 变量）。
+  - `startTaffy`/`moveTaffy` 全部改 `symmetric: true`，`tx/ty` 目标恒 0；
+    按钮类只做中心对称微胀（实测 `sx=sy=1.0738`、`pull=0.00px`），松手 `clearTaffyVars` 收敛。
+- 实测（真 Chrome）：`[role="slider"]` 拖拽期间 `[data-md3e-warping]` 为空；
+  按钮拖拽 `pullX/pullY=0.00px`、`sx===sy`；松手全部 0。
+
+### 22.3 一级菜单：选择组件才挂载
+
+- `App.tsx`：`ViewTab = 'stage'|'materials'|5 个组件分组|'contract'`，
+  `VIEWS` 8 项；header 主导航从 4 个锚点链接改成 8 个 `role="tab"` 按钮
+  （`aria-selected` + `data-md3e-view-tab`），移动端另有 `data-md3e-primary-menu` 菜单条；
+  收编版 Tailwind 未生成 `md:hidden/md:flex` 断点类，改用手写
+  `.md3e-menu-mobile/.md3e-menu-desktop` + `@media(min-width:768px)` 规则，
+  并同步进 `assets/index-merged.css` 与各站副本（含附页 `index-DQSsSasI.css`）。
+- `<main>` 内 4 个 section 全部改为 `{view === '...' && ...}`，
+  组件矩阵内 5 个分组改为 `{view === '<分组>' && ...}`；原二级 `M3SegmentedGroup`
+  移除，分组选择由一级菜单承担；`<div data-md3e-view={view}>` 供审计。
+- `controlBridge.tsx / ensureRestingRefraction()` 追加**空闲树回收**：
+  每次 scan 收集 `used`（当前 DOM 上 resting 标记 + 交互 lens + 弹簧槽位 + 按压 drop id），
+  释放 `entries`/`dropEntries` 中不在 used 的树。视图卸载后旧 filter 树即时归还，
+  避免"只省 DOM 不省滤镜树"。
+- 顺带修两处**普通毛玻璃残留**（用户前一轮诉求的漏网之鱼）：
+  - `FluidSegmentedLensPill` 容器写死 `blur(12px) saturate(1.2)` → 改走桥的
+    `var(--md3e-control-glass-resting, var(--md3e-control-glass-active, ...))` 契约；
+  - 零宽/零高响应式容器 `entryFor` 返回 null 时回落到 blur 基线 → 写 `REST_VAR:'none'`
+    且不进 WeakSet（尺寸恢复后下轮 scan 再注入），computed 毛玻璃归零。
+
+### 22.4 性能实测（真 Chrome 153，1440×900）
+
+| 视图 | 节点 | 常驻折射 | filter 树 | 瞬态元件 |
+| --- | --- | --- | --- | --- |
+| 默认 stage（修复前全挂载 1990 / 93 / 86） | **836** | 46 | **39** | 10 |
+| materials | 133 | 2 | 3 | 0 |
+| interactive | 1119 | 44 | 45 | 5 |
+| expressive | 1451 | 132 | 58 | 16 |
+| m3 | 1607 | 76 | 73 | 0 |
+| typography | 2178 | 125 | 77 | 14 |
+| system | 566 | 17 | 20 | 2 |
+| contract | 177 | 2 | 3 | 0 |
+
+默认视图节点降 **58%**、filter 树降 **55%**；轻量视图（materials/contract）
+只有 3 棵 filter，证明旧视图树即时回收而非累积。静止帧 p50 ≈ 50ms
+（headless 软合成，同 §21.6 口径，真机 GPU 待核）。
+
+### 22.5 更多组件测试（新增 `scripts/verify-view-menu.cjs`，96 项）
+
+遍历 8 个视图逐个切换（section 挂载范围、filter ≤120、常驻折射 ≤160、交互名额与弹簧槽位
+全归还、零残留形变、零普通毛玻璃、JS 错误 0），并在 6 个视图内分别取
+`[role="slider"]`、`[role="switch"]`、普通按钮做 `pointerdown + 拖拽 + 松手` 手势：
+轨道型零形变、零方向位移；按钮中心对称 `sx===sy`；松手形变彻底清除；
+瞬态小球按压仍为 clear drop（无 blur `url(#)` + `1.55×` 放大）。
+细条滑块拇指（宽 4dp）原走 `setLens` fallback 会挂上 blur 弹簧镜，
+`dropEntryFor` 阈值 8→3 后改烘焙专属 clear drop 位图，两类瞬态元件按压都不再出现毛玻璃。
+
+### 22.6 判据等价更新（语义变更，逐条登记）
+
+| 脚本 | 旧 | 新 |
+| --- | --- | --- |
+| `verify-fusion-runtime` | `bodyLen>3000`、`sections>=7` | 单视图口径 `bodyLen>1200`、当前视图 section + 一级菜单 8 项 |
+| `verify-transient-thumb` | matte 降级点三态卡（已在 materials 视图） | 走光学台「材质模式切换」radio，断言瞬态 url=0 且常驻折射标记=0 |
+| `verify-p4-sites` | 三份 CSS 同源 | 菜单断点规则同步进附页 CSS 副本，逐字节同源保持 |
+| `verify-fusion.mjs` | — | 新增 3 项：`verify-view-menu` 纳入总编排、`symmetric: true` 与 `isTrackControl` 代码级契约 |
+| `verify-fusion-suite.cjs` | 14 步 | **15 步**（新增 view-menu） |
+
+其余口径不变：43 锁 0 差异、零渐变、零伪高光、零降采样（位图 `CSS×DPR`）、
+cap=3、弹簧槽位池 4、几何 delta 0px、`cmf` 仅 palette、零 npm 运行时依赖。
+
+### 22.7 仍待真机（不包装成已解决）
+
+真机 GPU 上常驻折射的帧成本；移动端（390×844 DPR3）一级菜单横向滚动手感；
+键盘 Enter/Space 触发轨道控件时的形变与折射；容器合并场把同屏 132 个常驻折射
+收编成 1 张 atlas 的进一步优化（§21.6 留口）。

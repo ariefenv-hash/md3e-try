@@ -311,8 +311,13 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
             ? theme.surfaceContainerHigh
             : hexWithAlpha(theme.surfaceContainerHighest, theme.isDark ? 0.38 : 0.48),
           border: `1px solid ${hexWithAlpha(theme.outlineVariant, theme.isDark ? 0.38 : 0.55)}`,
-          backdropFilter: isMatte ? undefined : 'blur(12px) saturate(1.2)',
-          WebkitBackdropFilter: isMatte ? undefined : 'blur(12px) saturate(1.2)',
+          // 走 ControlGlassBridge 的静止常驻折射契约：静止挂共享位移图，
+          // 不再留一格写死 blur 的普通毛玻璃（matte 时回落不透明）。
+          ...(isMatte ? {} : {
+            '--md3e-control-glass': '1',
+            backdropFilter: 'var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))',
+            WebkitBackdropFilter: 'var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))',
+          } as React.CSSProperties),
         }}
       >
         {/* 流体液态玻璃活跃滑块 */}

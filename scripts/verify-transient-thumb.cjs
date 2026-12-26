@@ -130,16 +130,20 @@ const SNAP = () => {
   T(bad.length === 0, '⑤ HTTP≥400 = 0', bad.slice(0, 2).join('|'));
 
   // matte 与 reduced-transparency 降级
+  // 一级菜单按需挂载后三态卡在 materials 视图，改走光学台的「材质模式切换」
   const matte = await page.evaluate(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const btn = [...document.querySelectorAll('[class*="cursor-pointer"]')]
-      .find((b) => /Matte · AOSP 基准/i.test(b.textContent || ''));
-    if (btn) { btn.click(); await sleep(600); }
+    const g = document.querySelector('[aria-label="材质模式切换"]');
+    const radio = [...(g?.querySelectorAll('[role="radio"]') || [])]
+      .find((r) => /Matte/i.test(r.textContent || r.getAttribute('aria-label') || ''));
+    if (radio) { radio.dispatchEvent(new MouseEvent('click', { bubbles: true })); await sleep(600); }
     const els = [...document.querySelectorAll('[style*="--md3e-control-glass-transient"]')];
-    return { clicked: Boolean(btn), url: els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter || '')).length };
+    const rest = document.querySelectorAll('[data-md3e-control-glass-resting]').length;
+    return { clicked: Boolean(radio), url: els.filter((e) => /url\(/.test(getComputedStyle(e).backdropFilter || '')).length, rest };
   });
   console.log('matte 降级', JSON.stringify(matte));
-  T(matte.url === 0, '⑤ matte 下瞬态元件始终扁平', matte.url);
+  T(matte.clicked && matte.url === 0 && matte.rest === 0,
+    '⑤ matte 下瞬态元件与本体常驻折射全部回落扁平', `${matte.clicked}/${matte.url}/${matte.rest}`);
   await page.screenshot({ path: '/data/workspace/transient-thumb-preview.png', fullPage: false });
   await browser.close(); server.close();
   if (errs.length) {

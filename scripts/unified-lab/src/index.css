@@ -98,6 +98,14 @@ code, pre, .font-mono {
   }
 }
 
+/* 一级菜单断点：收编版 Tailwind 未生成 md:hidden/md:flex 断点类，手写等价规则 */
+.md3e-menu-mobile { display: flex; }
+.md3e-menu-desktop { display: none; }
+@media (min-width: 768px) {
+  .md3e-menu-mobile { display: none; }
+  .md3e-menu-desktop { display: flex; }
+}
+
 /* ===== Liquid Glass Interactive Physics (CSS Transforms Level 2, zero conflict with transform) ===== */
 [data-md3e-warping="1"] {
   translate: var(--md3e-pull-x, 0px) var(--md3e-pull-y, 0px);
