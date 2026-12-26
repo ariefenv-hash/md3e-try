@@ -91,7 +91,12 @@ if (exists(SHOTS)) {
   T(false, 'P4 · 截图矩阵目录存在（node scripts/capture-tasting.cjs 生成）', SHOTS);
 }
 
-/* ⑤ UI 控件零默认外观：滑块/下拉/按钮一律组件填充样式 */
+/* ⑤ 站点入口零绝对 /assets/ 路径（Pages 子路径下会白屏） */
+const siteHtml = read(path.join(SITE, 'liquid-glass-lab/index.html'));
+T(!/(?:src|href)="\/assets\//.test(siteHtml) && /src="assets\//.test(siteHtml) &&
+  /href="assets\//.test(siteHtml), 'P4+ · 主站入口零绝对 /assets/ 路径（Pages 子路径不白屏）');
+
+/* ⑥ UI 控件零默认外观：滑块/下拉/按钮一律组件填充样式 */
 const tasting = read(abs('scripts/dessert-tasting/entry.tsx'));
 T(!/type="range"|<select\b/.test(tasting), 'P4 · 试吃台零原生滑块 / 下拉');
 T(/AospExpressiveSliderGlass/.test(tasting) && /resolveDessertAppearance/.test(tasting) &&
@@ -104,7 +109,7 @@ if (exists(pageJs)) {
     'P4 · 附页产物滑块由组件渲染，零原生 range');
 }
 
-/* ⑥ UI 源码零高光宣称 */
+/* ⑦ UI 源码零高光宣称 */
 const uiSrc = ['scripts/unified-lab/src/App.tsx',
   'scripts/unified-lab/src/components/OpticalRefractionStage.tsx',
   'scripts/glass-pages/entry.tsx', 'scripts/dessert-tasting/entry.tsx']

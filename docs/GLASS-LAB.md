@@ -860,3 +860,51 @@ M3 弹簧与速度形变、HCT 唯一色源与对比度护栏、静止零 url �
   `componentSliders=3` / `defaultButtons=0` / `filterDom=7` 断言；
   `verify-fusion.mjs` ⑰ 组、`verify-glass.mjs`、总编排红线、`verify-p4-sites.cjs`
   同步加静态契约；截图矩阵 19 张按新调试条重出。
+
+---
+
+## 17. 交付包 `md3e-liquid-glass-lab-package.tar.gz` 上线（2026-12-26）
+
+用户提交同步自 `glass-lab @ 8148380` 的交付包，要求检查无大问题后「先推送这一版」。
+本轮**只上线，不收编源码**：包内 `src/` 相对 `scripts/unified-lab/src` 有 13 处增量
+（新增 `containerField.ts` / `GlassFieldScope.tsx` 等），一旦覆盖，`verify-fusion.mjs`
+中 7 条针对旧 `controlBridge.tsx` 注释与实现细节的静态断言立即失效；按「每阶段只新增断言、
+不删既有断言」的纪律，源码收编与闸门改造留到 P5，本轮保持分支真源与闸门基线不动。
+
+### 17.1 检查结论（可上线，但两处如实留口）
+
+| 项 | 结果 |
+| --- | --- |
+| 伪高光关键词（词边界精确扫描） | 0 命中 |
+| `src/glass/` CSS 渐变 / @/ 别名 / 硬编码糖果色 HEX | 0 / 0 / 0 |
+| 原生 `<select>` / `input[type=range]` / `checkbox` | 0 命中（仅注释提及） |
+| 静态资产 fonts / icons / wallpapers | 与现网逐文件一致 |
+| 真 Chrome（Pages 子路径同构） | JS 错误 0 · 请求失败 0 · HTTP≥400 0 |
+| 新特性落点 | 容器级共享位移场卡片存在 · `[data-md3e-warping]` CSS 规则存在 |
+
+**必修问题**：包内 `dist/index.html` 用 `src="/assets/..."` 绝对路径，部署到
+`.../md3e-try/liquid-glass-lab/` 子路径会指向域根导致白屏。已改相对 `assets/...`，
+并加进 `verify-p4-sites.cjs` 判据防止回退。
+
+**留口 1**：包内 JS 是开发构建（1599 处 `jsxDEV`、1597 处 `lineNumber`、35 处
+`/app/applet` 源码路径），非生产优化产物；本轮忠实推送交付包自带产物，未擅自重构建。
+
+**留口 2**：新增「容器级共享位移场」演示层使主站静止态 `filter` DOM 16→18、
+静止带 `url(#...)` 折射元素 0→1（对照旧版 A/B 实测）。其余控件静止仍为零折射，
+`cap=3` 与 LRU 64 契约未变；该演示层的常驻折射属刻意可视化，不等同 P3 修掉的
+全局静止折射泄漏，但不写成「静止零折射完全符合」。
+
+**留口 3**：分支 `scripts/unified-lab/src` 仍是 `8148380` 版本，线上主站已是交付包版本，
+二者暂不同源；附页 `glass-lab/` 仍引用上一版 `index-DQSsSasI.css` 副本，未同步换样式。
+
+**留口 4（环境）**：本轮全套总编排复跑 8/10，失败的 `p1p2` / `step3` 均为
+headless 软合成环境漂移（`D · computed/内联渐变 ≤4 · 5/5`、交互期 p50/p95 抖动、
+26 同屏 `waitForFunction` 40s TimeoutError），单独无并发复跑同样失败。
+本轮未改任何玻璃源码与 `index-merged.js`，静态闸门 221 / 122、红线 18/18、
+场景压测 14 审计 14 压测、P4 站点验收 30 项、真 Chrome 页面验证均全绿，
+故判定与交付包上线无关，如实登记，不放宽判据、不静默吞失败。
+
+**上线结果**：gh-pages `cfed51dafb07`（仅 3 个路径变化：主站 `index.html` +
+`assets/index-BXnefmcu.js` + `assets/index-C5Jbi7sU.css`），
+其余 2553 个 blob 未改动，Pages API 状态 `built`；旧 `index-merged.*` 与附页
+`index-DQSsSasI.css` 逐字节保留作回退点。
