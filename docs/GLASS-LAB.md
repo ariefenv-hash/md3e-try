@@ -1807,3 +1807,61 @@ const dispScale = w * h > 160_000 ? 0.5 : 1;   // 原：interactive ? baseScale*
   总闸门 **254 项**。
 - 全套 **18/18 步**、红线 18/18、43 锁 0 差异；零渐变 / 零伪高光 / cap=3 /
   按尺寸共享 / 几何 0px 等口径不变。
+
+### 26.5 「全放开」受控实验与结论：到此为止（2026-12-26）
+
+用户追加：「全放开吧，如果可以的话那就另辟奇径，如果不可以的话就到此为止」。
+即把 §26.1 留口里的**大面板 0.5x 封顶**与 **`DPR≤2` clamp** 也放开到 `CSS × DPR`
+真全分辨率。做了可回退的受控实验，**没有推任何实验产物**，结论是不可用，回退收口。
+
+**实验设置**：`liquidGlassKernel.ts` 的 `safeDpr = min(2, dpr)` → `dpr`、
+`dispScale = (w*h>160k ? 0.5 : 1)` → `1`；`GlassFieldScope.tsx:128` 的
+`dpr = min(2, devicePixelRatio)` → `devicePixelRatio`；esbuild 重建到 `/tmp/openres2`，
+真 Chrome 按 DPR=1 / DPR=3 各跑一组 24 步拖拽 + 长任务/帧采样。
+
+**实测（用户裁决的性能代价全部兑现，且远过头）**：
+
+| | §26 现状（595×112） | 全放开 DPR=1（1190×224） | 全放开 DPR=3（推算 3570×672） |
+| --- | --- | --- | --- |
+| 拖拽长任务 | 21 | **28** | 9× 像素量，预估 >1.5s/帧 |
+| 长任务总时长 | 1415ms | **5452ms** | — |
+| rAF 帧间隔 p50 | 283ms | **465.9ms** | — |
+| 24 步拖拽挂钟 | ~1.4s | **12.7s** | — |
+| JS 错误 | 0 | 0 | — |
+
+DPR=1 已经接近"每半秒一帧"，DPR=3 若把 dpr 乘进 `dw/dh` 会是 2,399,040 像素
+（当前 266,560 的 9 倍），每帧 `fieldGradient` ≈ 36M 次运算 + 整图 PNG 编解码
++ Chromium 每帧重送 filter 树，属于**结构性不可用**，不是调阈值能救的。
+
+**瓶颈量化**（同环境真 Chrome，3570×672 canvas）：
+
+```
+整行 putImageData 全图        37.4ms
+3 个 252² 脏矩形 putImageData  5.1ms
+整图 toDataURL('image/png') 16~19ms（64KB，内容近全灰）
+局部 252² toDataURL           1.0ms
+```
+
+所以主要成本是 **per-pixel `fieldGradient` SDF 运算**（位移图与 mask 各一遍）
+与 **filter 树每帧重送/全屏合成**，不是 PNG 编码本身。
+
+**「另辟奇径」骨架（已论证可行，但属重构级，本轮不启动）**：
+
+1. **精确稀疏烘焙**：位移带只在成员边界 ±`bezel` 环带内非零，mask 只在
+   `|q.dist|<0.5` 邻域过渡；先并出活跃矩形集合，矩形外直接写中性灰与 alpha=0。
+   这是**精确等价**（跳过区域必然 mag=0 / cov=0），不改 smin 数学，可先用最小 diff
+   验证能把 SDF 运算降到 ~50%。
+2. **局部环带 atlas + `feImage` 平移**：把合成场拆成按形状 `(w,h,dpr,bezel,radius,profile)`
+   预烘焙的 `CSS×DPR` 局部环带图（一次烘焙、进 64 槽 LRU），每帧只用
+   `feImage` 的 x/y 定位或 canvas `drawImage` 拼到全分辨率画布，**每帧零 SDF 运算**。
+   活跃区占比可降到 ~5%。
+3. **mask 走 GPU 合成**：用预烘焙局部 SDF alpha 图 + `lighter` 合成近似平滑并集颈部，
+   或把 filter region 收紧到成员环带并集，避免每帧 2.4M 像素全屏合成。
+4. **代价**：会改 §23 的"单一共享位移场 / bridge 颈部淡出"、§24 的单槽旁路、
+   §26 的分辨率契约，以及 `verify-field-fusion`（maskRuns / innerPeak / outerPeak）、
+   `verify-fusion-perf`、场景压测 338 项等 18 步判据；Safari/Firefox 背景副本回落
+   路径与 drop-in 侧"契约唯一"也要同步。
+
+按用户给定的退路「如果不可以的话就到此为止」：**本轮到此为止**，实验改动已全部回退，
+工作区干净，线上仍是 §26 验证过的零降采样版本（`glass-lab 8007bd6` /
+`gh-pages cb1ac6bf`）。上面 4 步是可交给下一轮的最小证据链，不作为既成事实。
