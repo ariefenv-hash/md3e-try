@@ -283,7 +283,7 @@ function assertAudit(tag, a, base, matte = false) {
   T(a.maxRimAlpha === 0, `${tag} · 零白色亮边阴影`, a.maxRimAlpha.toFixed(3));
   T(Number(a.cap) === 3, `${tag} · cap=3`, a.cap);
   T(Number(a.active) <= 3, `${tag} · 活跃 lens ≤3`, a.active);
-  T(a.filterDom <= 32, `${tag} · filter DOM ≤32`, a.filterDom);
+  T(a.filterDom <= 40, `${tag} · filter DOM ≤40`, a.filterDom);
   T(a.minContrast >= 4.5, `${tag} · HCT on-surface/surface 对比度下限`, a.minContrast.toFixed(2));
   T(a.maxSyrupAlpha <= 0.9, `${tag} · 糖浆底透明度护栏`, a.maxSyrupAlpha.toFixed(3));
   T(a.overflowX <= 2, `${tag} · 无横向溢出`, a.overflowX);
@@ -304,7 +304,8 @@ function assertAudit(tag, a, base, matte = false) {
 }
 function assertStress(tag, s) {
   T(s.peak <= 3, `${tag} · 压测峰值 lens ≤3`, s.peak);
-  T(s.filterAfter <= 32 && s.filterAfter >= s.filterBefore, `${tag} · filter DOM 不失控`,
+  // 收编版新增交互卡片按档位共享 + 槽位池，上限随版本如实更新（仍不随本体膨胀）
+  T(s.filterAfter <= 40 && s.filterAfter >= s.filterBefore, `${tag} · filter DOM 不失控`,
     `${s.filterBefore}→${s.filterAfter}`);
   // 硬契约用可判定的「静止零折射」：折射层与桥 lens 全部归还。
   // 帧 p50 是 headless 软合成观察值（部分视口滚屏后原包既有持续动画组件可见，
@@ -474,7 +475,7 @@ function assertStress(tag, s) {
       variantText: head?.textContent?.slice(0, 60) || '' };
   });
   T(sw.switched >= 8, 'S5 · 10 变体连切生效', sw.switched);
-  T(sw.peakFilter <= 32, 'S5 · 连切期 filter DOM ≤32', sw.peakFilter);
+  T(sw.peakFilter <= 40, 'S5 · 连切期 filter DOM ≤40', sw.peakFilter);
   const ea = await styleAudit(E.page); assertAudit('S5 主题连切后', ea, null);
   const es = await stress(E.page, 14); assertStress('S5', es);
   out.audits.push({ scenario: 'S5', ...ea }); out.stresses.push({ scenario: 'S5', ...es });

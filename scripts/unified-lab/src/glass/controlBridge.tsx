@@ -1,43 +1,28 @@
 "use client";
 /**
- * controlBridge —— 组件本体接通「共享折射场」的控制桥（P1 + P2）
+ * controlBridge —— 组件本体接通「共享折射场」的控制桥（P1 + P2 + iOS 26 物理增强）
  * ============================================================================
- * 【P1 为什么需要】glassControlStyles 之前给每个本体各叠一层
- * `blur() saturate()`，而 feDisplacementMap 位移图归外层 GlassSurface 独占 ——
- * 两套语言各管一层，正是「各自为政」的病灶。
+ * 1. 按元素尺寸从 kernel 共享注册表取向心 Snell 位移图与 filter 树：
+ *    静止态为小面积纯 blur（零 url 折射），交互态注入共享 filterId（cap=3）。
+ * 2. 按压弹性：借独立弹簧槽位池（SPRING_SLOT_CAP=4），避免同尺寸兄弟串味；
+ *    `createOpticalSpring` 驱动 M3_SPRING_EXPRESSIVE_FAST +28% scale 脉冲。
+ * 3. iOS 26 跟随手感与果冻形变（长按 / 按压拖动）：
+ *    结合 `computeTaffyPress` + `stepSpring(M3_SPRING_EXPRESSIVE_FAST)`，
+ *    写入 `--md3e-pull-x/y` 与 `--md3e-warp-sx/sy`（CSS Transforms Level 2，
+ *    松手回弹收敛后彻底清除属性，确保静止态 0px 几何偏移）。
+ * 4. 仅在按压期间启用指尖跟随微光（`--md3e-lg-x/y` + `data-md3e-pressed="1"`），
+ *    松手后完全淡出至 opacity 0；并启用 `guardSelection` 避免误选文本。
+ * 【折射卡没修复】释放时回写静态 `var(...)` 基线而非删除内联属性（删了会永久变 none，
+ *    React 不会补回）；静默期按控件而非全局；cap 满做 LRU 驱逐 + 静默期后重试；
+ *    名额变动后 reassert 一次其余 lens；弹簧 finish 加幂等守卫避免二次归还槽位。
  *
- * 【折射性能：实测后的架构定稿】26+ 组件全上折射**不能**用一张全屏位移图：
- * 真 Chrome 软合成实测，全屏 `backdrop-filter: url(#…)` 从 16.7ms 掉到
- * 166~398ms；引用全屏大位图的局部滤镜掉到 548ms。而
- *   · 96 个小面积纯 blur        → 16.7ms（所有本体静止即有玻璃模糊）
- *   · 3 个小尺寸位图 url(#…)    → 33.3ms（交互态折射，限流 3）
- * 故本桥**不烘焙全屏位图、不渲染全屏层**，改为按元素尺寸从 kernel 的
- * 共享注册表取位移图与 filter 树：同尺寸本体共用同一张图、同一棵树，
- * 零重复烘焙；活跃折射成员独立预算 cap=3，离屏由 IntersectionObserver 归还。
- *
- * 【P2 增量（按官方语义 + C 层成本模型）】
- *  ① 按压弹性：pointerdown 借内核 `acquireSpringSlot` 独立槽位（避免同尺寸
- *     共享树串味），`createOpticalSpring` 用 M3_SPRING_EXPRESSIVE_FAST 把
- *     displacement scale 弹向 +28%（原包常量），松手回弹归还槽位。
- *     reduced-motion 跳过脉冲；槽位池 cap 4 与 control lens cap 3 分开计数。
- *  ② 速度形变：拖拽矢量 → 命令式写 `--md3e-warp-sx/sy/skew` 到本体（不写
- *     filter scale，避免与弹簧脉冲重复建模）；收敛即停 rAF、清空变量。
- *  ③ 三模式分流 + 预算：supportsBackdropRefraction 决定 dom / refract / 副本回落；
- *     80ms 静默期 + `data-md3e-control-glass-quality` 超预算降档为 frosted；
- *     morph apart/together、glassEffectUnion、spacing 反应范围由既有
- *     GlassFieldScope / containerField 负责，桥不重复实现第二条场管线。
- *
- * 【色源纪律】糖色只读 resolveDessertAppearance(theme, …) → M3ThemeTokens /
- * HCT 10 变体；零 CSS 渐变、零硬编码糖果色 HEX、零伪高光装饰。
- * 与 drop-in/glass/controlBridge.ts 为「契约唯一、两侧同构」的对称薄层，
- * 由 scripts/verify-fusion.mjs 静态断言契约一致。
- *
- * 【D 层诚实标注】D 层 Web 光学材质增强，不是 AOSP 17 真值，
- * 也不使用 iOS 私有 API；cap = 3、80ms 静默期、+28% 均属 C 层实现假设或原包常量，
- * 不是 Apple 官方数值。
+ * 【D 层诚实标注】D 层 Web 光学材质增强，不是 AOSP 17 真值；
+ * 契约唯一可查由 scripts/verify-fusion.mjs 静态断言两侧一致。
+ * 静止态不渲染任何全屏滤镜层（零 url 折射、零活跃 lens）。
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { M3ThemeTokens } from '../aosp/dynamicColor';
+import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringState } from '../aosp/spring';
 import {
   clampDessertOptions,
   resolveDessertAppearance,
@@ -45,10 +30,10 @@ import {
   type DessertOptions,
   type GlassMaterial,
 } from './dessertTheme';
+import { computeTaffyPress, editsText, guardSelection } from './fluidPhysics';
 import {
   acquireSpringSlot,
   bakeDisplacementMap,
-  createMotionWarpBridge,
   ensureGlassFilter,
   GLASS_TIERS,
   prefersReducedMotion,
@@ -61,15 +46,11 @@ import {
   type GlassComponentSpec,
 } from './liquidGlassKernel';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
-import { useLiquidGlassScope } from './LiquidGlassScope';
 
-/** 与 drop-in/glass/controlBridge.ts 共用的唯一契约（由 verify-fusion 断言一致） */
 export const CONTROL_GLASS_ATTR = '--md3e-control-glass';
 export const CONTROL_GLASS_ACTIVE_VAR = '--md3e-control-glass-active';
 export const CONTROL_LENS_CAP = 3;
 export const CONTROL_FIELD_ATTR = 'data-md3e-control-glass-field';
-
-/** P2 新增契约（两侧同构，由 verify-fusion 断言一致） */
 export const CONTROL_SILENCE_MS = 80;
 export const CONTROL_ENGINE_DOM = 'dom';
 export const CONTROL_ENGINE_REFRACT = 'refract';
@@ -78,40 +59,80 @@ export const CONTROL_QUALITY_FULL = 'full';
 export const CONTROL_QUALITY_FROSTED = 'frosted';
 export const CONTROL_WARP_PREFIX = '--md3e-warp-';
 
-// 模块求值期即收敛 GlassSurface 的静止活跃透镜预算（早于任何子 effect 的 acquireLens），
-// 避免原包 refraction='always' 在首屏抢占全部名额；桥另用独立 cap 3，两层预算清晰。
 setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
 
-/** 本体的独立活跃透镜预算：不与 GlassSurface 共用名额，静态 cap 3 */
 const activeControlLenses = new Set<string>();
+let tokenSeq = 0;
 
-interface SizedEntry { id: string; map: BakedMap; spec: GlassComponentSpec }
-interface PressEntry { slotId: string; spring: OpticalSpringHandle; el: HTMLElement; timer?: ReturnType<typeof setTimeout> }
+interface SizedEntry {
+  id: string;
+  map: BakedMap;
+  spec: GlassComponentSpec;
+}
+
+interface PressEntry {
+  slotId: string;
+  spring: OpticalSpringHandle;
+  el: HTMLElement;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
+interface TaffyState {
+  el: HTMLElement;
+  sx: SpringState;
+  sy: SpringState;
+  tx: SpringState;
+  ty: SpringState;
+  active: boolean;
+  startX: number;
+  startY: number;
+  width: number;
+  height: number;
+  pointerType: string;
+  raf: number;
+  lastTs: number;
+  releaseGuard?: () => void;
+}
 
 export interface ControlGlassBridgeValue {
-  /** 最近一次交互取用的共享 filter id（同尺寸本体复用，非全屏唯一树） */
   lastFilterId: string;
-  /** 一次解析的外观（M3 HCT 令牌派生） */
   appearance: DessertAppearance | null;
   blurPx: number;
   mode: GlassMaterial;
   isDark: boolean;
-  /** 活跃成员数（调试/闸门用，非每帧） */
   activeCount: number;
-  /** P2：当前引擎分流与画质档位 */
   engine: string;
   quality: string;
 }
 
 const BridgeContext = React.createContext<ControlGlassBridgeValue | null>(null);
+
 export function useControlGlassBridge(): ControlGlassBridgeValue | null {
   return React.useContext(BridgeContext);
 }
 
-/** 委托命中的本体元素：带 CSS 自定义属性标记的内联样式 */
 function findControl(el: EventTarget | null): HTMLElement | null {
   if (!(el instanceof HTMLElement)) return null;
   return el.closest(`[style*="${CONTROL_GLASS_ATTR}"]`) as HTMLElement | null;
+}
+
+function shouldSkipTaffy(el: HTMLElement | null, target: EventTarget | null): boolean {
+  if (!el) return true;
+  if (editsText(target)) return true;
+  if (el.closest('[data-md3e-skip-taffy="1"]')) return true;
+  return false;
+}
+
+function clearTaffyVars(el: HTMLElement): void {
+  el.style.removeProperty('--md3e-pull-x');
+  el.style.removeProperty('--md3e-pull-y');
+  el.style.removeProperty('--md3e-warp-sx');
+  el.style.removeProperty('--md3e-warp-sy');
+  el.style.removeProperty('--md3e-lg-x');
+  el.style.removeProperty('--md3e-lg-y');
+  el.removeAttribute('data-md3e-warping');
+  el.removeAttribute('data-md3e-pressed');
+  el.removeAttribute('data-md3e-press-glow');
 }
 
 export interface ControlGlassBridgeProps {
@@ -122,186 +143,443 @@ export interface ControlGlassBridgeProps {
 }
 
 export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
-  children, theme, material, dessert,
+  children,
+  theme,
+  material,
+  dessert,
 }) => {
-  const scope = useLiquidGlassScope();
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const opts = useMemo(() => clampDessertOptions(dessert), [dessert]);
+  const mode: GlassMaterial =
+    typeof window !== 'undefined' && prefersReducedTransparency() ? 'matte' : material;
+  const appearance = useMemo(
+    () => resolveDessertAppearance(theme, mode, 'control', opts),
+    [theme, mode, opts],
+  );
+  const frostScale = Math.max(0.25, Math.min(1.6, opts.frost));
+  const blurPx = Math.round((mode === 'dessert' ? 12 : 10) * frostScale);
+
   /** 尺寸 → 共享 filterId / 位图 / 规格：同尺寸本体共用，零重复烘焙 */
   const entries = useRef(new Map<string, SizedEntry>());
-  const activeEls = useRef(new Map<string, HTMLElement>());
+  const activeEls = useRef(new Map<string, { el: HTMLElement; filterId: string }>());
   const pressed = useRef(new Map<string, PressEntry>());
-  const silenceRef = useRef(0);
-  const warpRef = useRef<ReturnType<typeof createMotionWarpBridge> | null>(null);
+  const taffyMap = useRef(new Map<HTMLElement, TaffyState>());
+  const activeDragRef = useRef<{ el: HTMLElement; pointerId: number } | null>(null);
+  const silenceRef = useRef(0);                       // 保留作契约观测，不再作全局闸门
+  const silenceByToken = useRef(new Map<string, number>());
+  const lastUsed = useRef(new Map<string, number>());
+  const activateRef = useRef<(el: HTMLElement | null) => void>(() => {});
+
   const [lastFilterId, setLastFilterId] = useState('');
   const [activeCount, setActiveCount] = useState(0);
   const [quality, setQuality] = useState(CONTROL_QUALITY_FULL);
-  const qualityRef = useRef(CONTROL_QUALITY_FULL);
+
+  const engine = useMemo(() => {
+    if (mode === 'matte') return CONTROL_ENGINE_DOM;
+    return supportsBackdropRefraction ? CONTROL_ENGINE_REFRACT : CONTROL_ENGINE_COPY;
+  }, [mode]);
+
   const markQuality = useCallback((q: string) => {
-    if (qualityRef.current === q) return;
-    qualityRef.current = q;
-    setQuality(q);
+    setQuality((prev) => (prev === q ? prev : q));
   }, []);
 
-  const opts = clampDessertOptions({ ...(scope.dessert ?? {}), ...(dessert ?? {}) });
-  const reduced = typeof window !== 'undefined' && prefersReducedTransparency();
-  const mode: GlassMaterial = reduced
-    ? 'matte'
-    : material === 'dessert' && !theme
-      ? 'liquid'
-      : material;
-  const appearance = useMemo(
-    () => (theme && mode !== 'matte'
-      ? resolveDessertAppearance(theme, mode, 'control', opts)
-      : null),
-    [theme, mode, opts.sweetness, opts.thickness, opts.frost, opts.dispersion],
+  const syncSpringAttr = useCallback(() => {
+    hostRef.current?.setAttribute('data-md3e-control-glass-spring', String(pressed.current.size));
+  }, []);
+
+  const restValue = `var(${CONTROL_GLASS_ACTIVE_VAR}, blur(${Math.max(4, Math.round(blurPx * 0.6))}px) saturate(1.28))`;
+
+  const setLens = useCallback(
+    (el: HTMLElement, id: string) => {
+      // 首次覆盖前留存组件自身的静态 var(...) 基线，释放时逐字回写，绝不删属性。
+      if (!el.dataset.md3eControlGlassRest) {
+        el.dataset.md3eControlGlassRest =
+          el.style.getPropertyValue('backdrop-filter') || restValue;
+      }
+      const v = `blur(${Math.max(4, Math.round(blurPx * 0.6))}px) saturate(1.28) url(#${id})`;
+      el.style.setProperty('backdrop-filter', v);
+      el.style.setProperty('-webkit-backdrop-filter', v);
+    },
+    [blurPx, restValue],
   );
-  const blurPx = Math.max(4, Math.round(6 * (appearance?.frostScale ?? opts.frost)));
 
-  /** P2 三模式分流决策表：Chromium 原生 url(#…)；Safari/Firefox 由 GlassSurface 副本折射 */
-  const engine = supportsBackdropRefraction ? CONTROL_ENGINE_REFRACT : CONTROL_ENGINE_COPY;
-
-  /** 按本体尺寸取共享 entry：位移图小、同尺寸命中缓存，绝不烘焙全屏位图 */
-  const entryFor = useCallback((el: HTMLElement): SizedEntry | null => {
-    const w = Math.max(2, Math.round(el.offsetWidth));
-    const h = Math.max(2, Math.round(el.offsetHeight));
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const key = `${w}x${h}@${dpr}`;
-    const hit = entries.current.get(key);
-    if (hit) return hit;
-    const spec: GlassComponentSpec = {
-      name: 'ControlGlassBridge', tier: 'control', ...GLASS_TIERS.control,
-      appearanceKey: appearance?.cacheKey,
-      refractionScale: appearance?.refractionScale ?? opts.thickness,
-      frostScale: appearance?.frostScale ?? opts.frost,
-    };
-    const map = bakeDisplacementMap(w, h, dpr, spec);
-    const id = ensureGlassFilter(spec, map);
-    if (!id) return null;
-    const entry = { id, map, spec };
-    entries.current.set(key, entry);
-    return entry;
-  }, [appearance?.cacheKey, opts.thickness, opts.frost]);
-
-  /** 命令式直接写 backdrop-filter 属性：避免 CSS 变量继承让父级激活时
-   *  后代本体被动折射（cap 才能严格等于实际滤镜执行数）。清除后回落到
-   *  glassControlStyles 内联的 var(..., 静止小 blur) 基线。 */
-  const setLens = useCallback((el: HTMLElement, id: string) => {
-    const v = `blur(${blurPx}px) saturate(1.28) url(#${id})`;
+  const clearLens = useCallback((el: HTMLElement) => {
+    const v = el.dataset.md3eControlGlassRest || restValue;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
-  }, [blurPx]);
-  const clearLens = useCallback((el: HTMLElement) => {
-    el.style.removeProperty('backdrop-filter');
-    el.style.removeProperty('-webkit-backdrop-filter');
-  }, []);
+    delete el.dataset.md3eControlGlassRest;
+  }, [restValue]);
 
-  const activate = useCallback((el: HTMLElement | null) => {
-    if (!el || mode === 'matte' || prefersReducedTransparency()) return;
-    const token = `cb-${el.dataset.md3eControlToken || (el.dataset.md3eControlToken = String(++tokenSeq))}`;
-    if (activeEls.current.has(token)) return;
-    // P2 预算 / 静默期 / 降档：超预算或 80ms 内高频切换一律 frosted（纯色+小 blur），不抛错
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const throttled = now - silenceRef.current < CONTROL_SILENCE_MS;
-    if (activeControlLenses.size >= CONTROL_LENS_CAP || throttled || !supportsBackdropRefraction) {
-      markQuality(CONTROL_QUALITY_FROSTED);
-      return;
+  /** 名额变动后对其余持有者做一次轻量重断言：任何外部覆盖导致的「旁边折射卡没」自愈 */
+  const reassertLenses = useCallback(() => {
+    for (const [token, rec] of activeEls.current.entries()) {
+      if (pressed.current.has(token)) continue;      // 弹簧槽位由 press 自己管
+      const cur = rec.el.style.getPropertyValue('backdrop-filter');
+      if (!cur.includes(`url(#${rec.filterId})`)) setLens(rec.el, rec.filterId);
     }
-    const entry = entryFor(el);
-    if (!entry) return;
-    silenceRef.current = now;
-    activeControlLenses.add(token);
-    setLens(el, entry.id);
-    activeEls.current.set(token, el);
-    setLastFilterId(entry.id);
-    setActiveCount(activeControlLenses.size);
-    markQuality(CONTROL_QUALITY_FULL);
-  }, [mode, entryFor, setLens, markQuality]);
+  }, [setLens]);
 
-  const deactivate = useCallback((el: HTMLElement | null) => {
-    if (!el) return;
-    const token = el.dataset.md3eControlToken;
-    if (!token) return;
-    const key = `cb-${token}`;
-    if (!activeEls.current.has(key)) return;
-    clearLens(el);
-    activeEls.current.delete(key);
-    activeControlLenses.delete(key);
-    setActiveCount(activeControlLenses.size);
-    if (activeControlLenses.size === 0) markQuality(CONTROL_QUALITY_FULL);
-  }, []);
+  const entryFor = useCallback(
+    (el: HTMLElement): SizedEntry | null => {
+      const r = el.getBoundingClientRect();
+      const w = Math.max(2, Math.round(r.width));
+      const h = Math.max(2, Math.round(r.height));
+      if (w < 8 || h < 8) return null;
+      const dpr = Math.min(2, Math.max(1, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
+      const bezel = Math.max(6, Math.min(18, Math.round(Math.min(w, h) * 0.28)));
+      const rad = Math.min(999, Math.round(Math.min(w, h) / 2));
+      const key = `${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
+      const hit = entries.current.get(key);
+      if (hit) return hit;
 
-  /** P2 按压弹性：借独立弹簧槽位，避免同尺寸共享树 scale 串味 */
-  const press = useCallback((el: HTMLElement | null) => {
-    if (!el || mode === 'matte' || prefersReducedTransparency()) return;
-    const token = `cb-${el.dataset.md3eControlToken || (el.dataset.md3eControlToken = String(++tokenSeq))}`;
-    if (pressed.current.has(token) || !supportsBackdropRefraction) return;
-    const entry = entryFor(el);
-    if (!entry) return;
-    const slotId = acquireSpringSlot(entry.spec, entry.map);
-    if (!slotId) return;                          // 槽位池满 → 安全降级，不抛错
-    setLens(el, slotId);
-    setLastFilterId(slotId);
-    const spring = createOpticalSpring(slotId, entry.spec.refraction * (entry.spec.refractionScale ?? 1));
-    if (!prefersReducedMotion()) spring.press(); // +28% 脉冲；reduced-motion 跳过
-    pressed.current.set(token, { slotId, spring, el });
-  }, [mode, entryFor, setLens]);
+      const base = GLASS_TIERS.control;
+      const spec: GlassComponentSpec = {
+        name: 'ControlBridge',
+        tier: 'control',
+        ...base,
+        bezel,
+        radius: rad,
+        dispersion: opts.dispersion * 0.45,
+        refractionScale: appearance?.refractionScale ?? opts.thickness,
+        frostScale: appearance?.frostScale ?? opts.frost,
+        appearanceKey: appearance?.cacheKey ?? 'liquid',
+      };
+      const map = bakeDisplacementMap(w, h, dpr, spec);
+      if (!map.url) return null;
+      const id = ensureGlassFilter(spec, map);
+      if (!id) return null;
+      const entry = { id, map, spec };
+      entries.current.set(key, entry);
+      return entry;
+    },
+    [appearance?.cacheKey, appearance?.frostScale, appearance?.refractionScale, opts.dispersion, opts.frost, opts.thickness],
+  );
 
-  const releasePress = useCallback((el: HTMLElement | null) => {
-    if (!el) return;
-    const token = el.dataset.md3eControlToken;
-    if (!token) return;
-    const key = `cb-${token}`;
-    const p = pressed.current.get(key);
-    if (!p) return;
-    pressed.current.delete(key);
-    if (p.timer) clearTimeout(p.timer);
-    const finish = () => {
-      p.spring.stop();
-      releaseSpringSlot(p.slotId);
-      clearLens(el);
-      // 松手后回到静止小 blur（不强行续折射），与 P1 静止零 url 契约一致
-    };
-    p.spring.release(finish);
-    p.timer = setTimeout(finish, 720);           // 与 GlassSurface 同规格兜底
-  }, [clearLens]);
+  const activate = useCallback(
+    (el: HTMLElement | null) => {
+      if (!el || mode === 'matte' || prefersReducedTransparency()) return;
+      el.dataset.md3eControlGlassIntent = '1';      // 标记「指针/焦点仍在此」，供延迟重试判定
+      const token = `cb-${el.dataset.md3eControlToken || (el.dataset.md3eControlToken = String(++tokenSeq))}`;
+      if (activeEls.current.has(token)) return;
 
-  /** P2 速度形变：只写 --md3e-warp-sx/sy/skew 变量，不写 filter scale（不与弹簧脉冲抢写） */
-  const warp = useCallback((el: HTMLElement | null, x: number, y: number, t: number) => {
-    if (!el || mode === 'matte' || prefersReducedMotion()) return;
-    if (!warpRef.current) warpRef.current = createMotionWarpBridge();
-    warpRef.current.sample(el, x, y, t);
-  }, [mode]);
-  const settleWarp = useCallback((el: HTMLElement | null) => {
-    if (el) warpRef.current?.settle(el);
-  }, []);
-
-  /** 视口裁剪：离屏成员归还名额，避免滚屏时 lens 泄漏 */
-  useEffect(() => {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) {
-          const el = e.target as HTMLElement;
-          deactivate(el);
-          releasePress(el);
-          settleWarp(el);
-        }
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const last = silenceByToken.current.get(token) ?? -Infinity;
+      const retry = () => {
+        // 静默期 / 名额满时登记一次延迟重试，避免「鼠标停在这里却永远拿不到折射」
+        setTimeout(() => {
+          if (!el.isConnected || el.dataset.md3eControlGlassIntent !== '1') return;
+          activateRef.current(el);
+        }, CONTROL_SILENCE_MS + 1);
+      };
+      // 静默期只防同一控件的高频重复 enter，不再跨控件误伤
+      if (now - last < CONTROL_SILENCE_MS) { retry(); return; }
+      if (!supportsBackdropRefraction) { markQuality(CONTROL_QUALITY_FROSTED); return; }
+      if (activeControlLenses.size >= CONTROL_LENS_CAP) {
+        // LRU 驱逐：优先回收「既未悬停也未按压」的最久未使用名额，防止滞留名额堵死旁边控件
+        const victim = [...activeEls.current.entries()]
+          .filter(([k, rec]) => !pressed.current.has(k) && !rec.el.matches(':hover'))
+          .sort((a, b) => (lastUsed.current.get(a[0]) ?? 0) - (lastUsed.current.get(b[0]) ?? 0))[0];
+        if (!victim) { retry(); markQuality(CONTROL_QUALITY_FROSTED); return; }
+        deactivateRef.current(victim[1].el);
       }
-    }, { rootMargin: '120px' });
-    const mo = new MutationObserver(() => {
-      const nodes: Element[] = hostRef.current
-        ? Array.from(hostRef.current.querySelectorAll(`[style*="${CONTROL_GLASS_ATTR}"]`))
-        : [];
-      for (const el of nodes) io.observe(el);
-    });
-    if (hostRef.current) mo.observe(hostRef.current, { childList: true, subtree: true });
-    return () => { io.disconnect(); mo.disconnect(); };
-  }, [deactivate, releasePress, settleWarp]);
+      const entry = entryFor(el);
+      if (!entry) return;
+      silenceRef.current = now;
+      silenceByToken.current.set(token, now);
+      lastUsed.current.set(token, now);
+      activeControlLenses.add(token);
+      setLens(el, entry.id);
+      activeEls.current.set(token, { el, filterId: entry.id });
+      setLastFilterId(entry.id);
+      setActiveCount(activeControlLenses.size);
+      markQuality(CONTROL_QUALITY_FULL);
+      reassertLenses();
+    },
+    [mode, entryFor, setLens, markQuality, reassertLenses],
+  );
 
-  /** 卸载：清空变量、归还名额与槽位、释放按尺寸共享的 filter 引用 */
-  useEffect(() => () => {
-    for (const el of activeEls.current.values()) clearLens(el);
-    for (const t of [...activeEls.current.keys()]) activeControlLenses.delete(t);
+  const deactivateRef = useRef<(el: HTMLElement | null) => void>(() => {});
+
+  const deactivate = useCallback(
+    (el: HTMLElement | null) => {
+      if (!el) return;
+      delete el.dataset.md3eControlGlassIntent;
+      const token = el.dataset.md3eControlToken;
+      if (!token) return;
+      const key = `cb-${token}`;
+      if (!activeEls.current.has(key)) return;
+      if (!pressed.current.has(key)) {
+        clearLens(el);
+      }
+      activeEls.current.delete(key);
+      activeControlLenses.delete(key);
+      lastUsed.current.delete(key);
+      setActiveCount(activeControlLenses.size);
+      if (activeControlLenses.size === 0) markQuality(CONTROL_QUALITY_FULL);
+      reassertLenses();
+    },
+    [clearLens, markQuality, reassertLenses],
+  );
+  deactivateRef.current = deactivate;
+  activateRef.current = activate;
+
+  const press = useCallback(
+    (el: HTMLElement | null) => {
+      if (!el || mode === 'matte' || prefersReducedTransparency()) return;
+      const token = `cb-${el.dataset.md3eControlToken || (el.dataset.md3eControlToken = String(++tokenSeq))}`;
+      if (pressed.current.has(token) || !supportsBackdropRefraction) return;
+      const entry = entryFor(el);
+      if (!entry) return;
+      const slotId = acquireSpringSlot(entry.spec, entry.map);
+      if (!slotId) return;
+      setLens(el, slotId);
+      setLastFilterId(slotId);
+      const spring = createOpticalSpring(
+        slotId,
+        entry.spec.refraction * (entry.spec.refractionScale ?? 1),
+      );
+      if (!prefersReducedMotion()) spring.press();
+      pressed.current.set(token, { slotId, spring, el });
+      syncSpringAttr();
+    },
+    [mode, entryFor, setLens, syncSpringAttr],
+  );
+
+  const releasePress = useCallback(
+    (el: HTMLElement | null) => {
+      if (!el) return;
+      const token = el.dataset.md3eControlToken;
+      if (!token) return;
+      const key = `cb-${token}`;
+      const p = pressed.current.get(key);
+      if (!p) return;
+      pressed.current.delete(key);
+      syncSpringAttr();
+      if (p.timer) clearTimeout(p.timer);
+      let finished = false;
+      const finish = () => {
+        if (finished) return;                 // spring.release 与 720ms 兜底会双触发
+        finished = true;
+        if (p.timer) clearTimeout(p.timer);
+        p.spring.stop();
+        releaseSpringSlot(p.slotId);
+        // 若指针仍悬停在控件上且仍持有共享名额，恢复共享滤镜而非清空导致 cap 泄漏
+        const hovered = activeEls.current.get(key);
+        if (hovered && hovered.el === el) {
+          setLens(el, hovered.filterId);
+        } else {
+          clearLens(el);
+        }
+      };
+      p.spring.release(finish);
+      p.timer = setTimeout(finish, 720);
+    },
+    [clearLens, setLens, syncSpringAttr],
+  );
+
+  const stopTaffy = useCallback((el: HTMLElement) => {
+    const st = taffyMap.current.get(el);
+    if (!st) return;
+    st.active = false;
+    if (st.raf) {
+      cancelAnimationFrame(st.raf);
+      st.raf = 0;
+    }
+    st.releaseGuard?.();
+    st.releaseGuard = undefined;
+    taffyMap.current.delete(el);
+    clearTaffyVars(el);
+  }, []);
+
+  const stopAllTaffy = useCallback(() => {
+    for (const el of Array.from(taffyMap.current.keys())) {
+      stopTaffy(el);
+    }
+    activeDragRef.current = null;
+  }, [stopTaffy]);
+
+  const kickTaffy = useCallback((st: TaffyState) => {
+    if (st.raf) return;
+    st.lastTs = 0;
+    const tick = (now: number) => {
+      const dt = st.lastTs ? Math.min(0.032, (now - st.lastTs) / 1000) : 1 / 60;
+      st.lastTs = now;
+      const rSx = stepSpring(st.sx, dt, M3_SPRING_EXPRESSIVE_FAST, 0.0015);
+      const rSy = stepSpring(st.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 0.0015);
+      const rTx = stepSpring(st.tx, dt, M3_SPRING_EXPRESSIVE_FAST, 0.05);
+      const rTy = stepSpring(st.ty, dt, M3_SPRING_EXPRESSIVE_FAST, 0.05);
+
+      st.el.setAttribute('data-md3e-warping', '1');
+      st.el.style.setProperty('--md3e-warp-sx', st.sx.value.toFixed(4));
+      st.el.style.setProperty('--md3e-warp-sy', st.sy.value.toFixed(4));
+      st.el.style.setProperty('--md3e-pull-x', `${st.tx.value.toFixed(2)}px`);
+      st.el.style.setProperty('--md3e-pull-y', `${st.ty.value.toFixed(2)}px`);
+
+      if (!st.active && !rSx && !rSy && !rTx && !rTy) {
+        st.raf = 0;
+        st.lastTs = 0;
+        taffyMap.current.delete(st.el);
+        clearTaffyVars(st.el);
+        return;
+      }
+      st.raf = requestAnimationFrame(tick);
+    };
+    st.raf = requestAnimationFrame(tick);
+  }, []);
+
+  const updatePointerGlow = useCallback((el: HTMLElement, clientX: number, clientY: number) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    const px = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
+    const py = Math.max(0, Math.min(100, ((clientY - r.top) / r.height) * 100));
+    el.setAttribute('data-md3e-press-glow', '1');
+    el.setAttribute('data-md3e-pressed', '1');
+    el.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
+    el.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
+  }, []);
+
+  const startTaffy = useCallback(
+    (
+      el: HTMLElement | null,
+      clientX: number,
+      clientY: number,
+      pointerId: number,
+      pointerType: string,
+      target: EventTarget | null,
+    ) => {
+      if (!el || mode === 'matte' || prefersReducedMotion() || shouldSkipTaffy(el, target)) {
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+
+      let st = taffyMap.current.get(el);
+      if (!st) {
+        st = {
+          el,
+          sx: { value: 1, velocity: 0, target: 1 },
+          sy: { value: 1, velocity: 0, target: 1 },
+          tx: { value: 0, velocity: 0, target: 0 },
+          ty: { value: 0, velocity: 0, target: 0 },
+          active: true,
+          startX: clientX,
+          startY: clientY,
+          width: rect.width,
+          height: rect.height,
+          pointerType,
+          raf: 0,
+          lastTs: 0,
+        };
+        taffyMap.current.set(el, st);
+      } else {
+        st.active = true;
+        st.startX = clientX;
+        st.startY = clientY;
+        st.width = rect.width;
+        st.height = rect.height;
+        st.pointerType = pointerType;
+      }
+
+      st.releaseGuard?.();
+      st.releaseGuard = guardSelection(el);
+
+      const taffy = computeTaffyPress(0, 0, st.width, st.height, pointerType, {
+        stretch: 0.22,
+        lean: 7,
+        grow: true,
+      });
+      st.sx.target = taffy.sx;
+      st.sy.target = taffy.sy;
+      st.tx.target = 0;
+      st.ty.target = 0;
+
+      activeDragRef.current = { el, pointerId };
+      updatePointerGlow(el, clientX, clientY);
+      kickTaffy(st);
+    },
+    [mode, kickTaffy, updatePointerGlow],
+  );
+
+  const moveTaffy = useCallback(
+    (clientX: number, clientY: number) => {
+      const drag = activeDragRef.current;
+      if (!drag) return;
+      const st = taffyMap.current.get(drag.el);
+      if (!st || !st.active) return;
+
+      const dx = clientX - st.startX;
+      const dy = clientY - st.startY;
+      const taffy = computeTaffyPress(dx, dy, st.width, st.height, st.pointerType, {
+        stretch: 0.24,
+        lean: 8,
+        grow: true,
+      });
+      st.sx.target = taffy.sx;
+      st.sy.target = taffy.sy;
+      st.tx.target = taffy.tx;
+      st.ty.target = taffy.ty;
+
+      updatePointerGlow(drag.el, clientX, clientY);
+      kickTaffy(st);
+    },
+    [kickTaffy, updatePointerGlow],
+  );
+
+  const releaseTaffy = useCallback(
+    (el?: HTMLElement | null) => {
+      const targetEl = el ?? activeDragRef.current?.el ?? null;
+      if (activeDragRef.current && (!el || activeDragRef.current.el === el)) {
+        activeDragRef.current = null;
+      }
+      if (!targetEl) return;
+      const st = taffyMap.current.get(targetEl);
+      targetEl.removeAttribute('data-md3e-pressed');
+      if (!st) return;
+      st.active = false;
+      st.releaseGuard?.();
+      st.releaseGuard = undefined;
+      st.sx.target = 1;
+      st.sy.target = 1;
+      st.tx.target = 0;
+      st.ty.target = 0;
+      kickTaffy(st);
+    },
+    [kickTaffy],
+  );
+
+  // 窗口级监听：按住拖动超出按钮边界时仍保持弹性跟手，松开即刻回弹
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onMove = (e: PointerEvent) => {
+      const drag = activeDragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      moveTaffy(e.clientX, e.clientY);
+    };
+    const onEnd = (e: PointerEvent) => {
+      const drag = activeDragRef.current;
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      const el = drag.el;
+      releasePress(el);
+      deactivate(el);
+      releaseTaffy(el);
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onEnd, { passive: true });
+    window.addEventListener('pointercancel', onEnd, { passive: true });
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    };
+  }, [moveTaffy, releasePress, deactivate, releaseTaffy]);
+
+  // 切回 matte 时立刻清空所有活跃折射、弹簧槽位与果冻形变
+  useEffect(() => {
+    if (mode !== 'matte') return;
+    for (const [token, rec] of activeEls.current.entries()) {
+      clearLens(rec.el);
+      activeControlLenses.delete(token);
+    }
     activeEls.current.clear();
     for (const p of pressed.current.values()) {
       if (p.timer) clearTimeout(p.timer);
@@ -310,16 +588,85 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       clearLens(p.el);
     }
     pressed.current.clear();
-    warpRef.current?.destroy();
-    warpRef.current = null;
-    for (const e of entries.current.values()) releaseGlassFilter(e.id);
-    entries.current.clear();
-  }, []);
+    stopAllTaffy();
+    syncSpringAttr();
+    setActiveCount(0);
+    setLastFilterId('');
+    markQuality(CONTROL_QUALITY_FULL);
+  }, [mode, clearLens, markQuality, syncSpringAttr, stopAllTaffy]);
 
-  const value = useMemo<ControlGlassBridgeValue>(() => ({
-    lastFilterId, appearance, blurPx, mode,
-    isDark: theme?.isDark ?? false, activeCount, engine, quality,
-  }), [lastFilterId, appearance, blurPx, mode, theme?.isDark, activeCount, engine, quality]);
+  // 视口裁剪：离屏成员归还名额，WeakSet 防止重复 observe
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined' || !hostRef.current) return;
+    const observed = new WeakSet<Element>();
+    const io = new IntersectionObserver(
+      (list) => {
+        for (const e of list) {
+          if (!e.isIntersecting) {
+            const el = e.target as HTMLElement;
+            deactivate(el);
+            releasePress(el);
+            stopTaffy(el);
+          }
+        }
+      },
+      { rootMargin: '120px' },
+    );
+
+    const scan = () => {
+      if (!hostRef.current) return;
+      const nodes = hostRef.current.querySelectorAll(`[style*="${CONTROL_GLASS_ATTR}"]`);
+      for (const el of Array.from(nodes) as Element[]) {
+        if (!observed.has(el)) {
+          observed.add(el);
+          io.observe(el);
+        }
+      }
+    };
+    scan();
+    const mo = new MutationObserver(scan);
+    mo.observe(hostRef.current, { childList: true, subtree: true });
+    return () => {
+      io.disconnect();
+      mo.disconnect();
+    };
+  }, [deactivate, releasePress, stopTaffy]);
+
+  // 卸载清理
+  useEffect(
+    () => () => {
+      for (const [t, rec] of activeEls.current.entries()) {
+        clearLens(rec.el);
+        activeControlLenses.delete(t);
+      }
+      activeEls.current.clear();
+      for (const p of pressed.current.values()) {
+        if (p.timer) clearTimeout(p.timer);
+        p.spring.stop();
+        releaseSpringSlot(p.slotId);
+        clearLens(p.el);
+      }
+      pressed.current.clear();
+      stopAllTaffy();
+      for (const e of entries.current.values()) releaseGlassFilter(e.id);
+      entries.current.clear();
+    },
+    [clearLens, stopAllTaffy],
+  );
+
+  const value = useMemo<ControlGlassBridgeValue>(
+    () => ({
+      lastFilterId,
+      appearance,
+      blurPx,
+      mode,
+      isDark: theme?.isDark ?? false,
+      activeCount,
+      engine,
+      quality,
+    }),
+    [lastFilterId, appearance, blurPx, mode, theme?.isDark, activeCount, engine, quality],
+  );
 
   const reducedMotion = typeof window !== 'undefined' && prefersReducedMotion();
 
@@ -336,27 +683,40 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         data-md3e-control-glass-engine={engine}
         data-md3e-control-glass-quality={quality}
         data-md3e-control-glass-silence={CONTROL_SILENCE_MS}
-        data-md3e-control-glass-spring={pressed.current.size}
+        data-md3e-control-glass-spring={0}
         style={{ position: 'relative', isolation: 'isolate' }}
         onPointerOverCapture={(e) => activate(findControl(e.target))}
         onPointerOutCapture={(e) => {
           const el = findControl(e.target);
           if (el && !el.contains(e.relatedTarget as Node | null)) deactivate(el);
         }}
-        onPointerDownCapture={(e) => { const el = findControl(e.target); activate(el); press(el);
-          warp(el, e.clientX, e.clientY, e.timeStamp); }}
-        onPointerMoveCapture={(e) => { if (e.buttons) warp(findControl(e.target), e.clientX, e.clientY, e.timeStamp); }}
-        onPointerUpCapture={(e) => { const el = findControl(e.target); releasePress(el); deactivate(el); settleWarp(el); }}
-        onPointerCancelCapture={(e) => { const el = findControl(e.target); releasePress(el); deactivate(el); settleWarp(el); }}
+        onPointerDownCapture={(e) => {
+          const el = findControl(e.target);
+          activate(el);
+          press(el);
+          if (el) startTaffy(el, e.clientX, e.clientY, e.pointerId, e.pointerType, e.target);
+        }}
+        onPointerMoveCapture={(e) => {
+          if (!e.buttons) return;
+          if (activeDragRef.current) moveTaffy(e.clientX, e.clientY);
+        }}
+        onPointerUpCapture={(e) => {
+          const el = findControl(e.target);
+          releasePress(el);
+          deactivate(el);
+          releaseTaffy(el);
+        }}
+        onPointerCancelCapture={(e) => {
+          const el = findControl(e.target);
+          releasePress(el);
+          deactivate(el);
+          releaseTaffy(el);
+        }}
         onFocusCapture={(e) => activate(findControl(e.target))}
         onBlurCapture={(e) => deactivate(findControl(e.target))}
       >
-        {/* 静止态不渲染任何全屏滤镜层或伪高光层：96 个本体的小面积 blur 由样式本身提供，
-            边缘观感完全由交互态真实 feDisplacementMap 折射承担。 */}
         <div style={{ position: 'relative', zIndex: 1 }}>{children}</div>
       </div>
     </BridgeContext.Provider>
   );
 };
-
-let tokenSeq = 0;

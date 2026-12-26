@@ -21,8 +21,6 @@ import { AospRippleSurface } from './AospRippleSurface';
 import { ExpressiveControlsGallery } from './ExpressiveControlsGallery';
 import { LabConfigState } from './InteractiveLab';
 import { RowSqueezeGallery } from './RowSqueezeGallery';
-// 直连文件而非 '../glass' 聚合入口：切断 ComponentGallery → glass/index →
-// wrapped → ComponentGallery 的循环依赖（否则 wrapped 求值时本组件尚未初始化）。
 import { GlassSurface } from '../glass/GlassSurface';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
 import { SHAPE } from './m3GalleryShared';

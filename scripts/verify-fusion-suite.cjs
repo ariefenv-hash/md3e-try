@@ -28,7 +28,7 @@ const steps = [
   { id: 'branch-gate', name: 'glass-lab 分支闸门', cmd: 'node scripts/verify-glass.mjs' },
   { id: 'dropin', name: 'drop-in 自包含自检', cmd: 'node drop-in/verify.mjs' },
   { id: 'tsc', name: 'TypeScript --strict 增量检查',
-    cmd: `ln -sfn /tmp/tscheck/node_modules node_modules; ${TSC} --noEmit --strict --noImplicitAny false --target ES2020 --module ESNext --moduleResolution bundler --jsx react-jsx --lib ES2020,DOM --skipLibCheck drop-in/glass/*.ts drop-in/glass/*.tsx scripts/unified-lab/src/glass/controlBridge.tsx scripts/unified-lab/src/glass/glassControlStyles.ts scripts/unified-lab/src/glass/LiquidGlassScope.tsx; c=$?; rm -f node_modules; exit $c` },
+    cmd: `ln -sfn /tmp/tscheck/node_modules node_modules; ${TSC} --noEmit --strict --noImplicitAny false --target ES2020 --module ESNext --moduleResolution bundler --jsx react-jsx --lib ES2020,DOM,DOM.Iterable --skipLibCheck drop-in/glass/*.ts drop-in/glass/*.tsx scripts/unified-lab/src/glass/controlBridge.tsx scripts/unified-lab/src/glass/glassControlStyles.ts scripts/unified-lab/src/glass/LiquidGlassScope.tsx; c=$?; rm -f node_modules; exit $c` },
   { id: 'p1p2', name: 'P1+P2 运行时（真 Chrome）', cmd: 'node scripts/verify-fusion-runtime.cjs' },
   { id: 'step2', name: 'Step 2 运行时 / 48 块压测', cmd: 'node scripts/verify-glass-runtime.cjs' },
   { id: 'step3', name: 'Step 3 运行时 / 26 同屏 + 触控', cmd: 'node scripts/verify-glass-step3.cjs' },
@@ -36,6 +36,8 @@ const steps = [
   { id: 'scenarios', name: 'P3 全场景压测与样式检查',
     cmd: 'node scripts/verify-fusion-scenarios.cjs --json=/tmp/fusion-scenarios.json' },
   { id: 'p4-sites', name: 'P4 站点统一与零伪高光验收', cmd: 'node scripts/verify-p4-sites.cjs' },
+  { id: 'refract-stability', name: 'P5 折射稳定性（相邻 hover / 松手 / cap 驱逐）',
+    cmd: 'node scripts/verify-refraction-stability.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项

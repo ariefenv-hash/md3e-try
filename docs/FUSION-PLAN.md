@@ -1,8 +1,11 @@
 # 液态玻璃 × MD3E 融合总规划（完整版）
 
 > 基线：`ariefenv-hash/md3e-try @ glass-lab 82e88e2`、`gh-pages 070f02f`（2026-12-20）
-> 状态：**P0 / P1 / P2 / P3 / P4 已执行**（见 `docs/GLASS-LAB.md` §13–§16 与
-> `docs/AUTOMATION-REPORT.md`）；P5 收口与跨仓同步待用户裁决。
+> 状态：**P0 / P1 / P2 / P3 / P4 / P5 已执行**（见 `docs/GLASS-LAB.md` §13–§17 与
+> `docs/AUTOMATION-REPORT.md`）；P5 按用户裁决「收编增强交付包，先推这一版」。
+> P5 用户裁决：**收编 `md3e-liquid-glass-lab-package` 增强版并上线**（iOS 26 太妃糖拖拽 /
+> 水滴融合 / 分段透镜 / 容器共享位移场），4 项与旧纪律的冲突按用户授权在
+> `docs/PACKAGE-SYNC-SUMMARY.md` 与 `docs/GLASS-LAB.md` §17 说明即可。
 > P4 用户裁决：**去除全部伪高光**。液态玻璃自身带折射效果，不再叠加 inset 亮边、
 > 法线烘焙高光描边（Light/Dark 双图）、糖霜内晕、亮边增厚装饰与 `--md3e-warp-edge`
 > 通道；边缘观感只由 `feDisplacementMap` 真实折射 + 本体模糊承担。

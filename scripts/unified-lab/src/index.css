@@ -98,6 +98,48 @@ code, pre, .font-mono {
   }
 }
 
+/* ===== Liquid Glass Interactive Physics (CSS Transforms Level 2, zero conflict with transform) ===== */
+[data-md3e-warping="1"] {
+  translate: var(--md3e-pull-x, 0px) var(--md3e-pull-y, 0px);
+  scale: var(--md3e-warp-sx, 1) var(--md3e-warp-sy, 1);
+  transform-origin: center;
+  will-change: translate, scale;
+}
+
+/* 仅在真实按压/拖拽接触期间显现的指尖跟随折射微光（静止态彻底不可见） */
+[data-md3e-press-glow="1"] {
+  position: relative;
+}
+
+[data-md3e-press-glow="1"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 30;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--md3e-lg-x, 50%) var(--md3e-lg-y, 50%),
+    rgba(255, 255, 255, 0.34) 0%,
+    rgba(255, 255, 255, 0.12) 34%,
+    rgba(255, 255, 255, 0) 68%
+  );
+  transition: opacity 180ms ease-out;
+}
+
+[data-md3e-press-glow="1"][data-md3e-pressed="1"]::after {
+  opacity: 1;
+  transition: opacity 70ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-md3e-warping="1"] {
+    translate: 0px 0px;
+    scale: 1 1;
+  }
+}
+
 /* ===== MDC-Android 1.14.0 Radio Button AVD Keyframes ===== */
 .m3radio .m3radio-dot circle,
 .m3radio .m3radio-ring circle {

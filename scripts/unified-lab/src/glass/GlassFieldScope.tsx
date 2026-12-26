@@ -1,0 +1,268 @@
+"use client";
+/**
+ * GlassFieldScope —— 容器级单一共享位移场作用域（smin Smooth Union）
+ * ============================================================================
+ * 对应 Apple `GlassEffectContainer(spacing:)` 与 `glassEffectUnion`：
+ * 容器把所有注册成员的形状在采样前合并进同一张向心 Snell 位移图与唯一 filter 树，
+ * 并在容器自身坐标系上渲染单一合并光学折射层（使用同 pass 烘焙的 smin 抗锯齿
+ * 轮廓遮罩），让成员之间的间隙自然呈现连续融合的液态玻璃颈部。
+ */
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { FIELD_MEMBER_CAP, fieldFingerprint } from './containerField';
+import {
+  GLASS_TIERS,
+  bakeDisplacementMap,
+  ensureContainerFilter,
+  rebindGlassFilter,
+  releaseGlassFilter,
+  schedulePrewarm,
+  supportsBackdropRefraction,
+  type BakedMap,
+  type FieldShape,
+  type GlassComponentSpec,
+  type GlassField,
+} from './liquidGlassKernel';
+
+export interface GlassFieldActions {
+  registerMember(id: string, el: HTMLElement): void;
+  unregisterMember(id: string): void;
+  syncMembers(): void;
+}
+
+const NoopActions: GlassFieldActions = {
+  registerMember: () => {},
+  unregisterMember: () => {},
+  syncMembers: () => {},
+};
+
+export interface GlassFieldState {
+  filterId: string;
+  map: BakedMap | null;
+  field: GlassField | null;
+  spacing: number;
+  union: boolean;
+}
+
+const ActionsContext = createContext<GlassFieldActions>(NoopActions);
+const StateContext = createContext<GlassFieldState | null>(null);
+
+export function useGlassFieldActions(): GlassFieldActions {
+  return useContext(ActionsContext);
+}
+
+export function useGlassFieldState(): GlassFieldState | null {
+  return useContext(StateContext);
+}
+
+export interface GlassFieldScopeProps {
+  children: React.ReactNode;
+  /** 反应开始范围（CSS px，默认 40）；k = 2×spacing 由其派生 */
+  spacing?: number;
+  /** 对应 glassEffectUnion：无视距离合并为同一光学形状 */
+  union?: boolean;
+  /** 几何档位（决定 bevel / refraction / frost） */
+  tier?: GlassComponentSpec['tier'];
+  /** 折射位移峰值覆写（CSS px） */
+  refractionStrength?: number;
+  /** 边缘折射带宽度覆写（CSS px） */
+  bezel?: number;
+  /** 色散强度覆写 */
+  dispersion?: number;
+  /** 外部布局变化键（如间隙滑动），变化时原位重绑 filter 不重建 DOM */
+  layoutKey?: string | number;
+  /** 是否在容器坐标系渲染单一合并光学折射层（默认 true） */
+  renderFieldLayer?: boolean;
+  /** 合并光学层的纯色/半透糖浆底色 */
+  fieldTint?: string;
+  /** 合并光学层的预模糊 px */
+  fieldBlurPx?: number;
+  /** 外观缓存键因子（明暗/口味） */
+  appearanceKey?: string;
+  refractionScale?: number;
+  /** 拖拽等高频更新时改用 rAF 节流原位重绑，避免等待 idle 回调造成滞后 */
+  live?: boolean;
+  className?: string;
+  style?: React.CSSProperties;
+}
+
+export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
+  children,
+  spacing = 40,
+  union = false,
+  tier = 'card',
+  refractionStrength,
+  bezel,
+  dispersion,
+  layoutKey,
+  renderFieldLayer = true,
+  fieldTint,
+  fieldBlurPx = 3,
+  appearanceKey,
+  refractionScale = 1,
+  live = false,
+  className = '',
+  style,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const members = useRef(new Map<string, HTMLElement>());
+  const filterRef = useRef('');
+  const liveRafRef = useRef(0);
+  const [state, setState] = useState<GlassFieldState>({
+    filterId: '',
+    map: null,
+    field: null,
+    spacing,
+    union,
+  });
+
+  const build = useCallback(() => {
+    const host = hostRef.current;
+    if (!host || !members.current.size) return;
+    const box = host.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) return;
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    const shapes: FieldShape[] = [];
+    let n = 0;
+    for (const el of members.current.values()) {
+      if (n++ >= FIELD_MEMBER_CAP) break;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      const computedRad = parseFloat(window.getComputedStyle(el).borderTopLeftRadius || '0');
+      const radius =
+        Number.isFinite(computedRad) && computedRad > 0
+          ? Math.min(computedRad, Math.min(r.width, r.height) / 2)
+          : Math.min(28, Math.min(r.width, r.height) / 2);
+      shapes.push({
+        x: r.left - box.left,
+        y: r.top - box.top,
+        w: r.width,
+        h: r.height,
+        radius,
+      });
+    }
+    if (!shapes.length) return;
+    const field: GlassField = { members: shapes, spacing, union };
+    const base = GLASS_TIERS[tier];
+    const spec: GlassComponentSpec = {
+      name: 'GlassFieldScope',
+      tier,
+      ...base,
+      bezel: bezel ?? base.bezel,
+      refraction: refractionStrength ?? base.refraction,
+      dispersion: dispersion ?? base.dispersion,
+      appearanceKey: [appearanceKey ?? '', fieldFingerprint(field)].join('#'),
+      refractionScale,
+      field,
+    };
+    const map = bakeDisplacementMap(box.width, box.height, dpr, spec);
+    const id = filterRef.current || ensureContainerFilter(spec, map);
+    if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
+    filterRef.current = id;
+    setState({ filterId: id, map, field, spacing, union });
+  }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
+
+  const buildRef = useRef(build);
+  buildRef.current = build;
+
+  const schedule = useCallback(() => {
+    if (live) {
+      if (liveRafRef.current) return;
+      liveRafRef.current = requestAnimationFrame(() => {
+        liveRafRef.current = 0;
+        buildRef.current();
+      });
+      return;
+    }
+    schedulePrewarm(build);
+  }, [build, live]);
+
+  const scheduleRef = useRef(schedule);
+  scheduleRef.current = schedule;
+
+  useEffect(() => {
+    if (members.current.size > 0) build();
+  }, [build, layoutKey]);
+
+  const actions = useMemo<GlassFieldActions>(
+    () => ({
+      registerMember(id, el) {
+        members.current.set(id, el);
+        scheduleRef.current();
+      },
+      unregisterMember(id) {
+        if (members.current.delete(id)) scheduleRef.current();
+      },
+      syncMembers() {
+        scheduleRef.current();
+      },
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const ro = new ResizeObserver(() => scheduleRef.current());
+    ro.observe(host);
+    return () => {
+      ro.disconnect();
+      if (liveRafRef.current) {
+        cancelAnimationFrame(liveRafRef.current);
+        liveRafRef.current = 0;
+      }
+      if (filterRef.current) {
+        releaseGlassFilter(filterRef.current);
+        filterRef.current = '';
+      }
+      members.current.clear();
+    };
+  }, []);
+
+  const value = useMemo(() => state, [state]);
+  const maskUrl = state.map?.maskUrl;
+  const fieldLayerFilter =
+    state.filterId && supportsBackdropRefraction
+      ? `blur(${fieldBlurPx}px) saturate(1.32) url(#${state.filterId})`
+      : `blur(${Math.max(4, fieldBlurPx * 2)}px) saturate(1.32)`;
+
+  return (
+    <ActionsContext.Provider value={actions}>
+      <StateContext.Provider value={value}>
+        <div
+          ref={hostRef}
+          data-md3e-glass-field="container"
+          data-md3e-glass-field-spacing={spacing}
+          data-md3e-glass-field-k={(spacing * 2).toFixed(1)}
+          data-md3e-glass-field-union={union ? '1' : '0'}
+          data-md3e-glass-field-members={state.field?.members.length ?? 0}
+          data-md3e-glass-field-filter={state.filterId || undefined}
+          className={className}
+          style={{ position: 'relative', isolation: 'isolate', ...style }}
+        >
+          {renderFieldLayer && maskUrl && (
+            <div
+              aria-hidden="true"
+              data-md3e-glass-field-layer="merged"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                pointerEvents: 'none',
+                zIndex: 0,
+                backgroundColor: fieldTint ?? 'transparent',
+                backdropFilter: fieldLayerFilter,
+                WebkitBackdropFilter: fieldLayerFilter,
+                maskImage: `url(${maskUrl})`,
+                WebkitMaskImage: `url(${maskUrl})`,
+                maskSize: '100% 100%',
+                WebkitMaskSize: '100% 100%',
+                maskRepeat: 'no-repeat',
+                WebkitMaskRepeat: 'no-repeat',
+              }}
+            />
+          )}
+          {children}
+        </div>
+      </StateContext.Provider>
+    </ActionsContext.Provider>
+  );
+};

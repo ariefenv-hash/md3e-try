@@ -5,16 +5,35 @@
  *  1. 真实 Snell 定律曲面高度剖面 LUT（squircle / convex / rim），n=1.5；
  *  2. 正确的「向心采样」位移编码（128 - nx * mag * 127），彻底修复此前向外采样
  *     导致的边缘钳位涂抹与 feMerge(SourceGraphic) 覆盖折射的致命缺陷；
- *  3. 可选 R/G/B 三通道色散棱镜（dispersion > 0）；
- *  4. userSpaceOnUse 严格 1:1 坐标映射 + 64 行分块烘焙防大图 OOM + LRU 缓存；
- *  5. 跨引擎检测（Chromium 原生 backdrop-filter: url(#id)；Safari/Firefox 回落到
+ *  3. 容器级 smin 平滑并集位移场（GlassField + containerField.ts）；
+ *  4. 可选 R/G/B 三通道色散棱镜（dispersion > 0）；
+ *  5. userSpaceOnUse 严格 1:1 坐标映射 + 64 行分块烘焙防大图 OOM + LRU 缓存；
+ *  6. 跨引擎检测（Chromium 原生 backdrop-filter: url(#id)；Safari/Firefox 回落到
  *     BackdropContext 副本折射，保证任何内核都有真实边缘折射）。
+ *  7. P4 零伪高光：不再烘焙法线高光 PNG 双图，也不叠加 inset 亮边。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
+import { fieldFingerprint, fieldGradient, smoothstep } from './containerField';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim';
 export type GlassFinish = 'classic' | 'prism';
+
+/** 容器成员形状（物理像素坐标系，由 GlassFieldScope 注册） */
+export interface FieldShape {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius: number;
+}
+
+/** 容器级共享平滑并集场配置 */
+export interface GlassField {
+  members: FieldShape[];
+  spacing: number;
+  union: boolean;
+}
 
 export interface GlassGeometry {
   /** 边缘折射带宽度（CSS px） */
@@ -39,6 +58,8 @@ export interface GlassGeometry {
   refractionScale?: number;
   /** 雾霜倍率 */
   frostScale?: number;
+  /** 可选容器级平滑并集场 */
+  field?: GlassField;
 }
 
 export interface GlassComponentSpec extends GlassGeometry {
@@ -163,10 +184,11 @@ function surfaceField(
 }
 
 /* ---------------------------------------------------------------------------
- * ④ 位移图烘焙（64 行分块 + LRU 缓存）
+ * ④ 位移图烘焙（64 行分块 + LRU 缓存；支持单形状与 smin 容器合并场）
  * ------------------------------------------------------------------------- */
 export interface BakedMap {
   url: string;
+  maskUrl?: string;
   width: number;
   height: number;
   cssWidth: number;
@@ -188,6 +210,7 @@ function mapKey(w: number, h: number, dpr: number, g: GlassGeometry): string {
     g.profile ?? 'squircle',
     g.corner ?? 'squircle',
     g.finish ?? 'classic',
+    fieldFingerprint(g.field),
   ].join('|');
 }
 
@@ -200,8 +223,6 @@ function touchMap(key: string, value: BakedMap): void {
     mapCache.delete(oldest);
   }
 }
-
-const sat = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 export function bakeDisplacementMap(
   cssWidth: number,
@@ -225,7 +246,8 @@ export function bakeDisplacementMap(
   const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
   const round = isCapsule || g.corner === 'round';
 
-  // 1) 位移图（物理分辨率 w*safeDpr × h*safeDpr，超大型面板封顶 720px 长边以保证 60fps 流畅）
+  // 位移图（物理分辨率 w*safeDpr × h*safeDpr，超大型面板封顶 0.5x 以保证 60fps 流畅）
+  const activeField = g.field && g.field.members.length > 0 ? g.field : undefined;
   const dispScale = w * h > 160_000 ? 0.5 : 1;
   const dw = Math.max(2, Math.round(w * dispScale));
   const dh = Math.max(2, Math.round(h * dispScale));
@@ -234,10 +256,31 @@ export function bakeDisplacementMap(
   const dbx = dw / 2 - dRadius;
   const dby = dh / 2 - dRadius;
 
+  // 若启用容器合并场，把成员坐标从 CSS px 缩放到位移图尺度
+  const scaledField: GlassField | undefined = activeField
+    ? {
+        spacing: activeField.spacing * dispScale,
+        union: activeField.union,
+        members: activeField.members.map((m) => ({
+          x: m.x * dispScale,
+          y: m.y * dispScale,
+          w: m.w * dispScale,
+          h: m.h * dispScale,
+          radius: m.radius * dispScale,
+        })),
+      }
+    : undefined;
+
   const dispCanvas = document.createElement('canvas');
   dispCanvas.width = dw;
   dispCanvas.height = dh;
   const dispCtx = dispCanvas.getContext('2d');
+  const maskCanvas = scaledField ? document.createElement('canvas') : null;
+  if (maskCanvas) {
+    maskCanvas.width = dw;
+    maskCanvas.height = dh;
+  }
+  const maskCtx = maskCanvas ? maskCanvas.getContext('2d') : null;
   const field: SurfaceField = { sd: 0, nx: 0, ny: 0 };
   const { mag: lut } = surfaceLUTs(g.profile ?? 'squircle');
 
@@ -247,30 +290,61 @@ export function bakeDisplacementMap(
       const rows = Math.min(TILE_ROWS, dh - y0);
       const img = dispCtx.createImageData(dw, rows);
       const data = img.data;
+      const maskImg = maskCtx ? maskCtx.createImageData(dw, rows) : null;
+      const mData = maskImg ? maskImg.data : null;
       for (let py = y0; py < y0 + rows; py++) {
         for (let px = 0; px < dw; px++) {
-          const cx = px + 0.5 - dw / 2;
-          const cy = py + 0.5 - dh / 2;
-          surfaceField(cx, cy, dbx, dby, dRadius, round, field);
-          const depth = -field.sd;
-          const d = depth / dBezel;
-          const inRim = d >= 0 && d < 1;
-          const idx = inRim ? Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1) : 0;
-          const mag = inRim ? lut[idx] : 0;
+          let nx = 0;
+          let ny = 0;
+          let mag = 0;
           const i = ((py - y0) * dw + px) * 4;
-          // 向心采样（128 - nx * mag * 127）：透镜边缘向中心聚光放大，避免外采涂抹
-          data[i] = Math.round(128 - field.nx * mag * 127);
-          data[i + 1] = Math.round(128 - field.ny * mag * 127);
-          data[i + 2] = Math.round(128 - field.ny * mag * 127);
+          if (scaledField) {
+            const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel);
+            const depth = -q.dist;
+            const d = depth / dBezel;
+            if (d >= 0 && d < 1) {
+              const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
+              // C1 平滑淡出：避免合并场与平坦内部相接处出现硬环
+              mag = lut[idx] * smoothstep(1.0, 0.72, d);
+              nx = q.nx;
+              ny = q.ny;
+            }
+            if (mData) {
+              // 抗锯齿合并场轮廓遮罩：使共享位移场在间隙处呈现真实液态颈部
+              const cov = Math.max(0, Math.min(1, 0.5 - q.dist));
+              mData[i] = 255;
+              mData[i + 1] = 255;
+              mData[i + 2] = 255;
+              mData[i + 3] = Math.round(cov * 255);
+            }
+          } else {
+            const cx = px + 0.5 - dw / 2;
+            const cy = py + 0.5 - dh / 2;
+            surfaceField(cx, cy, dbx, dby, dRadius, round, field);
+            const depth = -field.sd;
+            const d = depth / dBezel;
+            if (d >= 0 && d < 1) {
+              const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
+              mag = lut[idx];
+              nx = field.nx;
+              ny = field.ny;
+            }
+          }
+          // 向心采样（128 - nx * mag * 127）：边缘向中心聚光放大，避免外采涂抹
+          data[i] = Math.round(128 - nx * mag * 127);
+          data[i + 1] = Math.round(128 - ny * mag * 127);
+          data[i + 2] = Math.round(128 - ny * mag * 127);
           data[i + 3] = 255;
         }
       }
       dispCtx.putImageData(img, 0, y0);
+      if (maskCtx && maskImg) maskCtx.putImageData(maskImg, 0, y0);
     }
   }
 
   const baked: BakedMap = {
     url: dispCanvas.toDataURL('image/png'),
+    maskUrl: maskCanvas ? maskCanvas.toDataURL('image/png') : undefined,
     width: dw,
     height: dh,
     cssWidth: w,
@@ -483,6 +557,50 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
   defs.appendChild(node);
   filterRegistry.set(key, { id, node, refs: 1, baseScale, dispersion });
   baseScales.set(id, { scale: baseScale, dispersion });
+  return id;
+}
+
+/**
+ * 容器级 filter 原位重绑：只更新既有 <filter> 的 feImage href/尺寸 与 scale，
+ * 避免成员移动或 spacing 滑动时反复增删 <filter> DOM 节点。
+ */
+export function rebindGlassFilter(id: string, map: BakedMap, g: GlassGeometry): boolean {
+  if (!id || !map.url || typeof document === 'undefined') return false;
+  const filter = document.getElementById(id);
+  if (!filter) return false;
+  filter.setAttribute('width', String(map.cssWidth));
+  filter.setAttribute('height', String(map.cssHeight));
+  const img = filter.querySelector('feImage');
+  if (!img) return false;
+  img.setAttribute('href', map.url);
+  img.setAttribute('width', String(map.cssWidth));
+  img.setAttribute('height', String(map.cssHeight));
+  const scale = g.refraction * (g.refractionScale ?? 1);
+  const dispersion = g.dispersion ?? 0;
+  baseScales.set(id, { scale, dispersion });
+  setFilterScale(id, scale);
+  return true;
+}
+
+/** 容器级唯一 filter：一个容器一棵树，成员共享；组合变化走 rebindGlassFilter */
+export function ensureContainerFilter(g: GlassGeometry, map: BakedMap): string {
+  const root = registryRoot();
+  const defs = root?.querySelector('defs');
+  if (!defs || !map.url) return '';
+  const scale = g.refraction * (g.refractionScale ?? 1);
+  const dispersion = g.dispersion ?? 0;
+  const key = ['field', g.bezel, Math.round(scale), Math.round(dispersion * 100), g.appearanceKey ?? ''].join('|');
+  const hit = filterRegistry.get(key);
+  if (hit) {
+    hit.refs += 1;
+    rebindGlassFilter(hit.id, map, g);
+    return hit.id;
+  }
+  const id = `md3e-glass-field-${++seq}`;
+  const node = buildFilterTree(id, map, scale, dispersion);
+  defs.appendChild(node);
+  baseScales.set(id, { scale, dispersion });
+  filterRegistry.set(key, { id, node, refs: 1, baseScale: scale, dispersion });
   return id;
 }
 
@@ -712,25 +830,24 @@ export function glassSurfaceStyle(
 }
 
 /* ---------------------------------------------------------------------------
- * ⑨ P2 速度形变桥（等价翻译自 drop-in/glass/motionWarp.ts，不跨目录引包）
+ * ⑧ 速度形变桥（MotionWarpBridge）—— 拖拽速度驱动果冻弹性缩放
  * ------------------------------------------------------------------------- */
-/**
- * 只读复用 A 层 ../aosp/spring 的 M3_SPRING_EXPRESSIVE_FAST / stepSpring；
- * 拖拽速度矢量 → squash / stretch / skew，rAF **只写 CSS 变量**
- * 到本体元素，绝不 setState、绝不写 filter scale（避免与弹簧槽位脉冲抢写），
- * 收敛即停 rAF 并清空变量。变量名与 drop-in 侧完全同构：--md3e-warp-*。
- * 【C 层】限幅系数均为 Web 层自定值，不冒充 Apple 官方规格；官方只有
- * "gel-like flexibility" 的定性描述，无方向/速度常量。
- * 【D 层】Web 光学材质增强，不是 AOSP 17 真值。
- */
 const WARP_BRIDGE_LIMITS = Object.freeze({
-  speedRef: 1.6, stretch: 0.16, skewDeg: 4,
+  speedRef: 1.6,
+  stretch: 0.14,
+  skewDeg: 3.5,
 });
 
 interface WarpItem {
   s: { value: number; velocity: number; target: number };
-  raf: number; last: number; pressed: boolean;
-  px: number; py: number; pt: number; vx: number; vy: number;
+  raf: number;
+  last: number;
+  pressed: boolean;
+  px: number;
+  py: number;
+  pt: number;
+  vx: number;
+  vy: number;
 }
 
 export interface MotionWarpBridge {
@@ -742,13 +859,19 @@ export interface MotionWarpBridge {
 export function createMotionWarpBridge(): MotionWarpBridge {
   const items = new Map<HTMLElement, WarpItem>();
   const vars = ['--md3e-warp-sx', '--md3e-warp-sy', '--md3e-warp-skew'];
-  const clear = (el: HTMLElement) => vars.forEach((v) => el.style.removeProperty(v));
+  const clear = (el: HTMLElement) => {
+    vars.forEach((v) => el.style.removeProperty(v));
+    el.removeAttribute('data-md3e-warping');
+  };
 
   const stop = (el: HTMLElement, it: WarpItem) => {
     it.pressed = false;
     if (it.raf) cancelAnimationFrame(it.raf);
-    it.raf = 0; it.last = 0;
-    it.s.value = 1; it.s.velocity = 0; it.s.target = 1;
+    it.raf = 0;
+    it.last = 0;
+    it.s.value = 1;
+    it.s.velocity = 0;
+    it.s.target = 1;
     clear(el);
   };
 
@@ -759,21 +882,34 @@ export function createMotionWarpBridge(): MotionWarpBridge {
     const k = it.s.value - 1;
     const speed = Math.min(1, Math.hypot(it.vx, it.vy) / WARP_BRIDGE_LIMITS.speedRef);
     const dir = speed > 0.001 ? (Math.abs(it.vx) >= Math.abs(it.vy) ? 0 : 1) : -1;
-    const sx = dir === 0 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5
-      : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
-    const sy = dir === 1 ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 5
-      : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.5;
+    const sx =
+      dir === 0
+        ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 4.5
+        : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.2;
+    const sy =
+      dir === 1
+        ? 1 + Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 4.5
+        : 1 - Math.abs(k) * WARP_BRIDGE_LIMITS.stretch * speed * 2.2;
     const skew = k * WARP_BRIDGE_LIMITS.skewDeg * (it.vx >= 0 ? 1 : -1);
-    // 命令式：只写 CSS 变量，一个字节都不进 React / filter 树
+    el.setAttribute('data-md3e-warping', '1');
     el.style.setProperty(vars[0], sx.toFixed(4));
     el.style.setProperty(vars[1], sy.toFixed(4));
-    el.style.setProperty(vars[2], skew.toFixed(3) + 'deg');
+    el.style.setProperty(vars[2], `${skew.toFixed(3)}deg`);
     const done = !running && !it.pressed && Math.abs(it.s.value - 1) < 0.001;
-    if (done) { it.raf = 0; it.last = 0; clear(el); return; }
+    if (done) {
+      it.raf = 0;
+      it.last = 0;
+      clear(el);
+      return;
+    }
     it.raf = requestAnimationFrame((t) => loop(el, it, t));
   };
+
   const kick = (el: HTMLElement, it: WarpItem) => {
-    if (!it.raf) { it.last = 0; it.raf = requestAnimationFrame((t) => loop(el, it, t)); }
+    if (!it.raf) {
+      it.last = 0;
+      it.raf = requestAnimationFrame((t) => loop(el, it, t));
+    }
   };
 
   return {
@@ -781,26 +917,41 @@ export function createMotionWarpBridge(): MotionWarpBridge {
       if (prefersReducedMotion()) return;
       let it = items.get(el);
       if (!it) {
-        it = { s: { value: 1, velocity: 0, target: 1 }, raf: 0, last: 0,
-          pressed: false, px: 0, py: 0, pt: 0, vx: 0, vy: 0 };
+        it = {
+          s: { value: 1, velocity: 0, target: 1 },
+          raf: 0,
+          last: 0,
+          pressed: false,
+          px: 0,
+          py: 0,
+          pt: 0,
+          vx: 0,
+          vy: 0,
+        };
         items.set(el, it);
       }
       if (it.pt) {
         const dt = Math.max(1, t - it.pt);
         it.vx = (x - it.px) / dt;
         it.vy = (y - it.py) / dt;
-        it.s.target = 1 + Math.min(0.12,
-          Math.hypot(it.vx, it.vy) / WARP_BRIDGE_LIMITS.speedRef * 0.12);
+        it.s.target =
+          1 + Math.min(0.12, (Math.hypot(it.vx, it.vy) / WARP_BRIDGE_LIMITS.speedRef) * 0.12);
       }
-      it.px = x; it.py = y; it.pt = t;
+      it.px = x;
+      it.py = y;
+      it.pt = t;
       it.pressed = true;
       kick(el, it);
     },
     settle(el) {
       const it = items.get(el);
       if (!it) return;
-      it.pressed = false; it.pt = 0; it.vx = 0; it.vy = 0; it.s.target = 1;
-      if (it.raf) return;           // 循环自行收敛并清空变量
+      it.pressed = false;
+      it.pt = 0;
+      it.vx = 0;
+      it.vy = 0;
+      it.s.target = 1;
+      if (it.raf) return;
       clear(el);
     },
     destroy() {

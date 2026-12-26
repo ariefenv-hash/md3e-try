@@ -2,7 +2,7 @@
 /**
  * GlassSurface —— 液态玻璃原生容器基元
  * ============================================================================
- * 结合真实 Snell 定律曲面位移图 + M3_SPRING_EXPRESSIVE_FAST
+ * 结合真实 Snell 定律曲面位移图 + 法线高光边双图（明/暗）+ M3_SPRING_EXPRESSIVE_FAST
  * 按压折射脉冲 + Safari/Firefox 副本折射兜底。
  */
 import React, {
@@ -63,7 +63,7 @@ export interface GlassSurfaceProps extends React.HTMLAttributes<HTMLDivElement> 
   profile?: GlassProfile;
   corner?: 'squircle' | 'round';
   finish?: GlassFinish;
-  /** 'always' 允许静态烘焙位图；'interactive' 仅悬停/聚焦/按压折射；'never' 仅磨砂 */
+  /** 'always' 允许静态预烘焙位移图；'interactive' 仅悬停/聚焦/按压折射；'never' 仅磨砂 */
   refraction?: RefractionSchedule;
   /** 点击/按压时触发 M3_SPRING_EXPRESSIVE_FAST 折射果冻脉冲 */
   springPress?: boolean;
@@ -207,15 +207,11 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
           spec.refraction * (spec.refractionScale ?? 1),
         );
         setReady(true);
-
-        // 【P3 压测修复】always 只表示「允许静态烘焙位移图」，不再在静止态
-        // acquireLens 持续挂 url(#…)：滚屏后多个大面板重入视口会让 3 个
-        // 静止折射常驻，软合成从 16.7ms 掉到 66.7ms。折射统一由 enter/press
-        // 交互路径触发（仍受 activeLensCap=3 约束），静止态只留 HCT 糖色，
-        // 与 P1「静止零 url 折射」契约一致。
+        // 【P3 压测修复】always 只预烘焙位移图，静止态不激活折射、不持续挂 url(#...) 占据名额；
+        // 真实边缘折射统一由 pointer enter / down 交互路径触发（受 activeLensCap=3 约束）。
       };
 
-      // 立即同步或微任务预热首帧（只烘焙位移图，不激活滤镜）
+      // 预热首帧（只烘焙位移图，不激活静止滤镜）
       if (refraction === 'always') build();
       else schedulePrewarm(build);
 
@@ -264,7 +260,7 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       const io = new IntersectionObserver(
         ([entry]) => {
           if (entry.isIntersecting) {
-            // 静止重入视口不激活折射：由 enter/press 的交互路径负责
+            // 静止重入视口不自动激活折射，由交互路径按需申请
           } else {
             springRef.current?.stop();
             if (slotIdRef.current) {
@@ -326,9 +322,6 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
         slotIdRef.current = '';
       }
       setSlotId('');
-      // 【P3 压测修复】静止态不激活折射后，always 也必须在松手/失焦时归还
-      // lens 与 active 状态；原实现只在非 always 下释放，导致 always 面板
-      // 的折射层常驻（静止 50ms 软合成掉帧的真正根因）。
       releaseLens(tokenRef.current);
       setActive(false);
     }, []);

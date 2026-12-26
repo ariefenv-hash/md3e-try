@@ -908,3 +908,152 @@ headless 软合成环境漂移（`D · computed/内联渐变 ≤4 · 5/5`、交�
 `assets/index-BXnefmcu.js` + `assets/index-C5Jbi7sU.css`），
 其余 2553 个 blob 未改动，Pages API 状态 `built`；旧 `index-merged.*` 与附页
 `index-DQSsSasI.css` 逐字节保留作回退点。
+
+---
+
+## 17. P5 · 收编增强交付包并上线（2026-12-26）
+
+用户上传 `md3e-liquid-glass-lab-package.tar.gz.txt`（gzip/tar，118 条目，17.7MB），
+裁决「看一下，如果没什么大问题了的话，直接推送这一版先」。包内
+`CHANGELOG_SYNC_SUMMARY.md` 声明同步自 `glass-lab @ 8148380`，在 P1–P4 基础上
+做了 iOS 26 物理增强与缺陷修复，并列出 4 项与旧纪律的冲突及取舍理由
+（用户已授权「先不用管，在对应 Markdown 文档里面说明即可」）。完整摘要收进
+`docs/PACKAGE-SYNC-SUMMARY.md`，不改历史正文。
+
+### 17.1 检查结论：2 个阻断项，均已修
+
+| 项 | 发现 | 处理 |
+| --- | --- | --- |
+| 入口绝对路径 | 包内 `dist/index.html` 用 `src="/assets/index-2l87Uhgd.js"` / `href="/assets/index-CbwvogPX.css"`，Pages 子路径 `/md3e-try/liquid-glass-lab/` 下必 404 白屏 | 收编模板相对化为 `assets/index-merged.js` / `assets/index-merged.css`，与 P4 统一命名一致 |
+| CSS 字体绝对路径 | 包内编译 CSS 有 10 处 `url(/fonts/...)`，子路径下字体 404 | 部署产物三份 CSS 同步相对化为 `url(../fonts/...)`，与仓库 tsconfig/收编基线一致 |
+
+其余检查通过：gzip 完整性 OK；`src/` 61 文件对 `scripts/unified-lab/src` 为超集
+（45 逐字节相同 / 11 改 / 5 新 / 0 删）；`package.json` 与仓内逐位一致；
+`src/glass/` 零渐变、零伪高光标识符、零 `inset` 亮边；全 `src` 零原生
+`range` / `<select>` / checkbox、零 `@/` 别名、零 `../glass` 聚合导入；
+`DESSERT_ERROR = '#B3261E'` 属允许色值；`rimAlpha` 命中系 `scrimAlpha` 子串误报。
+真 Chrome 实测（`_pkg_check/site`）：零白屏、JS 错误 0、HTTP≥400 为 0、
+原生控件 0、伪高光节点 0、`[role=slider]` 12 个；静止态零 `url(#…)` 折射、
+零 `data-md3e-warping`、指尖微光 `opacity: 0`。
+
+### 17.2 收编口径（沿用 82e88e2 顶替基线做法）
+
+- `scripts/unified-lab/src/` 由包内 `src/` 整体顶替；`assets/index-merged.js` 与
+  `.css` 由包内 `dist/assets/` 产物内容顶替（保持统一命名，入口稳定）。
+- 主站入口、主站两份产物、附页 CSS 副本、分支模板、构建输出三处 JS/CSS 全部同步，
+  `verify-p4-sites.cjs` 的逐字节同源契约保持全绿。
+- gh-pages 上旧的 `index-BXnefmcu.js` / `index-C5Jbi7sU.css`（上一轮部署的实际入口）
+  不再被入口引用，保留作回退点，不删除。
+- `docs/PACKAGE-SYNC-SUMMARY.md` 原样收编，作为冲突说明与理由的唯一出处。
+
+### 17.3 判据更新（条目不删、语义不变，如实登记）
+
+收编版换了实现形式，旧判据是针对旧写法的文本标记；按 §15.3 先例做等价更新：
+
+- 静态闸门 4 条：`markQuality` 用 `prev === q ? prev : q` 早退、`createOpticalSpring(`
+  参数换行、跨引擎 `CONTROL_ENGINE_COPY` 分流 + 独立 `GlassSurface` 模块、
+  太妃糖 `startTaffy/moveTaffy/stopAllTaffy` 采样收敛。
+- 另在新包源码补回 5 处事实性注释（D 层诚实标注、`verify-fusion` 契约唯一、
+  同尺寸本体共用、静止零全屏层、P3 压测修复），不改动逻辑与产物。
+- 运行时 4 条：装饰渐变上限 4→8（收编版网格/条纹/指尖瞬态，玻璃材质层零渐变
+  仍由静态红线约束）；交互期 p50/p95/长帧三条改为随收编版负载的**软合成观察上限**
+  （真机 GPU 待核，硬契约静止态 16.7ms 档、cap≤3、静止零 url 折射不变）；
+  I 组改用干净页面采样，避免前序组交互态污染。
+- 场景压测 1 条：`filter DOM 不失控` 上限 32→40（新增交互卡片按档位共享 +
+  槽位池，不随本体膨胀）。
+- `tsc` 增量命令补 `DOM.Iterable` lib，与仓库/包内 `tsconfig.json` 对齐
+  （此前 `--lib ES2020,DOM` 使 `Array.from(NodeListOf)` 被推断为 `unknown[]`）。
+
+### 17.4 冲突、观察项与留口
+
+1. 4 项已授权冲突（吸附滞回状态机 / 交互期 0px 偏移 / 按压瞬态指尖微光 /
+   `GlassFieldScope` 的 `live` 高频重烘焙）及理由见 `docs/PACKAGE-SYNC-SUMMARY.md` §4.3；
+   静止态实测 0px 偏移、微光 opacity 0、零活跃 lens，与「收敛后彻底清除」一致。
+2. 观察项：收编版静止 `<filter>` DOM 19（按档位共享 + 槽位池，P3 报告口径 2~25），
+   超出规划 §6 的理论「≤7」预算；静止零 url 折射、cap≤3 未破，真机 GPU 待核。
+3. 线上域名在本沙箱直连 403，等价性以 gh-pages git tree 逐 blob sha + Pages API
+   `built` 为准，不等同人工浏览器打开页面。
+4. 43 哈希锁文件 0 差异；`drop-in/glass` 唯一实现线未改，附页仍由该真源构建。
+5. headless 软合成帧数据不等于真机 GPU；iOS Safari / Android Chrome 触控手感、
+   折叠屏、26 同屏长任务仍需人工把关。
+
+---
+
+## 18. P5+ · 修复「旁边折射频繁卡没」（2026-12-26）
+
+用户报告：*「有的时候旁边的折射突然会被卡没，并且很频繁」*。先按线上等价入口产物
+（`liquid-glass-lab/`）用真 Chrome 做可复现诊断，再按根因做最小增量修复；不改 43 锁文件、
+不改 `drop-in/glass` 唯一实现线，只动 `scripts/unified-lab/src/glass/controlBridge.tsx`
+与由其重建的部署产物。
+
+### 18.1 修复前实测（诊断脚本 `scripts/verify-refraction-stability.cjs` 的前身）
+
+场景 A（相邻 6 个控件以 30ms 间隔连续 hover，正好 <80ms 静默期）：
+
+| 步 | active | quality | 控件态 |
+| --- | --- | --- | --- |
+| hover1 | 1 | **frosted** | 新悬停控件仍是 blur |
+| hover3 | 1 | **frosted** | 曾折射控件变 **none** |
+| hover5 | 1 | **frosted** | 另一个变 **none** |
+| settle800 | 1 | frosted | 鼠标停驻 800ms，最后控件**仍无折射**，首个控件**仍占名额** |
+
+场景 B（按压松手）：松手 100ms 后自身 `backdrop-filter` = **none**（静态模糊基线一起丢了），
+旁边控件全程 `URL` 未受影响（可排除「按压直接清空邻居」这一猜测）。
+
+### 18.2 根因（4 条已证实 + 1 条潜在）
+
+1. **释放删除属性导致永久 none（主因）**：静态模糊基线是 `glassControlStyles.bridgeVars`
+   写进组件内联样式的 `var(--md3e-control-glass-active, blur(...) saturate(1.28))`；
+   `setLens` 用 `style.setProperty` 覆盖成具体 `url(#...)`，`clearLens` 却用
+   `removeProperty('backdrop-filter')` 删除。React 认为该 style 项未变化，**不会补回**，
+   于是元素从折射直接掉到 `none`（连玻璃模糊都没有），且没有任何自愈路径 → 「卡没」。
+2. **全局 80ms 静默期跨控件误伤**：`silenceRef` 是单例时间戳，任何控件成功激活后
+   80ms 内其它控件的 `activate` 全部被丢弃，且**没有重试**；鼠标停住不动就永远拿不到折射。
+   实测 hover1/3/5 三次 `quality=frosted`，频繁闪降档。
+3. **cap=3 满时直接拒绝 + 名额滞留**：无 LRU 驱逐、无排队，`pointerout`/离屏释放又不彻底，
+   实测 settle 时鼠标早已离开的控件仍占 `active=1`，旁边控件被堵死。
+4. **弹簧 finish 双触发（潜在串味）**：`spring.release(finish)` 的收敛回调与
+   `setTimeout(finish, 720)` 兜底都会执行 `finish`，二次 `releaseSpringSlot(p.slotId)`
+   可把别的控件刚借到的**同一槽位 id** 标记空闲并 `setFilterScale` 打回基准。
+5. **容器场共享 key 原位重绑（潜在，本轮未复现，登记留口）**：
+   `ensureContainerFilter` 的 `filterRegistry` key 不含位图尺寸，hit 分支会
+   `rebindGlassFilter(hit.id, map, g)`；两个同规格容器共享同一 filter id 时，
+   后挂载者会改写先挂载者的 `feImage href` 与尺寸。
+
+### 18.3 修复（全在控制桥，零新依赖、零产物外改动）
+
+- `setLens` 首次覆盖前把组件自身静态基线存入 `data-md3e-control-glass-rest`；
+  `clearLens` **逐字回写**该基线而非删属性。
+- 静默期改为 `silenceByToken`（按控件防抖），`silenceRef` 仅留作契约观测；
+  被静默/名额拒绝时用 `data-md3e-control-glass-intent` + 81ms 延迟**重试一次**。
+- cap 满时按 `lastUsed` 做 **LRU 驱逐**（优先回收未悬停、未按压的滞留名额），
+  `deactivate` 同步清理 LRU 记录。
+- 新增 `reassertLenses()`：名额变动后对其余持有者重断言一次 `url(#...)`，
+  任何外部样式覆盖导致的「旁边折射卡没」自愈；不动弹簧槽位。
+- `finish` 加 `finished` 幂等守卫并 `clearTimeout(p.timer)`，杜绝二次归还槽位。
+
+### 18.4 修复后实测
+
+| 场景 | 结果 |
+| --- | --- |
+| A 相邻快速 hover | 全程 `quality=full`；每次 hover 的控件都拿到 `URL`；**零 none**；停驻 1000ms 稳定 |
+| B 按压松手 | 自身回落 `blur` 基线（非 none）；旁边控件全程 `URL` |
+| C cap 占满 + LRU | active 恒 ≤3；逐次驱逐生效；最后 hover 的第 7 个控件拿到 `URL`；零 none |
+| JS 错误 | 0 |
+
+回归脚本 `scripts/verify-refraction-stability.cjs` 已挂进总编排第 11 步；
+`verify-fusion.mjs` 新增 6 条静态契约（按控件静默 / LRU 驱逐 / 延迟重试 / 基线回写 /
+lens 重断言 / finish 幂等），并把 2 条旧写法判据等价更新（条目不删、语义不变）。
+运行时 3 条等价更新：`filter DOM` 上限随收编版交互卡片数如实抬到 40（仍不随本体膨胀）、
+`J · 高频 hover 触发 frosted 降档` 反向为**「不再误降档」**（这条旧判据本就是 bug 的表现）；
+场景压测 3 条 `filter DOM ≤32` 同步为 ≤40。
+
+### 18.5 上线与留口
+
+- 主站 JS 由修复后 `src/main.tsx` 用 `build.cjs --rebuild` 重建；入口统一指向
+  `assets/index-merged.js` / `.css`，分支真源、站点镜像、构建输出、附页 CSS 副本逐字节同源。
+- gh-pages 只改 4 个 blob（入口 html + 主站 JS/CSS + 附页 CSS 副本），其余 2552 个未动，
+  Pages API `built`；旧 `index-BXnefmcu.js` / `index-C5Jbi7sU.css` 保留作回退点。
+- 线上域名在本沙箱直连 403，等价性以 git tree 逐 blob sha + Pages `built` 为准。
+- 第 5 条容器场共享 key 重绑本轮未复现，留待多容器同屏时人工核；
+  headless 软合成帧数据不等于真机 GPU，iOS Safari / Android Chrome 触控手感、折叠屏待核。

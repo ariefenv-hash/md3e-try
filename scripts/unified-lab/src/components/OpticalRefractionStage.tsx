@@ -9,21 +9,24 @@
  * 3. 可拖拽光学放大镜圆盘（Optical Puck）与悬浮胶囊工具栏均保持静止态边缘折射，
  *    按压时同步触发 M3_SPRING_EXPRESSIVE_FAST 折射脉冲与 AospRippleSurface 涟漪。
  */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   hexToRgbaWave,
   hexWithAlpha,
   type M3ThemeTokens,
   type ThemeVariant,
 } from '../aosp/dynamicColor';
+import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringState } from '../aosp/spring';
 import {
   DESSERT_FLAVORS,
   DESSERT_RANGES,
   type DessertOptions,
   type GlassMaterial,
 } from '../glass/dessertTheme';
+import { clamp, computeVelocityWarp, guardSelection } from '../glass/fluidPhysics';
 import { GlassSurface } from '../glass/GlassSurface';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
+import { prefersReducedMotion } from '../glass/liquidGlassKernel';
 import {
   Hand,
   Heart,
@@ -40,7 +43,9 @@ import { WALLPAPER_PRESETS } from './AmbientBackdrop';
 import { AospExpressiveSlider } from './AospExpressiveSlider';
 import { AospExpressiveSwitch } from './AospExpressiveSwitch';
 import { AospRippleSurface } from './AospRippleSurface';
+import { FluidSegmentedLensPill } from './FluidSegmentedLensPill';
 import type { LabConfigState } from './InteractiveLab';
+import { LiquidDropletFusionLab } from './LiquidDropletFusionLab';
 import { M3LoadingIndicator } from './M3LoadingIndicator';
 import { MaterialButtonGroupDemo } from './MaterialButtonGroupDemo';
 import { MdcCheckboxAvd, type MdcCheckboxState } from './MdcCheckboxAvd';
@@ -106,13 +111,86 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
   const [playingMedia, setPlayingMedia] = useState(true);
   const [liked, setLiked] = useState(false);
 
-  // 可拖拽光学折射圆盘（Optical Magnifier Puck）位置（百分比偏移）
+  // 可拖拽光学放大镜圆盘（Optical Magnifier Puck）：弹簧跟随 + 果冻形变 + 指尖微光
   const stageAreaRef = useRef<HTMLDivElement | null>(null);
-  const [puckPos, setPuckPos] = useState<{ x: number; y: number }>({ x: 50, y: 46 });
-  const dragState = useRef<{ active: boolean; pointerId: number }>({
+  const puckOuterRef = useRef<HTMLDivElement | null>(null);
+  const puckWarpTargetRef = useRef<HTMLDivElement | null>(null);
+  const [puckHeld, setPuckHeld] = useState(false);
+  const puckPhysRef = useRef<{
+    x: SpringState;
+    y: SpringState;
+    sx: SpringState;
+    sy: SpringState;
+    raf: number;
+    lastTs: number;
+    active: boolean;
+    pointerId: number;
+    lastClientX: number;
+    lastClientY: number;
+    lastMoveTs: number;
+    releaseGuard?: () => void;
+  }>({
+    x: { value: 50, velocity: 0, target: 50 },
+    y: { value: 46, velocity: 0, target: 46 },
+    sx: { value: 1, velocity: 0, target: 1 },
+    sy: { value: 1, velocity: 0, target: 1 },
+    raf: 0,
+    lastTs: 0,
     active: false,
     pointerId: -1,
+    lastClientX: 0,
+    lastClientY: 0,
+    lastMoveTs: 0,
   });
+
+  const kickPuck = () => {
+    const p = puckPhysRef.current;
+    if (p.raf) return;
+    p.lastTs = 0;
+    const tick = (now: number) => {
+      const dt = p.lastTs ? Math.min(0.032, (now - p.lastTs) / 1000) : 1 / 60;
+      p.lastTs = now;
+      const rx = stepSpring(p.x, dt, M3_SPRING_EXPRESSIVE_FAST, 0.03);
+      const ry = stepSpring(p.y, dt, M3_SPRING_EXPRESSIVE_FAST, 0.03);
+      const rsx = stepSpring(p.sx, dt, M3_SPRING_EXPRESSIVE_FAST, 0.002);
+      const rsy = stepSpring(p.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 0.002);
+      if (puckOuterRef.current) {
+        puckOuterRef.current.style.left = `${p.x.value.toFixed(2)}%`;
+        puckOuterRef.current.style.top = `${p.y.value.toFixed(2)}%`;
+      }
+      if (puckWarpTargetRef.current) {
+        puckWarpTargetRef.current.style.transform = `scale(${p.sx.value.toFixed(4)}, ${p.sy.value.toFixed(4)})`;
+      }
+      if (!p.active && !rx && !ry && !rsx && !rsy) {
+        p.raf = 0;
+        p.lastTs = 0;
+        return;
+      }
+      p.raf = requestAnimationFrame(tick);
+    };
+    p.raf = requestAnimationFrame(tick);
+  };
+
+  const updatePuckGlow = (clientX: number, clientY: number) => {
+    const el = puckWarpTargetRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    const px = clamp(((clientX - r.left) / r.width) * 100, 0, 100);
+    const py = clamp(((clientY - r.top) / r.height) * 100, 0, 100);
+    el.setAttribute('data-md3e-press-glow', '1');
+    el.setAttribute('data-md3e-pressed', '1');
+    el.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
+    el.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
+  };
+
+  useEffect(() => {
+    const p = puckPhysRef.current;
+    return () => {
+      if (p.raf) cancelAnimationFrame(p.raf);
+      p.releaseGuard?.();
+    };
+  }, []);
 
   const wave = hexToRgbaWave(theme.primary, 0.24);
   const sparkle = { r: 1, g: 1, b: 1, a: config.sparkleAlpha };
@@ -124,26 +202,64 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
   }, [backdropKind]);
 
   const handlePuckDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragState.current = { active: true, pointerId: e.pointerId };
+    const p = puckPhysRef.current;
+    p.active = true;
+    p.pointerId = e.pointerId;
+    p.lastClientX = e.clientX;
+    p.lastClientY = e.clientY;
+    p.lastMoveTs = e.timeStamp;
+    if (stageAreaRef.current) {
+      p.releaseGuard?.();
+      p.releaseGuard = guardSelection(stageAreaRef.current);
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
+    setPuckHeld(true);
+    if (!prefersReducedMotion()) {
+      p.sx.target = 1.08;
+      p.sy.target = 1.08;
+    }
+    updatePuckGlow(e.clientX, e.clientY);
+    kickPuck();
   };
 
   const handlePuckMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragState.current.active || !stageAreaRef.current) return;
+    const p = puckPhysRef.current;
+    if (!p.active || e.pointerId !== p.pointerId || !stageAreaRef.current) return;
     const rect = stageAreaRef.current.getBoundingClientRect();
-    const xPct = Math.max(10, Math.min(90, ((e.clientX - rect.left) / rect.width) * 100));
-    const yPct = Math.max(14, Math.min(86, ((e.clientY - rect.top) / rect.height) * 100));
-    setPuckPos({ x: xPct, y: yPct });
+    p.x.target = clamp(((e.clientX - rect.left) / rect.width) * 100, 10, 90);
+    p.y.target = clamp(((e.clientY - rect.top) / rect.height) * 100, 14, 86);
+
+    const dt = Math.max(8, e.timeStamp - p.lastMoveTs);
+    const vx = (e.clientX - p.lastClientX) / dt;
+    const vy = (e.clientY - p.lastClientY) / dt;
+    p.lastClientX = e.clientX;
+    p.lastClientY = e.clientY;
+    p.lastMoveTs = e.timeStamp;
+
+    if (!prefersReducedMotion()) {
+      const warp = computeVelocityWarp(vx, vy, { speedRef: 1.2, maxStretch: 0.16 });
+      p.sx.target = warp.sx * 1.07;
+      p.sy.target = warp.sy * 1.07;
+    }
+    updatePuckGlow(e.clientX, e.clientY);
+    kickPuck();
   };
 
   const handlePuckUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (dragState.current.active) {
-      dragState.current.active = false;
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // ignore if already released
-      }
+    const p = puckPhysRef.current;
+    if (!p.active || e.pointerId !== p.pointerId) return;
+    p.active = false;
+    p.releaseGuard?.();
+    p.releaseGuard = undefined;
+    p.sx.target = 1;
+    p.sy.target = 1;
+    setPuckHeld(false);
+    puckWarpTargetRef.current?.removeAttribute('data-md3e-pressed');
+    kickPuck();
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore if already released
     }
   };
 
@@ -508,54 +624,65 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
 
         {/* 可拖拽光学折射放大镜圆盘（Draggable Convex Glass Lens Puck） */}
         <div
+          ref={puckOuterRef}
+          data-md3e-skip-taffy="1"
           onPointerDown={handlePuckDown}
           onPointerMove={handlePuckMove}
           onPointerUp={handlePuckUp}
           onPointerCancel={handlePuckUp}
           style={{
             position: 'absolute',
-            left: `${puckPos.x}%`,
-            top: `${puckPos.y}%`,
+            left: '50%',
+            top: '46%',
             transform: 'translate(-50%, -50%)',
             zIndex: 25,
             touchAction: 'none',
-            cursor: 'grab',
+            cursor: puckHeld ? 'grabbing' : 'grab',
           }}
         >
-          <GlassSurface
-            tier="control"
-            material={material === 'matte' ? 'liquid' : material}
-            theme={theme}
-            dessert={dessert}
-            radius={999}
-            corner="round"
-            profile="convex"
-            finish="prism"
-            bezel={28}
-            refractionStrength={38}
-            frost={0.02}
-            dispersion={Math.max(0.08, dessert.dispersion)}
-            refraction="always"
-            className="h-36 w-36 sm:h-44 sm:w-44 flex items-center justify-center select-none"
-            style={{
-              boxShadow:
-                '0 18px 42px rgba(0,0,0,0.32), 0 4px 12px rgba(0,0,0,0.18)',
-            }}
+          <div
+            ref={puckWarpTargetRef}
+            data-md3e-press-glow="1"
+            className="rounded-full"
+            style={{ transformOrigin: 'center', willChange: 'transform' }}
           >
-            <div
-              className="flex flex-col items-center justify-center text-center px-3 pointer-events-none"
+            <GlassSurface
+              tier="control"
+              material={material === 'matte' ? 'liquid' : material}
+              theme={theme}
+              dessert={dessert}
+              radius={999}
+              corner="round"
+              profile="convex"
+              finish="prism"
+              bezel={puckHeld ? 32 : 28}
+              refractionStrength={puckHeld ? 44 : 38}
+              frost={puckHeld ? 0.01 : 0.02}
+              dispersion={Math.max(0.08, dessert.dispersion)}
+              refraction="always"
+              className="h-36 w-36 sm:h-44 sm:w-44 flex items-center justify-center select-none"
               style={{
-                color: theme.isDark ? '#ffffff' : '#0f172a',
-                textShadow: theme.isDark
-                  ? '0 1px 4px rgba(0,0,0,0.65)'
-                  : '0 1px 3px rgba(255,255,255,0.8)',
+                boxShadow: puckHeld
+                  ? '0 24px 52px rgba(0,0,0,0.38), 0 6px 16px rgba(0,0,0,0.22)'
+                  : '0 18px 42px rgba(0,0,0,0.32), 0 4px 12px rgba(0,0,0,0.18)',
+                transition: 'box-shadow 180ms ease',
               }}
             >
-              <Sliders className="h-4 w-4 mb-1 opacity-85" />
-              <span className="text-xs font-semibold tracking-tight">Optical Lens</span>
-              <span className="font-mono text-[10px] opacity-80">Snell n=1.5 · 拖拽</span>
-            </div>
-          </GlassSurface>
+              <div
+                className="flex flex-col items-center justify-center text-center px-3 pointer-events-none"
+                style={{
+                  color: theme.isDark ? '#ffffff' : '#0f172a',
+                  textShadow: theme.isDark
+                    ? '0 1px 4px rgba(0,0,0,0.65)'
+                    : '0 1px 3px rgba(255,255,255,0.8)',
+                }}
+              >
+                <Sliders className="h-4 w-4 mb-1 opacity-85" />
+                <span className="text-xs font-semibold tracking-tight">Optical Lens</span>
+                <span className="font-mono text-[10px] opacity-80">Snell n=1.5 · 弹簧拖拽</span>
+              </div>
+            </GlassSurface>
+          </div>
         </div>
 
         {/* 舞台主展示卡组：L2 果冻交互组件与 MD3e 按钮组直接浮于折射背景之上 */}
@@ -701,6 +828,65 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
           </GlassSurface>
         </div>
       </div>
+
+      {/* 3. 可拖拽液态水滴吸附融合实验室（GlassEffectContainer / smin + 滞回状态机） */}
+      <GlassSurface
+        tier="card"
+        material={material}
+        theme={theme}
+        dessert={dessert}
+        radius={SHAPE.extraLarge}
+        refraction="interactive"
+        className="p-5"
+        style={{ boxShadow: SHADOW.level1 }}
+      >
+        <LiquidDropletFusionLab
+          theme={theme}
+          config={config}
+          material={material}
+          dessert={dessert}
+          blurPx={glass.blurPx}
+          backdropVisual={backdropVisual}
+        />
+      </GlassSurface>
+
+      {/* 4. iOS 26 流体磁吸分段透镜胶囊（Fluid Magnetic Segmented Lens Pill） */}
+      <GlassSurface
+        tier="card"
+        material={material}
+        theme={theme}
+        dessert={dessert}
+        radius={SHAPE.extraLarge}
+        refraction="interactive"
+        className="p-5"
+        style={{ boxShadow: SHADOW.level1 }}
+      >
+        <div className="space-y-4">
+          <div>
+            <h3 className="font-display text-base font-semibold" style={{ color: theme.onSurface }}>
+              流体磁吸分段透镜胶囊（Fluid Segmented Lens Pill）
+            </h3>
+            <p className="text-xs leading-relaxed" style={{ color: theme.onSurfaceVariant }}>
+              模拟 iOS 26 液态玻璃分段控件：按住滑块水平拖动时会抬升并放大边缘折射，随速度面积守恒拉伸、越界橡胶阻尼回弹，松手按 Expressive 弹簧吸附落位。
+            </p>
+          </div>
+          <div
+            className="relative overflow-hidden rounded-2xl border p-5 sm:p-7"
+            style={{ borderColor: theme.outlineVariant }}
+          >
+            <div aria-hidden="true" className="absolute inset-0 pointer-events-none opacity-85">
+              {backdropVisual}
+            </div>
+            <div className="relative z-10 mx-auto max-w-xl">
+              <FluidSegmentedLensPill
+                theme={theme}
+                material={material}
+                dessert={dessert}
+              />
+            </div>
+          </div>
+        </div>
+      </GlassSurface>
     </div>
   );
 };

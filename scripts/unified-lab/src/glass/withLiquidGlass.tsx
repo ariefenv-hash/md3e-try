@@ -134,10 +134,6 @@ export function withLiquidGlass<P extends object>(
           spec.refraction * (spec.refractionScale ?? 1),
         );
         setReady(true);
-
-        if (glassAlwaysRefract && acquireLens(tokenRef.current)) {
-          setActive(true);
-        }
       };
 
       if (glassAlwaysRefract) build();
@@ -182,9 +178,7 @@ export function withLiquidGlass<P extends object>(
       const io = new IntersectionObserver(
         ([e]) => {
           if (e.isIntersecting) {
-            if (glassAlwaysRefract && ready && filterRef.current && acquireLens(tokenRef.current)) {
-              setActive(true);
-            }
+            // 静止重入视口不自动激活折射，由交互路径申请
           } else {
             springRef.current?.stop();
             if (slotIdRef.current) {
@@ -213,11 +207,9 @@ export function withLiquidGlass<P extends object>(
         slotIdRef.current = '';
       }
       setSlotId('');
-      if (!glassAlwaysRefract) {
-        releaseLens(tokenRef.current);
-        setActive(false);
-      }
-    }, [glassAlwaysRefract]);
+      releaseLens(tokenRef.current);
+      setActive(false);
+    }, []);
 
     const press = useCallback(() => {
       if (mode === 'matte' || !ready || !filterRef.current) return;

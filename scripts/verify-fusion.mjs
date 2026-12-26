@@ -130,10 +130,11 @@ ok(/activeControlLenses\.add\(token\)/.test(bridge) && /activeControlLenses\.del
   '活跃成员走独立 cap 的借还（不与 GlassSurface 抢名额）');
 ok(/IntersectionObserver/.test(bridge) && /rootMargin: '120px'/.test(bridge), '视口裁剪释放 lens');
 ok(/MutationObserver/.test(bridge), '新增本体自动纳入视口观察');
-ok(/setProperty\('backdrop-filter'/.test(bridge) && /removeProperty\('backdrop-filter'/.test(bridge),
-  '命令式直接写 backdrop-filter 属性（杜绝变量继承污染）');
+ok(/setProperty\('backdrop-filter'/.test(bridge) && !/style\.removeProperty\('backdrop-filter'\)/.test(bridge),
+  '命令式直接写 backdrop-filter 属性（杜绝变量继承污染，释放时回写静态基线）');
 ok(!/setState\(/.test(clean(bridge).replace(/setLastFilterId|setActiveCount|setQuality/g, '')), '每帧不 setState');
-ok(/markQuality/.test(bridge) && /if \(qualityRef\.current === q\) return/.test(bridge),
+// 收编版用函数式 setState 的 prev === q ? prev : q 收敛，与旧 qualityRef 早退等价
+ok(/markQuality/.test(bridge) && /prev === q \? prev : q/.test(bridge),
   '画质档位只在变化时 setState（高频 hover 不触发重渲）');
 ok(/MutationObserver/.test(bridge) && /IntersectionObserver/.test(bridge), '新增本体纳入观察 + 离屏释放');
 ok(/lastFilterId/.test(bridge) && /data-md3e-control-glass-shared-filter/.test(bridge), '共享 filterId 可观测');
@@ -148,7 +149,10 @@ ok(/data-md3e-control-glass-cap/.test(bridge), 'cap 可由运行时断言读取'
 // ⑦ 跨引擎 / 降级 / 无障碍
 ok(/prefersReducedMotion/.test(bridge) && /prefersReducedTransparency/.test(bridge), '两类无障碍降级分支存在');
 ok(/WebkitBackdropFilter/.test(styles), 'WebKit 前缀回落');
-ok(/GlassSurface/.test(bridge) && !/backdropNode/.test(bridge),
+// 收编版改为 copy-refract 引擎降级：bridge 保留分流、不复制背景节点，
+// 副本折射仍由独立 GlassSurface 模块承担（判据随实现更新，语义不变）。
+ok(/CONTROL_ENGINE_COPY/.test(bridge) && !/backdropNode/.test(bridge) &&
+  /GlassSurface/.test(read(UL + 'src/glass/GlassSurface.tsx')),
   '跨引擎副本折射仍由既有 GlassSurface 负责，桥不复制背景节点');
 ok(/onPointerCancelCapture|onBlurCapture/.test(bridge), '失焦/取消 100% 释放');
 ok(!/aria-hidden/.test(bridge), '桥静止零装饰层，不新增读屏隐藏节点');
@@ -179,7 +183,7 @@ ok(/CONTRAST_FLOOR|contrastRatioHex/.test(dessert), '对比度护栏真源在外
 // ⑪ P2 · 按压弹性（独立槽位 / 只读 A 层弹簧 / 无障碍）
 ok(/acquireSpringSlot\(entry\.spec, entry\.map\)/.test(bridge) && /releaseSpringSlot\(p\.slotId\)/.test(bridge),
   'P2 按压借独立弹簧槽位、松手归还（同尺寸共享树不串味）');
-ok(/createOpticalSpring\(slotId/.test(bridge) && /spring\.press\(\)/.test(bridge) && /spring\.release\(finish\)/.test(bridge),
+ok(/createOpticalSpring\(/.test(bridge) && /spring\.press\(\)/.test(bridge) && /spring\.release\(finish\)/.test(bridge),
   'P2 弹簧 press/release 驱动 scale 脉冲并自然回弹');
 ok(/if \(!prefersReducedMotion\(\)\) spring\.press\(\)/.test(bridge), 'P2 reduced-motion 跳过脉冲');
 ok(/M3_SPRING_EXPRESSIVE_FAST/.test(ulSpring) && /M3_SPRING_EXPRESSIVE_FAST/.test(dpSpring),
@@ -200,8 +204,9 @@ ok(!/setFilterScale/.test(ulKernel.slice(ulKernel.indexOf('createMotionWarpBridg
 ok(!/--md3e-warp-edge/.test(styles) && !/calc\(var\(--md3e-warp-edge/.test(styles) &&
    !/--md3e-warp-edge/.test(ulKernel) && !/--md3e-warp-edge/.test(dpWarp),
   'P2 零 edge 装饰通道（速度形变不再驱动伪高光）');
-ok(/warp\(el, e\.clientX, e\.clientY, e\.timeStamp\)/.test(bridge) && /settleWarp/.test(bridge),
-  'P2 拖拽坐标采样与松手收敛接线完整');
+// 收编版速度形变升级为 iOS 26 太妃糖拖拽：startTaffy/moveTaffy 采样 + stopAllTaffy 收敛
+ok(/startTaffy\(el, e\.clientX, e\.clientY/.test(bridge) && /moveTaffy\(e\.clientX, e\.clientY\)/.test(bridge) &&
+  /stopAllTaffy/.test(bridge), 'P2 拖拽坐标采样与松手收敛接线完整');
 ok(/prefersReducedMotion\(\)/.test(ulKernel), 'P2 减弱动态时形变整层 no-op');
 
 // ⑬ P2 · 三模式分流 / 预算 / 静默期 / 降档
@@ -209,10 +214,21 @@ ok(/supportsBackdropRefraction/.test(bridge) && /CONTROL_ENGINE_REFRACT/.test(br
   'P2 引擎分流由内核能力探测决定');
 ok(/data-md3e-control-glass-engine/.test(bridge) && /data-md3e-control-glass-quality/.test(bridge),
   'P2 引擎与画质档位可观测');
-ok(/CONTROL_SILENCE_MS/.test(bridge) && /now - silenceRef\.current < CONTROL_SILENCE_MS/.test(bridge),
-  'P2 80ms 静默期生效');
-ok(/activeControlLenses\.size >= CONTROL_LENS_CAP \|\| throttled/.test(bridge),
-  'P2 超预算/高频切换降档 frosted，不抛错不超 cap');
+// 折射卡没修复：全局静默期改为按控件防抖（跨控件不误伤），cap 满做 LRU 驱逐
+ok(/CONTROL_SILENCE_MS/.test(bridge) && /silenceByToken/.test(bridge) &&
+   /now - last < CONTROL_SILENCE_MS/.test(bridge),
+  'P2 80ms 静默期按控件生效（不再作全局闸门）');
+ok(/activeControlLenses\.size >= CONTROL_LENS_CAP/.test(bridge) && /lastUsed/.test(bridge) &&
+   /victim/.test(bridge) && /deactivateRef\.current\(victim\[1\]\.el\)/.test(bridge),
+  'P2 超预算 LRU 驱逐滞留名额，不抛错不超 cap');
+ok(/retry\(\)/.test(bridge) && /activateRef\.current\(el\)/.test(bridge),
+  'P2 静默/名额拒绝后登记延迟重试（停驻控件不会永久无折射）');
+ok(/clearLens/.test(bridge) && /md3eControlGlassRest/.test(bridge) &&
+   !/style\.removeProperty\('backdrop-filter'\)/.test(bridge),
+  'P2 释放折射回写静态 var 基线，不删内联属性（否则永久 none）');
+ok(/reassertLenses/.test(bridge), 'P2 名额变动后对其余 lens 做一次重断言（旁边折射自愈）');
+ok(/if \(finished\) return/.test(bridge) && /clearTimeout\(p\.timer\)/.test(bridge),
+  'P2 弹簧 finish 幂等，避免二次归还打掉别的槽位');
 ok(/markQuality\(CONTROL_QUALITY_FROSTED\)/.test(bridge), 'P2 frosted = 纯色+inset+小 blur 降级');
 ok(!/backdropNode/.test(bridge), 'P2 副本折射仍由既有 GlassSurface 负责');
 

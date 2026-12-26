@@ -88,11 +88,7 @@ export const LiquidGlassScope: React.FC<LiquidGlassScopeProps> = ({
         style={style}
       >
         {backdropNode}
-        <ControlGlassBridge
-          theme={theme}
-          material={material}
-          dessert={dessert}
-        >
+        <ControlGlassBridge theme={theme} material={material} dessert={dessert}>
           {children}
         </ControlGlassBridge>
       </div>

@@ -216,7 +216,7 @@ export default function App() {
                 >
                   将 AOSP Android 17 / MDC 1.14.0 的动态取色、WebGL2 涟漪与弹簧物理，与基于 Snell
                   折射定律的曲面边缘位移场（<code className="font-mono text-xs">feDisplacementMap</code>
-                  ）和可选 RGB 三通道色散棱镜融为一体。全站所有表单、菜单、滑块、开关与按钮均采用原生 MD3e 组件实现。
+                  ）和真实棱镜色散折射融为一体。全站所有表单、菜单、滑块、开关与按钮均采用原生 MD3e 组件实现。
                 </p>
               </div>
 
@@ -474,7 +474,7 @@ export default function App() {
                       [
                         '按尺寸共享小位移图',
                         '同尺寸本体共用一张 PNG · LRU 64',
-                        '静止零 url 折射、交互态 cap=3 限流；绝不烘焙全屏位图或伪高光装饰层。',
+                        '静止零 url 折射、交互态 cap=3 限流；容器级支持 IQ smin 平滑并集共享位移场。',
                       ],
                       [
                         '三通道棱镜色散',
@@ -529,7 +529,7 @@ export default function App() {
                   Optical Liquid Glass
                 </h3>
                 <p className="text-xs leading-relaxed" style={{ color: theme.onSurfaceVariant }}>
-                  采用 Snell 折射率剖面、超椭圆有符号距离场与 64 行分块位移图烘焙，结合糖浆着色对比度护栏。
+                  采用 Snell 折射率剖面、超椭圆有符号距离场与 64 行分块位移图烘焙，支持容器级 smin 共享场与速度形变。
                 </p>
               </div>
               <div className="space-y-1.5">
