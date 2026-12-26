@@ -104,5 +104,7 @@ export function controlGlassContract() {
     tierSources: DESSERT_TIER_SOURCES,
     motionMs: { short: MOTION_SHORT_MS, medium: MOTION_MEDIUM_MS, field: MOTION_FIELD_MS },
     thumbExperiment: { scale: CONTROL_THUMB_ENLARGE_SCALE, default: 'off', scope: 'test-only' },
+    // §32 固定成员拖拽：橡皮筋渐近上限 + 同帧同步（契约唯一，实现在统一实验室侧）
+    drag: 'rubberBand(x, initialGap - spacing, 0.55) → syncNow(interactive) 同帧',
   };
 }

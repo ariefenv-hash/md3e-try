@@ -502,12 +502,37 @@ ok(/translucentPill/.test(read(UL + 'src/glass/glassControlStyles.ts')) &&
   '§31 Split 两半默认更透（半透语义底色 + 唯一折射链）');
 ok(/useSyncExternalStore/.test(semanticSlider) && /handleTransition/.test(semanticSlider),
   '§31 滑块手柄实验态与过渡动画接线');
+// §32 等价更新：拖拽逻辑独立成 DragMergeMembers，touch-action 由该组件独占 none
 ok(/drag-merge/.test(read(UL + 'src/components/FusionComponentScenarios.tsx')) &&
-  /touchAction: dragging \? 'none'/.test(read(UL + 'src/components/FusionComponentScenarios.tsx')),
-  '§31 新增「按住拖拽才吸附」场景且移动端不抢手势');
+  /touchAction: 'none'/.test(read(UL + 'src/components/FusionComponentScenarios.tsx')),
+  '§31/§32 新增「按住拖拽才吸附」场景且移动端不抢手势');
 ok(/md3e-main-content/.test(ulApp) && /el\.animate\(/.test(ulApp),
   '§31 视图/材质/明暗切换补 Web Animations 淡入过渡');
 ok(/verify-section31\.cjs/.test(suite), '§31 极端种子 800 组矩阵 + 真 Chrome 回归纳入总编排');
+
+// ⑯ §32：固定圆形组件拖拽（同帧同速 / 回原位 / 橡皮筋上限 / 真实图标）
+const ulFieldScope = read(UL + 'src/glass/GlassFieldScope.tsx');
+const ulDragPhysics = read(UL + 'src/glass/dragPhysics.ts');
+const ulScenes32 = read(UL + 'src/components/FusionComponentScenarios.tsx');
+ok(/syncNow\(interactive\?: boolean\): void/.test(ulFieldScope) &&
+  /syncNow\(interactive\?: boolean\) \{/.test(ulFieldScope),
+  '§32 容器场新增同帧同步入口 syncNow（不另排 rAF）');
+ok(/if \(quality === 'interactive'\) \{[\s\S]{0,700}layer\.style\.maskImage[\s\S]{0,300}return;/.test(ulFieldScope),
+  '§32 交互帧命令式更新合并层遮罩并 return，每帧零 React 提交');
+ok(/DRAG_TENSION = 0\.55/.test(ulDragPhysics) && /rubberBand/.test(ulDragPhysics) &&
+  /dragTravelLimit/.test(ulDragPhysics) && /never passes limit|永不越过/.test(ulDragPhysics),
+  '§32 橡皮筋双曲阻尼渐近上限（iOS c=0.55 口径）');
+ok(/DRAG_SETTLE_MS = 380/.test(ulDragPhysics) && /pointercancel 回拖动前位置/.test(ulDragPhysics),
+  '§32 两段手感：拖动关过渡 / 松手回弹 / cancel 不提交位移');
+ok(/DragMergeMembers/.test(ulScenes32) && /Eraser, Edit3/.test(ulScenes32) &&
+  !/'●'/.test(ulScenes32), '§32 演示用真实实验图标，不摆圆点字符');
+ok(/rubberBand2/.test(ulScenes32) && /actions\.syncNow\(true\)/.test(ulScenes32) &&
+  /translate3d/.test(ulScenes32) && /touchAction: 'none'/.test(ulScenes32),
+  '§32 位移命令式写 transform，同帧同步、限幅、移动端不抢手势');
+ok(/pointercancel.*end\(true\)|onPointerCancel=\{\(\) => end\(true\)\}/.test(ulScenes32),
+  '§32 pointercancel 单独处理回原位');
+ok(/drag: 'rubberBand/.test(dpBridge), '§32 drop-in 契约快照含拖拽口径');
+ok(/verify-drag-merge\.cjs/.test(suite), '§32 拖拽同帧/上限/回原位回归纳入总编排');
 ok(/let scope: HTMLElement \| null = el;/.test(bridge) && /i < 3 && scope/.test(bridge),
   '§27 transientTargets 从命中点向下逐级查拇指（宿主收敛后不再漏掉 clear drop）');
 

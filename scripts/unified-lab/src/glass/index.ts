@@ -12,4 +12,5 @@ export * from './GlassSurface';
 export * from './glassControlStyles';
 export * from './semanticPill';
 export * from './motionTransitions';
+export * from './dragPhysics';
 export * from './wrapped';

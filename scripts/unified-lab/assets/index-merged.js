@@ -30747,6 +30747,8 @@ void main() {
     syncMembers: () => {
     },
     settle: () => {
+    },
+    syncNow: () => {
     }
   };
   var ActionsContext = (0, import_react23.createContext)(NoopActions);
@@ -30823,6 +30825,16 @@ void main() {
       const id = filterRef.current || ensureContainerFilter(spec, map);
       if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
       filterRef.current = id;
+      if (quality === "interactive") {
+        const layer = host.querySelector('[data-md3e-glass-field-layer="merged"]');
+        if (layer && map.maskUrl) {
+          const u = `url(${map.maskUrl})`;
+          layer.style.maskImage = u;
+          layer.style.webkitMaskImage = u;
+        }
+        host.setAttribute("data-md3e-glass-field-filter", id);
+        return;
+      }
       setState({ filterId: id, map, field, spacing, union });
     }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
     const buildRef = (0, import_react23.useRef)(build);
@@ -30863,6 +30875,9 @@ void main() {
             liveRafRef.current = 0;
           }
           buildRef.current("final");
+        },
+        syncNow(interactive) {
+          buildRef.current(interactive ? "interactive" : "final");
         }
       }),
       []
@@ -30928,6 +30943,23 @@ void main() {
       }
     ) }) });
   };
+
+  // src/glass/dragPhysics.ts
+  var DRAG_TENSION = 0.55;
+  var DRAG_SETTLE_MS = 380;
+  var DRAG_SETTLE_EASE = "cubic-bezier(0.34, 1.56, 0.64, 1)";
+  function rubberBand(x, limit, tension = DRAG_TENSION) {
+    if (limit <= 0 || !Number.isFinite(x) || x === 0) return 0;
+    const magnitude = Math.abs(x);
+    const damped = (1 - 1 / (magnitude * tension / limit + 1)) * limit;
+    return x < 0 ? -damped : damped;
+  }
+  function dragTravelLimit(initialGap, spacing) {
+    return Math.max(0, initialGap - spacing);
+  }
+  function rubberBand2(dx, dy, limit, tension = DRAG_TENSION) {
+    return { dx: rubberBand(dx, limit, tension), dy: rubberBand(dy, limit, tension) };
+  }
 
   // src/components/FusionComponentScenarios.tsx
   var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
@@ -31023,18 +31055,18 @@ void main() {
       drag: true,
       collapsedLabel: "\u4E24\u5757\u5206\u79BB \xB7 \u65E0\u5438\u9644",
       expandedLabel: "\u62D6\u8FD1 \u2192 \u9888\u90E8\u878D\u5408",
-      membersFor: (_expanded, _selected, drag) => [
-        { id: "orb-a", x: 24, y: 20, w: 44, h: 44, label: "\u25CF" },
-        { id: "orb-b", x: 196 + (drag?.dx ?? 0), y: 20 + (drag?.dy ?? 0), w: 44, h: 44, label: "\u25CF" }
+      // 【§32 重新设计】两个圆形组件固定：坐标恒定，长按其中一个只是临时位移，
+      // 松手直接回原位；颈部拉伸由 rubberBand 的渐近上限约束，不再提交位移。
+      membersFor: () => [
+        { id: "orb-a", x: 24, y: 20, w: 44, h: 44, label: "\u6A61\u76AE\u64E6" },
+        { id: "orb-b", x: 196, y: 20, w: 44, h: 44, label: "\u94C5\u7B14" }
       ]
     }
   ];
   var FusionScene = ({ theme, material, blurPx, scene }) => {
     const [expanded, setExpanded] = (0, import_react24.useState)(false);
     const [selected, setSelected] = (0, import_react24.useState)(0);
-    const [drag, setDrag] = (0, import_react24.useState)();
-    const onDrag = (0, import_react24.useCallback)((dx, dy) => setDrag({ dx, dy }), []);
-    const members = scene.membersFor(expanded, selected, drag);
+    const members = scene.membersFor(expanded, selected);
     const memberKey = members.map((m) => `${m.id}:${m.x},${m.y},${m.w},${m.h}`).join("|");
     return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "space-y-2", children: [
       /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1", children: [
@@ -31067,14 +31099,12 @@ void main() {
               layoutKey: memberKey,
               className: "relative",
               style: { width: 320 },
-              children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+              children: scene.drag ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(DragMergeMembers, { theme, spacing: scene.spacing }) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
                 SceneMembers,
                 {
                   theme,
                   members,
-                  onSelect: scene.id === "button-group" ? setSelected : void 0,
-                  onDrag: scene.drag ? onDrag : void 0,
-                  dragging: Boolean(scene.drag)
+                  onSelect: scene.id === "button-group" ? setSelected : void 0
                 }
               )
             }
@@ -31099,7 +31129,7 @@ void main() {
       ] })
     ] });
   };
-  var SceneMembers = ({ theme, members, onSelect, onDrag, dragging }) => {
+  var SceneMembers = ({ theme, members, onSelect }) => {
     const actions = useGlassFieldActions();
     const prefix = (0, import_react24.useId)();
     const refs = (0, import_react24.useRef)({});
@@ -31128,10 +31158,8 @@ void main() {
       raf = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(raf);
     }, [actions, key]);
-    const dragRef = (0, import_react24.useRef)(null);
-    const [liveDrag, setLiveDrag] = (0, import_react24.useState)(false);
     const memberTransition = motionTransition(
-      liveDrag ? ["color", "opacity"] : ["left", "top", "width", "height", "color", "opacity"],
+      ["left", "top", "width", "height", "color", "opacity"],
       MOTION_FIELD_MS,
       MOTION_EASE
     );
@@ -31144,27 +31172,6 @@ void main() {
         type: "button",
         "aria-label": m.label,
         onClick: onSelect ? () => onSelect(i) : void 0,
-        onPointerDown: onDrag ? (e) => {
-          dragRef.current = { id: m.id, x: e.clientX, y: e.clientY };
-          setLiveDrag(true);
-          e.currentTarget.setPointerCapture?.(e.pointerId);
-        } : void 0,
-        onPointerMove: onDrag ? (e) => {
-          const d = dragRef.current;
-          if (!d || d.id !== m.id) return;
-          onDrag(e.clientX - d.x, e.clientY - d.y);
-          actions.syncMembers(true);
-        } : void 0,
-        onPointerUp: onDrag ? () => {
-          dragRef.current = null;
-          setLiveDrag(false);
-          actions.settle();
-        } : void 0,
-        onPointerCancel: onDrag ? () => {
-          dragRef.current = null;
-          setLiveDrag(false);
-          actions.settle();
-        } : void 0,
         className: "absolute z-10 flex items-center justify-center rounded-full cursor-pointer",
         style: {
           left: m.x,
@@ -31178,12 +31185,144 @@ void main() {
           fontSize: m.w > 60 ? 13 : 17,
           fontWeight: m.selected ? 800 : 600,
           transition: memberTransition,
-          touchAction: dragging ? "none" : "manipulation"
+          touchAction: "manipulation"
         },
         children: m.label
       },
       m.id
     )) });
+  };
+  var DragMergeMembers = ({ theme, spacing }) => {
+    const actions = useGlassFieldActions();
+    const prefix = (0, import_react24.useId)();
+    const hostRef = (0, import_react24.useRef)(null);
+    const refs = (0, import_react24.useRef)({});
+    const gesture = (0, import_react24.useRef)(null);
+    const pending = (0, import_react24.useRef)(null);
+    const rafRef = (0, import_react24.useRef)(0);
+    const settleRaf = (0, import_react24.useRef)(0);
+    const frames = (0, import_react24.useRef)(0);
+    const IDS = ["orb-a", "orb-b"];
+    const GAP3 = 172;
+    const LIMIT = dragTravelLimit(GAP3, spacing);
+    (0, import_react24.useEffect)(() => {
+      for (const id of IDS) {
+        const el2 = refs.current[id];
+        if (el2) actions.registerMember(`${prefix}-${id}`, el2);
+      }
+      return () => {
+        for (const id of IDS) actions.unregisterMember(`${prefix}-${id}`);
+      };
+    }, [actions, prefix]);
+    (0, import_react24.useEffect)(() => () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (settleRaf.current) cancelAnimationFrame(settleRaf.current);
+    }, []);
+    const pump = () => {
+      rafRef.current = 0;
+      const g = gesture.current;
+      const p = pending.current;
+      if (!g || !p) return;
+      const el2 = refs.current[g.id];
+      if (!el2) return;
+      el2.style.transform = `translate3d(${p.dx.toFixed(2)}px, ${p.dy.toFixed(2)}px, 0)`;
+      actions.syncNow(true);
+      frames.current += 1;
+      if (hostRef.current) hostRef.current.dataset.md3eDragFrames = String(frames.current);
+    };
+    const onMove = (e) => {
+      const g = gesture.current;
+      if (!g) return;
+      const { dx, dy } = rubberBand2(e.clientX - g.x, e.clientY - g.y, LIMIT, DRAG_TENSION);
+      pending.current = { dx, dy };
+      if (!rafRef.current) rafRef.current = requestAnimationFrame(pump);
+    };
+    const end = (cancelled) => {
+      const g = gesture.current;
+      if (!g) return;
+      gesture.current = null;
+      pending.current = null;
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      if (settleRaf.current) {
+        cancelAnimationFrame(settleRaf.current);
+        settleRaf.current = 0;
+      }
+      const el2 = refs.current[g.id];
+      if (!el2) return;
+      el2.style.transition = `${DRAG_SETTLE_MS}ms ${DRAG_SETTLE_EASE}`;
+      el2.style.transform = "translate3d(0px, 0px, 0px)";
+      el2.removeAttribute("data-md3e-dragging");
+      if (cancelled && hostRef.current) hostRef.current.dataset.md3eDragCancel = "1";
+      const started = performance.now();
+      const tick = () => {
+        actions.syncNow(true);
+        if (performance.now() - started < DRAG_SETTLE_MS) {
+          settleRaf.current = requestAnimationFrame(tick);
+        } else {
+          settleRaf.current = 0;
+          el2.style.transition = "none";
+          actions.settle();
+        }
+      };
+      settleRaf.current = requestAnimationFrame(tick);
+    };
+    return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+      "div",
+      {
+        ref: hostRef,
+        className: "relative select-none",
+        "data-md3e-drag-merge": "1",
+        style: { height: 76, width: 320 },
+        children: IDS.map((id, i) => /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          "button",
+          {
+            ref: (el2) => {
+              refs.current[id] = el2;
+            },
+            type: "button",
+            "aria-label": i === 0 ? "\u6A61\u76AE\u64E6" : "\u94C5\u7B14",
+            onPointerDown: (e) => {
+              gesture.current = { id, x: e.clientX, y: e.clientY };
+              pending.current = { dx: 0, dy: 0 };
+              if (settleRaf.current) {
+                cancelAnimationFrame(settleRaf.current);
+                settleRaf.current = 0;
+              }
+              const el2 = e.currentTarget;
+              el2.style.transition = "none";
+              el2.style.transform = "translate3d(0px, 0px, 0px)";
+              el2.setAttribute("data-md3e-dragging", "1");
+              try {
+                el2.setPointerCapture?.(e.pointerId);
+              } catch {
+              }
+            },
+            onPointerMove: onMove,
+            onPointerUp: () => end(false),
+            onPointerCancel: () => end(true),
+            className: "absolute z-10 flex items-center justify-center rounded-full cursor-pointer",
+            style: {
+              left: i === 0 ? 24 : 196,
+              top: 20,
+              width: 44,
+              height: 44,
+              backgroundColor: "transparent",
+              border: "0px solid transparent",
+              boxShadow: "none",
+              color: theme.primary,
+              transition: "none",
+              // 移动端「手托起来」：不被页面滚动抢手势
+              touchAction: "none"
+            },
+            children: i === 0 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Eraser, { size: 20, "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Edit3, { size: 20, "aria-hidden": "true" })
+          },
+          id
+        ))
+      }
+    );
   };
   var FusionComponentScenarios = ({
     theme,

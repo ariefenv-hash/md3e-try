@@ -2272,3 +2272,131 @@ Android 触控手感 / 折叠屏待人工核；§26.5 atlas 骨架未启动；
 - `verify-section31.cjs` 拖拽期 `<filter>` 上限对齐既有
   `verify-fusion-runtime` / `verify-fusion-scenarios` 口径（≤120 按尺寸共享档），
   不另立更紧的 32 上限；实测 41。
+
+---
+
+## 32. 固定圆形组件拖拽：重新设计、代码考证与同帧修正
+
+用户裁决与澄清：① 拖拽时**内部图标与外部底板必须同速同帧**，当前是「图标先出来、底板后跟上」；
+② 演示别摆圆点字符，**底板是圆形**、内容放真实实验图标，且拖拽吸附只是**示例**，
+思路也可用在别的组件；③ 两个圆形组件是**固定的**，长按其一拖拽只是临时位移，
+**松手直接回原位**；因此在这种逻辑下**拉伸有上限**，需要重新设计并考证；
+④ 这个场景拖起来最掉帧，但「不要听信我的一面之词，更多要翻代码」。
+
+### 32.1 考证：吸附效果用什么、拉伸上限从哪来（A/B/C/D 分层）
+
+**吸附效果的实现（A 层语义 + 本项目 C 层口径）**：Apple `GlassEffectContainer(spacing:)`
+的原句是「当形状彼此靠近时，它们的路径开始相互混合；间距越高，混合开始得越早」，
+每个 `glassEffect` 视图向容器「贡献一个形状」，SwiftUI 一起渲染；官方《将 Liquid Glass
+应用于自定义视图》给的示例正是**橡皮擦 ↔ 铅笔**两个视图在 `spacing=40` 的容器内
+过渡变形。本项目的等价实现是 `containerField.ts` 的 IQ polynomial **smin 平滑并集**
++ `fieldBlendK` 的 `k = 2×spacing` + `GlassFieldScope` 的**容器级单一共享位移场**
+（一张位移图 / 一棵 filter 树 / 一个合并遮罩层），颈部是合并场梯度的自然副产品，
+**没有引力半径、没有吸附状态机、没有 pull/snap/attract**。所以「思路可用在其他组件」
+已经落地为 5 类真实控件场景（§25/§31），拖拽只是其中之一。
+
+**拉伸上限（B 层公式，代码级）**：
+- iOS `UIScrollView` 越界橡胶阻尼 `b(x,d,c) = (x·c·d)/(d + c·x)`，`c = 0.55`
+  （iOS 原生实测逆向值：低于 0.35 拉不动、高于 0.75 太轻）；
+  等价写法 `f(x) = (1 - 1/(|x|·t/limit + 1))·limit`，`liquid_glass_widgets`
+  `SheetMorphGeometry.rubberBand` 逐式实现，文档原话 **「The result never passes limit」**，
+  渐近上限为容器该轴尺寸 `dim`。
+- `liquid-glass-dock`：`rubberbandClamp` 橡皮筋限位、松手带初速弹簧收尾、
+  按压按速度横向拉伸 **≤16%**；其参数表把「拖动/松手」明确分成两段。
+- `rubber-band.md`：**拖动中关 transition 跟手零延迟、松手开 380ms 回弹**；
+  `pointercancel` 必须回到拖动前 `start`、不提交中途位移；只写单 CSS 变量，
+  transform 由样式表拼装。
+- `samasante/liquid-glass`：几何由轻量 motion values **命令式**逐帧写，
+  "so a lens follows the pointer or animates at 60fps **without re-rendering React**"；
+  `rubberBand` 与 `useLensWobble` 是其 motion utilities。
+- `liquidglass.shayxo.dev`：`interactive()` 的 press-and-pull 在滚动抢走手势时
+  **临界阻尼返回、无 ring**，且跟随系统 Reduce Motion。
+
+**C 层适配**：`dragTravelLimit = 初始间距 − spacing`（本项目 172−30=142），
+即拖到极限时两成员仍相隔 `spacing`，颈部不会无限拉长也不会完全重叠；
+这是把「渐近上限」翻译成吸附场景的行程上限，不是 Apple 官方常量。
+
+### 32.2 翻代码翻到的三个根因（不是听描述猜的）
+
+1. **分帧错位（图标先出来）**：`FusionScene` 的 `onDrag` 走 `setDrag` → React 重渲
+   → 成员 `left/top` 提交；`GlassFieldScope.build()` 才在**另一个 rAF** 里
+   `getBoundingClientRect` 读新位置烘焙合并底板。图标与底板天然差一帧以上。
+2. **双重驱动 + 每帧 React 提交（最掉帧的结构原因）**：`onPointerMove` 同时调
+   `setDrag(...)` 与 `actions.syncMembers(true)`（内部再排一个 rAF），
+   另有一个 360ms 的 `useEffect` rAF 循环每帧再 `syncMembers(true)`；
+   而 `build()` 每次都 `setState(...)` 触发整棵 Provider 提交。
+   与 samasante 的 "without re-rendering React" 正好相反。
+3. **提交位移 + 无上限**：`drag` state 松手后保留 `dx/dy`，成员停在拖到的位置；
+   `membersFor` 直接把 `drag.dx` 加进 `x`，没有限幅，颈部可以任意拉长。
+   这既违背「固定组件松手回原位」，也让「拉伸有上限」无从谈起。
+
+### 32.3 重新设计
+
+- **`dragPhysics.ts`**：`rubberBand(x, limit, 0.55)`（奇函数、严格 `|r|<limit`）、
+  `rubberBand2`、`dragTravelLimit`、`DRAG_SETTLE_MS=380`、
+  `DRAG_SETTLE_EASE=cubic-bezier(0.34,1.56,0.64,1)`、`dragPhysicsContract()`。
+- **`GlassFieldScope` 最小增量**：actions 加 `syncNow(interactive?)` 直接 `build()`，
+  **不另排 rAF**；`build()` 在 interactive 质量时**命令式**写合并层
+  `maskImage/WebkitMaskImage` 与容器 filter 标记后 `return`，**跳过 setState**；
+  final/settle 仍走既有 React 提交路径（§23/§24/§26 判据不变）。
+- **`DragMergeMembers`（独立组件，取代通用 SceneMembers 的 drag 分支）**：
+  两个 44×44 圆形成员坐标恒定，内容用真实 SVG 图标 `Eraser` / `Edit3`
+  （对应 Apple 官方示例的橡皮擦/铅笔），成员节点零底色/零边框，圆形底板由
+  合并场 SDF + 遮罩给出；`aria-label` 中文、`touch-action:none`。
+  位移只写成员节点的 `translate3d`：图标是该节点子内容，随父同速；
+  同一 rAF 回调里 `syncNow(true)` 立刻读同一 `getBoundingClientRect` 烘焙底板 →
+  **图标与底板同帧同速、零先后**。
+  拖动中 `transition:none`；松手/取消都把 transform 归零并开 380ms 回弹，
+  回弹期一个短 rAF 循环只调 `syncNow`（仍零 React 提交），结束 `settle()`；
+  `pointercancel` 置标记、不提交中途位移。合成事件下 `setPointerCapture` 包
+  try/catch，避免无 active pointer 时中断手势。
+
+### 32.4 实测数字（真 Chrome，页面内 rAF 连续驱动 60 帧，绕开 CDP 步进节奏）
+
+`verify-drag-merge.cjs` **16 项全绿**（连跑 2 轮稳定）：
+- 图标：`Eraser`/`Edit3` 各 1 个 SVG、无 `●`；圆形底板半径 ≥22、
+  `k = 2×spacing` 可观测；`touch-action:none` 2/2。
+- 上限：超长拖拽（60 帧 × 16px ≈ 960px 手指位移）实际 `|dx| = 111.50 < limit 142`，
+  两成员仍相隔 ≥ spacing。
+- 同帧：`syncFrames` 与帧数一一对应（无双重驱动），
+  transform 变更与 mask 变更同帧配对 **61/62**，遮罩 data URL 全程有效。
+- 回原位：松手 `translate3d(0px,0px,0px)`、dragging 清除；
+  `pointercancel` 同样归零且置 cancel 标记；JS 错误 0。
+- 帧：p50 166.7ms / p95 316.7ms、longtask 0（headless 软合成观察值）。
+
+**与 §31 基线（934d177 产物）对照，如实说清**：
+- CDP 步进 24 步：两版 p50 均 166.7ms、p95 183.3/183.4ms、wall ≈4.95s，
+  **看不出差异**（该口径由 CDP 注入节奏主导）。
+- 页面内 rAF 驱动 60 帧（每帧 3px）：基线 p50 183.3 / **p95 333.3ms**，
+  当前 p50 183.3 / **p95 200ms**（−40%）；p50 不降，因为全站 100+ 常驻
+  `backdrop-filter: url()` 在软件光栅下是共同底噪。
+- 因此：**能确证的是结构性改善**（每帧零 React 提交、单一驱动、同帧合成、
+  上限与回弹），**不能在软合成环境把用户主观「最掉帧」完全归因于本场景**；
+  真机 GPU 帧率仍需人工把关。这一条按用户「不要听信一面之词、要翻代码」
+  的要求写了对照实验，既不夸大也不否认主观体验。
+
+### 32.5 验收与红线
+
+闸门 305 项、`drop-in/verify` 57 文件 / 220 import / 40 导出 / 0 悬空·别名·孤岛；
+`controlGlassContract()` 补 `drag` 口径；`verify-drag-merge.cjs` 挂进总编排。
+43 个哈希锁文件 0 差异；零渐变、零硬编码糖果色、零色散、零降采样、
+cap=3、静止零 backdrop-filter（常驻折射契约）、LRU 64 均不变。
+判据等价更新一处：§31 的 `touchAction: dragging ? 'none'` 改为 §32 的
+`touchAction: 'none'`（拖拽逻辑独立成组件），已在闸门登记，不静默放宽。
+
+**留口**：`rubberBand` 公式属 iOS/第三方 B 层口径，`dragTravelLimit` 是 C 层适配；
+`webkit`/`firefox` 未安装，真机 GPU / iOS Safari / Android 触控手感 / 折叠屏待人工核；
+§26.5 atlas 骨架未启动；原包装饰渐变按顶替基线保留，玻璃层零渐变。
+
+### 32.6 判据等价更新（如实登记）
+
+- `verify-section31.cjs` 的拖拽段按 §32 重写：选择器改 `[data-md3e-drag-merge] button`、
+  间距改用 `getBoundingClientRect().x`（位移在 transform 不在 left）、
+  补「真实图标」「松手回原位」「仍相隔 spacing」断言；
+  收窄阈值 40→30 是 rubberBand 限幅的**口径变更**（100px 手指位移约走 39.6px，
+  c=0.55 起点斜率），不是放宽检查。
+- `verify-fusion.mjs` 的 §31 断言 `touchAction: dragging ? 'none'` 改为
+  `touchAction: 'none'`（拖拽逻辑独立成 `DragMergeMembers`）。
+- `verify-drag-merge.cjs` 首跑发现两处并修复：脚本误读 `run.syncFrames`
+  （应为 `run.during.syncFrames`）；产品侧 `setPointerCapture` 对合成 PointerEvent
+  无 active pointer 会抛错，已包 try/catch，手势不中断。

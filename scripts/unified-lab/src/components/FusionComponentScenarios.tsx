@@ -25,6 +25,8 @@ import { hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
 import type { GlassMaterial } from '../glass/dessertTheme';
 import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope';
 import { MOTION_FIELD_MS, MOTION_EASE, motionTransition } from '../glass/motionTransitions';
+import { DRAG_TENSION, DRAG_SETTLE_MS, DRAG_SETTLE_EASE, rubberBand2, dragTravelLimit } from '../glass/dragPhysics';
+import { Eraser, Edit3 } from '../icons';
 
 interface SceneMember {
   id: string;
@@ -134,9 +136,11 @@ const SCENES: SceneDef[] = [
     drag: true,
     collapsedLabel: '两块分离 · 无吸附',
     expandedLabel: '拖近 → 颈部融合',
-    membersFor: (_expanded, _selected, drag) => [
-      { id: 'orb-a', x: 24, y: 20, w: 44, h: 44, label: '●' },
-      { id: 'orb-b', x: 196 + (drag?.dx ?? 0), y: 20 + (drag?.dy ?? 0), w: 44, h: 44, label: '●' },
+    // 【§32 重新设计】两个圆形组件固定：坐标恒定，长按其中一个只是临时位移，
+    // 松手直接回原位；颈部拉伸由 rubberBand 的渐近上限约束，不再提交位移。
+    membersFor: () => [
+      { id: 'orb-a', x: 24, y: 20, w: 44, h: 44, label: '橡皮擦' },
+      { id: 'orb-b', x: 196, y: 20, w: 44, h: 44, label: '铅笔' },
     ],
   },
 ];
@@ -151,9 +155,7 @@ interface FusionSceneProps {
 const FusionScene: React.FC<FusionSceneProps> = ({ theme, material, blurPx, scene }) => {
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState(0);
-  const [drag, setDrag] = useState<{ dx: number; dy: number } | undefined>();
-  const onDrag = useCallback((dx: number, dy: number) => setDrag({ dx, dy }), []);
-  const members = scene.membersFor(expanded, selected, drag);
+  const members = scene.membersFor(expanded, selected);
   const memberKey = members.map((m) => `${m.id}:${m.x},${m.y},${m.w},${m.h}`).join('|');
 
   return (
@@ -186,13 +188,13 @@ const FusionScene: React.FC<FusionSceneProps> = ({ theme, material, blurPx, scen
           className="relative"
           style={{ width: 320 }}
         >
-          <SceneMembers
-            theme={theme}
-            members={members}
-            onSelect={scene.id === 'button-group' ? setSelected : undefined}
-            onDrag={scene.drag ? onDrag : undefined}
-            dragging={Boolean(scene.drag)}
-          />
+          {scene.drag
+            ? <DragMergeMembers theme={theme} spacing={scene.spacing} />
+            : <SceneMembers
+                theme={theme}
+                members={members}
+                onSelect={scene.id === 'button-group' ? setSelected : undefined}
+              />}
         </GlassFieldScope>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -218,9 +220,7 @@ const SceneMembers: React.FC<{
   theme: M3ThemeTokens;
   members: SceneMember[];
   onSelect?: (i: number) => void;
-  onDrag?: (dx: number, dy: number) => void;
-  dragging?: boolean;
-}> = ({ theme, members, onSelect, onDrag, dragging }) => {
+}> = ({ theme, members, onSelect }) => {
   const actions = useGlassFieldActions();
   const prefix = useId();
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -252,13 +252,8 @@ const SceneMembers: React.FC<{
     return () => cancelAnimationFrame(raf);
   }, [actions, key]);
 
-  // §31 移动端「手托起来」：拖拽场景独占 touch-action:none，避免按住时页面滚动抢手势；
-  // 拖拽期 left/top 不过渡（严格跟手），松手后由 short 过渡回弹到布局位。
-  const dragRef = useRef<{ id: string; x: number; y: number } | null>(null);
-  const [liveDrag, setLiveDrag] = useState(false);
   const memberTransition = motionTransition(
-    liveDrag ? ['color', 'opacity'] : ['left', 'top', 'width', 'height', 'color', 'opacity'],
-    MOTION_FIELD_MS, MOTION_EASE);
+    ['left', 'top', 'width', 'height', 'color', 'opacity'], MOTION_FIELD_MS, MOTION_EASE);
 
   return (
     <div className="relative select-none" style={{ height: 76, width: 320 }}>
@@ -269,23 +264,6 @@ const SceneMembers: React.FC<{
           type="button"
           aria-label={m.label}
           onClick={onSelect ? () => onSelect(i) : undefined}
-          onPointerDown={onDrag ? (e) => {
-            dragRef.current = { id: m.id, x: e.clientX, y: e.clientY };
-            setLiveDrag(true);
-            (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-          } : undefined}
-          onPointerMove={onDrag ? (e) => {
-            const d = dragRef.current;
-            if (!d || d.id !== m.id) return;
-            onDrag(e.clientX - d.x, e.clientY - d.y);
-            actions.syncMembers(true);
-          } : undefined}
-          onPointerUp={onDrag ? () => {
-            dragRef.current = null; setLiveDrag(false); actions.settle();
-          } : undefined}
-          onPointerCancel={onDrag ? () => {
-            dragRef.current = null; setLiveDrag(false); actions.settle();
-          } : undefined}
           className="absolute z-10 flex items-center justify-center rounded-full cursor-pointer"
           style={{
             left: m.x,
@@ -299,10 +277,157 @@ const SceneMembers: React.FC<{
             fontSize: m.w > 60 ? 13 : 17,
             fontWeight: m.selected ? 800 : 600,
             transition: memberTransition,
-            touchAction: dragging ? 'none' : 'manipulation',
+            touchAction: 'manipulation',
           }}
         >
           {m.label}
+        </button>
+      ))}
+    </div>
+  );
+};
+
+/**
+ * 【§32 重新设计】固定圆形组件 + 长按拖拽 + 松手回原位 + 橡皮筋拉伸上限
+ * --------------------------------------------------------------------------
+ * 考证结论（详见 GLASS-LAB §32.1）：
+ *  · Apple《将 Liquid Glass 应用于自定义视图》的示例正是「橡皮擦 ↔ 铅笔」
+ *    两个视图在 GlassEffectContainer(spacing:40) 内过渡变形；故用 Eraser/Edit3
+ *    两个**真实实验图标**，成员节点只注册形状与命中区，圆形底板由容器合并场给出，
+ *    绝不在演示里画圆点字符充数。
+ *  · iOS/第三方 `rubberBand` 双曲阻尼：越拉越重、渐近上限 `limit`，
+ *    "The result never passes limit"；`limit = 初始间距 − spacing`，颈部不无限拉长。
+ *  · 拖动中关 transition 跟手零延迟，松手才开 380ms 回弹；pointercancel
+ *    回拖动前位置、不提交中途位移。
+ *  · samasante：几何由 motion values 命令式逐帧写，"without re-rendering React"。
+ *
+ * 【同帧纪律】位移只写成员 DOM 的 transform；图标是同一节点的子内容，
+ * 容器合并底板由 build() 在同一帧 getBoundingClientRect 读同一 transform 烘焙，
+ * 二者同速、无先后、无速率差。全程零 setState、零 React 重渲。
+ */
+const DragMergeMembers: React.FC<{ theme: M3ThemeTokens; spacing: number }> = ({ theme, spacing }) => {
+  const actions = useGlassFieldActions();
+  const prefix = useId();
+  const hostRef = useRef<HTMLDivElement>(null);
+  const refs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const gesture = useRef<{ id: string; x: number; y: number } | null>(null);
+  const pending = useRef<{ dx: number; dy: number } | null>(null);
+  const rafRef = useRef(0);
+  const settleRaf = useRef(0);
+  const frames = useRef(0);
+
+  const IDS = ['orb-a', 'orb-b'];
+  const GAP = 172;
+  const LIMIT = dragTravelLimit(GAP, spacing);
+
+  useEffect(() => {
+    for (const id of IDS) {
+      const el = refs.current[id];
+      if (el) actions.registerMember(`${prefix}-${id}`, el);
+    }
+    return () => {
+      for (const id of IDS) actions.unregisterMember(`${prefix}-${id}`);
+    };
+  }, [actions, prefix]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => () => {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (settleRaf.current) cancelAnimationFrame(settleRaf.current);
+  }, []);
+
+  /** 同一 rAF 帧内：写 transform（图标随父节点同速）→ syncNow 读同一布局烘焙底板 */
+  const pump = () => {
+    rafRef.current = 0;
+    const g = gesture.current;
+    const p = pending.current;
+    if (!g || !p) return;
+    const el = refs.current[g.id];
+    if (!el) return;
+    el.style.transform = `translate3d(${p.dx.toFixed(2)}px, ${p.dy.toFixed(2)}px, 0)`;
+    actions.syncNow(true);          // 不排第二个 rAF：同帧读取同一 getBoundingClientRect
+    frames.current += 1;
+    if (hostRef.current) hostRef.current.dataset.md3eDragFrames = String(frames.current);
+  };
+
+  const onMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const g = gesture.current;
+    if (!g) return;
+    // 渐近上限：|r| < LIMIT（初始间距 − spacing），越拉越重，颈部不会无限长
+    const { dx, dy } = rubberBand2(e.clientX - g.x, e.clientY - g.y, LIMIT, DRAG_TENSION);
+    pending.current = { dx, dy };
+    if (!rafRef.current) rafRef.current = requestAnimationFrame(pump);
+  };
+
+  const end = (cancelled: boolean) => {
+    const g = gesture.current;
+    if (!g) return;
+    gesture.current = null;
+    pending.current = null;
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
+    if (settleRaf.current) { cancelAnimationFrame(settleRaf.current); settleRaf.current = 0; }
+    const el = refs.current[g.id];
+    if (!el) return;
+    // 两段手感：拖动中 transition:none；松手/取消都回原位（cancel 不提交中途位移）
+    el.style.transition = `${DRAG_SETTLE_MS}ms ${DRAG_SETTLE_EASE}`;
+    el.style.transform = 'translate3d(0px, 0px, 0px)';
+    el.removeAttribute('data-md3e-dragging');
+    if (cancelled && hostRef.current) hostRef.current.dataset.md3eDragCancel = '1';
+    // 回弹期间底板跟随 CSS transform：短 rAF 循环只调 syncNow，仍零 React 提交
+    const started = performance.now();
+    const tick = () => {
+      actions.syncNow(true);
+      if (performance.now() - started < DRAG_SETTLE_MS) {
+        settleRaf.current = requestAnimationFrame(tick);
+      } else {
+        settleRaf.current = 0;
+        el.style.transition = 'none';
+        actions.settle();
+      }
+    };
+    settleRaf.current = requestAnimationFrame(tick);
+  };
+
+  return (
+    <div ref={hostRef} className="relative select-none" data-md3e-drag-merge="1"
+      style={{ height: 76, width: 320 }}>
+      {IDS.map((id, i) => (
+        <button
+          key={id}
+          ref={(el) => { refs.current[id] = el; }}
+          type="button"
+          aria-label={i === 0 ? '橡皮擦' : '铅笔'}
+          onPointerDown={(e) => {
+            gesture.current = { id, x: e.clientX, y: e.clientY };
+            pending.current = { dx: 0, dy: 0 };
+            if (settleRaf.current) { cancelAnimationFrame(settleRaf.current); settleRaf.current = 0; }
+            const el = e.currentTarget;
+            el.style.transition = 'none';       // 跟手零延迟
+            el.style.transform = 'translate3d(0px, 0px, 0px)';
+            el.setAttribute('data-md3e-dragging', '1');
+            // 合成 PointerEvent（回归脚本）没有 active pointer，捕获失败不应中断手势
+            try { el.setPointerCapture?.(e.pointerId); } catch { /* no active pointer */ }
+          }}
+          onPointerMove={onMove}
+          onPointerUp={() => end(false)}
+          onPointerCancel={() => end(true)}
+          className="absolute z-10 flex items-center justify-center rounded-full cursor-pointer"
+          style={{
+            left: i === 0 ? 24 : 196,
+            top: 20,
+            width: 44,
+            height: 44,
+            backgroundColor: 'transparent',
+            border: '0px solid transparent',
+            boxShadow: 'none',
+            color: theme.primary,
+            transition: 'none',
+            // 移动端「手托起来」：不被页面滚动抢手势
+            touchAction: 'none',
+          }}
+        >
+          {i === 0
+            ? <Eraser size={20} aria-hidden="true" />
+            : <Edit3 size={20} aria-hidden="true" />}
         </button>
       ))}
     </div>

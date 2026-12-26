@@ -183,26 +183,27 @@ function matrix(api) {
   });
   T(anim.hasMain, '④ 主区挂载 Web Animations 淡入容器（视图/材质/明暗切换有过渡）');
 
-  // ⑤ 拖拽吸附场景（仓库此前未做）
+  // ⑤ 拖拽吸附场景（§32 等价更新：真实图标 / 固定圆 / transform 临时位移 / 松手回原位）
   T(await clickByText('拖拽吸附'), '⑤ 一级场景 tab 存在「拖拽吸附」新策略');
   await page.waitForTimeout(700);
   const before = await page.evaluate(() => {
-    const orbs = [...document.querySelectorAll('button[aria-label="●"]')];
-    const field = document.querySelector('[data-md3e-glass-field-spacing]');
+    const host = document.querySelector('[data-md3e-drag-merge]');
+    const orbs = [...(host?.querySelectorAll('button') || [])];
+    const field = host?.closest('[data-md3e-glass-field-spacing]');
     return { count: orbs.length,
-      pos: orbs.map((o) => ({ x: parseFloat(getComputedStyle(o).left), touch: getComputedStyle(o).touchAction,
-        tr: getComputedStyle(o).transition })),
+      pos: orbs.map((o) => ({ x: o.getBoundingClientRect().x, touch: getComputedStyle(o).touchAction,
+        label: o.getAttribute('aria-label'), svg: o.querySelectorAll('svg').length })),
       spacing: field?.getAttribute('data-md3e-glass-field-spacing'),
       filters: document.querySelectorAll('filter').length };
   });
-  T(before.count === 2, '⑤ 默认两个小圆块、静止不融合', JSON.stringify(before.count));
+  T(before.count === 2, '⑤ 默认两个固定圆形组件、静止不融合', JSON.stringify(before.count));
   T(before.pos.every((p) => p.touch === 'none'), '⑤ 移动端 touch-action:none（手托拖拽不被滚动抢手势）',
     JSON.stringify(before.pos.map((p) => p.touch)));
-  T(before.pos.every((p) => /left/.test(p.tr) && /width/.test(p.tr)),
-    '④ 场景成员几何变化有过渡动画', before.pos[0]?.tr.slice(0, 100));
+  T(before.pos.every((p) => p.svg === 1 && !/●/.test(p.label || '')),
+    '④/⑤ 真实实验图标而非圆点字符', JSON.stringify(before.pos.map((p) => p.label)));
   const gap0 = Math.abs(before.pos[1].x - before.pos[0].x);
   const drag = await page.evaluate(() => {
-    const o = [...document.querySelectorAll('button[aria-label="●"]')][1];
+    const o = [...document.querySelectorAll('[data-md3e-drag-merge] button')][1];
     o.scrollIntoView({ block: 'center' });
     const r = o.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -212,19 +213,29 @@ function matrix(api) {
   await page.mouse.move(drag.x - 100, drag.y, { steps: 8 });
   await page.waitForTimeout(500);
   const during = await page.evaluate(() => {
-    const orbs = [...document.querySelectorAll('button[aria-label="●"]')];
-    return { pos: orbs.map((o) => parseFloat(getComputedStyle(o).left)),
+    const orbs = [...document.querySelectorAll('[data-md3e-drag-merge] button')];
+    return { pos: orbs.map((o) => o.getBoundingClientRect().x),
       filters: document.querySelectorAll('filter').length,
       lens: document.querySelector('[data-md3e-control-glass-field]')
         ?.getAttribute('data-md3e-control-glass-active') };
   });
   const gap1 = Math.abs(during.pos[1] - during.pos[0]);
-  T(gap1 < gap0 - 40, '⑤ 按住拖近后间距收窄、进入 spacing 反应范围（吸附融合）',
+  // §32 等价更新：位移经 rubberBand(x, limit, 0.55) 限幅，100px 手指位移约走 39.6px
+  // （起点斜率 c=0.55，越拉越重），不再是旧线性 100px；下限仍须大于 spacing。
+  T(gap1 < gap0 - 30 && gap1 > Number(before.spacing),
+    '⑤ 按住拖近后间距收窄（橡皮筋限幅）、仍相隔 spacing（吸附融合有上限）',
     `${gap0}→${gap1}, spacing=${before.spacing}`);
   // 与 verify-fusion-runtime / verify-fusion-scenarios 的既有口径一致（≤120 按尺寸共享档）
   T(during.filters <= 120, '⑤ 拖拽期 filter 树不随实例膨胀（既有共享档口径 ≤120）', during.filters);
   await page.mouse.up();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(700);
+  const after = await page.evaluate(() => {
+    const orbs = [...document.querySelectorAll('[data-md3e-drag-merge] button')];
+    return { gap: Math.abs(orbs[1].getBoundingClientRect().x - orbs[0].getBoundingClientRect().x),
+      transform: orbs[1].style.transform };
+  });
+  T(Math.abs(after.gap - gap0) <= 1 && after.transform === 'translate3d(0px, 0px, 0px)',
+    '⑤ 松手直接回原位（§32 两段手感）', JSON.stringify(after));
   T(jsErrors.length === 0, '⑥ 全程 JS 错误 = 0', jsErrors.slice(0, 3).join('|'));
 
   fs.writeFileSync('/tmp/section31.json', JSON.stringify({ nodeM, browserM, splits, handle, before, during }, null, 1));

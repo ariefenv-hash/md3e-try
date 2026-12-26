@@ -59,11 +59,13 @@ const steps = [
     cmd: 'node scripts/verify-semantic-pill.cjs' },
   { id: 'section31', name: '§31 四档派生色 / 极端种子 800 组 / 实验开关 / 拖拽吸附 / 过渡',
     cmd: 'node scripts/verify-section31.cjs' },
+  { id: 'drag-merge', name: '§32 固定圆形拖拽：同帧同速 / 回原位 / 橡皮筋上限',
+    cmd: 'node scripts/verify-drag-merge.cjs' },
 ];
 
 // headless 软合成运行时脚本偶发单帧抖动失败：允许一次重试，但首次失败项
 // 必须原样写进报告，绝不静默吞掉。静态闸门/类型检查不重试。
-const FLAKY = new Set(['p1p2', 'step2', 'step3', 'step4', 'scenarios', 'field-fusion', 'fusion-perf', 'ux-scenes', 'view-menu', 'semantic-pill', 'section31']);
+const FLAKY = new Set(['p1p2', 'step2', 'step3', 'step4', 'scenarios', 'field-fusion', 'fusion-perf', 'ux-scenes', 'view-menu', 'semantic-pill', 'section31', 'drag-merge']);
 const results = [];
 for (const st of steps) {
   const t0 = Date.now();

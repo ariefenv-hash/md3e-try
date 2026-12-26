@@ -31,6 +31,9 @@ export interface GlassFieldActions {
   syncMembers(interactive?: boolean): void;
   /** 交互结束后显式精修：用 final 质量重绑同一棵 filter 树 */
   settle(): void;
+  /** §32 同帧同步：在调用方那一帧内读成员布局并烘焙，不另排 rAF，
+   *  让「成员图标」与「容器合并底板」在同一浏览器合成帧落位（零先后速率差）。 */
+  syncNow(interactive?: boolean): void;
 }
 
 const NoopActions: GlassFieldActions = {
@@ -38,6 +41,7 @@ const NoopActions: GlassFieldActions = {
   unregisterMember: () => {},
   syncMembers: () => {},
   settle: () => {},
+  syncNow: () => {},
 };
 
 export interface GlassFieldState {
@@ -165,6 +169,20 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     filterRef.current = id;
     // 重复 settle 由 mapKey 的 final 缓存命中兜底（无重烘焙，仅同图 rebind）；
     // 拖拽期位图与此处严格同尺寸，不靠"停下再补精度"换观感
+    if (quality === 'interactive') {
+      // 【§32 每帧零 React 提交】拖拽帧只命令式更新合并层遮罩与容器 filter 标记。
+      // 成员 transform 由调用方在同一帧写入，build 立刻 getBoundingClientRect
+      // 读同一位置 → 图标与底板同帧合成，不再出现「图标先出来、底板慢半拍」。
+      // 依据：samasante "geometry driven by motion values ... without re-rendering React"。
+      const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
+      if (layer && map.maskUrl) {
+        const u = `url(${map.maskUrl})`;
+        layer.style.maskImage = u;
+        (layer.style as unknown as Record<string, string>).webkitMaskImage = u;
+      }
+      host.setAttribute('data-md3e-glass-field-filter', id);
+      return;
+    }
     setState({ filterId: id, map, field, spacing, union });
   }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
 
@@ -209,6 +227,9 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         if (!host || !members.current.size) return;
         if (liveRafRef.current) { cancelAnimationFrame(liveRafRef.current); liveRafRef.current = 0; }
         buildRef.current('final');
+      },
+      syncNow(interactive?: boolean) {
+        buildRef.current(interactive ? 'interactive' : 'final');
       },
     }),
     [],
