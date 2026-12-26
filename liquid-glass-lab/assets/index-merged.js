@@ -18106,6 +18106,7 @@ void main() {
     const maxSpan = opts.maxSpan ?? 64;
     const minScale = opts.minScale ?? 0.86;
     const maxScale = opts.maxScale ?? 1.24;
+    const symmetric = opts.symmetric ?? false;
     const pointerFactor = pointerType === "mouse" ? 0.75 : 1;
     const natural = grow ? clamp(9 / Math.sqrt(w * h), 0.05, 0.16) * pointerFactor : 0;
     const base = 1 + natural;
@@ -18121,6 +18122,10 @@ void main() {
     const reach = rubberband(dist, Math.max(4, span * stretch * 2), 0.55);
     const ex = reach * cx / w;
     const ey = reach * cy / h;
+    if (symmetric) {
+      const swell = clamp(base * (1 + Math.min(0.035, reach / (maxSpan * 4))), minScale, Math.min(1.08, maxScale));
+      return { sx: swell, sy: swell, tx: 0, ty: 0, base, reach };
+    }
     const sx = clamp(base * (1 + ex - ey * squashRatio), minScale, maxScale);
     const sy = clamp(base * (1 + ey - ex * squashRatio), minScale, maxScale);
     const tx = Math.sign(dx) * (reach * cx * base / 2) + rubberband(dx, lean * 0.7, 0.4);
@@ -18379,7 +18384,12 @@ void main() {
     if (!el2) return true;
     if (editsText(target)) return true;
     if (el2.closest('[data-md3e-skip-taffy="1"]')) return true;
+    if (isTrackControl(el2)) return true;
     return false;
+  }
+  function isTrackControl(el2) {
+    if (el2.matches('[role="switch"],[role="slider"],[data-md3e-track-control="1"]')) return true;
+    return Boolean(el2.querySelector('[role="switch"],[role="slider"],[style*="--md3e-control-glass-transient"]'));
   }
   function clearTaffyVars(el2) {
     el2.style.removeProperty("--md3e-pull-x");
@@ -18454,7 +18464,7 @@ void main() {
       (el2) => {
         const w = Math.max(2, Math.round(el2.offsetWidth));
         const h = Math.max(2, Math.round(el2.offsetHeight));
-        if (w < 8 || h < 8) return null;
+        if (w < 3 || h < 3) return null;
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const key = `drop:${w}x${h}@${dpr}|${appearance?.cacheKey ?? "liquid"}`;
         const hit = dropEntries.current.get(key);
@@ -18565,12 +18575,35 @@ void main() {
       for (const el2 of nodes) {
         if (restingRef.current.has(el2)) continue;
         if (isTransientControl(el2)) continue;
+        const r = el2.getBoundingClientRect();
+        if (r.width < 8 || r.height < 8) {
+          el2.style.setProperty(CONTROL_GLASS_REST_VAR, "none");
+          continue;
+        }
         restingRef.current.add(el2);
         const entry = entryFor(el2);
         if (!entry) continue;
         const v = `blur(${Math.max(1, Math.round(blurPx * 0.22))}px) saturate(1.28) url(#${entry.id})`;
         el2.style.setProperty(CONTROL_GLASS_REST_VAR, v);
         el2.dataset.md3eControlGlassResting = entry.id;
+      }
+      const used = new Set([...activeEls.current.values()].map((r) => r.filterId));
+      for (const p of pressed.current.values()) used.add(p.slotId);
+      for (const el2 of Array.from(host.querySelectorAll("[data-md3e-control-glass-resting]"))) {
+        if (el2.dataset.md3eControlGlassResting) used.add(el2.dataset.md3eControlGlassResting);
+      }
+      for (const el2 of Array.from(host.querySelectorAll("[data-md3e-transient-drop-id]"))) {
+        if (el2.dataset.md3eTransientDropId) used.add(el2.dataset.md3eTransientDropId);
+      }
+      for (const [k, e] of entries.current) {
+        if (used.has(e.id)) continue;
+        releaseGlassFilter(e.id);
+        entries.current.delete(k);
+      }
+      for (const [k, e] of dropEntries.current) {
+        if (used.has(e.id)) continue;
+        releaseGlassFilter(e.id);
+        dropEntries.current.delete(k);
       }
     }, [mode, appearance?.cacheKey, opts.thickness, blurPx, entryFor]);
     const activate = (0, import_react2.useCallback)(
@@ -18653,7 +18686,13 @@ void main() {
         if (!entry) return;
         const slotId = acquireSpringSlot(entry.spec, entry.map);
         if (!slotId) return;
-        setLens(el2, slotId);
+        if (isTransientControl(el2)) {
+          const d = dropEntryFor(el2);
+          if (d) setDropLens(el2, d.id);
+          setTransientBody(el2);
+        } else {
+          setLens(el2, slotId);
+        }
         setLastFilterId(slotId);
         const spring = createOpticalSpring(
           slotId,
@@ -18705,7 +18744,12 @@ void main() {
           } else {
             clearLens(el2);
           }
-          if (isTransientControl(p.el)) restoreTransientBody(p.el);
+          if (isTransientControl(p.el)) {
+            clearLens(p.el);
+            p.el.style.removeProperty("scale");
+            delete p.el.dataset.md3eTransientDropId;
+            restoreTransientBody(p.el);
+          }
           for (const t of p.extras) {
             clearLens(t);
             t.style.removeProperty("scale");
@@ -18808,13 +18852,14 @@ void main() {
         }
         st.releaseGuard?.();
         st.releaseGuard = guardSelection(el2);
-        const taffy = computeTaffyPress(0, 0, st.width, st.height, pointerType, {
+        const press2 = computeTaffyPress(0, 0, st.width, st.height, pointerType, {
           stretch: 0.22,
           lean: 7,
-          grow: true
+          grow: true,
+          symmetric: true
         });
-        st.sx.target = taffy.sx;
-        st.sy.target = taffy.sy;
+        st.sx.target = press2.sx;
+        st.sy.target = press2.sy;
         st.tx.target = 0;
         st.ty.target = 0;
         activeDragRef.current = { el: el2, pointerId };
@@ -18831,15 +18876,16 @@ void main() {
         if (!st || !st.active) return;
         const dx = clientX - st.startX;
         const dy = clientY - st.startY;
-        const taffy = computeTaffyPress(dx, dy, st.width, st.height, st.pointerType, {
+        const press2 = computeTaffyPress(dx, dy, st.width, st.height, st.pointerType, {
           stretch: 0.24,
           lean: 8,
-          grow: true
+          grow: true,
+          symmetric: true
         });
-        st.sx.target = taffy.sx;
-        st.sy.target = taffy.sy;
-        st.tx.target = taffy.tx;
-        st.ty.target = taffy.ty;
+        st.sx.target = press2.sx;
+        st.sy.target = press2.sy;
+        st.tx.target = 0;
+        st.ty.target = 0;
         updatePointerGlow(drag.el, clientX, clientY);
         kickTaffy(st);
       },
@@ -30451,8 +30497,13 @@ void main() {
             touchAction: "none",
             backgroundColor: isMatte ? theme.surfaceContainerHigh : hexWithAlpha(theme.surfaceContainerHighest, theme.isDark ? 0.38 : 0.48),
             border: `1px solid ${hexWithAlpha(theme.outlineVariant, theme.isDark ? 0.38 : 0.55)}`,
-            backdropFilter: isMatte ? void 0 : "blur(12px) saturate(1.2)",
-            WebkitBackdropFilter: isMatte ? void 0 : "blur(12px) saturate(1.2)"
+            // 走 ControlGlassBridge 的静止常驻折射契约：静止挂共享位移图，
+            // 不再留一格写死 blur 的普通毛玻璃（matte 时回落不透明）。
+            ...isMatte ? {} : {
+              "--md3e-control-glass": "1",
+              backdropFilter: "var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))",
+              WebkitBackdropFilter: "var(--md3e-control-glass-resting, var(--md3e-control-glass-active, blur(12px) saturate(1.2)))"
+            }
           },
           children: [
             /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
@@ -37417,12 +37468,16 @@ Animatable.animateTo(target, spring(
 
   // src/App.tsx
   var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
-  var SUITE_TABS = [
+  var COMPONENT_VIEWS = ["interactive", "expressive", "m3", "typography", "system"];
+  var VIEWS = [
+    { value: "stage", label: "\u5149\u5B66\u6298\u5C04\u53F0" },
+    { value: "materials", label: "\u4E09\u6001\u6750\u8D28\u5BF9\u7167" },
     { value: "interactive", label: "\u4EA4\u4E92\u6D9F\u6F2A\u4E0E\u51E0\u4F55" },
-    { value: "expressive", label: "Expressive \u52A8\u6548\u7EC4\u4EF6" },
-    { value: "m3", label: "M3 \u6838\u5FC3\u4E0E\u7ED3\u6784\u7EC4\u4EF6" },
-    { value: "typography", label: "\u52A8\u6001\u914D\u8272\u4E0E\u53EF\u53D8\u5B57\u4F53" },
-    { value: "system", label: "AOSP \u7CFB\u7EDF\u79FB\u690D\u4E0E\u6E90\u7801" }
+    { value: "expressive", label: "Expressive \u52A8\u6548" },
+    { value: "m3", label: "M3 \u6838\u5FC3\u4E0E\u7ED3\u6784" },
+    { value: "typography", label: "\u52A8\u6001\u914D\u8272\u4E0E\u5B57\u4F53" },
+    { value: "system", label: "AOSP \u7CFB\u7EDF\u79FB\u690D" },
+    { value: "contract", label: "\u6280\u672F\u5951\u7EA6" }
   ];
   function App() {
     const [isDark, setIsDark] = (0, import_react35.useState)(false);
@@ -37431,7 +37486,8 @@ Animatable.animateTo(target, spring(
     const [material, setMaterial] = (0, import_react35.useState)("dessert");
     const [dessert, setDessert] = (0, import_react35.useState)(DESSERT_DEFAULTS);
     const [backdropKind, setBackdropKind] = (0, import_react35.useState)("botanical");
-    const [suiteTab, setSuiteTab] = (0, import_react35.useState)("interactive");
+    const [view, setView] = (0, import_react35.useState)("stage");
+    const isComponentView = COMPONENT_VIEWS.includes(view);
     const setStretchTarget = useGlobalStretchOverscroll();
     const theme = (0, import_react35.useMemo)(() => resolveTheme(config, isDark), [config, isDark]);
     const activeVariant = config.themeVariant ?? DESSERT_DEMO_VARIANT;
@@ -37500,46 +37556,28 @@ Animatable.animateTo(target, spring(
                       children: "Glass Lab \xB7 MD3e"
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "nav",
                     {
                       "aria-label": "\u4E3B\u5BFC\u822A",
-                      className: "hidden md:flex min-w-0 items-center gap-6 text-sm font-medium overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-                      style: { color: theme.onSurfaceVariant },
-                      children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
-                          "a",
-                          {
-                            href: "#stage",
-                            className: "hover:underline whitespace-nowrap shrink-0 transition-colors",
-                            children: "\u5149\u5B66\u6298\u5C04\u53F0"
-                          }
-                        ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
-                          "a",
-                          {
-                            href: "#materials",
-                            className: "hover:underline whitespace-nowrap shrink-0 transition-colors",
-                            children: "\u4E09\u6001\u6750\u8D28\u5BF9\u7167"
-                          }
-                        ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
-                          "a",
-                          {
-                            href: "#components",
-                            className: "hover:underline whitespace-nowrap shrink-0 transition-colors",
-                            children: "MD3e \u7EC4\u4EF6\u77E9\u9635"
-                          }
-                        ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
-                          "a",
-                          {
-                            href: "#architecture",
-                            className: "hover:underline whitespace-nowrap shrink-0 transition-colors",
-                            children: "\u6280\u672F\u5951\u7EA6"
-                          }
-                        )
-                      ]
+                      className: "md3e-menu-desktop min-w-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                      children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        "button",
+                        {
+                          type: "button",
+                          role: "tab",
+                          "aria-selected": view === v.value,
+                          "data-md3e-view-tab": v.value,
+                          onClick: () => setView(v.value),
+                          className: "whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+                          style: {
+                            color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,
+                            backgroundColor: view === v.value ? theme.primaryContainer : "transparent"
+                          },
+                          children: v.label
+                        },
+                        v.value
+                      ))
                     }
                   ),
                   /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "flex items-center shrink-0", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
@@ -37557,9 +37595,35 @@ Animatable.animateTo(target, spring(
                 ] })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { ref: setStretchTarget, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+              "nav",
+              {
+                "aria-label": "\u7EC4\u4EF6\u5C55\u793A\u4E00\u7EA7\u83DC\u5355",
+                "data-md3e-primary-menu": "1",
+                className: "md3e-menu-mobile sticky top-[60px] z-30 gap-2 overflow-x-auto border-b px-6 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+                style: { borderColor: hexWithAlpha(theme.outlineVariant, 0.6), backgroundColor: theme.surface },
+                children: VIEWS.map((v) => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    role: "tab",
+                    "aria-selected": view === v.value,
+                    "data-md3e-view-tab": v.value,
+                    onClick: () => setView(v.value),
+                    className: "whitespace-nowrap shrink-0 rounded-full px-3 py-1.5 text-xs font-medium",
+                    style: {
+                      color: view === v.value ? theme.onPrimaryContainer : theme.onSurfaceVariant,
+                      backgroundColor: view === v.value ? theme.primaryContainer : "transparent"
+                    },
+                    children: v.label
+                  },
+                  v.value
+                ))
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { ref: setStretchTarget, "data-md3e-view": view, children: [
               /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("main", { className: "mx-auto max-w-7xl px-6 py-10 space-y-16", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "stage", className: "scroll-mt-24 space-y-6", children: [
+                view === "stage" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "stage", className: "scroll-mt-24 space-y-6", children: [
                   /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "max-w-3xl space-y-3", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
                       "div",
@@ -37613,7 +37677,7 @@ Animatable.animateTo(target, spring(
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "materials", className: "scroll-mt-24 space-y-5", children: [
+                view === "materials" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "materials", className: "scroll-mt-24 space-y-5", children: [
                   /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "max-w-3xl space-y-2", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                       "h2",
@@ -37732,37 +37796,23 @@ Animatable.animateTo(target, spring(
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "components", className: "scroll-mt-24 space-y-6", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex flex-wrap items-end justify-between gap-4", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "max-w-2xl space-y-2", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
-                        "h2",
-                        {
-                          className: "font-display text-2xl font-bold tracking-tight",
-                          style: { color: theme.onSurface },
-                          children: "AOSP / MDC \u79FB\u690D\u7EC4\u4EF6\u5168\u96C6"
-                        }
-                      ),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("p", { className: "text-sm leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
-                        "\u5207\u6362\u4E0B\u65B9\u5206\u7EC4\u4EE5\u4EA4\u4E92\u4F53\u9A8C\u5168\u90E8 26 \u4E2A\u79FB\u690D\u6A21\u5757\uFF1B\u6240\u6709 M3 \u5361\u7247\u5BB9\u5668\u5DF2\u4E0E\u5F53\u524D\u6750\u8D28\u6A21\u5F0F\uFF08",
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { className: "font-mono text-xs", children: material }),
-                        "\uFF09\u8054\u52A8\u3002"
-                      ] })
-                    ] }),
+                isComponentView && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "components", className: "scroll-mt-24 space-y-6", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "flex flex-wrap items-end justify-between gap-4", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "max-w-2xl space-y-2", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
-                      M3SegmentedGroup,
+                      "h2",
                       {
-                        theme,
-                        ariaLabel: "\u7EC4\u4EF6\u5206\u7C7B\u5BFC\u822A",
-                        options: SUITE_TABS,
-                        value: suiteTab,
-                        onChange: setSuiteTab,
-                        rippleMode: config.mode,
-                        compact: true
+                        className: "font-display text-2xl font-bold tracking-tight",
+                        style: { color: theme.onSurface },
+                        children: "AOSP / MDC \u79FB\u690D\u7EC4\u4EF6\u5168\u96C6"
                       }
-                    )
-                  ] }),
-                  suiteTab === "interactive" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
+                    ),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("p", { className: "text-sm leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+                      "\u901A\u8FC7\u9876\u90E8\u4E00\u7EA7\u83DC\u5355\u9009\u62E9\u5206\u7EC4\uFF0C\u9009\u4E2D\u540E\u624D\u6302\u8F7D\u5BF9\u5E94\u7EC4\u4EF6\uFF08\u672A\u9009\u4E2D\u7684\u5206\u7EC4\u96F6 DOM\u3001\u96F6\u5E38\u9A7B\u6298\u5C04\uFF09\uFF1B\u6240\u6709 M3 \u5361\u7247\u5BB9\u5668\u5DF2\u4E0E\u5F53\u524D\u6750\u8D28\u6A21\u5F0F\uFF08",
+                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { className: "font-mono text-xs", children: material }),
+                      "\uFF09\u8054\u52A8\u3002"
+                    ] })
+                  ] }) }),
+                  view === "interactive" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                       InteractiveLab,
                       {
@@ -37779,7 +37829,7 @@ Animatable.animateTo(target, spring(
                     ] }),
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(MaterialShapesGallery, { theme })
                   ] }),
-                  suiteTab === "expressive" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
+                  view === "expressive" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ExpressiveControlsGallery, { isDark, config, theme }),
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ComponentGallery, { config, isDark, theme }),
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
@@ -37796,20 +37846,20 @@ Animatable.animateTo(target, spring(
                     ] }),
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(StretchOverscrollDemo, { theme })
                   ] }),
-                  suiteTab === "m3" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
+                  view === "m3" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(M3CoreComponentsGallery, { theme, config }),
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(M3StructuralComponentsGallery, { theme, config })
                   ] }),
-                  suiteTab === "typography" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
+                  view === "typography" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(AmbientBackdrop, { config, onConfigChange: setConfig, theme }),
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(VariableFontPlayground, { theme })
                   ] }),
-                  suiteTab === "system" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
+                  view === "system" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(RomAndAospPortSuite, { theme, isDark }),
                     /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(SourceInspector, {})
                   ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "architecture", className: "scroll-mt-24 space-y-4", children: [
+                view === "contract" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "architecture", className: "scroll-mt-24 space-y-4", children: [
                   /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     "h2",
                     {
