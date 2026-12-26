@@ -19315,9 +19315,6 @@ void main() {
       reason: capped ? `override:${capped}` : `natural:${natural}`
     };
   }
-  function canUseNativeBackdrop(s = resolveEngine()) {
-    return s.engine === "native158" && s.htmlInCanvas && s.drawElementImageToTexture;
-  }
   function engineCapabilitiesContract() {
     return {
       order: [...ENGINE_ORDER],
@@ -19326,62 +19323,6 @@ void main() {
       nativeBackdrop: "opt-in + try/catch + \u81EA\u52A8\u56DE\u843D",
       cssFallback: "\u80CC\u666F\u526F\u672C + \u7EAF CSS \u6A21\u7CCA\uFF0C\u7EDD\u4E0D\u767D\u5C4F"
     };
-  }
-
-  // src/glass/nativeBackdrop.ts
-  var IDLE = {
-    active: false,
-    engine: "none",
-    reason: "disabled",
-    destroy() {
-    }
-  };
-  function attachNativeBackdrop(host) {
-    if (!host) return IDLE;
-    const snap = resolveEngine();
-    if (!canUseNativeBackdrop(snap)) {
-      return { active: false, engine: snap.engine, reason: "unsupported:" + snap.reason, destroy() {
-      } };
-    }
-    try {
-      const layer = document.createElement("canvas");
-      layer.setAttribute("aria-hidden", "true");
-      layer.dataset.md3eNativeBackdrop = "1";
-      Object.assign(layer.style, {
-        position: "absolute",
-        inset: "0",
-        width: "100%",
-        height: "100%",
-        pointerEvents: "none",
-        zIndex: "-1"
-      });
-      const ctx = layer.gpu;
-      if (!ctx) return { active: false, engine: snap.engine, reason: "no gpu canvas context", destroy() {
-      } };
-      host.appendChild(layer);
-      let alive = true;
-      const onPaint = () => {
-        if (!alive) return;
-        try {
-          layer.updateElementGeometry?.(host, { canvasTransform: new DOMMatrix() });
-        } catch {
-        }
-      };
-      layer.addEventListener?.("paint", onPaint);
-      return {
-        active: true,
-        engine: snap.engine,
-        reason: snap.reason,
-        destroy() {
-          alive = false;
-          layer.removeEventListener?.("paint", onPaint);
-          layer.remove();
-        }
-      };
-    } catch {
-      return { active: false, engine: snap.engine, reason: "attach-failed", destroy() {
-      } };
-    }
   }
 
   // src/glass/fieldProfiler.ts
@@ -19450,18 +19391,11 @@ void main() {
   }) => {
     const backdropRef = (0, import_react3.useRef)(null);
     const engine = (0, import_react3.useMemo)(() => resolveEngine(), []);
-    const nativeRef = (0, import_react3.useRef)(null);
     (0, import_react3.useEffect)(() => {
       if (policy2) setGlassPerfPolicy(policy2);
     }, [policy2]);
     (0, import_react3.useEffect)(() => {
       publishFieldProfiler();
-      const handle = attachNativeBackdrop(backdropRef.current);
-      nativeRef.current = handle;
-      return () => {
-        handle.destroy();
-        nativeRef.current = null;
-      };
     }, []);
     const value = (0, import_react3.useMemo)(
       () => ({
@@ -19483,7 +19417,7 @@ void main() {
         "data-md3e-glass-material": material,
         "data-md3e-glass-engine": engine.engine,
         "data-md3e-glass-engine-reason": engine.reason,
-        "data-md3e-glass-engine-native": nativeRef.current?.active ? "1" : "0",
+        "data-md3e-glass-engine-native": "0",
         "data-md3e-glass-engine-order": engineCapabilitiesContract().order.join(","),
         className: `relative isolate ${className}`,
         style,
