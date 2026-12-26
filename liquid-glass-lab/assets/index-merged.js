@@ -25,9 +25,9 @@
     mod
   ));
 
-  // ../../../.p4deps/node_modules/scheduler/cjs/scheduler.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js
   var require_scheduler_production = __commonJS({
-    "../../../.p4deps/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/cjs/scheduler.production.js"(exports) {
       "use strict";
       function push(heap, node) {
         var index = heap.length;
@@ -298,9 +298,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/scheduler/index.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js
   var require_scheduler = __commonJS({
-    "../../../.p4deps/node_modules/scheduler/index.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/node_modules/scheduler/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_scheduler_production();
@@ -310,9 +310,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react/cjs/react.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js
   var require_react_production = __commonJS({
-    "../../../.p4deps/node_modules/react/cjs/react.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_PORTAL_TYPE = Symbol.for("react.portal");
@@ -762,9 +762,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react/index.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js
   var require_react = __commonJS({
-    "../../../.p4deps/node_modules/react/index.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/index.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_production();
@@ -774,9 +774,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react-dom/cjs/react-dom.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js
   var require_react_dom_production = __commonJS({
-    "../../../.p4deps/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
       var React34 = require_react();
       function formatProdErrorMessage(code) {
@@ -931,9 +931,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react-dom/index.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js
   var require_react_dom = __commonJS({
-    "../../../.p4deps/node_modules/react-dom/index.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/index.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -957,9 +957,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react-dom/cjs/react-dom-client.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js
   var require_react_dom_client_production = __commonJS({
-    "../../../.p4deps/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
       var React34 = require_react();
@@ -14503,9 +14503,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react-dom/client.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js
   var require_client = __commonJS({
-    "../../../.p4deps/node_modules/react-dom/client.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/client.js"(exports, module) {
       "use strict";
       function checkDCE() {
         if (typeof __REACT_DEVTOOLS_GLOBAL_HOOK__ === "undefined" || typeof __REACT_DEVTOOLS_GLOBAL_HOOK__.checkDCE !== "function") {
@@ -14529,9 +14529,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react/cjs/react-jsx-runtime.production.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js
   var require_react_jsx_runtime_production = __commonJS({
-    "../../../.p4deps/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/cjs/react-jsx-runtime.production.js"(exports) {
       "use strict";
       var REACT_ELEMENT_TYPE = Symbol.for("react.transitional.element");
       var REACT_FRAGMENT_TYPE = Symbol.for("react.fragment");
@@ -14559,9 +14559,9 @@
     }
   });
 
-  // ../../../.p4deps/node_modules/react/jsx-runtime.js
+  // ../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js
   var require_jsx_runtime = __commonJS({
-    "../../../.p4deps/node_modules/react/jsx-runtime.js"(exports, module) {
+    "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react/jsx-runtime.js"(exports, module) {
       "use strict";
       if (true) {
         module.exports = require_react_jsx_runtime_production();
@@ -18323,6 +18323,9 @@ void main() {
   var CONTROL_QUALITY_FROSTED = "frosted";
   var CONTROL_GLASS_TRANSIENT_VAR = "--md3e-control-glass-transient";
   var CONTROL_GLASS_TRANSIENT_REST = "none";
+  var CONTROL_GLASS_REST_VAR = "--md3e-control-glass-resting";
+  var CONTROL_TRANSIENT_DROP_SCALE = 1.55;
+  var CONTROL_TRANSIENT_DROP_REFRACTION = 8;
   function isTransientControl(el2) {
     return Boolean(el2 && el2.style.getPropertyValue(CONTROL_GLASS_TRANSIENT_VAR) === "1");
   }
@@ -18405,6 +18408,8 @@ void main() {
     const frostScale = Math.max(0.25, Math.min(1.6, opts.frost));
     const blurPx = Math.round((mode === "dessert" ? 12 : 10) * frostScale);
     const entries = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
+    const dropEntries = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
+    const restingRef = (0, import_react2.useRef)(/* @__PURE__ */ new WeakSet());
     const activeEls = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
     const pressed = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
     const taffyMap = (0, import_react2.useRef)(/* @__PURE__ */ new Map());
@@ -18445,6 +18450,46 @@ void main() {
       el2.style.setProperty("-webkit-backdrop-filter", v);
       delete el2.dataset.md3eControlGlassRest;
     }, [restValue]);
+    const dropEntryFor = (0, import_react2.useCallback)(
+      (el2) => {
+        const w = Math.max(2, Math.round(el2.offsetWidth));
+        const h = Math.max(2, Math.round(el2.offsetHeight));
+        if (w < 8 || h < 8) return null;
+        const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
+        const key = `drop:${w}x${h}@${dpr}|${appearance?.cacheKey ?? "liquid"}`;
+        const hit = dropEntries.current.get(key);
+        if (hit) return hit;
+        const spec = {
+          name: "TransientDrop",
+          tier: "control",
+          ...GLASS_TIERS.control,
+          bezel: Math.max(4, Math.min(14, Math.round(Math.min(w, h) * 0.34))),
+          radius: Math.min(999, Math.round(Math.min(w, h) / 2)),
+          refraction: CONTROL_TRANSIENT_DROP_REFRACTION,
+          frost: 0,
+          dispersion: (appearance?.refractionScale ?? opts.thickness) > 0 ? 0.04 : 0,
+          appearanceKey: `drop:${appearance?.cacheKey ?? "liquid"}`
+        };
+        const map = bakeDisplacementMap(w, h, dpr, spec);
+        if (!map.url) return null;
+        const id = ensureGlassFilter(spec, map);
+        if (!id) return null;
+        const entry = { id, map, spec };
+        dropEntries.current.set(key, entry);
+        return entry;
+      },
+      [appearance?.cacheKey, appearance?.refractionScale, opts.thickness]
+    );
+    const setDropLens = (0, import_react2.useCallback)((el2, id) => {
+      if (!el2.dataset.md3eControlGlassRest) {
+        el2.dataset.md3eControlGlassRest = el2.style.getPropertyValue("backdrop-filter") || CONTROL_GLASS_TRANSIENT_REST;
+      }
+      const v = `saturate(1.22) url(#${id})`;
+      el2.style.setProperty("backdrop-filter", v);
+      el2.style.setProperty("-webkit-backdrop-filter", v);
+      el2.style.setProperty("scale", String(CONTROL_TRANSIENT_DROP_SCALE));
+      el2.dataset.md3eTransientDropId = id;
+    }, []);
     const reassertLenses = (0, import_react2.useCallback)(() => {
       for (const [token, rec] of activeEls.current.entries()) {
         if (pressed.current.has(token)) continue;
@@ -18486,6 +18531,48 @@ void main() {
       },
       [appearance?.cacheKey, appearance?.frostScale, appearance?.refractionScale, opts.dispersion, opts.frost, opts.thickness]
     );
+    const restingSigRef = (0, import_react2.useRef)("");
+    const ensureRestingRefraction = (0, import_react2.useCallback)(() => {
+      const host = hostRef.current;
+      if (!host || mode === "matte" || !supportsBackdropRefraction) return;
+      const sig = `${mode}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}|${blurPx}`;
+      if (restingSigRef.current !== sig) {
+        const old = Array.from(host.querySelectorAll(`[data-md3e-control-glass-resting]`));
+        for (const el2 of old) {
+          el2.style.removeProperty(CONTROL_GLASS_REST_VAR);
+          delete el2.dataset.md3eControlGlassResting;
+        }
+        restingRef.current = /* @__PURE__ */ new WeakSet();
+        const inUse = new Set([...activeEls.current.values()].map((r) => r.filterId));
+        for (const p of pressed.current.values()) inUse.add(p.slotId);
+        const dropInUse = Array.from(host.querySelectorAll("[data-md3e-transient-drop-id]"));
+        for (const el2 of dropInUse) {
+          if (el2.dataset.md3eTransientDropId) inUse.add(el2.dataset.md3eTransientDropId);
+        }
+        for (const [k, e] of entries.current) {
+          if (inUse.has(e.id)) continue;
+          releaseGlassFilter(e.id);
+          entries.current.delete(k);
+        }
+        for (const [k, e] of dropEntries.current) {
+          if (inUse.has(e.id)) continue;
+          releaseGlassFilter(e.id);
+          dropEntries.current.delete(k);
+        }
+        restingSigRef.current = sig;
+      }
+      const nodes = Array.from(host.querySelectorAll(`[style*="${CONTROL_GLASS_ATTR}"]`));
+      for (const el2 of nodes) {
+        if (restingRef.current.has(el2)) continue;
+        if (isTransientControl(el2)) continue;
+        restingRef.current.add(el2);
+        const entry = entryFor(el2);
+        if (!entry) continue;
+        const v = `blur(${Math.max(1, Math.round(blurPx * 0.22))}px) saturate(1.28) url(#${entry.id})`;
+        el2.style.setProperty(CONTROL_GLASS_REST_VAR, v);
+        el2.dataset.md3eControlGlassResting = entry.id;
+      }
+    }, [mode, appearance?.cacheKey, opts.thickness, blurPx, entryFor]);
     const activate = (0, import_react2.useCallback)(
       (el2) => {
         if (!el2 || mode === "matte" || prefersReducedTransparency()) return;
@@ -18576,10 +18663,19 @@ void main() {
         if (isTransientControl(el2)) setTransientBody(el2);
         const extras = transientTargets(el2).filter((t) => t !== el2);
         for (const t of extras) {
-          setLens(t, slotId);
+          const drop = dropEntryFor(t);
+          if (drop) setDropLens(t, drop.id);
+          else setLens(t, slotId);
           setTransientBody(t);
         }
-        pressed.current.set(token, { slotId, spring, el: el2, extras });
+        const dropRo = extras.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+          for (const t of extras) {
+            const drop = dropEntryFor(t);
+            if (drop && t.dataset.md3eTransientDropId !== drop.id) setDropLens(t, drop.id);
+          }
+        }) : void 0;
+        if (dropRo) for (const t of extras) dropRo.observe(t);
+        pressed.current.set(token, { slotId, spring, el: el2, extras, dropRo });
         syncSpringAttr();
       },
       [mode, entryFor, setLens, syncSpringAttr]
@@ -18600,6 +18696,7 @@ void main() {
           if (finished) return;
           finished = true;
           if (p.timer) clearTimeout(p.timer);
+          p.dropRo?.disconnect();
           p.spring.stop();
           releaseSpringSlot(p.slotId);
           const hovered = activeEls.current.get(key);
@@ -18611,6 +18708,8 @@ void main() {
           if (isTransientControl(p.el)) restoreTransientBody(p.el);
           for (const t of p.extras) {
             clearLens(t);
+            t.style.removeProperty("scale");
+            delete t.dataset.md3eTransientDropId;
             restoreTransientBody(t);
           }
         };
@@ -18795,15 +18894,31 @@ void main() {
       if (mode !== "matte") return;
       for (const [token, rec] of activeEls.current.entries()) {
         clearLens(rec.el);
+        rec.el.style.removeProperty("scale");
         activeControlLenses.delete(token);
       }
       activeEls.current.clear();
+      if (hostRef.current) {
+        const resting = Array.from(hostRef.current.querySelectorAll(
+          `[data-md3e-control-glass-resting]`
+        ));
+        for (const el2 of resting) {
+          el2.style.removeProperty(CONTROL_GLASS_REST_VAR);
+          delete el2.dataset.md3eControlGlassResting;
+        }
+        restingRef.current = /* @__PURE__ */ new WeakSet();
+      }
       for (const p of pressed.current.values()) {
         if (p.timer) clearTimeout(p.timer);
+        p.dropRo?.disconnect();
         p.spring.stop();
         releaseSpringSlot(p.slotId);
         clearLens(p.el);
-        for (const t of p.extras) clearLens(t);
+        for (const t of p.extras) {
+          clearLens(t);
+          t.style.removeProperty("scale");
+          delete t.dataset.md3eTransientDropId;
+        }
       }
       pressed.current.clear();
       stopAllTaffy();
@@ -18837,7 +18952,9 @@ void main() {
             io.observe(el2);
           }
         }
+        ensureRestingRefraction();
       };
+      ensureRestingRefraction();
       scan();
       const mo = new MutationObserver(scan);
       mo.observe(hostRef.current, { childList: true, subtree: true });
@@ -18845,7 +18962,7 @@ void main() {
         io.disconnect();
         mo.disconnect();
       };
-    }, [deactivate, releasePress, stopTaffy]);
+    }, [deactivate, releasePress, stopTaffy, ensureRestingRefraction]);
     (0, import_react2.useEffect)(
       () => () => {
         for (const [t, rec] of activeEls.current.entries()) {
@@ -18856,14 +18973,21 @@ void main() {
         for (const p of pressed.current.values()) {
           if (p.timer) clearTimeout(p.timer);
           p.spring.stop();
+          p.dropRo?.disconnect();
           releaseSpringSlot(p.slotId);
           clearLens(p.el);
-          for (const t of p.extras) clearLens(t);
+          for (const t of p.extras) {
+            clearLens(t);
+            t.style.removeProperty("scale");
+            delete t.dataset.md3eTransientDropId;
+          }
         }
         pressed.current.clear();
         stopAllTaffy();
         for (const e of entries.current.values()) releaseGlassFilter(e.id);
         entries.current.clear();
+        for (const e of dropEntries.current.values()) releaseGlassFilter(e.id);
+        dropEntries.current.clear();
       },
       [clearLens, stopAllTaffy]
     );
@@ -19354,10 +19478,11 @@ void main() {
   // src/glass/glassControlStyles.ts
   function bridgeVars(blurPx) {
     const rest = `blur(${blurPx}px) saturate(1.28)`;
+    const chain = `var(${CONTROL_GLASS_REST_VAR}, var(${CONTROL_GLASS_ACTIVE_VAR}, ${rest}))`;
     return {
       [CONTROL_GLASS_ATTR]: "1",
-      backdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${rest})`,
-      WebkitBackdropFilter: `var(${CONTROL_GLASS_ACTIVE_VAR}, ${rest})`
+      backdropFilter: chain,
+      WebkitBackdropFilter: chain
     };
   }
   function resolveGlassControlStyle(material, theme, dessert, appearance) {
