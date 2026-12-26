@@ -17471,13 +17471,17 @@ void main() {
     const qy = Math.abs(py - (s.y + hy)) - (hy - r);
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   }
-  function mergedSdf(px, py, field) {
+  function mergedSdfWithRaw(px, py, field) {
     const k = fieldBlendK(field);
-    let d = sdfRoundedRect(px, py, field.members[0]);
+    let sd = sdfRoundedRect(px, py, field.members[0]);
+    let d = sd;
+    let raw = sd;
     for (let i = 1; i < field.members.length; i++) {
-      d = smin(d, sdfRoundedRect(px, py, field.members[i]), k);
+      sd = sdfRoundedRect(px, py, field.members[i]);
+      d = smin(d, sd, k);
+      if (sd < raw) raw = sd;
     }
-    return d;
+    return { d, raw };
   }
   function fieldBlendK(field) {
     if (!field.members.length) return 0;
@@ -17515,11 +17519,11 @@ void main() {
   }
   function fieldGradient(px, py, field, bezelPx) {
     const eps = Math.max(1, Math.min(16, bezelPx * 0.3));
-    const dist = mergedSdf(px, py, field);
-    const dx = mergedSdf(px + eps, py, field) - mergedSdf(px - eps, py, field);
-    const dy = mergedSdf(px, py + eps, field) - mergedSdf(px, py - eps, field);
+    const c = mergedSdfWithRaw(px, py, field);
+    const dx = mergedSdfWithRaw(px + eps, py, field).d - mergedSdfWithRaw(px - eps, py, field).d;
+    const dy = mergedSdfWithRaw(px, py + eps, field).d - mergedSdfWithRaw(px, py - eps, field).d;
     const len = Math.hypot(dx, dy) || 1;
-    return { nx: dx / len, ny: dy / len, dist };
+    return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw };
   }
   var FIELD_MEMBER_CAP = 8;
 
@@ -17604,11 +17608,13 @@ void main() {
   }
   var MAP_CACHE_LIMIT = 64;
   var mapCache = /* @__PURE__ */ new Map();
-  function mapKey(w, h, dpr, g) {
+  var interactiveMap = /* @__PURE__ */ new Map();
+  function mapKey(w, h, dpr, g, quality) {
     return [
       w,
       h,
       dpr,
+      quality === "interactive" ? "i" : "f",
       g.bezel,
       g.radius,
       g.profile ?? "squircle",
@@ -17626,15 +17632,20 @@ void main() {
       mapCache.delete(oldest);
     }
   }
-  function bakeDisplacementMap(cssWidth, cssHeight, dpr, g) {
+  function bakeDisplacementMap(cssWidth, cssHeight, dpr, g, quality = "final") {
     const w = Math.max(2, Math.round(cssWidth));
     const h = Math.max(2, Math.round(cssHeight));
     const safeDpr = Math.min(2, Math.max(1, dpr));
-    const key = mapKey(w, h, safeDpr, g);
-    const hit = mapCache.get(key);
-    if (hit) {
-      touchMap(key, hit);
-      return hit;
+    const key = mapKey(w, h, safeDpr, g, quality);
+    if (quality === "interactive") {
+      const ih = interactiveMap.get(key);
+      if (ih) return ih;
+    } else {
+      const hit = mapCache.get(key);
+      if (hit) {
+        touchMap(key, hit);
+        return hit;
+      }
     }
     const bakeStart = typeof performance !== "undefined" ? performance.now() : 0;
     const halfShort = Math.min(w, h) / 2;
@@ -17642,7 +17653,8 @@ void main() {
     const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
     const round = isCapsule || g.corner === "round";
     const activeField = g.field && g.field.members.length > 0 ? g.field : void 0;
-    const dispScale = w * h > 16e4 ? 0.5 : 1;
+    const baseScale = w * h > 16e4 ? 0.5 : 1;
+    const dispScale = quality === "interactive" ? baseScale * 0.5 : baseScale;
     const dw = Math.max(2, Math.round(w * dispScale));
     const dh = Math.max(2, Math.round(h * dispScale));
     const dBezel = Math.max(1, g.bezel * dispScale);
@@ -17693,12 +17705,7 @@ void main() {
               if (d >= 0 && d < 1) {
                 const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
                 mag = lut[idx] * smoothstep(1, 0.72, d);
-                let rawMin = Infinity;
-                for (let mi = 0; mi < scaledField.members.length; mi++) {
-                  const sd = sdfRoundedRect(px + 0.5, py + 0.5, scaledField.members[mi]);
-                  if (sd < rawMin) rawMin = sd;
-                }
-                const bridge = Math.max(0, rawMin - q.dist);
+                const bridge = Math.max(0, q.raw - q.dist);
                 mag *= 1 - smoothstep(
                   Math.max(0.2, dBezel * 0.03),
                   Math.max(2, dBezel * 0.42),
@@ -17748,7 +17755,12 @@ void main() {
       effectiveRadius
     };
     pushBakeTiming(typeof performance !== "undefined" ? performance.now() - bakeStart : 0);
-    touchMap(key, baked);
+    if (quality === "interactive") {
+      interactiveMap.clear();
+      interactiveMap.set(key, baked);
+    } else {
+      touchMap(key, baked);
+    }
     return baked;
   }
   var bakeTimings = [];
@@ -30617,6 +30629,8 @@ void main() {
     unregisterMember: () => {
     },
     syncMembers: () => {
+    },
+    settle: () => {
     }
   };
   var ActionsContext = (0, import_react23.createContext)(NoopActions);
@@ -30653,7 +30667,7 @@ void main() {
       spacing,
       union
     });
-    const build = (0, import_react23.useCallback)(() => {
+    const build = (0, import_react23.useCallback)((quality = "final") => {
       const host = hostRef.current;
       if (!host || !members.current.size) return;
       const box = host.getBoundingClientRect();
@@ -30689,7 +30703,7 @@ void main() {
         refractionScale,
         field
       };
-      const map = bakeDisplacementMap(box.width, box.height, dpr, spec);
+      const map = bakeDisplacementMap(box.width, box.height, dpr, spec, quality);
       const id = filterRef.current || ensureContainerFilter(spec, map);
       if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
       filterRef.current = id;
@@ -30697,12 +30711,12 @@ void main() {
     }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
     const buildRef = (0, import_react23.useRef)(build);
     buildRef.current = build;
-    const schedule = (0, import_react23.useCallback)(() => {
+    const schedule = (0, import_react23.useCallback)((interactive = false) => {
       if (live) {
         if (liveRafRef.current) return;
         liveRafRef.current = requestAnimationFrame(() => {
           liveRafRef.current = 0;
-          buildRef.current();
+          buildRef.current(interactive ? "interactive" : "final");
         });
         return;
       }
@@ -30722,8 +30736,17 @@ void main() {
         unregisterMember(id) {
           if (members.current.delete(id)) scheduleRef.current();
         },
-        syncMembers() {
-          scheduleRef.current();
+        syncMembers(interactive) {
+          scheduleRef.current(Boolean(interactive));
+        },
+        settle() {
+          const host = hostRef.current;
+          if (!host || !members.current.size) return;
+          if (liveRafRef.current) {
+            cancelAnimationFrame(liveRafRef.current);
+            liveRafRef.current = 0;
+          }
+          buildRef.current("final");
         }
       }),
       []
@@ -30822,6 +30845,8 @@ void main() {
     const tensionRef = (0, import_react24.useRef)(new TensionHysteresis());
     const dragRef = (0, import_react24.useRef)(null);
     const rafRef = (0, import_react24.useRef)(0);
+    const stillRef = (0, import_react24.useRef)(0);
+    const reboundRef = (0, import_react24.useRef)(0);
     const lastTsRef = (0, import_react24.useRef)(0);
     const lastReportedRef = (0, import_react24.useRef)("");
     if (Object.keys(springsRef.current).length === 0) {
@@ -30933,6 +30958,7 @@ void main() {
           }
         }
         let moving = false;
+        let maxResidual = 0;
         for (const d of DROPLETS) {
           const sp = springsRef.current[d.id];
           if (d.id !== activeId) {
@@ -30955,14 +30981,39 @@ void main() {
           const rsy = stepSpring(sp.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 2e-3);
           if (rsx || rsy) moving = true;
           applyNodeStyle(d);
+          maxResidual = Math.max(
+            maxResidual,
+            Math.abs(sp.x.value - sp.x.target) + Math.abs(sp.x.velocity),
+            Math.abs(sp.y.value - sp.y.target) + Math.abs(sp.y.velocity),
+            Math.abs(sp.sx.value - sp.sx.target) + Math.abs(sp.sx.velocity),
+            Math.abs(sp.sy.value - sp.sy.target) + Math.abs(sp.sy.velocity)
+          );
         }
         evaluateTension(true);
-        actions.syncMembers();
-        if (moving || dragRef.current) {
+        actions.syncMembers(true);
+        reboundRef.current = dragRef.current ? 0 : reboundRef.current + 1;
+        const forceSettle = reboundRef.current >= 12;
+        stillRef.current = !dragRef.current && maxResidual < 0.2 ? stillRef.current + 1 : 0;
+        if (forceSettle || stillRef.current >= 8) {
+          for (const d of DROPLETS) {
+            const sp = springsRef.current[d.id];
+            for (const k of ["x", "y", "sx", "sy"]) {
+              sp[k].value = sp[k].target;
+              sp[k].velocity = 0;
+            }
+            applyNodeStyle(d);
+          }
+          stillRef.current = 0;
+          reboundRef.current = 0;
+          rafRef.current = 0;
+          lastTsRef.current = 0;
+          actions.settle();
+        } else if (moving || dragRef.current) {
           rafRef.current = requestAnimationFrame(stepAll);
         } else {
           rafRef.current = 0;
           lastTsRef.current = 0;
+          actions.settle();
         }
       },
       [actions, applyNodeStyle, evaluateTension, magnetEnabled, magnetStrength, spacing]
@@ -31101,6 +31152,7 @@ void main() {
       sp.sx.target = 1;
       sp.sy.target = 1;
       nodeRefs.current[d.id]?.removeAttribute("data-md3e-pressed");
+      actions.settle();
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
