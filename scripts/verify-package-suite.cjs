@@ -19,6 +19,8 @@ const steps = [
   { id: 'branch-gate', name: 'glass-lab 分支闸门（43 锁 / 零降采样 / 部署相对化）', cmd: 'node scripts/verify-glass.mjs' },
   { id: 'dropin', name: 'drop-in 自包含自检', cmd: 'node drop-in/verify.mjs' },
   { id: 'package', name: '§33 新真源综合验收（静态红线 + 真 Chrome 全场景）', cmd: 'node scripts/verify-package.cjs' },
+  { id: 'restrained-math', name: '§34 克制融合几何回归（真源码零等值线采样）', cmd: 'node scripts/verify-restrained-blend.cjs' },
+  { id: 'restrained-scene', name: '§34 固定双圆场景回归（遮罩像素级 + 回原位）', cmd: 'node scripts/verify-restrained-scene.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -34,6 +36,11 @@ const redlines = [
   }],
   ['index.html 子路径相对化', () => !/src="\/assets|href="\/assets/.test(fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/index.html'), 'utf8'))],
   ['activeLensCap=3 契约', () => /CONTROL_LENS_CAP\s*=\s*3/.test(fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8'))],
+  ['§34 克制通道：restrained 与界内直通阻尼在真源', () => {
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const dp = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/dragPhysics.ts'), 'utf8');
+    return /buildNeckPlan/.test(cf) && /NeckSegment/.test(cf) && /rubberClamp/.test(dp);
+  }],
 ];
 
 (async () => {

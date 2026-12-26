@@ -2,11 +2,20 @@
  * containerField —— 容器级单一共享位移场（IQ polynomial smin 数学层）
  * ============================================================================
  * 纯计算模块，无 React / 无 DOM / 无 npm 依赖。
- * 对应 Apple `GlassEffectContainer(spacing:)` 与 `glassEffectUnion` 的语义：
- * 在采样之前对全部成员的有符号距离场做平滑并集（smin），融合颈部是合并场梯度的
- * 自然副产品——不做手绘关键帧，也不建邻居引力/吸附状态机。
+ *
+ * 【§34 考证结论：全局 smin 必然产生「周边凸起」】
+ * IQ polynomial smin 的末项 `-k·h·(1-h)` 在整条 `|a-b|<k` 带内只减不加，
+ * 中线恒压 `k/4`，且低估带沿 Voronoi 边非局部延伸到无穷远（iquilezles.org/articles/smin）。
+ * 故 `k = 2×spacing` 会把外扩锁成 `spacing/2`，**不只颈部，每个成员背向侧轮廓也鼓**。
+ * 这不是参数微调问题，是"对成员两两做 smin"这条路线本身的结构性后果。
+ *
+ * 【克制通道 restrained】不改成员 SDF：成员并集取硬 `min`（各自维持各的样式），
+ * 只在两成员边界间隙 `gap ≤ window` 时，向间隙里加一条半径 ≤ `radius` 的细颈胶囊，
+ * 相接处用极小 `joinK` 做局部 C1 过渡。成员轮廓严格不变 → 周边凸起恒为 0；
+ * 颈部粗细有硬上限 →「有一点点就行」；gap 门控 →「靠近才出现」。
+ * 仍不建引力/吸附状态机，符合 Apple 官方「形状靠近时路径开始相互混合」的定性语义。
  */
-import type { GlassField, FieldShape } from './liquidGlassKernel';
+import type { GlassField, FieldShape, RestrainedNeck } from './liquidGlassKernel';
 
 /** IQ polynomial smooth minimum：C1 连续，间隙处自然生出液态融合颈部 */
 export function smin(a: number, b: number, k: number): number {
@@ -29,26 +38,116 @@ export function sdfRoundedRect(px: number, py: number, s: FieldShape): number {
   );
 }
 
-/** 全部成员一次求并：采样前唯一一次合并 pass；同时返回硬并集供融合区度量复用 */
+/* ---------------------------------------------------------------------------
+ * §34 克制颈部：几何预算 + 局部胶囊
+ * ------------------------------------------------------------------------- */
+export interface NeckSegment {
+  ax: number; ay: number; bx: number; by: number;
+  gap: number;
+  weight: number;
+  radius: number;
+  joinK: number;
+}
+
+/** 点到线段距离（颈胶囊的核） */
+function distToSegment(px: number, py: number,
+  ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax, vy = by - ay;
+  const wx = px - ax, wy = py - ay;
+  const len2 = vx * vx + vy * vy;
+  const t = len2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+}
+
+/** 沿单位方向从形状中心出发，找 SDF 由负转正的边界距离（粗扫 + 二分细化） */
+function boundaryAlong(shape: FieldShape, cx: number, cy: number,
+  ux: number, uy: number, L: number, STEPS: number): number {
+  let lo = 0, hi = -1;
+  let prev = sdfRoundedRect(cx, cy, shape);
+  for (let n = 1; n <= STEPS; n++) {
+    const t = (n / STEPS) * L;
+    const cur = sdfRoundedRect(cx + ux * t, cy + uy * t, shape);
+    if (prev < 0 && cur >= 0) { lo = ((n - 1) / STEPS) * L; hi = t; break; }
+    prev = cur;
+  }
+  if (hi < 0) return L;
+  for (let i = 0; i < 18; i++) {
+    const m = (lo + hi) / 2;
+    if (sdfRoundedRect(cx + ux * m, cy + uy * m, shape) < 0) lo = m; else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * 沿两成员中心连线做一维边界扫描，求真实边缘间隙与两端点。
+ * 对圆角矩形/圆形都成立，不假设相同半径。每帧只算一次（不在每像素调用）。
+ */
+export function buildNeckPlan(field: GlassField): NeckSegment[] {
+  const cfg = field.restrained;
+  if (!cfg || field.members.length < 2) return [];
+  const out: NeckSegment[] = [];
+  const STEPS = 48;
+  for (let i = 0; i < field.members.length; i++) {
+    for (let j = i + 1; j < field.members.length; j++) {
+      const a = field.members[i], b = field.members[j];
+      const cax = a.x + a.w / 2, cay = a.y + a.h / 2;
+      const cbx = b.x + b.w / 2, cby = b.y + b.h / 2;
+      const dx = cbx - cax, dy = cby - cay;
+      const L = Math.hypot(dx, dy) || 1;
+      const ux = dx / L, uy = dy / L;
+      // 沿中心连线做粗扫 + 二分细化（<0.01px），避免离散步长把 window 边界算歪
+      const exitA = boundaryAlong(a, cax, cay, ux, uy, L, STEPS);
+      const enterB = L - boundaryAlong(b, cbx, cby, -ux, -uy, L, STEPS);
+      const gap = Math.max(0, enterB - exitA);
+      if (gap > cfg.window) continue;
+      // 靠近才出现：gap=window → 0，gap=0 → 1（C1 渐入，无开关跳变）
+      const weight = smoothstep(cfg.window, 0, gap);
+      if (weight <= 0) continue;
+      out.push({
+        ax: cax + ux * exitA, ay: cay + uy * exitA,
+        bx: cax + ux * enterB, by: cay + uy * enterB,
+        gap, weight,
+        radius: Math.min(cfg.radius, cfg.window * 0.4) * weight,
+        joinK: cfg.joinK * weight,
+      });
+    }
+  }
+  return out;
+}
+
+/** 全部成员一次求并：同时返回硬并集供融合区度量复用 */
 export function mergedSdfWithRaw(
   px: number,
   py: number,
   field: GlassField,
+  plan?: NeckSegment[],
 ): { d: number; raw: number } {
-  const k = fieldBlendK(field);
-  let sd = sdfRoundedRect(px, py, field.members[0]);
-  let d = sd;
-  let raw = sd;
+  let raw = sdfRoundedRect(px, py, field.members[0]);
   for (let i = 1; i < field.members.length; i++) {
-    sd = sdfRoundedRect(px, py, field.members[i]);
-    d = smin(d, sd, k);
+    const sd = sdfRoundedRect(px, py, field.members[i]);
     if (sd < raw) raw = sd;
+  }
+  if (plan !== undefined) {
+    // 【克制通道】成员 SDF 保持硬并集，只向间隙局部加细颈
+    let d = raw;
+    for (const n of plan) {
+      if (n.radius <= 0) continue;
+      const neck = distToSegment(px, py, n.ax, n.ay, n.bx, n.by) - n.radius;
+      d = smin(d, neck, n.joinK);
+    }
+    return { d, raw };
+  }
+  // 【旧路线】全局 smin：数学上必然带 k/4 周边外扩，仅用于静止 union / 组内融合场景
+  const k = fieldBlendK(field);
+  let d = raw;
+  for (let i = 1; i < field.members.length; i++) {
+    d = smin(d, sdfRoundedRect(px, py, field.members[i]), k);
   }
   return { d, raw };
 }
 
-export function mergedSdf(px: number, py: number, field: GlassField): number {
-  return mergedSdfWithRaw(px, py, field).d;
+export function mergedSdf(px: number, py: number, field: GlassField, plan?: NeckSegment[]): number {
+  return mergedSdfWithRaw(px, py, field, plan).d;
 }
 
 /** 融合系数：k = 2 × spacing；union 模式下把 k 抬至包围盒对角线尺度 */
@@ -81,6 +180,7 @@ export function fieldFingerprint(field: GlassField | undefined): string {
     field.members.length,
     field.spacing.toFixed(1),
     field.union ? 'u' : 's',
+    field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK}` : 'g',
     ...field.members.map(
       (m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`,
     ),
@@ -99,11 +199,12 @@ export function fieldGradient(
   py: number,
   field: GlassField,
   bezelPx: number,
+  plan?: NeckSegment[],
 ): { nx: number; ny: number; dist: number; raw: number } {
   const eps = Math.max(1, Math.min(16, bezelPx * 0.3));
-  const c = mergedSdfWithRaw(px, py, field);
-  const dx = mergedSdfWithRaw(px + eps, py, field).d - mergedSdfWithRaw(px - eps, py, field).d;
-  const dy = mergedSdfWithRaw(px, py + eps, field).d - mergedSdfWithRaw(px, py - eps, field).d;
+  const c = mergedSdfWithRaw(px, py, field, plan);
+  const dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
+  const dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
   const len = Math.hypot(dx, dy) || 1;
   return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw };
 }

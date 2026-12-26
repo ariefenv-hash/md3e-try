@@ -13,7 +13,7 @@
  *  7. P4 零伪高光：不再烘焙法线高光 PNG 双图，也不叠加 inset 亮边。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
-import { fieldFingerprint, fieldGradient, smoothstep } from './containerField';
+import { buildNeckPlan, fieldFingerprint, fieldGradient, smoothstep } from './containerField';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim';
@@ -28,11 +28,23 @@ export interface FieldShape {
   radius: number;
 }
 
+/** §34 克制颈部配置：只在接近时局部加细颈，不改成员自身 SDF */
+export interface RestrainedNeck {
+  /** 边缘间隙 ≤ window 才开始出现颈部（CSS px） */
+  window: number;
+  /** 颈半径绝对上限（CSS px），即对外扩的硬预算 */
+  radius: number;
+  /** 颈与成员相接处的局部 C1 平滑半径，须远小于 radius */
+  joinK: number;
+}
+
 /** 容器级共享平滑并集场配置 */
 export interface GlassField {
   members: FieldShape[];
   spacing: number;
   union: boolean;
+  /** 设置后启用克制通道（硬并集 + 局部细颈），不再做全局 smin */
+  restrained?: RestrainedNeck;
 }
 
 export interface GlassGeometry {
@@ -271,6 +283,13 @@ export function bakeDisplacementMap(
     ? {
         spacing: activeField.spacing * dispScale,
         union: activeField.union,
+        restrained: activeField.restrained
+          ? {
+              window: activeField.restrained.window * dispScale,
+              radius: activeField.restrained.radius * dispScale,
+              joinK: activeField.restrained.joinK * dispScale,
+            }
+          : undefined,
         members: activeField.members.map((m) => ({
           x: m.x * dispScale,
           y: m.y * dispScale,
@@ -280,6 +299,10 @@ export function bakeDisplacementMap(
         })),
       }
     : undefined;
+
+  // §34 颈部几何预算：每帧/每次烘焙只算一次，像素循环复用（零逐像素重算）
+  // 仅克制通道传 plan；其余场景 plan=undefined 保持原全局 smin 路线不变
+  const neckPlan = scaledField?.restrained ? buildNeckPlan(scaledField) : undefined;
 
   const dispCanvas = document.createElement('canvas');
   dispCanvas.width = dw;
@@ -309,7 +332,7 @@ export function bakeDisplacementMap(
           let mag = 0;
           const i = ((py - y0) * dw + px) * 4;
           if (scaledField) {
-            const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel);
+            const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel, neckPlan);
             const depth = -q.dist;
             const d = depth / dBezel;
             if (d >= 0 && d < 1) {

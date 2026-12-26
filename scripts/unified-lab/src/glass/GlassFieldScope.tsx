@@ -65,6 +65,22 @@ export interface GlassFieldScopeProps {
   spacing?: number;
   /** 对应 glassEffectUnion：无视距离合并为同一光学形状 */
   union?: boolean;
+  /**
+   * §34 克制颈部通道：成员保持硬并集（各维持各的样式、周边凸起恒为 0），
+   * 仅在边缘间隙 ≤ neckWindow 时向间隙局部加一条半径 ≤ neckRadius 的细颈。
+   * 关闭时沿用全局 smin（k = 2×spacing，数学上必然带 k/4 周边外扩）。
+   */
+  restrained?: boolean;
+  /** 接近窗口（CSS px，默认 12）：gap ≤ window 才出现颈部 */
+  neckWindow?: number;
+  /** 颈半径硬上限（CSS px，默认 2.5）：即外扩预算 */
+  neckRadius?: number;
+  /**
+   * 颈与成员相接处的局部平滑半径（CSS px，默认 0 = 硬 min）。
+   * §34 实测：非零 joinK 会让 smin 混合区梯度 <1，把遮罩渐变带拉宽；
+   * 默认取 0 让颈部干净利落，几何轮廓仍严格不变。
+   */
+  neckJoinK?: number;
   /** 几何档位（决定 bevel / refraction / frost） */
   tier?: GlassComponentSpec['tier'];
   /** 折射位移峰值覆写（CSS px） */
@@ -94,6 +110,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   children,
   spacing = 40,
   union = false,
+  restrained = false,
+  neckWindow = 12,
+  neckRadius = 2.5,
+  neckJoinK = 0,
   tier = 'card',
   refractionStrength,
   bezel,
@@ -146,7 +166,14 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       });
     }
     if (!shapes.length) return;
-    const field: GlassField = { members: shapes, spacing, union };
+    const field: GlassField = {
+      members: shapes,
+      spacing,
+      union,
+      restrained: restrained
+        ? { window: neckWindow, radius: neckRadius, joinK: neckJoinK }
+        : undefined,
+    };
     const base = GLASS_TIERS[tier];
     const spec: GlassComponentSpec = {
       name: 'GlassFieldScope',
@@ -178,7 +205,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     }
 
     setState({ filterId: id, map, field, spacing, union });
-  }, [spacing, union, tier, bezel, refractionStrength, dispersion, appearanceKey, refractionScale]);
+  }, [spacing, union, restrained, neckWindow, neckRadius, neckJoinK, tier, bezel,
+    refractionStrength, dispersion, appearanceKey, refractionScale]);
 
   const buildRef = useRef(build);
   buildRef.current = build;
@@ -263,7 +291,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
           ref={hostRef}
           data-md3e-glass-field="container"
           data-md3e-glass-field-spacing={spacing}
-          data-md3e-glass-field-k={(spacing * 2).toFixed(1)}
+          data-md3e-glass-field-k={restrained ? neckRadius.toFixed(1) : (spacing * 2).toFixed(1)}
+          data-md3e-glass-field-restrained={restrained ? '1' : '0'}
+          data-md3e-glass-field-neck-window={restrained ? neckWindow : undefined}
+          data-md3e-glass-field-neck-radius={restrained ? neckRadius : undefined}
           data-md3e-glass-field-union={union ? '1' : '0'}
           data-md3e-glass-field-members={state.field?.members.length ?? 0}
           data-md3e-glass-field-filter={state.filterId || undefined}

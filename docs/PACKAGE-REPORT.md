@@ -1,22 +1,25 @@
 # §33 新真源自动化验收报告
 
-- 分支：`glass-lab @ 5fd8399`（真源：`md3e-liquid-glass-lab-package` / 基线 `5fd8399`）
-- 编排：`node scripts/verify-package-suite.cjs` · 37.3s
-- 结果：**4/4 步 · 红线 6/6**
+- 分支：`glass-lab @ 437f9b9`（真源：`md3e-liquid-glass-lab-package` / 基线 `5fd8399`）
+- 编排：`node scripts/verify-package-suite.cjs` · 29.4s
+- 结果：**6/6 步 · 红线 7/7**
 - 历史资产：原 23 步 `verify-fusion-suite.cjs` 针对 §32 架构，保留但不再执行
 
 ## 步骤
 
-- ✅ read-first     0.6s    ✓ 43 个原有 drop-in 文件逐字节 0 差异 | 40 通过 / 0 失败
-- ✅ branch-gate    1.3s  ✅ glass-lab 闸门 · 122 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 槽位池 / 甜品玻璃契约
-- ✅ dropin         11.9s  ✅ drop-in 自检 · 57 文件 · 220 个相对 import · 40 条聚合导出 · 0 悬空 / 0 别名 / 0 孤岛 · 宿主无关
-- ✅ package        23.1s  组合 6 · 最低对比度 seg=6.47 nav=6.47 · 静止 url=1/7 · 帧 p50=16.7ms |   ✅ 新真源综合验收 · 57 项全绿 · 静态红线 / 43 锁 / 子路径 / 三态×明暗 / 瞬态 / 融合场景
+- ✅ read-first     0.4s    ✓ 43 个原有 drop-in 文件逐字节 0 差异 | 40 通过 / 0 失败
+- ✅ branch-gate    0.7s  ✅ glass-lab 闸门 · 122 项全绿 · 26 组件覆盖 · 43 文件基线逐位一致 · 零渐变 / 零降采样 / 槽位池 / 甜品玻璃契约
+- ✅ dropin         4.8s  ✅ drop-in 自检 · 57 文件 · 220 个相对 import · 40 条聚合导出 · 0 悬空 / 0 别名 / 0 孤岛 · 宿主无关
+- ✅ package        15.9s  组合 6 · 最低对比度 seg=6.47 nav=6.47 · 静止 url=1/7 · 帧 p50=16.7ms |   ✅ 新真源综合验收 · 57 项全绿 · 静态红线 / 43 锁 / 子路径 / 三态×明暗 / 瞬态 / 融合场景
+- ✅ restrained-math 0.3s  旧路线外扩 max=9.00px (k/4=9.0) → 克制路线 max=0.000px · 颈半宽 1.85px · 静止零颈部 |   ✅ §34 克制融合几何回归 · 16 项全绿 · 周边凸起结构性消除 / 接近才一点点 / 有硬上限
+- ✅ restrained-scene 7.3s  静止中线=0 周边=0,0,0 → 靠近中线=236 颈半宽=10px 周边=0,0,0 → 松手中线=0 |   ✅ §34 场景回归 · 18 项全绿 · 初始独立 / 靠近一点点 / 周边零凸起 / 松手回原位
 - ✅ redline  43 文件锁逐字节 0 差异
 - ✅ redline  玻璃层零 CSS 渐变
 - ✅ redline  源码零 @/ 别名导入
 - ✅ redline  部署 JS / CSS 与真源一致
 - ✅ redline  index.html 子路径相对化
 - ✅ redline  activeLensCap=3 契约
+- ✅ redline  §34 克制通道：restrained 与界内直通阻尼在真源
 
 ## 留口
 

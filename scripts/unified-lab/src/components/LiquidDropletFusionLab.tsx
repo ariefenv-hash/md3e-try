@@ -21,7 +21,7 @@ import {
   DRAG_SETTLE_MS,
   DRAG_TENSION,
   dragTravelLimit,
-  rubberBand2,
+  rubberClamp2,
 } from '../glass/dragPhysics';
 import {
   CONNECT_STRETCH,
@@ -532,15 +532,21 @@ const RubberBandEraserPencil: React.FC<{
   const pending = useRef<{ dx: number; dy: number } | null>(null);
   const rafRef = useRef(0);
   const settleRaf = useRef(0);
-  const GAP = 160;
-  const LIMIT = dragTravelLimit(GAP, Math.min(spacing, 64));
+  // §34 两个固定圆形组件：初始边缘间隙 = GAP − 72 = 38px（离得较近、但各自独立）
+  const GAP = 110;
+  const NECK_WINDOW = 12;
+  const DIAMETER = 72;
+  const INITIAL_EDGE_GAP = GAP - DIAMETER;
+  // 橡皮筋以「边缘间隙」为可用行程，留 2px 不重叠余量：渐近上限 36px，
+  // 最小中心距恒 74px、最小边缘间隙 2px —— 拉伸有上限且两圆永不穿模。
+  const LIMIT = dragTravelLimit(INITIAL_EDGE_GAP, 2);
 
   useEffect(() => {
     for (const id of ['eraser', 'pencil']) {
       const el = refs.current[id];
       if (el) actions.registerMember(`${scopePrefix}-${id}`, el);
     }
-    onStatusChange({ connectedPairs: 0, phase: '固定基准位 · 长按拖向对方进入 spacing 颈部融合' });
+    onStatusChange({ connectedPairs: 0, phase: '固定基准位 · 两圆各自独立（无颈部）' });
     return () => {
       for (const id of ['eraser', 'pencil']) actions.unregisterMember(`${scopePrefix}-${id}`);
     };
@@ -563,19 +569,31 @@ const RubberBandEraserPencil: React.FC<{
     if (!el) return;
     el.style.transform = `translate3d(${p.dx.toFixed(2)}px, ${p.dy.toFixed(2)}px, 0)`;
     actions.syncNow(true);
-    const merged = Math.hypot(GAP - Math.abs(p.dx), p.dy) <= 44 * 2 + spacing;
+    // §34 用真实 DOM 位置量边缘间隙，与 buildNeckPlan 的 SDF 边界扫描同口径；
+    // 不依赖拖拽方向符号推导，斜向/上下拖拽同样成立。
+    const a = refs.current.eraser, b = refs.current.pencil;
+    let edgeGap = INITIAL_EDGE_GAP;
+    if (a && b) {
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      const centerGap = Math.hypot(
+        (rb.x + rb.width / 2) - (ra.x + ra.width / 2),
+        (rb.y + rb.height / 2) - (ra.y + ra.height / 2),
+      );
+      edgeGap = Math.max(0, centerGap - DIAMETER);
+    }
+    const near = edgeGap <= NECK_WINDOW;
     onStatusChange({
-      connectedPairs: merged ? 1 : 0,
-      phase: merged
-        ? `rubberBand 限定融合中 (上限 ${LIMIT}px)`
-        : '橡皮筋拖拽跟手中 · 继续拉近激活 smin 融合',
+      connectedPairs: near ? 1 : 0,
+      phase: near
+        ? `接近融合中 · 细颈 ≤2.5px（间隙 ${edgeGap.toFixed(1)}px ≤ ${NECK_WINDOW}px）`
+        : `各维持各的样式 · 向四周拖拽靠近另一圆（间隙 ${edgeGap.toFixed(1)}px）`,
     });
   };
 
   const onMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     const g = gesture.current;
     if (!g) return;
-    const { dx, dy } = rubberBand2(e.clientX - g.x, e.clientY - g.y, LIMIT, DRAG_TENSION);
+    const { dx, dy } = rubberClamp2(e.clientX - g.x, e.clientY - g.y, LIMIT, 4, DRAG_TENSION);
     pending.current = { dx, dy };
     if (!rafRef.current) rafRef.current = requestAnimationFrame(pump);
   };
@@ -599,7 +617,7 @@ const RubberBandEraserPencil: React.FC<{
     el.style.transform = 'translate3d(0px, 0px, 0px)';
     onStatusChange({
       connectedPairs: 0,
-      phase: cancelled ? '手势取消 · 即刻回弹归位' : '松手 · 380ms 弹性复位归位',
+      phase: cancelled ? '手势取消 · 临界阻尼归位' : '松手 · 380ms 临界阻尼回原位（无过冲）',
     });
     const started = performance.now();
     const tick = () => {
@@ -1047,8 +1065,8 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
   backdropVisual,
 }) => {
   const [pattern, setPattern] = useState<FusionPatternId>('drag-fusion');
-  const [dragSubMode, setDragSubMode] = useState<DragSubMode>('free-tension');
-  const [spacing, setSpacing] = useState(32);
+  const [dragSubMode, setDragSubMode] = useState<DragSubMode>('rubber-band');
+  const [spacing, setSpacing] = useState(18);
   const [union, setUnion] = useState(false);
   const [magnetEnabled, setMagnetEnabled] = useState(true);
   const [magnetStrength, setMagnetStrength] = useState(0.9);
@@ -1180,7 +1198,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
         <AospExpressiveSlider
           size="xs"
           compact
-          label="GlassEffectContainer(spacing:) (k = 2×spacing)"
+          label="GlassEffectContainer(spacing:) · 克制档颈部窗口独立"
           value={spacing}
           min={8}
           max={72}
@@ -1226,6 +1244,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
           live
           spacing={spacing}
           union={union}
+          restrained={pattern === 'drag-fusion' && dragSubMode === 'rubber-band'}
           tier="control"
           bezel={18}
           refractionStrength={Math.round(28 * dessert.thickness)}
@@ -1294,7 +1313,9 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
           当前桥接：<strong style={{ color: theme.onSurface }}>{status.connectedPairs} 处</strong> · {status.phase}
         </span>
         <span className="font-mono text-[11px] tabular-nums">
-          smin k={spacing * 2}px · syncNow(60fps 零 React 重渲)
+          {pattern === 'drag-fusion' && dragSubMode === 'rubber-band'
+            ? 'restrained: 硬并集 + 局部细颈 ≤2.5px · window 12px · syncNow 同帧'
+            : `smin k=${spacing * 2}px · syncNow(60fps 零 React 重渲)`}
         </span>
       </div>
     </div>

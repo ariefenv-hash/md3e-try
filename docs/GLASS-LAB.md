@@ -2502,3 +2502,115 @@ cap=3，6 组合最低对比度 6.47，帧 p50 16.7ms。
   属包方 Layer1 浮层设计（`pointer-events-none`），未擅自改动。
 - headless 软合成不等于真机 GPU；iOS Safari / Firefox 真内核、Android 触控、
   折叠屏、多指并发待人工核；§26.5 atlas / nine-slice 骨架仍未启动。
+
+---
+
+## 34. 彻底查清「液滴吸附周边凸起」：数学根因、官方边界与克制重设计
+
+用户裁决：无论上传包还是此前改动，**中间液滴吸附是有的，但都会有凸起**；除非刚好调到合适距离，
+看着很凸，实用性成疑。重新描述需求：两个固定组件离得较近、初始各维持各的样式；
+按下其中一个**向四周拖拽**，拖到离另一个更近才出现吸附，**有一点点就行**；
+松手回原位。要求「重新再找找、彻底查清楚」，并点名「不微调的话，液滴吸附造成的周边的这个凸起」。
+
+深度考证报告全文收编为 `docs/RESTRAINED-BLEND-RESEARCH.md`（含 3 张承重图），
+以下只记结论与工程落点。
+
+### 34.1 凸起不是渲染 bug，是全局 smin 的数学必然（代码级铁证）
+
+- IQ polynomial `smin(a,b,k)` 的末项 `-k·h·(1-h)` 在整条 `|a-b|<k` 带内**只减不加**，
+  中线恒压 `k/4`；低估带沿 Voronoi 边**非局部延伸到无穷远**（iquilezles.org/articles/smin）。
+  所以「只在颈部鼓」是错觉，**每个成员背向侧轮廓也被压出外扩**，且随 k 线性放大、无饱和点。
+- 当前真源 `containerField.fieldBlendK` 取 **`k = 2×spacing`**（面板与状态栏原文
+  `smin k={spacing*2}px`）；默认 spacing 32 → k=64 → 理论外扩 **16px**，
+  即使把滑块拉到最小 8 也有 k=16 → 4px。这解释「不微调就突兀、微调了融合又没了」。
+- 旧 `bridge = raw − dist` 淡出只处理**内轮廓接缝**（把折射 mag 乘淡出），
+  完全不抑制**外轮廓几何外扩**；遮罩 `cov = 0.5 − q.dist` 用的正是被压低的 `q.dist`，
+  鼓包被直接烘焙进 mask 与位移图。这是「改幅度没用」的结构性原因。
+- 几何级实测（`verify-restrained-blend.cjs` 直接跑真源码）：
+  旧路线 36×2 法向角最大外扩 **9.00px = k/4（精确）**，k 翻倍后外扩 >1.6 倍。
+
+### 34.2 官方语义边界（不替 Apple 编参数）
+
+- 《将 Liquid Glass 应用于自定义视图》/ `GlassEffectContainer`：只承诺
+  「当形状彼此靠近时，路径开始相互混合；**间距越高，混合开始得越早**（sooner）」，
+  是连续的「早晚」曲线，不是 `gap ≤ spacing` 硬阈值；`k=2×spacing` 是社区反推，非官方。
+- `NSGlassEffectContainerView.spacing` 注释把「**失真（distortion）与合并**」并列为
+  spacing 需防范项，等于承认大 spacing 会带来周边失真。
+- **未找到**官方「不外凸」「只在边缘接近才开始」「取消融合回原位」的承诺，
+  也没有公开的 k / 颈部宽度 / 鼓包旋钮或私有引力状态机；
+  `glassEffectUnion` 是静止态永久合并，与本场景的临时融合不同。
+- 第三方显式限幅实证：`kGlassMorphSpacing=16`（注释直言 `k/4` 的 swell 会落在每条边上）、
+  `GlassMorph.bulge_amplitude`（把运动鼓包与静态颈部解耦）、blend 上限 28、
+  拉伸 ≤16%、大表面 ≤2dp、`rubberBand` c=0.55 / 380ms、临界阻尼返回无 ring。
+- 克制口径建议 k≤8–12px、spacing 16–20px、外扩≤2–3px、颈部≈0.3–0.5×k、
+  淡出窗 8–12px；**除 spacing 语义与弹簧参数化外，全部为社区推测/需真机标定**，
+  iOS 26 自身融合参数未找到证据。
+
+### 34.3 重设计：不再对成员两两做 smin
+
+**核心：把「融合幅度」从 spacing 的派生量降级为独立小预算，并让成员 SDF 完全不被修改。**
+
+1. `containerField.ts` 新增克制通道 `restrained`（`GlassField.restrained?: RestrainedNeck`）：
+   - 成员并集取硬 `min` → **各自维持各的样式，周边凸起结构性为 0**（不是"调小"）；
+   - `buildNeckPlan(field)` 每帧只算一次：沿两成员中心连线做粗扫 + 18 次二分细化
+     求真实边缘间隙与两端点；仅 `gap < window` 时生成颈部预算，权重
+     `smoothstep(window, 0, gap)` C1 渐入，**无开关跳变**；
+   - 向间隙加入一条半径 ≤ `radius` 的**细颈胶囊**（`distToSegment − radius`），
+     与成员相接处 `joinK` 默认 **0（硬 min）**——实测非零 joinK 会让 smin 混合区
+     梯度 <1、把遮罩渐变带拉宽，取 0 反而干净利落；
+   - `fieldGradient`/`mergedSdfWithRaw` 接受可选 plan；`fieldFingerprint` 纳入
+     restrained 参数，缓存键不串味。
+2. `liquidGlassKernel.ts`：`scaledField` 带上按比例缩放的 restrained；
+   **仅克制通道**传 `neckPlan`，其余场景 `plan=undefined` 保持原全局 smin 路线不变
+   （FAB 萌发 / 工具栏组 / 连通按钮组作为其他语义保留）。
+3. `GlassFieldScope.tsx`：新增 `restrained` / `neckWindow=12` / `neckRadius=2.5` /
+   `neckJoinK=0`，以及 `data-md3e-glass-field-restrained|neck-window|neck-radius` 可观测属性；
+   克制档的 `data-md3e-glass-field-k` 显示颈半径而非 `2×spacing`。
+4. **第二层根因（手感发死）**：此前把 `rubberBand` 套在**全部**位移上，
+   等于把「越界阻尼」误用成「全程阻尼」——c=0.55 起点斜率让手指拖 34px 只走 12px，
+   永远进不了接近窗口。按 `rubber-band.md` 的 `rubberClamp` 语义新增
+   `rubberClamp`/`rubberClamp2`：**界内 1:1 跟手，界外才双曲阻尼**，
+   渐近上限 `limit + overshoot`。回弹曲线改为
+   `cubic-bezier(0.22,1,0.36,1)` 临界阻尼无过冲（旧值 1.56 过冲会在
+   复位末段二次拉起颈部）。依据 shayxo "critically damped, with no ring"。
+5. `LiquidDropletFusionLab.tsx`：默认进入「橡皮擦 ↔ 铅笔（松手回弹）」克制场景
+   （原来默认自由磁吸滞回），spacing 默认 18；两个固定圆形组件中心距 110px、
+   直径 72px → 初始边缘间隙 38px（离得较近但各自独立）；
+   `LIMIT = dragTravelLimit(38, 2) = 36`，拖到极限仍不穿模；
+   状态文案按**真实 DOM 实测间隙**更新，不靠拖拽方向符号推导，斜向/上下拖拽同样成立；
+   滑块与状态栏不再宣称 `k=2×spacing`。
+
+**参数口径标注**：window=12 / radius=2.5 / spacing=18 / 380ms 属
+【社区推测·需真机标定】+【第三方实现】；官方只给语义，未给数值。
+
+### 34.4 可验证判据与实测（不再靠手感）
+
+`scripts/verify-restrained-blend.cjs`（16 项，用 esbuild 把真 `containerField.ts` 编成 CJS
+后直接采样零等值线）与 `scripts/verify-restrained-scene.cjs`（18 项，真 Chrome
+对合并层遮罩 PNG 做像素级采样）。
+
+| 判据 | 旧路线 | 克制路线 |
+| --- | --- | --- |
+| 36×2 法向角最大外扩 | 9.00px（=k/4） | **0.000px** |
+| 平均外扩 | — | ≤0.25px |
+| 初始态中线 / 周边探测点 | 会有鼓包 | 全 0（零颈部、各维持各的样式） |
+| 靠近后中线遮罩 | 大鼓包 | 236（细颈柔和渐变），颈半宽 1.85px（数学层） |
+| 靠近时 3 个周边探测点 | 外扩 | **全 0** |
+| 颈部出现条件 | 全距离融合 | 仅 `gap < 12px`，C1 渐入 |
+| 松手 / pointercancel | 提交位移 | 归零、颈部消失、间距恢复 38px |
+
+口径诚实说明：`restrained-scene` 量到的「颈半宽 10 CSS px」是**遮罩抗锯齿渐变带**
+（alpha 16%~96% 的连续段），不是几何外扩；几何外扩由 `restrained-blend` 的
+法向角采样严格验证为 0。两者不是同一个量，故分别给出。
+三态截图 `shot34-rest/near/after`：静止两圆干净独立 → 靠近只多一条细颈、
+轮廓全无凸起 → 松手完全复位。
+
+**终态总编排**：`node scripts/verify-package-suite.cjs --restrained`
+→ `6/6 步 · 红线 7/7 · 30.2s` 全绿；`verify-package` 57 项、
+`verify-glass` 122 项、`verify-read-first` 40 项、
+`drop-in/verify` 57 文件 / 220 import / 0 悬空·别名·孤岛。
+静止 `url=1` / `filter=7` / cap=3 / 帧 p50 16.7ms / 6 组合最低对比度 6.47 均保持。
+
+**留口**：window/radius 数值未经真机标定；`restrained` 目前只接在双圆拖拽场景，
+其他组件场景仍走原全局 smin（作为对照语义，未擅自改动）；
+headless 软合成不等于真机 GPU，iOS Safari / Firefox / Android 触控待人工核。
