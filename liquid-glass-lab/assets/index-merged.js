@@ -19574,6 +19574,22 @@ void main() {
     }
   );
 
+  // src/glass/semanticPill.ts
+  function refractiveSemanticStyle(hex) {
+    const chain = `var(${CONTROL_GLASS_REST_VAR}, var(${CONTROL_GLASS_ACTIVE_VAR}, ${CONTROL_GLASS_TRANSIENT_REST}))`;
+    return {
+      [CONTROL_GLASS_ATTR]: "1",
+      backdropFilter: chain,
+      WebkitBackdropFilter: chain,
+      backgroundColor: hex
+    };
+  }
+  function resolveSemanticForeground(bg, light, dark) {
+    const cl = contrastRatioHex(light, bg);
+    const cd = contrastRatioHex(dark, bg);
+    return cl >= cd ? light : dark;
+  }
+
   // src/glass/glassControlStyles.ts
   function bridgeVars(blurPx) {
     const rest = `blur(${blurPx}px) saturate(1.28)`;
@@ -19608,6 +19624,7 @@ void main() {
         boxShadow: "none"
       };
     };
+    const semanticPill = (hex) => refractiveSemanticStyle(hex);
     const lensThumb = (baseHex, opts) => {
       const pressed = Boolean(opts?.pressed);
       if (!isGlass) return { backgroundColor: baseHex, boxShadow: "none" };
@@ -19629,7 +19646,8 @@ void main() {
       blurPx,
       surfaceTint,
       lensThumb,
-      frostedTrack
+      frostedTrack,
+      semanticPill
     };
   }
   function useGlassControlStyle(themeOverride) {
@@ -20256,7 +20274,12 @@ void main() {
     const activeOnPrimary = theme?.onPrimary ?? "#ffffff";
     const inactiveTrackBg = theme?.secondaryContainer;
     const tooltipBg = theme?.inverseSurface;
-    const tooltipFg = theme?.inverseOnSurface;
+    const tooltipBase = tooltipBg ?? (glass.isDark ? "#f8fafc" : "#0f172a");
+    const tooltipFg = resolveSemanticForeground(
+      tooltipBase,
+      theme?.inverseOnSurface ?? "#ffffff",
+      theme?.onSurface ?? "#1b1b1f"
+    );
     const splitGlassVars = (style) => {
       const solid = {};
       const bridge = {};
@@ -20266,7 +20289,7 @@ void main() {
       }
       return { solid, bridge };
     };
-    const activeTrackStyle = glass.isGlass ? glass.surfaceTint(activePrimary, glass.isDessert ? 0.68 : 0.56, 0.48) : { backgroundColor: activePrimary };
+    const activeTrackStyle = glass.isGlass ? glass.semanticPill(activePrimary) : { backgroundColor: activePrimary };
     const inactiveTrackStyle = glass.isGlass ? glass.frostedTrack(inactiveTrackBg ?? (glass.isDark ? "#334155" : "#e2e8f0"), 0.28) : { backgroundColor: inactiveTrackBg };
     const { solid: activeSolid, bridge: sliderBridge } = splitGlassVars(activeTrackStyle);
     const { solid: inactiveSolid } = splitGlassVars(inactiveTrackStyle);
@@ -20410,7 +20433,7 @@ void main() {
                 style: {
                   left: `clamp(16px, ${pct}%, calc(100% - 16px))`,
                   bottom: `calc(50% + ${effectiveHandleHeight * 0.5 + 8}px)`,
-                  ...glass.isGlass ? glass.surfaceTint(tooltipBg ?? (glass.isDark ? "#f8fafc" : "#0f172a"), 0.72, 0.42) : { backgroundColor: tooltipBg },
+                  ...glass.isGlass ? glass.semanticPill(tooltipBase) : { backgroundColor: tooltipBg },
                   color: tooltipFg,
                   transition: isPressed ? `opacity ${LABEL_IN_DURATION_MS}ms ${LABEL_IN_EASING}, transform ${LABEL_IN_DURATION_MS}ms ${LABEL_IN_EASING}` : `opacity ${LABEL_OUT_DURATION_MS}ms ${LABEL_OUT_EASING}, transform ${LABEL_OUT_DURATION_MS}ms ${LABEL_OUT_EASING}`
                 },
