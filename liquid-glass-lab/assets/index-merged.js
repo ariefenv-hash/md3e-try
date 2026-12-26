@@ -17538,39 +17538,24 @@ void main() {
       const sd = sdfRoundedRect(px, py, field.members[i]);
       if (sd < raw) raw = sd;
     }
-    if (plan !== void 0) {
-      let d2 = raw;
-      for (const n of plan) {
-        if (n.radius <= 0) continue;
-        const neck = distToSegment(px, py, n.ax, n.ay, n.bx, n.by) - n.radius;
-        d2 = smin(d2, neck, n.joinK);
-      }
-      return { d: d2, raw };
-    }
-    const k = fieldBlendK(field);
+    const segments = resolveNeckPlan(field, plan);
     let d = raw;
-    for (let i = 1; i < field.members.length; i++) {
-      d = smin(d, sdfRoundedRect(px, py, field.members[i]), k);
+    for (const n of segments) {
+      if (n.radius <= 0) continue;
+      const neck = distToSegment(px, py, n.ax, n.ay, n.bx, n.by) - n.radius;
+      d = smin(d, neck, n.joinK);
     }
     return { d, raw };
   }
-  function fieldBlendK(field) {
-    if (!field.members.length) return 0;
-    const span = fieldSpan(field);
-    return field.union ? Math.max(2, span) : Math.max(1, field.spacing * 2);
-  }
-  function fieldSpan(field) {
-    let x0 = Infinity;
-    let y0 = Infinity;
-    let x1 = -Infinity;
-    let y1 = -Infinity;
-    for (const m of field.members) {
-      x0 = Math.min(x0, m.x);
-      y0 = Math.min(y0, m.y);
-      x1 = Math.max(x1, m.x + m.w);
-      y1 = Math.max(y1, m.y + m.h);
+  var neckPlanCache = /* @__PURE__ */ new WeakMap();
+  function resolveNeckPlan(field, plan) {
+    if (plan !== void 0) return plan;
+    let cached = neckPlanCache.get(field);
+    if (!cached) {
+      cached = buildNeckPlan(field);
+      neckPlanCache.set(field, cached);
     }
-    return Math.hypot(x1 - x0, y1 - y0);
+    return cached;
   }
   function fieldFingerprint(field) {
     if (!field || !field.members.length) return "";
@@ -17692,6 +17677,12 @@ void main() {
       g.profile ?? "squircle",
       g.corner ?? "squircle",
       g.finish ?? "classic",
+      // §35：外观/材质因子全部纳入缓存键（参考仓 fieldKey 口径），
+      // 避免换口味、明暗、雾霜或色散后复用旧位图；LRU 64 上限不变。
+      g.appearanceKey ?? "",
+      g.dispersion ?? 0,
+      g.refractionScale ?? 1,
+      g.frostScale ?? 1,
       fieldFingerprint(g.field)
     ].join("|");
   }
@@ -17735,11 +17726,13 @@ void main() {
     const scaledField = activeField ? {
       spacing: activeField.spacing * dispScale,
       union: activeField.union,
-      restrained: activeField.restrained ? {
-        window: activeField.restrained.window * dispScale,
-        radius: activeField.restrained.radius * dispScale,
-        joinK: activeField.restrained.joinK * dispScale
-      } : void 0,
+      // §35：所有容器场统一给克制颈部预算（缺省用 GlassFieldScope 默认值），
+      // 旧路线「plan=undefined → 全局 smin」在生产链中彻底消失。
+      restrained: {
+        window: (activeField.restrained?.window ?? 12) * dispScale,
+        radius: (activeField.restrained?.radius ?? 2.5) * dispScale,
+        joinK: (activeField.restrained?.joinK ?? 0) * dispScale
+      },
       members: activeField.members.map((m) => ({
         x: m.x * dispScale,
         y: m.y * dispScale,
@@ -17748,7 +17741,7 @@ void main() {
         radius: m.radius * dispScale
       }))
     } : void 0;
-    const neckPlan = scaledField?.restrained ? buildNeckPlan(scaledField) : void 0;
+    const neckPlan = scaledField ? buildNeckPlan(scaledField) : void 0;
     const dispCanvas = document.createElement("canvas");
     dispCanvas.width = dw;
     dispCanvas.height = dh;
@@ -19263,6 +19256,176 @@ void main() {
     ) });
   };
 
+  // src/glass/engineCapabilities.ts
+  var ENGINE_ORDER = ["css", "svg", "webgpu", "native158"];
+  var ENGINE_OVERRIDE_KEY = "md3e.glass.engine";
+  function detectEngineFeatures() {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return {
+        htmlInCanvas: false,
+        webgpu: false,
+        drawElementImageToTexture: false,
+        svgBackdropFilter: false,
+        timestampQuery: false
+      };
+    }
+    const proto = HTMLCanvasElement.prototype;
+    const gpu = navigator.gpu;
+    const queue = typeof GPUQueue !== "undefined" ? GPUQueue.prototype : {};
+    const css = typeof CSS !== "undefined" && typeof CSS.supports === "function";
+    return {
+      htmlInCanvas: Boolean(gpu) && "requestPaint" in proto && "updateElementGeometry" in proto && "onpaint" in proto,
+      webgpu: Boolean(gpu),
+      drawElementImageToTexture: typeof queue.drawElementImageToTexture === "function",
+      svgBackdropFilter: css && (CSS.supports("backdrop-filter", 'url("#f")') || CSS.supports("backdrop-filter", "blur(2px)")),
+      timestampQuery: css && CSS.supports("backdrop-filter", "blur(2px)")
+    };
+  }
+  function normalizeEngine(v) {
+    return typeof v === "string" && ENGINE_ORDER.includes(v) ? v : null;
+  }
+  function readEngineOverride() {
+    if (typeof window === "undefined") return null;
+    try {
+      const q = new URLSearchParams(window.location.search).get("glassEngine");
+      const fromUrl = normalizeEngine(q);
+      if (fromUrl) return fromUrl;
+      const fromStore = normalizeEngine(window.localStorage.getItem(ENGINE_OVERRIDE_KEY));
+      return fromStore;
+    } catch {
+      return null;
+    }
+  }
+  function naturalEngine(f = detectEngineFeatures()) {
+    if (f.htmlInCanvas && f.webgpu && f.drawElementImageToTexture) return "native158";
+    if (f.webgpu) return "webgpu";
+    if (f.svgBackdropFilter) return "svg";
+    return "css";
+  }
+  function resolveEngine(override) {
+    const f = detectEngineFeatures();
+    const natural = naturalEngine(f);
+    const raw = override === void 0 ? readEngineOverride() : normalizeEngine(override);
+    const capped = raw && ENGINE_ORDER.indexOf(raw) <= ENGINE_ORDER.indexOf(natural) ? raw : null;
+    const engine = capped ?? natural;
+    return {
+      ...f,
+      engine,
+      overridden: Boolean(capped && capped !== natural),
+      reason: capped ? `override:${capped}` : `natural:${natural}`
+    };
+  }
+  function canUseNativeBackdrop(s = resolveEngine()) {
+    return s.engine === "native158" && s.htmlInCanvas && s.drawElementImageToTexture;
+  }
+  function engineCapabilitiesContract() {
+    return {
+      order: [...ENGINE_ORDER],
+      overrideKey: ENGINE_OVERRIDE_KEY,
+      downgradeOnly: true,
+      nativeBackdrop: "opt-in + try/catch + \u81EA\u52A8\u56DE\u843D",
+      cssFallback: "\u80CC\u666F\u526F\u672C + \u7EAF CSS \u6A21\u7CCA\uFF0C\u7EDD\u4E0D\u767D\u5C4F"
+    };
+  }
+
+  // src/glass/nativeBackdrop.ts
+  var IDLE = {
+    active: false,
+    engine: "none",
+    reason: "disabled",
+    destroy() {
+    }
+  };
+  function attachNativeBackdrop(host) {
+    if (!host) return IDLE;
+    const snap = resolveEngine();
+    if (!canUseNativeBackdrop(snap)) {
+      return { active: false, engine: snap.engine, reason: "unsupported:" + snap.reason, destroy() {
+      } };
+    }
+    try {
+      const layer = document.createElement("canvas");
+      layer.setAttribute("aria-hidden", "true");
+      layer.dataset.md3eNativeBackdrop = "1";
+      Object.assign(layer.style, {
+        position: "absolute",
+        inset: "0",
+        width: "100%",
+        height: "100%",
+        pointerEvents: "none",
+        zIndex: "-1"
+      });
+      const ctx = layer.gpu;
+      if (!ctx) return { active: false, engine: snap.engine, reason: "no gpu canvas context", destroy() {
+      } };
+      host.appendChild(layer);
+      let alive = true;
+      const onPaint = () => {
+        if (!alive) return;
+        try {
+          layer.updateElementGeometry?.(host, { canvasTransform: new DOMMatrix() });
+        } catch {
+        }
+      };
+      layer.addEventListener?.("paint", onPaint);
+      return {
+        active: true,
+        engine: snap.engine,
+        reason: snap.reason,
+        destroy() {
+          alive = false;
+          layer.removeEventListener?.("paint", onPaint);
+          layer.remove();
+        }
+      };
+    } catch {
+      return { active: false, engine: snap.engine, reason: "attach-failed", destroy() {
+      } };
+    }
+  }
+
+  // src/glass/fieldProfiler.ts
+  var PROFILE_CAPACITY = 1024;
+  function quantile(values, p) {
+    if (!values.length) return null;
+    const s = [...values].sort((a, b) => a - b);
+    return +s[Math.min(s.length - 1, Math.floor(p * s.length))].toFixed(3);
+  }
+  var FieldProfiler = class {
+    constructor() {
+      this.cpu = [];
+      this.bake = [];
+      this.stages = /* @__PURE__ */ new Map();
+    }
+    push(cpuMs, bakeMs = 0, stage = "frame") {
+      if (this.cpu.length >= PROFILE_CAPACITY) {
+        this.cpu.shift();
+        this.bake.shift();
+      }
+      this.cpu.push(cpuMs);
+      this.bake.push(bakeMs);
+      this.stages.set(stage, (this.stages.get(stage) ?? 0) + 1);
+    }
+    summary() {
+      return {
+        frames: this.cpu.length,
+        cpu: { p50: quantile(this.cpu, 0.5), p90: quantile(this.cpu, 0.9) },
+        bake: { p50: quantile(this.bake, 0.5), p90: quantile(this.bake, 0.9) },
+        stages: Object.fromEntries(this.stages)
+      };
+    }
+    reset() {
+      this.cpu = [];
+      this.bake = [];
+      this.stages.clear();
+    }
+  };
+  var profiler = new FieldProfiler();
+  function publishFieldProfiler() {
+    if (typeof window === "undefined") return;
+    window.__md3eFieldProfile = () => profiler.summary();
+  }
+
   // src/glass/LiquidGlassScope.tsx
   var import_jsx_runtime2 = __toESM(require_jsx_runtime(), 1);
   var GlassScopeContext = (0, import_react3.createContext)({
@@ -19286,9 +19449,20 @@ void main() {
     style
   }) => {
     const backdropRef = (0, import_react3.useRef)(null);
+    const engine = (0, import_react3.useMemo)(() => resolveEngine(), []);
+    const nativeRef = (0, import_react3.useRef)(null);
     (0, import_react3.useEffect)(() => {
       if (policy2) setGlassPerfPolicy(policy2);
     }, [policy2]);
+    (0, import_react3.useEffect)(() => {
+      publishFieldProfiler();
+      const handle = attachNativeBackdrop(backdropRef.current);
+      nativeRef.current = handle;
+      return () => {
+        handle.destroy();
+        nativeRef.current = null;
+      };
+    }, []);
     const value = (0, import_react3.useMemo)(
       () => ({
         policy: getGlassPerfPolicy(),
@@ -19307,6 +19481,10 @@ void main() {
         ref: backdropRef,
         "data-md3e-glass-scope": "true",
         "data-md3e-glass-material": material,
+        "data-md3e-glass-engine": engine.engine,
+        "data-md3e-glass-engine-reason": engine.reason,
+        "data-md3e-glass-engine-native": nativeRef.current?.active ? "1" : "0",
+        "data-md3e-glass-engine-order": engineCapabilitiesContract().order.join(","),
         className: `relative isolate ${className}`,
         style,
         children: [
@@ -30873,7 +31051,8 @@ void main() {
     children,
     spacing = 40,
     union = false,
-    restrained = false,
+    restrained = true,
+    gaussian = 0,
     neckWindow = 12,
     neckRadius = 2.5,
     neckJoinK = 0,
@@ -30939,7 +31118,7 @@ void main() {
         bezel: bezel ?? base.bezel,
         refraction: refractionStrength ?? base.refraction,
         dispersion: dispersion ?? base.dispersion,
-        appearanceKey: [appearanceKey ?? "", fieldFingerprint(field)].join("#"),
+        appearanceKey: [appearanceKey ?? "", `g${gaussian.toFixed(2)}`, fieldFingerprint(field)].join("#"),
         refractionScale,
         field
       };
@@ -30963,6 +31142,7 @@ void main() {
       spacing,
       union,
       restrained,
+      gaussian,
       neckWindow,
       neckRadius,
       neckJoinK,
@@ -31038,15 +31218,17 @@ void main() {
     }, []);
     const value = (0, import_react23.useMemo)(() => state, [state]);
     const maskUrl = state.map?.maskUrl;
-    const fieldLayerFilter = state.filterId && supportsBackdropRefraction ? `blur(${fieldBlurPx}px) saturate(1.32) url(#${state.filterId})` : `blur(${Math.max(4, fieldBlurPx * 2)}px) saturate(1.32)`;
+    const smoothPx = fieldBlurPx + Math.min(2, gaussian * 0.05);
+    const fieldLayerFilter = state.filterId && supportsBackdropRefraction ? `blur(${smoothPx}px) saturate(1.32) url(#${state.filterId})` : `blur(${Math.max(4, smoothPx * 2)}px) saturate(1.32)`;
     return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ActionsContext.Provider, { value: actions, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(StateContext.Provider, { value, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
       "div",
       {
         ref: hostRef,
         "data-md3e-glass-field": "container",
         "data-md3e-glass-field-spacing": spacing,
-        "data-md3e-glass-field-k": restrained ? neckRadius.toFixed(1) : (spacing * 2).toFixed(1),
-        "data-md3e-glass-field-restrained": restrained ? "1" : "0",
+        "data-md3e-glass-field-k": neckRadius.toFixed(1),
+        "data-md3e-glass-field-gaussian": gaussian.toFixed(2),
+        "data-md3e-glass-field-restrained": "1",
         "data-md3e-glass-field-neck-window": restrained ? neckWindow : void 0,
         "data-md3e-glass-field-neck-radius": restrained ? neckRadius : void 0,
         "data-md3e-glass-field-union": union ? "1" : "0",
