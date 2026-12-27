@@ -18021,6 +18021,96 @@ void main() {
     }
     return FIELD_SYNC_MASK_ID;
   }
+  function bakeMemberDisplacementMap(w, h, dpr, radius, profile, bezel) {
+    const spec = {
+      name: "FieldMember",
+      tier: "control",
+      ...GLASS_TIERS.control,
+      radius,
+      profile,
+      bezel,
+      dispersion: 0
+    };
+    return bakeDisplacementMap(w, h, dpr, spec).url;
+  }
+  function rebindFieldMembers(filterId, width, height, shapes, urlFor) {
+    const filter = filterId ? document.getElementById(filterId) : null;
+    if (!filter || !shapes.length) return false;
+    filter.setAttribute("width", String(width));
+    filter.setAttribute("height", String(height));
+    if (filter.getAttribute("data-md3e-field-members") !== "1") {
+      filter.querySelectorAll("feImage").forEach((n) => n.remove());
+      const frag = document.createDocumentFragment();
+      frag.appendChild(el("feFlood", {
+        "flood-color": "rgb(128,128,128)",
+        result: "field-neutral"
+      }));
+      shapes.forEach((_, i) => frag.appendChild(el("feImage", {
+        "data-md3e-field-member": String(i),
+        preserveAspectRatio: "none",
+        result: `field-m${i}`
+      })));
+      const merge2 = el("feMerge", { result: "dispmap" });
+      merge2.appendChild(el("feMergeNode", { in: "field-neutral" }));
+      shapes.forEach((_, i) => merge2.appendChild(el("feMergeNode", { in: `field-m${i}` })));
+      frag.appendChild(merge2);
+      filter.insertBefore(frag, filter.firstChild);
+      filter.querySelectorAll("feDisplacementMap").forEach((n) => n.setAttribute("in2", "dispmap"));
+      filter.setAttribute("data-md3e-field-members", "1");
+    }
+    let nodes = [...filter.querySelectorAll("feImage[data-md3e-field-member]")];
+    const merge = filter.querySelector('feMerge[result="dispmap"]');
+    if (nodes.length !== shapes.length && merge) {
+      while (nodes.length > shapes.length) {
+        nodes[nodes.length - 1].remove();
+        merge.querySelector(`feMergeNode[in="field-m${nodes.length - 1}"]`)?.remove();
+        nodes.pop();
+      }
+      for (let i = nodes.length; i < shapes.length; i++) {
+        const node = el("feImage", {
+          "data-md3e-field-member": String(i),
+          preserveAspectRatio: "none",
+          result: `field-m${i}`
+        });
+        filter.insertBefore(node, merge);
+        merge.appendChild(el("feMergeNode", { in: `field-m${i}` }));
+        nodes.push(node);
+      }
+    }
+    shapes.forEach((s, i) => {
+      const node = nodes[i];
+      if (!node) return;
+      const url = urlFor(s);
+      if (url && node.getAttribute("href") !== url) node.setAttribute("href", url);
+      node.setAttribute("x", String(s.x));
+      node.setAttribute("y", String(s.y));
+      node.setAttribute("width", String(s.w));
+      node.setAttribute("height", String(s.h));
+    });
+    return true;
+  }
+  function restoreFieldBitmap(filterId, map, g) {
+    const filter = filterId ? document.getElementById(filterId) : null;
+    if (!filter || !map.url) return false;
+    if (filter.getAttribute("data-md3e-field-members") === "1") {
+      filter.querySelectorAll("feImage[data-md3e-field-member]").forEach((n) => n.remove());
+      filter.querySelector('feFlood[result="field-neutral"]')?.remove();
+      filter.querySelector('feMerge[result="dispmap"]')?.remove();
+      const img = el("feImage", {
+        x: 0,
+        y: 0,
+        width: map.cssWidth,
+        height: map.cssHeight,
+        preserveAspectRatio: "none",
+        result: "dispmap"
+      });
+      img.setAttribute("href", map.url);
+      filter.insertBefore(img, filter.firstChild);
+      filter.querySelectorAll("feDisplacementMap").forEach((n) => n.setAttribute("in2", "dispmap"));
+      filter.removeAttribute("data-md3e-field-members");
+    }
+    return rebindGlassFilter(filterId, map, g);
+  }
   var baseScales = /* @__PURE__ */ new Map();
   function ensureGlassFilter(g, map) {
     const root = registryRoot();
@@ -19044,6 +19134,10 @@ void main() {
           entry.spec.refraction * (entry.spec.refractionScale ?? 1)
         );
         if (!prefersReducedMotion()) spring.press();
+        if (!isTransientControl(el2) && el2.dataset.md3eTrackRestBorder === void 0) {
+          el2.dataset.md3eTrackRestBorder = el2.style.borderColor || getComputedStyle(el2).borderColor;
+          el2.style.borderColor = isDark ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.06)";
+        }
         const extras = transientTargets(el2).filter((t) => t !== el2);
         for (const t of extras) {
           setTransientBody(t, mode, isDark);
@@ -19090,6 +19184,12 @@ void main() {
         const p = pressed.current.get(key);
         if (!p) return;
         pressed.current.delete(key);
+        if (el2.dataset.md3eTrackRestBorder !== void 0) {
+          const v = el2.dataset.md3eTrackRestBorder;
+          if (v) el2.style.borderColor = v;
+          else el2.style.removeProperty("border-color");
+          delete el2.dataset.md3eTrackRestBorder;
+        }
         syncSpringAttr();
         if (p.timer) clearTimeout(p.timer);
         p.dropRo?.disconnect();
@@ -31241,6 +31341,8 @@ void main() {
     const members = (0, import_react23.useRef)(/* @__PURE__ */ new Map());
     const filterRef = (0, import_react23.useRef)("");
     const liveRafRef = (0, import_react23.useRef)(0);
+    const fastCapableRef = (0, import_react23.useRef)(false);
+    fastCapableRef.current = live && syncMaskDuringDrag;
     const [state, setState] = (0, import_react23.useState)({
       filterId: "",
       map: null,
@@ -31297,11 +31399,40 @@ void main() {
         refractionScale,
         field
       };
-      const map = bakeDisplacementMap(box.width, box.height, dpr, spec, quality);
+      const fastPath = quality === "interactive" && syncMaskDuringDrag;
+      let map = fastPath && filterRef.current ? void 0 : bakeDisplacementMap(box.width, box.height, dpr, spec, fastPath ? "final" : quality);
       const id = filterRef.current || ensureContainerFilter(spec, map);
-      if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
       filterRef.current = id;
       if (quality === "interactive") {
+        if (fastPath) {
+          rebindFieldMembers(id, box.width, box.height, shapes, (s) => bakeMemberDisplacementMap(
+            Math.max(2, Math.round(s.w)),
+            Math.max(2, Math.round(s.h)),
+            dpr,
+            s.radius,
+            spec.profile ?? "squircle",
+            spec.bezel
+          ));
+          const necks = buildNeckPlan(field);
+          ensureFieldMaskSync(
+            box.width,
+            box.height,
+            shapes,
+            necks.map((n2) => ({ ax: n2.ax, ay: n2.ay, bx: n2.bx, by: n2.by, radius: n2.radius }))
+          );
+          const layer3 = host.querySelector('[data-md3e-glass-field-layer="merged"]');
+          if (layer3) {
+            layer3.style.maskImage = `url(#${FIELD_SYNC_MASK_ID})`;
+            layer3.style.webkitMaskImage = `url(#${FIELD_SYNC_MASK_ID})`;
+            layer3.style.maskSize = "auto";
+            layer3.style.webkitMaskSize = "auto";
+            layer3.dataset.md3eGlassFieldMask = "sync";
+          }
+          host.setAttribute("data-md3e-glass-field-filter", id);
+          host.setAttribute("data-md3e-glass-field-members", String(shapes.length));
+          onCommit?.();
+          return;
+        }
         const layer2 = host.querySelector('[data-md3e-glass-field-layer="merged"]');
         if (layer2) {
           let u = map.maskUrl ? `url(${map.maskUrl})` : "";
@@ -31335,6 +31466,7 @@ void main() {
         onCommit?.();
         return;
       }
+      restoreFieldBitmap(id, map, spec);
       const layer = host.querySelector('[data-md3e-glass-field-layer="merged"]');
       if (layer && map.maskUrl) {
         const u = `url(${map.maskUrl})`;
@@ -31401,6 +31533,11 @@ void main() {
           if (liveRafRef.current) {
             cancelAnimationFrame(liveRafRef.current);
             liveRafRef.current = 0;
+          }
+          if (fastCapableRef.current && filterRef.current) {
+            buildRef.current("interactive");
+            schedulePrewarm(() => buildRef.current("final"));
+            return;
           }
           buildRef.current("final");
         }

@@ -598,6 +598,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       );
       if (!prefersReducedMotion()) spring.press();
 
+      /* §44：放大后的小球亮环（rim 折射 + 白描边）与轨道自身的白描边
+         在上下缘相切时会连成一条「颈部」，看起来像粘连而不是独立边缘。
+         按压期间把轨道白边压暗到近透明，只让小球保留亮环。 */
+      if (!isTransientControl(el) && el.dataset.md3eTrackRestBorder === undefined) {
+        el.dataset.md3eTrackRestBorder = el.style.borderColor || getComputedStyle(el).borderColor;
+        el.style.borderColor = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.06)';
+      }
       const extras = transientTargets(el).filter((t) => t !== el);
       for (const t of extras) {
         setTransientBody(t, mode, isDark);
@@ -654,6 +661,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       const p = pressed.current.get(key);
       if (!p) return;
       pressed.current.delete(key);
+      if (el.dataset.md3eTrackRestBorder !== undefined) {
+        const v = el.dataset.md3eTrackRestBorder;
+        if (v) el.style.borderColor = v;
+        else el.style.removeProperty('border-color');
+        delete el.dataset.md3eTrackRestBorder;
+      }
       syncSpringAttr();
       if (p.timer) clearTimeout(p.timer);
       p.dropRo?.disconnect();

@@ -3069,3 +3069,73 @@ feImage href 全程为真实烘焙位图，折射未被架空
 **留口**：位图解码本身仍是浏览器内部异步过程，本轮修的是「几何读取与提交时序」
 这一可观测的结构性滞后；`feImage` 解码到光栅化仍可能有浏览器内部一帧延迟，
 真机 GPU / 触屏高速甩动待人工核。
+
+---
+
+## §44 三件实测结论：放大截图「粘连」、连点后卡住、掉帧
+
+### 44.1 放大图里的「粘连」不是吸附，是两条白边相切
+
+用 PIL 把 `03_小球_按下放大.png` 放大 6× 后逐像素看：左侧是**开关轨道胶囊**
+（`surfaceTint` 给 `1px solid rgba(255,255,255,0.35)` 白描边），右侧是放大到
+40.6px 的**小球**（`setTransientBody` 白描边 + rim 剖面折射亮环）。
+小球放大后直径超过轨道高度，上下两处**两条白边相切连成一条颈部**，
+看起来像液滴粘连，其实只是两个独立的白色描边叠在一起。
+
+**修法**：`controlBridge.press()` 按压期间把轨道 `border-color` 压暗到
+`rgba(255,255,255,0.04~0.06)`，用 `md3eTrackRestBorder` 存原值、
+`releasePress()` 还原；小球亮环不动。6× 复核截图里只剩小球一圈独立白环，
+轨道变成半透胶囊，无颈部。
+
+### 44.2 连点后的「卡住态」：浏览器双击缩放 + 重栅格化
+
+用户截图里所有文字前缀被左裁（"…态萌发"、"…档颈部窗口独立"）、
+右侧 "smin k=36px · sync…" 被右裁、底部出现横向滚动条、文字明显变大 ——
+这是 **Android Chrome 双击放大后的视觉视口平移**，不是应用状态机。
+全树 grep 确认页面 DOM 里没有那个悬浮圆形 X 按钮，属浏览器/系统浮层。
+源码侧没有任何 `window.scrollTo` / 横滚容器触发点。
+
+佐证：移动仿真（`isMobile:true, hasTouch:true`）连点 4 次分段控件，
+`window.scrollX` 恒 0、`documentElement.scrollWidth === clientWidth`，
+只有 Playwright 自动 `scrollIntoView` 造成纵向滚动。
+
+**修法**：`index.html` 给交互控件加 `touch-action: manipulation`
+（禁用双击缩放，保留 pinch，不损害可访问性）。
+
+### 44.3 掉帧真因与优化路线
+
+真 Chrome 长任务观测，旧路径每帧：
+
+```
+bakeDisplacementMap(1188×224) → 26 万像素逐点 fieldGradient
+  + dispCanvas.toDataURL(PNG) + maskCanvas.toDataURL(PNG)
+  → 150~520ms 长任务，一次拖拽约 50 个；rAF p50 200~233ms
+```
+
+**§42 片段引用已证伪并回退**（见 §43.1）。这次换成经过最小实验验证的路：
+圆形/圆角矩形的边缘折射位移场**平移不变**，只依赖尺寸与 profile/bezel。
+于是 `rebindFieldMembers()` 把容器 filter 的 in2 组装成
+`feFlood 中性灰 + N 个 feImage(固定 href、只改 x/y/w/h) + feMerge(result=dispmap)`，
+下游 `feDisplacementMap` 完全不动；成员静图由 `bakeMemberDisplacementMap`
+按尺寸烘焙并走 `mapCache` 复用。每帧只剩十几次 `setAttribute`。
+
+`settle()` 也改了：松手瞬间只做轻量成员重绑，整场位图收尾丢 `schedulePrewarm`
+（idle），避免释放帧上再插一个 200ms 长任务。
+
+**A/B（同一脚本、同一 Chrome 153、快速拖拽 16 步）**
+
+| | 旧 §43 | §44 |
+| --- | --- | --- |
+| rAF p50 (dpr1) | 200~217ms | **66.7~83.3ms** |
+| rAF p90 (dpr1) | 250~267ms | **100ms** |
+| rAF p50 (dpr2) | 217~233ms | **83.3ms** |
+| >100ms 帧 | 50~53 | **2~9** |
+| 长任务数 | ~50 | **1~2**（idle 完整收尾） |
+
+`verify-section44.cjs` 10 项接入总编排；§34 / §40 / §41 / §43 全部回归通过。
+**总编排 12/12 步 · 红线 16/16 全绿**。
+
+**如实留口**：headless 软合成仍非真机 GPU；dpr=2 p50 83ms 约 12fps 的观察值，
+离 60fps 还有距离，剩余成本在 `backdrop-filter` 多通道合成与离屏层，
+不在我们这边的像素循环。再往下只能砍掉三通道色散或常驻折射层，
+那属于用视觉换性能，本轮没有擅自做。真机触屏高速甩动仍待人工核。

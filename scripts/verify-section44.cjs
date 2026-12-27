@@ -1,0 +1,92 @@
+/**
+ * §44 验收：成员级位移图组合（去整场重烘焙）+ 小球亮环不粘连 + 双击缩放抑制
+ */
+const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const ROOT = path.resolve(__dirname, '..');
+const SITE = '/data/workspace/_site/md3e-try';
+const PORT = 5568;
+const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  let f = path.join(SITE, u === '/' ? 'index.html' : u);
+  if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  res.end(fs.readFileSync(f));
+});
+let pass = 0; const errs = [];
+const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 240) : '')); };
+(async () => {
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const jsErrors = []; page.on('pageerror', (e) => jsErrors.push(e.message));
+  await page.route(/fontsapi\.zeoseven\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/, (r) =>
+    r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(`http://127.0.0.1:${PORT}/liquid-glass-lab/`, { waitUntil: 'load' });
+  await page.waitForTimeout(2600);
+  T(/touch-action:manipulation/.test(await page.content()),
+    '① 双击缩放抑制：交互控件 touch-action: manipulation');
+  await page.evaluate(() => {
+    window.__f = []; window.__long = []; let last = 0;
+    const t = (x) => { if (last) window.__f.push(x - last); last = x; requestAnimationFrame(t); };
+    requestAnimationFrame(t);
+    try { new PerformanceObserver((l) => l.getEntries().forEach((e) => window.__long.push(Math.round(e.duration))))
+      .observe({ entryTypes: ['longtask'] }); } catch (e) {}
+  });
+  await page.evaluate(() => { const e = [...document.querySelectorAll('.cursor-grab')]
+    .find((x) => (x.innerText || '').includes('橡皮擦')); e.scrollIntoView({ block: 'center' }); });
+  await page.waitForTimeout(400);
+  const pt = await page.evaluate(() => { const e = [...document.querySelectorAll('.cursor-grab')]
+    .find((x) => (x.innerText || '').includes('橡皮擦')); const r = e.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.evaluate(() => { window.__f = []; window.__long = []; });
+  await page.mouse.move(pt.x, pt.y); await page.mouse.down();
+  const memberCounts = [];
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.move(pt.x + (i + 1) * 4, pt.y); await page.waitForTimeout(20);
+    memberCounts.push(await page.evaluate(() =>
+      document.querySelectorAll('feImage[data-md3e-field-member]').length));
+  }
+  await page.mouse.up(); await page.waitForTimeout(900);
+  T(memberCounts.every((n) => n === 3),
+    '② 拖拽全程使用 3 个成员级 feImage，无整场重烘焙', JSON.stringify(memberCounts.slice(0, 4)));
+  const perf = await page.evaluate(() => { const f = window.__f.slice().sort((a, b) => a - b);
+    return { p50: +(f[Math.floor(f.length / 2)] || 0).toFixed(1), long: window.__long.length,
+      longMax: Math.max(0, ...window.__long) }; });
+  T(perf.p50 <= 120, '③ rAF p50 ≤120ms（旧路径 200~233ms）', JSON.stringify(perf));
+  T(perf.long <= 4, '④ 长任务 ≤4 个（旧路径约 50 个）', JSON.stringify(perf));
+  const rest = await page.evaluate(() => ({
+    members: document.querySelectorAll('feImage[data-md3e-field-member]').length,
+    filter: document.querySelector('[data-md3e-glass-field="container"]')
+      ?.getAttribute('data-md3e-glass-field-filter'),
+  }));
+  T(rest.filter, '⑤ 静止收尾 filter 仍在', JSON.stringify(rest));
+  // 小球按下：轨道白边被压暗（不粘连）
+  await page.evaluate(() => document.querySelector('[role="switch"]').scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(400);
+  const sp = await page.evaluate(() => { const r = document.querySelector('[role="switch"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(350);
+  const rim = await page.evaluate(() => { const sw = document.querySelector('[role="switch"]');
+    return { border: sw.style.borderColor, saved: sw.dataset.md3eTrackRestBorder !== undefined,
+      thumb: [...sw.querySelectorAll('*')].some((e) => e.dataset.md3eTransientDropId) }; });
+  await page.mouse.up(); await page.waitForTimeout(400);
+  T(/0\.0[46]\)/.test(rim.border) && rim.saved && rim.thumb,
+    '⑥ 按压时轨道白边压暗，小球保留独立亮环（去粘连）', JSON.stringify(rim));
+  const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+  const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassFieldScope.tsx'), 'utf8');
+  const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+  T(/rebindFieldMembers/.test(k) && /restoreFieldBitmap/.test(k), '⑦ 成员组合 / 静止还原在真源');
+  T(/fastCapableRef\.current/.test(g) && /schedulePrewarm\(\(\) => buildRef\.current\('final'\)\)/.test(g),
+    '⑧ 松手轻量提交 + idle 收尾落地');
+  T(/md3eTrackRestBorder/.test(cb), '⑨ 轨道白边压暗与还原在真源');
+  T(jsErrors.length === 0, '⑩ 零 JS 错误', jsErrors.join(';'));
+  console.log(`§44 成员级折射组合 / 去粘连 / 性能验收：${pass} 通过 / ${errs.length} 失败`);
+  errs.forEach((e) => console.log('  ❌ ' + e));
+  await browser.close(); await new Promise((r) => server.close(r));
+  process.exit(errs.length ? 1 : 0);
+})().catch((e) => { console.error('FATAL', e.message); process.exit(1); });

@@ -13,7 +13,11 @@ import {
   GLASS_TIERS,
   bakeDisplacementMap,
   ensureContainerFilter,
+  FIELD_SYNC_MASK_ID,
   ensureFieldMaskSync,
+  bakeMemberDisplacementMap,
+  rebindFieldMembers,
+  restoreFieldBitmap,
   rebindGlassFilter,
   releaseGlassFilter,
   schedulePrewarm,
@@ -146,6 +150,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   const members = useRef(new Map<string, HTMLElement>());
   const filterRef = useRef('');
   const liveRafRef = useRef(0);
+  const fastCapableRef = useRef(false);
+  fastCapableRef.current = live && syncMaskDuringDrag;
   const [state, setState] = useState<GlassFieldState>({
     filterId: '',
     map: null,
@@ -208,13 +214,39 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       refractionScale,
       field,
     };
-    const map = bakeDisplacementMap(box.width, box.height, dpr, spec, quality);
-    const id = filterRef.current || ensureContainerFilter(spec, map);
-    if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
+    /* §44：默认吸附模式交互帧走成员级组合，不再整场重烘焙。
+       首次仍需一张整场烘焙位图来建立 filter 树，之后只改 feImage 的位置属性。 */
+    const fastPath = quality === 'interactive' && syncMaskDuringDrag;
+    let map = fastPath && filterRef.current ? undefined
+      : bakeDisplacementMap(box.width, box.height, dpr, spec, fastPath ? 'final' : quality);
+    const id = filterRef.current || ensureContainerFilter(spec, map!);
     filterRef.current = id;
 
     // 拖拽期每帧零 React 重渲：命令式更新合并遮罩与容器属性，保证元素与玻璃底板同帧合成
     if (quality === 'interactive') {
+      if (fastPath) {
+        /* 同一 rAF 内：位移图组合 + 轮廓遮罩 + 图标 DOM 统一提交 */
+        rebindFieldMembers(id, box.width, box.height, shapes, (s) =>
+          bakeMemberDisplacementMap(
+            Math.max(2, Math.round(s.w)), Math.max(2, Math.round(s.h)), dpr,
+            s.radius, (spec.profile ?? 'squircle') as GlassComponentSpec['profile'], spec.bezel,
+          ));
+        const necks = buildNeckPlan(field);
+        ensureFieldMaskSync(box.width, box.height, shapes,
+          necks.map((n) => ({ ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius })));
+        const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
+        if (layer) {
+          layer.style.maskImage = `url(#${FIELD_SYNC_MASK_ID})`;
+          (layer.style as unknown as Record<string, string>).webkitMaskImage = `url(#${FIELD_SYNC_MASK_ID})`;
+          layer.style.maskSize = 'auto';
+          (layer.style as unknown as Record<string, string>).webkitMaskSize = 'auto';
+          layer.dataset.md3eGlassFieldMask = 'sync';
+        }
+        host.setAttribute('data-md3e-glass-field-filter', id);
+        host.setAttribute('data-md3e-glass-field-members', String(shapes.length));
+        onCommit?.();
+        return;
+      }
       const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
       if (layer) {
         /* §40：默认模式拖拽期轮廓改走同步 SVG mask，与图标 DOM 同帧，
@@ -247,6 +279,9 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       onCommit?.();
       return;
     }
+
+    /* §44：静止期把 filter 从成员组合还原为整场烘焙位图（并更新 scale） */
+    restoreFieldBitmap(id, map!, spec);
 
     /* §40：非交互烘焙（布局/子模式切换/静止）回到位图遮罩。
        拖拽期用的同步 SVG mask 只在交互帧有效，静止态与「解码 mask PNG 采样」
@@ -308,6 +343,13 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         if (liveRafRef.current) {
           cancelAnimationFrame(liveRafRef.current);
           liveRafRef.current = 0;
+        }
+        /* §44：松手瞬间绝不做整场烘焙（200ms 级长任务 = 用户说的「卡一下」）。
+           先用成员级组合把最终位置同步落地，完整位图收尾丢到 idle。 */
+        if (fastCapableRef.current && filterRef.current) {
+          buildRef.current('interactive');
+          schedulePrewarm(() => buildRef.current('final'));
+          return;
         }
         buildRef.current('final');
       },

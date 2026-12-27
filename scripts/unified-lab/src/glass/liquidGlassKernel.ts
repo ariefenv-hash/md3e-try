@@ -651,6 +651,125 @@ export function ensureFieldMaskSync(
   return FIELD_SYNC_MASK_ID;
 }
 
+/* ---------------------------------------------------------------------------
+ * §44 成员级位移图组合 —— 去掉交互期整场重烘焙
+ * ---------------------------------------------------------------------------
+ * 旧路径每帧 `bakeDisplacementMap(1188×224)`：26 万像素逐点 fieldGradient
+ * + 两次 canvas.toDataURL(PNG)，实测真 Chrome 长任务 150~520ms、rAF p50 50~166ms，
+ * 正是用户说的「卡一下」和「很掉帧」。
+ *
+ * 圆形/圆角矩形的边缘折射位移场是平移不变的，只依赖尺寸与 profile/bezel。
+ * 故按尺寸预烘焙一张静态成员位移图（mapCache 复用、解码一次），
+ * filter 内用「feFlood 中性灰 + N 个 feImage(固定 href、只改 x/y/w/h) + feMerge」
+ * 组合出 in2=dispmap；下游 feDisplacementMap 完全不动。
+ * 每帧只有十几次 setAttribute，无像素循环、无 PNG 编码、无 href 换链。
+ * Chrome 153 最小实验证实：改 feImage 的 x 即可同步移动折射，且 backdrop-filter 生效。
+ * 静止期由 restoreFieldBitmap 还原整场烘焙位图，保持 §34/§39 像素口径。
+ * ------------------------------------------------------------------------- */
+export function bakeMemberDisplacementMap(
+  w: number,
+  h: number,
+  dpr: number,
+  radius: number,
+  profile: GlassProfile,
+  bezel: number,
+): string {
+  const spec: GlassComponentSpec = {
+    name: 'FieldMember',
+    tier: 'control',
+    ...GLASS_TIERS.control,
+    radius,
+    profile,
+    bezel,
+    dispersion: 0,
+  };
+  return bakeDisplacementMap(w, h, dpr, spec).url;
+}
+
+/** 交互帧：把容器 filter 的 in2 组装成「中性灰 + 成员静图」，只更新位置属性 */
+export function rebindFieldMembers(
+  filterId: string,
+  width: number,
+  height: number,
+  shapes: FieldMaskShape[],
+  urlFor: (s: FieldMaskShape) => string,
+): boolean {
+  const filter = filterId ? document.getElementById(filterId) : null;
+  if (!filter || !shapes.length) return false;
+  filter.setAttribute('width', String(width));
+  filter.setAttribute('height', String(height));
+
+  if (filter.getAttribute('data-md3e-field-members') !== '1') {
+    /* 首次：把单 feImage 换成「flood + N feImage + feMerge(result=dispmap)」 */
+    filter.querySelectorAll('feImage').forEach((n) => n.remove());
+    const frag = document.createDocumentFragment();
+    frag.appendChild(el('feFlood', {
+      'flood-color': 'rgb(128,128,128)', result: 'field-neutral',
+    }));
+    shapes.forEach((_, i) => frag.appendChild(el('feImage', {
+      'data-md3e-field-member': String(i),
+      preserveAspectRatio: 'none', result: `field-m${i}`,
+    })));
+    const merge = el('feMerge', { result: 'dispmap' });
+    merge.appendChild(el('feMergeNode', { in: 'field-neutral' }));
+    shapes.forEach((_, i) => merge.appendChild(el('feMergeNode', { in: `field-m${i}` })));
+    frag.appendChild(merge);
+    filter.insertBefore(frag, filter.firstChild);
+    filter.querySelectorAll('feDisplacementMap').forEach((n) => n.setAttribute('in2', 'dispmap'));
+    filter.setAttribute('data-md3e-field-members', '1');
+  }
+
+  let nodes = [...filter.querySelectorAll<SVGElement>('feImage[data-md3e-field-member]')];
+  const merge = filter.querySelector('feMerge[result="dispmap"]');
+  if (nodes.length !== shapes.length && merge) {
+    // 成员数变化（切换场景）时补齐/裁剪 feImage 与 feMergeNode
+    while (nodes.length > shapes.length) {
+      nodes[nodes.length - 1].remove();
+      merge.querySelector(`feMergeNode[in="field-m${nodes.length - 1}"]`)?.remove();
+      nodes.pop();
+    }
+    for (let i = nodes.length; i < shapes.length; i++) {
+      const node = el('feImage', {
+        'data-md3e-field-member': String(i), preserveAspectRatio: 'none', result: `field-m${i}`,
+      });
+      filter.insertBefore(node, merge);
+      merge.appendChild(el('feMergeNode', { in: `field-m${i}` }));
+      nodes.push(node);
+    }
+  }
+  shapes.forEach((s, i) => {
+    const node = nodes[i];
+    if (!node) return;
+    const url = urlFor(s);
+    if (url && node.getAttribute('href') !== url) node.setAttribute('href', url);
+    node.setAttribute('x', String(s.x));
+    node.setAttribute('y', String(s.y));
+    node.setAttribute('width', String(s.w));
+    node.setAttribute('height', String(s.h));
+  });
+  return true;
+}
+
+/** 静止期：还原单 feImage + 整场烘焙位图（§34 遮罩像素验收与静态折射口径） */
+export function restoreFieldBitmap(filterId: string, map: BakedMap, g: GlassGeometry): boolean {
+  const filter = filterId ? document.getElementById(filterId) : null;
+  if (!filter || !map.url) return false;
+  if (filter.getAttribute('data-md3e-field-members') === '1') {
+    filter.querySelectorAll('feImage[data-md3e-field-member]').forEach((n) => n.remove());
+    filter.querySelector('feFlood[result="field-neutral"]')?.remove();
+    filter.querySelector('feMerge[result="dispmap"]')?.remove();
+    const img = el('feImage', {
+      x: 0, y: 0, width: map.cssWidth, height: map.cssHeight,
+      preserveAspectRatio: 'none', result: 'dispmap',
+    });
+    img.setAttribute('href', map.url);
+    filter.insertBefore(img, filter.firstChild);
+    filter.querySelectorAll('feDisplacementMap').forEach((n) => n.setAttribute('in2', 'dispmap'));
+    filter.removeAttribute('data-md3e-field-members');
+  }
+  return rebindGlassFilter(filterId, map, g);
+}
+
 const baseScales = new Map<string, { scale: number; dispersion: number }>();
 
 export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
