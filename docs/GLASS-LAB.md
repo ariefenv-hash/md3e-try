@@ -4031,3 +4031,116 @@ Apple 的 `GlassEffectContainer` 融合的是**形状轮廓**，glyph / 内容�
   若将来换更大 glyph 需重新标定。
 - 玻璃轮廓矩形仍会相交（融合态设计本身）；本轮只保护内容层，不改形状合并语义。
 - 真机 GPU 与 iOS Safari / Firefox 的成员位图 alpha 合成口径待人工核。
+
+---
+
+## §55 AOSP 涟漪场景重新框定：适用范围 + 组件容器遮罩
+
+**触发**：「涟漪第1个，你给他弄的跑出对应的组件容器了，无论是什么场景，都是圆形的，
+完整的散开了。第2点，你又滥用了这个东西。我记得滑块上面可是没有的，请先仔细核验
+AOSP 的涟漪扩散应用于哪些场景，然后再重新框定」。
+
+### 55.1 真源核验（先核验，再框定）
+
+**A17 `frameworks/base/graphics/java/android/graphics/drawable/RippleDrawable.java`**（持久盘真源）：
+
+| 位置 | 结论 |
+| --- | --- |
+| L467 `isBounded()` | `return getNumberOfLayers() > 0;` 有 item/mask 层即**有界** |
+| L818-823 `drawSolid()` | `// Clip to the dirty bounds...` + `if (isBounded()) canvas.clipRect(bounds);` |
+| L110-115 类注释 | 无子层/无 mask 且作为 View 背景时是「unbounded red ripple」，绘制区**可能**延伸出 bounds（明确例外） |
+| L134-135 `STYLE_PATTERNED` KDoc | 「a circle shape with a patterned, noisy interior **expands from the hotspot to the bounds**」 |
+| L443-460 `isProjected()` | 有界不投影；无界且半径未完全落在 bounds 内才投影到父级 |
+
+**官方《自定义轻触反馈》**：`?android:attr/selectableItemBackground` 是**有界的波纹**，
+`?android:attr/selectableItemBackgroundBorderless` 是越过视图边界的波纹（由最近非空背景父
+View 定界）。本项目没有 Borderless 宿主。
+
+**MDC 资源（反编译 APK 一手资源名）**：`m3_selection_control_ripple.xml`、
+`m3_selection_control_ripple_color_selector.xml`、`m3_button_ripple_color_selector.xml`、
+`m3_text_button_ripple_color_selector.xml`、`m3_tonal_button_ripple_color_selector.xml`、
+`m3_card_ripple_color.xml`、`m3_chip_ripple_color.xml`、
+`m3_list_item_ripple_color_selector.xml`、`m3_navigation_*_ripple_color_selector.xml`、
+`m3_tabs_ripple_color.xml`、`m3_timepicker_*_ripple_color.xml` 等。
+**滑块侧只有 `material_slider_halo_color.xml` 与 `haloRadius` / `haloColor`**，
+`BaseSlider` 的 declare-styleable 里没有 `rippleColor` —— pressed 态是围绕 thumb 的
+圆形 halo（`setHaloRadius` / `setHaloTintList`），不是涟漪扩散。用户记忆正确。
+
+**Material《States》**：ripple overlay 可作用于「entire component / elements within a
+component / circular shape over part of a component」，仍受组件范围约束。
+
+**结论性框定**：AOSP 涟漪是挂在 View background/foreground 的 `RippleDrawable`，
+**被裁剪到组件 bounds**、形状由 mask/内容层决定；宿主是有 pressed ripple 的交互组件
+（button / switch / checkbox / radio / chip / card / list item / tab / nav item / picker）。
+滑块用 halo，不在此列。
+
+### 55.2 两处越界的真因
+
+**① 跑出容器、恒为完整圆形**：§52 把 burst 做成 `position:fixed` 的视口层，
+§53 又把它的边长定成 `clamp(hypot(w,h)*2.3, 160, 340)`、圆心恒为层中心、
+画布是正方形、无任何裁剪。于是无论宿主是 52×32 胶囊还是 101×40 圆角矩形，
+都得到一个 160~340px 的完整圆在屏幕上散开 —— 与 `canvas.clipRect(bounds)` 完全相反。
+
+**② 滥用**：`controlBridge` 的 `updatePressGlow` / `releasePressGlow` 挂在
+`findControl()` 返回的**所有**桥接控件上，包括 `[role="slider"]` 及其 thumb 子树。
+
+### 55.3 修法
+
+`lib/pressGlow.ts`：
+
+- `isRippleHost(el)`：宿主限定为控件级（`[role=button|switch|radio|checkbox|tab|menuitem|
+  option]`、`button`、`a`、`[data-md3e-ripple-host]`），排除 `[data-md3e-no-ripple]`，
+  并用 `el.closest('[role="slider"]')` 把**滑块整棵子树**（含带桥接标记的 thumb 与值标签）
+  一并排除。`data-md3e-press-glow-ripple-scope="in/excluded"` 可观测。
+- 非涟漪宿主松手只撤掉 iOS 跟随浮光，**不产生扩散环**。
+- `burstGeometry()`：层边长 = 2 × 触点到控件四角最远距离 + 4px，
+  `clip-path: inset(t r b l round <computed 圆角>)` 是 Web 侧对
+  `canvas.clipRect(bounds)` + mask 圆角的等价实现；`data-md3e-press-glow-bounds`
+  记录按压态视口 bounds 供核验。
+- `maxRadiusOverride = size / (2 × AOSP_RADIUS_MULTIPLIER)` → `in_maxRadius` 等于
+  层内切半径（原版 `radius × 2.3f` 口径），环扩到最远角后被裁到组件形状。
+  层仍以触点为圆心，§52 零偏移契约不变。
+- **两阶段界定写进代码**：iOS 跟随浮光（follow）不属于 AOSP 涟漪，仍按 §52 保留；
+  只有 burst 相位受新范围约束。滑块 pressed 态的 halo 与跟随光不冲突。
+
+**真 Chrome 实测（按宿主形状）**：
+
+| 宿主 | 静止 rect | burst 层 | clip-path 可见区 | 结果 |
+| --- | --- | --- | --- | --- |
+| switch（胶囊） | 52×32 | 84 | 52×32 `round 胶囊` | in |
+| slider | 280×32 | — | — | **无 burst** |
+| radio（22px 圆角） | 101×40 | 162 | 101×40 `round 22px` | in |
+| button（胶囊） | 146×38 | 160 | 146×38 `round 胶囊` | in |
+| sticky header | 1440×66 | — | — | **无 burst** |
+
+可见区与宿主按压态 bounds 左上/宽高误差 ≤1.5px；层尺寸随控件变化（84/160/162），
+不再是固定大圆；`aosp-noise-phase` 标记与 shader canvas 三类宿主全在。
+
+### 55.4 顺带修掉的两个隐藏问题（都属真 bug / 判据自身问题）
+
+1. **burst 层常驻**：`clearAllPressGlow()` 一边 `cancelAnimationFrame(burstRafs)`、
+   一边注释「由 session.finished 自行移除」，两者矛盾 —— effect cleanup 后 tick 永不再跑，
+   扩散环挂在 body 上 >1600ms 不消失。改为不 cancel burst rAF（层挂在 body、不依赖组件），
+   并加 1400ms 墙钟兜底。修后 900ms 内自行收敛。
+2. **§53 判据过时**：`maxRadiusOverride` / `startShaderBurst` 变量名由 `target` 改 `size`；
+   burst 画布随控件缩小（132px），旧的绝对阈值「非空像素 > 5000」不成立，
+   改为按画布面积归一（≥10% 面积）。口径没放宽，只是跟着几何走。
+3. **§55 验收自身的用例污染**：第一个 `[role="radio"]` 是「Matte · 基准」，
+   点它会把全局材质切到 matte，Bridge 按设计关闭全部光效 → 后续用例"失效"。
+   每个用例前恢复玻璃模式；另支持 `clip-path` 的 1/2/3/4 值简写解析。
+   **这些是测试工具问题，不是产品缺陷**，如实登记避免下次误判。
+4. **§54 收尾判据时序**：总编排里前置步骤多，idle 收尾可能晚于固定 700ms；
+   改为等「成员快路径还原为整场位图」这一真实终态，超时仍按实测值断言。
+
+### 55.5 验收
+
+`verify-section55.cjs` 31 项（静态红线 9 + 真 Chrome 逐类实测 22）接入总编排，
+新增 §55 红线。**总编排 22/22 步 · 红线 26/26 · 222.8s 全绿**。
+
+### 55.6 留口
+
+- `clip-path: inset(... round ...)` 是 `canvas.clipRect` + mask 圆角的 Web 等价，
+  不是逐像素同一管线；Chrome 对超大圆角会按比例缩放，已在验收中按 computed 值核对。
+- 宿主bounds取**按压态** rect（Flex scale/translate 后的真值），与整控件一起变换，
+  符合 View transform 语义；与静止 rect 有数 px 差，不是越界。
+- 适用范围白名单按当前组件库角色制定；新增组件类型时需同步 `isRippleHost`。

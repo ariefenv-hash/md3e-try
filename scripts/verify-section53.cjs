@@ -50,12 +50,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '③ burst 直接驱动原版 RippleSession + 共享渲染器（零新 WebGL 上下文）');
   T(/session\.release\(performance\.now\(\)\)/.test(g),
     '④ 松手即 release → 无 HOLD 期，直接进 EXIT');
-  T(/maxRadiusOverride: target \/ \(2 \* AOSP_RADIUS_MULTIPLIER\)/.test(g)
+  T(/maxRadiusOverride: size \/ \(2 \* AOSP_RADIUS_MULTIPLIER\)/.test(g)
       && /AOSP_DENSITY_SCALE/.test(g) && /AOSP_SPARKLE_COLOR/.test(g),
     '⑤ 半径/噪声尺度/星芒色全部回源 AOSP 常量');
   T(/aosp-noise-phase/.test(g) && /startCssBurst/.test(g),
     '⑥ shader 有可观测标记，且保留无 WebGL2 的 CSS 降级');
-  T(/if \(!startShaderBurst\(d, el, target\)\) startCssBurst\(d, el, target\);/.test(g)
+  T(/if \(!startShaderBurst\(d, el, geo\.size\)\) startCssBurst\(d, el, geo\.size\);/.test(g)
       && /function startShaderBurst/.test(g),
     '⑦ 主路径优先 shader，CSS/WAAPI 仅作无 WebGL2 时的降级');
 
@@ -127,7 +127,11 @@ print(json.dumps({'n':int((a>4).sum()),'peak':float(a.max()),'mean':float(a.mean
   console.log('  shader 帧', JSON.stringify(frames));
   T(frames.length >= 3, '⑪ 抓到 ≥3 帧 shader burst', JSON.stringify(frames.length));
   T(frames.every((f) => f.shader === 'aosp-noise-phase'), '⑫ 每帧均由原版噪声相位标记');
-  T(frames.some((f) => f.n > 5000), '⑬ shader 实际输出了非空涟漪/星芒像素', JSON.stringify(frames.map((f) => f.n)));
+  /* §55：burst 画布按控件尺寸派生（不再是固定 320px），像素数必须按面积归一。
+     旧绝对阈值 5000 对 132×132 画布不成立，改为 ≥10% 画布面积。 */
+  T(frames.some((f) => f.n > f.w * f.w * 0.1),
+    '⑬ shader 实际输出了非空涟漪/星芒像素（按画布面积归一）',
+    JSON.stringify(frames.map((f) => [f.w, f.n])));
   T(new Set(frames.map((f) => f.n)).size >= 2,
     '⑭ 帧间输出随原版噪声相位/进度变化（非静态环）', JSON.stringify(frames.map((f) => f.n)));
   T(/getSharedRippleRenderer\(\)/.test(g) && !/new WebGL2RippleRenderer\(/.test(g),

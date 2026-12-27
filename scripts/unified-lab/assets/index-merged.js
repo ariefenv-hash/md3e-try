@@ -19325,6 +19325,8 @@ void main() {
   var PRESS_GLOW_LAYER_ATTR = "data-md3e-press-glow-layer";
   var PRESS_GLOW_PHASE_ATTR = "data-md3e-press-glow-phase";
   var PRESS_GLOW_SHADER_ATTR = "data-md3e-press-glow-shader";
+  var PRESS_GLOW_SCOPE_ATTR = "data-md3e-press-glow-ripple-scope";
+  var PRESS_GLOW_BOUNDS_ATTR = "data-md3e-press-glow-bounds";
   var BURST_MS = AOSP_EXIT_ANIM_DURATION + 45;
   var SPARKLE_ALPHA = (AOSP_SPARKLE_COLOR >>> 24 & 255) / 255;
   var active = /* @__PURE__ */ new Map();
@@ -19332,6 +19334,40 @@ void main() {
   var burstSeq = 0;
   function clamp2(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
+  }
+  function isRippleHost(el2) {
+    if (!el2) return false;
+    if (el2.matches('[data-md3e-no-ripple="1"]') || el2.closest('[data-md3e-no-ripple="1"]')) return false;
+    if (el2.closest('[role="slider"]')) return false;
+    if (el2.getAttribute("data-md3e-track-control") === "1") return false;
+    return el2.matches(
+      '[role="button"],[role="switch"],[role="radio"],[role="checkbox"],[role="tab"],[role="menuitem"],[role="option"],button,a,[data-md3e-ripple-host="1"]'
+    );
+  }
+  function burstGeometry(el2, cx, cy) {
+    const r = el2.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return null;
+    const cs = getComputedStyle(el2);
+    const radius = cs.borderTopLeftRadius || "0px";
+    const far = Math.max(
+      Math.hypot(cx - r.left, cy - r.top),
+      Math.hypot(r.right - cx, cy - r.top),
+      Math.hypot(cx - r.left, r.bottom - cy),
+      Math.hypot(r.right - cx, r.bottom - cy)
+    );
+    const size = Math.ceil(2 * far + 4);
+    const layerLeft = cx - size / 2;
+    const layerTop = cy - size / 2;
+    const top = Math.max(0, r.top - layerTop);
+    const left = Math.max(0, r.left - layerLeft);
+    const right = Math.max(0, layerLeft + size - r.right);
+    const bottom = Math.max(0, layerTop + size - r.bottom);
+    return {
+      size,
+      radius,
+      clip: `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px round ${radius})`,
+      bounds: { x: r.left, y: r.top, w: r.width, h: r.height }
+    };
   }
   function themeRippleRGBA(el2, alpha) {
     const raw = (getComputedStyle(el2).getPropertyValue("--md-sys-color-primary") || "").trim();
@@ -19386,7 +19422,7 @@ void main() {
     d.style.opacity = "1";
     d.style.background = "radial-gradient(circle, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.13) 32%, rgba(255,255,255,0) 66%)";
   }
-  function startShaderBurst(d, el2, target) {
+  function startShaderBurst(d, el2, size) {
     const renderer = getSharedRippleRenderer();
     if (!renderer.isSupported()) return false;
     const ctx2d = document.createElement("canvas");
@@ -19394,7 +19430,7 @@ void main() {
     const ctx = ctx2d.getContext("2d");
     if (!ctx) return false;
     const dpr = effectiveRasterDpr(4);
-    const pw = Math.max(1, Math.round(target * dpr));
+    const pw = Math.max(1, Math.round(size * dpr));
     ctx2d.width = pw;
     ctx2d.height = pw;
     d.style.background = "none";
@@ -19412,35 +19448,36 @@ void main() {
       ++burstSeq,
       {
         mode: "framework",
-        touchX: target * 0.5,
-        touchY: target * 0.5,
-        originX: target * 0.5,
-        originY: target * 0.5,
-        width: target,
-        height: target,
+        touchX: size * 0.5,
+        touchY: size * 0.5,
+        originX: size * 0.5,
+        originY: size * 0.5,
+        width: size,
+        height: size,
         dpr,
         /* renderSessions: in_maxRadius = maxRadiusOverride * dpr * 2.3
-           令其等于画布内切半径 (target/2)*dpr，环正好扩散到边缘不越界。 */
-        maxRadiusOverride: target / (2 * AOSP_RADIUS_MULTIPLIER),
+           令其等于画布内切半径 (size/2)*dpr，环正好扩散到边缘不越界。 */
+        maxRadiusOverride: size / (2 * AOSP_RADIUS_MULTIPLIER),
         color: themeRippleRGBA(el2, 0.22),
         sparkleColor: sparkle,
         sparkleStrength: 0.3,
         distortionStrength: 1,
         systemUiShape: "circle",
         hasMask: false,
-        maskRadius: target * 0.5,
+        maskRadius: size * 0.5,
         densityScale: AOSP_DENSITY_SCALE,
         speedMultiplier: 1
       },
       performance.now()
     );
     session.release(performance.now());
+    const t0 = performance.now();
     const tick = () => {
       const now = performance.now();
-      renderer.renderSessions([session], target, target, dpr, now);
+      renderer.renderSessions([session], size, size, dpr, now);
       ctx.clearRect(0, 0, pw, pw);
       if (!session.finished) ctx.drawImage(renderer.canvas, 0, 0, pw, pw, 0, 0, pw, pw);
-      if (session.finished) {
+      if (session.finished || now - t0 > 1400) {
         burstRafs.delete(raf);
         d.remove();
         return;
@@ -19452,7 +19489,7 @@ void main() {
     burstRafs.add(raf);
     return true;
   }
-  function startCssBurst(d, el2, target) {
+  function startCssBurst(d, el2, size) {
     const rgb = themeRippleRGBA(el2, 0.3);
     const ring = `rgba(${Math.round(rgb.r * 255)}, ${Math.round(rgb.g * 255)}, ${Math.round(rgb.b * 255)}, 0.3)`;
     d.style.background = [
@@ -19481,17 +19518,29 @@ void main() {
     if (!rec) return;
     active.delete(el2);
     const d = rec.layer;
-    const r = el2.getBoundingClientRect();
-    const target = clamp2(Math.hypot(Math.max(1, r.width), Math.max(1, r.height)) * AOSP_RADIUS_MULTIPLIER, 160, 340);
-    d.setAttribute(PRESS_GLOW_PHASE_ATTR, "burst");
-    d.style.width = `${target}px`;
-    d.style.height = `${target}px`;
-    d.style.opacity = "1";
-    if (prefersReducedMotion()) {
+    if (!isRippleHost(el2)) {
+      d.setAttribute(PRESS_GLOW_SCOPE_ATTR, "excluded");
       d.remove();
       return;
     }
-    if (!startShaderBurst(d, el2, target)) startCssBurst(d, el2, target);
+    const geo = burstGeometry(el2, rec.x, rec.y);
+    if (!geo || prefersReducedMotion()) {
+      d.remove();
+      return;
+    }
+    d.setAttribute(PRESS_GLOW_SCOPE_ATTR, "in");
+    const b = geo.bounds;
+    d.setAttribute(
+      PRESS_GLOW_BOUNDS_ATTR,
+      `${b.x.toFixed(2)},${b.y.toFixed(2)},${b.w.toFixed(2)},${b.h.toFixed(2)}`
+    );
+    d.setAttribute(PRESS_GLOW_PHASE_ATTR, "burst");
+    d.style.width = `${geo.size}px`;
+    d.style.height = `${geo.size}px`;
+    d.style.opacity = "1";
+    d.style.clipPath = geo.clip;
+    d.style.webkitClipPath = geo.clip;
+    if (!startShaderBurst(d, el2, geo.size)) startCssBurst(d, el2, geo.size);
   }
   function clearAllPressGlow() {
     for (const rec of active.values()) {
@@ -19501,7 +19550,6 @@ void main() {
     if (typeof document !== "undefined") {
       document.querySelectorAll(`[${PRESS_GLOW_LAYER_ATTR}][${PRESS_GLOW_PHASE_ATTR}="follow"]`).forEach((n) => n.remove());
     }
-    for (const raf of burstRafs) cancelAnimationFrame(raf);
     burstRafs.clear();
   }
 

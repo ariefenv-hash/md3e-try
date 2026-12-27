@@ -33,6 +33,33 @@
  *  - `AOSP_SPARKLE_COLOR = 0x8dffffff`（L98）→ 星芒 alpha 0.553
  *  - `AOSP_RADIUS_MULTIPLIER = 2.3`（L95）→ 最大半径量级
  *  - `AOSP_DENSITY_SCALE = 2.1`（L96）→ 噪声颗粒尺度
+ *
+ * 【§55 重新框定：适用范围 + 组件容器遮罩】
+ * 用户指出两处越界：① burst 是固定视口层的大圆，无论什么场景都完整散开、
+ *    跑出组件容器；② 涟漪被滥用到滑块上。核验结论：
+ *   - A17 `RippleDrawable.java`：`isBounded()` = `getNumberOfLayers() > 0`；
+ *     `drawSolid()` 里 `if (isBounded()) canvas.clipRect(bounds)`；
+ *     `STYLE_PATTERNED` KDoc「noisy interior expands from the hotspot **to the bounds**」。
+ *     即涟漪被裁剪到组件 bounds，形状由 mask/内容层决定，不是无条件整圆。
+ *     唯一例外是无界 `selectableItemBackgroundBorderless`（由最近非空背景父 View 定界、
+ *     走 `isProjected()`），本项目没有这类宿主。
+ *   - 官方《自定义轻触反馈》：`?android:attr/selectableItemBackground` 为**有界**波纹、
+ *     `...Borderless` 为越过边界的波纹，是可选的两个明确取值。
+ *   - MDC 反编译资源有 `m3_selection_control_ripple.xml`、
+ *     `m3_button_ripple_color_selector.xml`、`m3_card_ripple_color.xml`、
+ *     `m3_chip_ripple_color.xml`、`m3_list_item_ripple_color_selector.xml` 等；
+ *     **滑块只有 `material_slider_halo_color.xml` + `haloRadius/haloColor`**，
+ *     `BaseSlider` 的 declare-styleable 里没有 `rippleColor` —— pressed 态是
+ *     围绕 thumb 的圆形 halo，不是涟漪扩散。
+ *   - Material《States》：ripple overlay 可作用于「entire component / elements
+ *     within a component / circular shape over part of a component」，仍受组件范围约束。
+ *
+ * 修法：`isRippleHost()` 把 AOSP 涟漪宿主框定为有 pressed ripple 的交互组件，
+ * 排除 `[role="slider"]` 与显式 `[data-md3e-no-ripple]`；
+ * `burstGeometry()` 按控件 rect 与 computed 圆角生成 `clip-path: inset(... round ...)`，
+ * 等价于 `canvas.clipRect(bounds)` 的 Web 实现；层尺寸按「触点到最远角距离×2」
+ * 派生而非 clamp(160,340)，`in_maxRadius` 正好扩到最远角后被裁到组件形状。
+ * iOS 跟随浮光（follow 相位）不属于 AOSP 涟漪，仍按 §52 保留。
  */
 import {
   AOSP_DENSITY_SCALE,
@@ -50,6 +77,10 @@ export const PRESS_GLOW_LAYER_ATTR = 'data-md3e-press-glow-layer';
 export const PRESS_GLOW_PHASE_ATTR = 'data-md3e-press-glow-phase';
 /** §53：burst 由 AOSP shader 驱动时打上此标记，便于验收观测 */
 export const PRESS_GLOW_SHADER_ATTR = 'data-md3e-press-glow-shader';
+/** §55：涟漪适用范围可观测标记（in / excluded） */
+export const PRESS_GLOW_SCOPE_ATTR = 'data-md3e-press-glow-ripple-scope';
+/** §55：burst 时宿主按压态视口 bounds（可观测，供验收核对裁剪口径） */
+export const PRESS_GLOW_BOUNDS_ATTR = 'data-md3e-press-glow-bounds';
 
 /** CSS 降级路径用：375ms 扩散 + 45ms 星点余晖 */
 const BURST_MS = AOSP_EXIT_ANIM_DURATION + 45;
@@ -71,6 +102,69 @@ let burstSeq = 0;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
+}
+
+/**
+ * §55 AOSP 涟漪宿主判定。
+ * 涟漪是 RippleDrawable（View 的 background/foreground），MDC 里由
+ * `rippleColor` / `selectableItemBackground` 显式接线；滑块用 halo，不在此列。
+ */
+export function isRippleHost(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  if (el.matches('[data-md3e-no-ripple="1"]') || el.closest('[data-md3e-no-ripple="1"]')) return false;
+  /* closest 含自身：滑块容器、thumb、值标签等整棵子树都不承载 AOSP 涟漪。
+     只排除 `[role="slider"]` 自身会漏掉带桥接标记的 thumb 子元素。 */
+  if (el.closest('[role="slider"]')) return false;
+  if (el.getAttribute('data-md3e-track-control') === '1') return false;
+  /* 涟漪宿主必须是控件级（RippleDrawable 挂在 View 的 background/foreground），
+     纯装饰玻璃层 / sticky header / 轨道半片不在此列。 */
+  return el.matches(
+    '[role="button"],[role="switch"],[role="radio"],[role="checkbox"],' +
+    '[role="tab"],[role="menuitem"],[role="option"],button,a,[data-md3e-ripple-host="1"]',
+  );
+}
+
+interface BurstGeometry {
+  /** 层边长（CSS px）：恰好容纳触点到控件最远角 */
+  size: number;
+  /** clip-path，等价 AOSP canvas.clipRect(bounds) + mask 圆角 */
+  clip: string;
+  radius: string;
+  /** 宿主按压态视口 bounds；控件在按压期有 Flex scale/translate，
+      必须取此刻真值而非静止值，否则裁剪会比宿主小、看起来「越界」。 */
+  bounds: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * §55 按组件容器派生涟漪可见域。
+ * 层仍以触点为圆心（§52 零偏移契约不变），但 clip-path 把可见部分裁到
+ * 控件 rect 的圆角形状内 —— 圆角矩形 / 胶囊 / 圆形各自成立，不再恒为整圆。
+ */
+function burstGeometry(el: HTMLElement, cx: number, cy: number): BurstGeometry | null {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return null;
+  const cs = getComputedStyle(el);
+  const radius = cs.borderTopLeftRadius || '0px';
+  const far = Math.max(
+    Math.hypot(cx - r.left, cy - r.top),
+    Math.hypot(r.right - cx, cy - r.top),
+    Math.hypot(cx - r.left, r.bottom - cy),
+    Math.hypot(r.right - cx, r.bottom - cy),
+  );
+  /* +4px 抗锯齿余量；shader 的 in_maxRadius = size/2，环正好扩到最远角 */
+  const size = Math.ceil(2 * far + 4);
+  const layerLeft = cx - size / 2;
+  const layerTop = cy - size / 2;
+  const top = Math.max(0, r.top - layerTop);
+  const left = Math.max(0, r.left - layerLeft);
+  const right = Math.max(0, layerLeft + size - r.right);
+  const bottom = Math.max(0, layerTop + size - r.bottom);
+  return {
+    size,
+    radius,
+    clip: `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px round ${radius})`,
+    bounds: { x: r.left, y: r.top, w: r.width, h: r.height },
+  };
 }
 
 /** 主题主色 → 0..1 RGBA（供 shader in_color） */
@@ -145,7 +239,7 @@ export function updatePressGlow(el: HTMLElement | null, clientX: number, clientY
  * 画布内切半径；其余（时序、噪声相位、湍流圆、旋转角、sparkles/densityUv）
  * 全部由 RippleSession + FRAMEWORK_FRAGMENT_SHADER_GLSL 原样提供。
  */
-function startShaderBurst(d: HTMLElement, el: HTMLElement, target: number): boolean {
+function startShaderBurst(d: HTMLElement, el: HTMLElement, size: number): boolean {
   const renderer = getSharedRippleRenderer();
   if (!renderer.isSupported()) return false;
   const ctx2d = document.createElement('canvas');
@@ -154,7 +248,7 @@ function startShaderBurst(d: HTMLElement, el: HTMLElement, target: number): bool
   if (!ctx) return false;
 
   const dpr = effectiveRasterDpr(4);
-  const pw = Math.max(1, Math.round(target * dpr));
+  const pw = Math.max(1, Math.round(size * dpr));
   ctx2d.width = pw;
   ctx2d.height = pw;
   d.style.background = 'none';
@@ -173,23 +267,23 @@ function startShaderBurst(d: HTMLElement, el: HTMLElement, target: number): bool
     ++burstSeq,
     {
       mode: 'framework',
-      touchX: target * 0.5,
-      touchY: target * 0.5,
-      originX: target * 0.5,
-      originY: target * 0.5,
-      width: target,
-      height: target,
+      touchX: size * 0.5,
+      touchY: size * 0.5,
+      originX: size * 0.5,
+      originY: size * 0.5,
+      width: size,
+      height: size,
       dpr,
       /* renderSessions: in_maxRadius = maxRadiusOverride * dpr * 2.3
-         令其等于画布内切半径 (target/2)*dpr，环正好扩散到边缘不越界。 */
-      maxRadiusOverride: target / (2 * AOSP_RADIUS_MULTIPLIER),
+         令其等于画布内切半径 (size/2)*dpr，环正好扩散到边缘不越界。 */
+      maxRadiusOverride: size / (2 * AOSP_RADIUS_MULTIPLIER),
       color: themeRippleRGBA(el, 0.22),
       sparkleColor: sparkle,
       sparkleStrength: 0.3,
       distortionStrength: 1,
       systemUiShape: 'circle',
       hasMask: false,
-      maskRadius: target * 0.5,
+      maskRadius: size * 0.5,
       densityScale: AOSP_DENSITY_SCALE,
       speedMultiplier: 1,
     },
@@ -198,14 +292,18 @@ function startShaderBurst(d: HTMLElement, el: HTMLElement, target: number): bool
   /* 松手即进 EXIT：不经历 HOLD，对应「松手才化为涟漪」 */
   session.release(performance.now());
 
+  const t0 = performance.now();
   const tick = () => {
     const now = performance.now();
     /* 共享离屏 renderer 每帧 clear + 绘制；JS 单线程保证与 AospRippleSurface
        的不同 rAF 回调不会交错（renderSessions → drawImage 同步完成）。 */
-    renderer.renderSessions([session], target, target, dpr, now);
+    renderer.renderSessions([session], size, size, dpr, now);
     ctx.clearRect(0, 0, pw, pw);
     if (!session.finished) ctx.drawImage(renderer.canvas, 0, 0, pw, pw, 0, 0, pw, pw);
-    if (session.finished) {
+    /* §55：即便 rAF 被外部清理打断，也不能留下常驻扩散环。
+       session 正常 825ms 收敛；1400ms 是墙钟兜底（真 Chrome 实测
+       旧版在 effect cleanup 后层会永久挂在 body 上）。 */
+    if (session.finished || now - t0 > 1400) {
       burstRafs.delete(raf);
       d.remove();
       return;
@@ -219,7 +317,7 @@ function startShaderBurst(d: HTMLElement, el: HTMLElement, target: number): bool
 }
 
 /** 无 WebGL2 时的 CSS 降级：环 + 星芒 + WAAPI（相位非原版，仅保底） */
-function startCssBurst(d: HTMLElement, el: HTMLElement, target: number): void {
+function startCssBurst(d: HTMLElement, el: HTMLElement, size: number): void {
   const rgb = themeRippleRGBA(el, 0.3);
   const ring = `rgba(${Math.round(rgb.r * 255)}, ${Math.round(rgb.g * 255)}, ${Math.round(rgb.b * 255)}, 0.3)`;
   d.style.background = [
@@ -254,20 +352,33 @@ export function releasePressGlow(el: HTMLElement | null): void {
   if (!rec) return;
   active.delete(el);
   const d = rec.layer;
-  const r = el.getBoundingClientRect();
-  /* 2.3 是 RippleShader.java setRadius 的 radius * 2.3f；此处用对角线量级，
-     再钳到 340 防止小控件上的一次点击照亮半屏。 */
-  const target = clamp(Math.hypot(Math.max(1, r.width), Math.max(1, r.height)) * AOSP_RADIUS_MULTIPLIER, 160, 340);
-  d.setAttribute(PRESS_GLOW_PHASE_ATTR, 'burst');
-  d.style.width = `${target}px`;
-  d.style.height = `${target}px`;
-  d.style.opacity = '1';
 
-  if (prefersReducedMotion()) {
+  /* §55：先框定适用范围。滑块等无 AOSP 涟漪的宿主，松手只撤掉 iOS 跟随浮光，
+     绝不产生扩散环（用户「滑块上面可是没有的」）。 */
+  if (!isRippleHost(el)) {
+    d.setAttribute(PRESS_GLOW_SCOPE_ATTR, 'excluded');
     d.remove();
     return;
   }
-  if (!startShaderBurst(d, el, target)) startCssBurst(d, el, target);
+  const geo = burstGeometry(el, rec.x, rec.y);
+  if (!geo || prefersReducedMotion()) {
+    d.remove();
+    return;
+  }
+  d.setAttribute(PRESS_GLOW_SCOPE_ATTR, 'in');
+  const b = geo.bounds;
+  d.setAttribute(PRESS_GLOW_BOUNDS_ATTR,
+    `${b.x.toFixed(2)},${b.y.toFixed(2)},${b.w.toFixed(2)},${b.h.toFixed(2)}`);
+  d.setAttribute(PRESS_GLOW_PHASE_ATTR, 'burst');
+  d.style.width = `${geo.size}px`;
+  d.style.height = `${geo.size}px`;
+  d.style.opacity = '1';
+  /* Web 等价的 isBounded() → canvas.clipRect(bounds)：涟漪不越出组件容器，
+     且形状跟随控件圆角（胶囊 / 圆角矩形 / 圆形），不是恒定整圆。 */
+  d.style.clipPath = geo.clip;
+  (d.style as unknown as Record<string, string>).webkitClipPath = geo.clip;
+
+  if (!startShaderBurst(d, el, geo.size)) startCssBurst(d, el, geo.size);
 }
 
 /** 主题切换 / 卸载 / 取消时清掉所有跟随层（不留常驻 DOM） */
@@ -282,7 +393,11 @@ export function clearAllPressGlow(): void {
     document.querySelectorAll(`[${PRESS_GLOW_LAYER_ATTR}][${PRESS_GLOW_PHASE_ATTR}="follow"]`)
       .forEach((n) => n.remove());
   }
-  for (const raf of burstRafs) cancelAnimationFrame(raf);
+  /* §55：不再 cancel 正在扩散的 burst rAF。旧实现一边 cancel rAF、
+     一边指望「由 session.finished 自行移除」，两者矛盾：effect cleanup
+     触发后 tick 永不再跑，扩散环变成 body 上的常驻层（真 Chrome 实测
+     >1600ms 不消失）。层挂在 body、不依赖组件存在，让它自己收敛；
+     上面的 1400ms 墙钟兜底负责极端情况。 */
   burstRafs.clear();
 }
 

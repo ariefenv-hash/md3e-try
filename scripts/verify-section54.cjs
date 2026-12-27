@@ -169,7 +169,13 @@ const AUDIT = () => {
   await page.mouse.up();
   try { await page.waitForFunction(() => !document.querySelector('[data-md3e-press-glow-layer]'),
     null, { timeout: 2500 }); } catch { /* 由下方断言如实报出 */ }
-  await page.waitForTimeout(700);
+  /* §55：总编排里前置步骤多、settle 的 idle 收尾可能晚于固定 700ms。
+     等待「成员快路径还原为整场位图」这一真实终态，而不是赌延时；
+     超时后仍按实测值断言，不放宽口径。 */
+  await page.waitForFunction(() => {
+    const f = document.querySelector('filter[data-md3e-field-members="1"]');
+    return !f && !document.querySelector('[data-md3e-press-glow-layer]');
+  }, null, { timeout: 3500 }).catch(() => {});
   const up = await page.evaluate(AUDIT);
   T(up.crosses.length === 0,
     '㉑ 松手（已融合滞留）后内容仍零叠压', JSON.stringify(up.crosses));
