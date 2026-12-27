@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- §44：连续点按按钮时禁用双击缩放（保留 pinch 缩放，不损害可访问性） -->
+    <style>button,[role="radio"],[role="switch"],[role="slider"],[style*="--md3e-control-glass"]{touch-action:manipulation}</style>
     <title>MD3e × Liquid Glass Lab</title>
     <meta
       name="description"
