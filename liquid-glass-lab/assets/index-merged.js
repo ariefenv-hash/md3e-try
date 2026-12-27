@@ -17682,6 +17682,7 @@ void main() {
       g.appearanceKey ?? "",
       g.dispersion ?? 0,
       g.lightDispersion ? "L" : "",
+      g.transparentOutside ? "T" : "",
       g.refractionScale ?? 1,
       g.frostScale ?? 1,
       fieldFingerprint(g.field)
@@ -17808,7 +17809,16 @@ void main() {
             data[i] = Math.round(128 - nx * mag * 127);
             data[i + 1] = Math.round(128 - ny * mag * 127);
             data[i + 2] = Math.round(128 - ny * mag * 127);
-            data[i + 3] = 255;
+            if (g.transparentOutside) {
+              const dev = Math.max(
+                Math.abs(data[i] - 128),
+                Math.abs(data[i + 1] - 128),
+                Math.abs(data[i + 2] - 128)
+              );
+              data[i + 3] = dev >= 1 ? 255 : 0;
+            } else {
+              data[i + 3] = 255;
+            }
           }
         }
         dispCtx.putImageData(img, 0, y0);
@@ -18033,7 +18043,8 @@ void main() {
       radius,
       profile,
       bezel,
-      dispersion: 0
+      dispersion: 0,
+      transparentOutside: true
     };
     return bakeDisplacementMap(w, h, dpr, spec).url;
   }
@@ -18048,7 +18059,8 @@ void main() {
       corner: "round",
       radius: h / 2,
       bezel: Math.max(2, h / 2),
-      dispersion: 0
+      dispersion: 0,
+      transparentOutside: true
     };
     return bakeDisplacementMap(w, h, dpr, spec).url;
   }
@@ -18625,7 +18637,7 @@ void main() {
         influence: pullT
       };
     }
-    if (gap >= range || gap <= -sumR * 0.35) {
+    if (gap >= range || gap <= 0) {
       return { px: 0, py: 0, influence: 0 };
     }
     const u = clamp(1 - gap / range, 0, 1);
@@ -18636,6 +18648,50 @@ void main() {
       py: dy / dist * mag,
       influence: smooth
     };
+  }
+  var MIN_CONTENT_STRETCH = 0.82;
+  function contentMinDistance(ar, br) {
+    return (ar + br) * MIN_CONTENT_STRETCH;
+  }
+  function resolveContentSeparation(bodies, activeId, bounds, iterations = 16) {
+    let changed = false;
+    for (let it = 0; it < iterations; it++) {
+      let passChanged = false;
+      for (let i = 0; i < bodies.length; i++) {
+        for (let j = i + 1; j < bodies.length; j++) {
+          const a = bodies[i], b = bodies[j];
+          const minD = contentMinDistance(a.radius, b.radius);
+          let dx = b.x - a.x, dy = b.y - a.y;
+          let d = Math.hypot(dx, dy);
+          if (d >= minD) continue;
+          if (d < 1e-3) {
+            dx = 1;
+            dy = 0;
+            d = 1e-3;
+          }
+          const ux = dx / d, uy = dy / d;
+          const push = minD - d;
+          const aFixed = activeId === a.id;
+          const bFixed = activeId === b.id;
+          const wa = aFixed ? 0 : bFixed ? 1 : 0.5;
+          const wb = bFixed ? 0 : aFixed ? 1 : 0.5;
+          a.x -= ux * push * wa;
+          a.y -= uy * push * wa;
+          b.x += ux * push * wb;
+          b.y += uy * push * wb;
+          if (bounds) {
+            for (const o of [a, b]) {
+              o.x = clamp(o.x, o.radius + 8, Math.max(o.radius + 8, bounds.w - o.radius - 8));
+              o.y = clamp(o.y, o.radius + 8, Math.max(o.radius + 8, bounds.h - o.radius - 8));
+            }
+          }
+          passChanged = true;
+          changed = true;
+        }
+      }
+      if (!passChanged) break;
+    }
+    return changed;
   }
   function editsText(target) {
     if (!(target instanceof HTMLElement)) return false;
@@ -32109,6 +32165,27 @@ void main() {
           const rsx = stepSpring(sp.sx, dt, M3_SPRING_EXPRESSIVE_FAST, 2e-3);
           const rsy = stepSpring(sp.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 2e-3);
           if (rsx || rsy) moving = true;
+        }
+        const bodies = FREE_DROPLETS.map((d) => {
+          const sp = springsRef.current[d.id];
+          return { id: d.id, x: sp.x.value, y: sp.y.value, radius: d.radius };
+        });
+        if (resolveContentSeparation(bodies, activeId, { w: maxW, h: maxH })) {
+          for (let i = 0; i < FREE_DROPLETS.length; i++) {
+            const d = FREE_DROPLETS[i];
+            const sp = springsRef.current[d.id];
+            sp.x.value = bodies[i].x;
+            sp.y.value = bodies[i].y;
+            if (d.id !== activeId) {
+              sp.x.target = bodies[i].x;
+              sp.y.target = bodies[i].y;
+              sp.x.velocity *= 0.3;
+              sp.y.velocity *= 0.3;
+            }
+          }
+        }
+        for (const d of FREE_DROPLETS) {
+          const sp = springsRef.current[d.id];
           maxResidual = Math.max(
             maxResidual,
             Math.abs(sp.x.value - sp.x.target) + Math.abs(sp.x.velocity),
