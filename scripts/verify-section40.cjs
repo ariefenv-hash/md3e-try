@@ -1,0 +1,177 @@
+/**
+ * §40 验收：液态吸附「整体同帧」+ 临界点预设 + 开关小球折射归一化
+ * ---------------------------------------------------------------------------
+ * 真 Chrome 153 + Playwright，对线上等价子路径实跑：
+ *  ① 静止就在临界点前 5px（不是 38px 开外）
+ *  ② 拖拽期轮廓改同步 SVG mask，与图标 DOM 逐值 0 差（无速度差）
+ *  ③ 轻推即触发融合，颈部同步可见
+ *  ④ §34 的 110px 固定基准位对照场景仍走原位图口径，不被污染
+ *  ⑤ 小拇指位移 scale 按尺寸归一化，不再越界抽取背景
+ */
+const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const SITE = process.argv[2] && !process.argv[2].startsWith('--')
+  ? path.resolve(process.argv[2]) : '/data/workspace/_site/md3e-try';
+const BASE = '/liquid-glass-lab/';
+const PORT = 5543;
+const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
+const server = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  let f = path.join(SITE, u === '/' ? 'index.html' : u);
+  if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  res.end(fs.readFileSync(f));
+});
+
+let pass = 0; const errs = [];
+const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 260) : '')); };
+
+const READ = () => {
+  const layer = document.querySelector('[data-md3e-glass-field-layer="merged"]');
+  const mask = document.querySelector('#md3e-glass-field-sync-mask');
+  const field = document.querySelector('[data-md3e-glass-field="container"]');
+  const fb = field?.getBoundingClientRect();
+  const labels = ['橡皮擦', '铅笔', '参数核'];
+  const drops = [...document.querySelectorAll('.cursor-grab')]
+    .filter((e) => labels.some((l) => (e.innerText || '').includes(l)));
+  const fmt = (e) => { const r = e.getBoundingClientRect();
+    return { x: +(r.x - fb.left).toFixed(4), y: +(r.y - fb.top).toFixed(4),
+      w: +r.width.toFixed(4), h: +r.height.toFixed(4) }; };
+  return {
+    maskMode: layer?.dataset.md3eGlassFieldMask,
+    maskImage: layer ? getComputedStyle(layer).maskImage.slice(0, 70) : '',
+    rects: mask ? [...mask.querySelectorAll('rect')].map((r) => ({
+      x: +r.getAttribute('x'), y: +r.getAttribute('y'),
+      w: +r.getAttribute('width'), h: +r.getAttribute('height'), rx: +r.getAttribute('rx'),
+    })) : [],
+    necks: mask ? [...mask.querySelectorAll('line')].map((l) => ({
+      x1: +l.getAttribute('x1'), x2: +l.getAttribute('x2'), sw: +l.getAttribute('stroke-width'),
+    })) : [],
+    drops: drops.map(fmt),
+    status: [...document.querySelectorAll('span')].map((e) => e.textContent || '')
+      .filter((t) => t.includes('临界') || t.includes('融合滞留') || t.includes('桥接')).slice(0, 2),
+    restrained: field?.getAttribute('data-md3e-glass-field-restrained'),
+    win: field?.getAttribute('data-md3e-glass-field-neck-window'),
+    rad: field?.getAttribute('data-md3e-glass-field-neck-radius'),
+  };
+};
+
+(async () => {
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const jsErrors = [];
+  page.on('pageerror', (e) => jsErrors.push(e.message));
+  await page.route(/fontsapi\.zeoseven\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/, (r) =>
+    r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(`http://127.0.0.1:${PORT}${BASE}`, { waitUntil: 'load' });
+  await page.waitForTimeout(2600);
+  const read = () => page.evaluate(READ);
+
+  /* ① 临界点预设 */
+  const rest = await read();
+  T(rest.status.some((s) => /临界点前 5\.\dpx/.test(s)),
+    '① 默认即落在吸附临界点前约 5px', JSON.stringify(rest.status));
+  const spans = rest.drops.length >= 3
+    ? [rest.drops[1].x + rest.drops[1].w / 2 - (rest.drops[0].x + rest.drops[0].w / 2),
+       rest.drops[2].x + rest.drops[2].w / 2 - (rest.drops[1].x + rest.drops[1].w / 2)]
+    : [];
+  T(spans.length === 2 && spans.every((s) => Math.abs(s - 88.6) < 1.5),
+    '① 中心距由半径和 × CONNECT_STRETCH × 1.06 派生（≈88.6px）', JSON.stringify(spans));
+  T(rest.maskMode === 'bitmap' && rest.maskImage.startsWith('url("data:image/png'),
+    '① 静止态仍为位图遮罩（与 §34/§39 口径一致）', rest.maskImage);
+
+  /* ② 拖拽期同帧 */
+  await page.evaluate(() => {
+    const e = [...document.querySelectorAll('.cursor-grab')].find((x) => (x.innerText || '').includes('橡皮擦'));
+    e.scrollIntoView({ block: 'center' });
+  });
+  await page.waitForTimeout(400);
+  const pt = await page.evaluate(() => {
+    const e = [...document.querySelectorAll('.cursor-grab')].find((x) => (x.innerText || '').includes('橡皮擦'));
+    const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.mouse.move(pt.x, pt.y);
+  await page.mouse.down();
+  for (let i = 0; i < 6; i++) { await page.mouse.move(pt.x + (i + 1) * 2, pt.y); await page.waitForTimeout(60); }
+  const drag = await read();
+  T(drag.maskMode === 'sync' && drag.maskImage.includes('#md3e-glass-field-sync-mask'),
+    '② 拖拽期轮廓改同步 SVG mask（杜绝位图解码滞后）', JSON.stringify([drag.maskMode, drag.maskImage]));
+  T(drag.rects.length === 3 && drag.drops.length === 3,
+    '② 3 个成员轮廓与 3 个图标节点一一对应', JSON.stringify([drag.rects.length, drag.drops.length]));
+  let max = 0;
+  for (let i = 0; i < Math.min(drag.rects.length, drag.drops.length); i++) {
+    const r = drag.rects[i], d = drag.drops[i];
+    max = Math.max(max, Math.abs(r.x - d.x), Math.abs(r.y - d.y), Math.abs(r.w - d.w), Math.abs(r.h - d.h));
+  }
+  T(max < 0.01, '② 轮廓↔图标逐值 0 差 → 同一整体、无速度差', `max=${max.toFixed(4)}px`);
+  T(drag.necks.length > 0 && drag.necks.some((n) => n.sw >= 8.9),
+    '② 颈部与轮廓同帧同步、颈部预算放宽到 4.5px 半径', JSON.stringify(drag.necks));
+  T(drag.status.some((s) => s.includes('已融合滞留')),
+    '② 轻推 12px 即触发吸附融合（临界点预设生效）', JSON.stringify(drag.status));
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+
+  /* ③ 对照场景不被污染 */
+  await page.locator('[role="radio"]').filter({ hasText: '松手回弹' }).first().click();
+  await page.waitForTimeout(900);
+  const cmp = await read();
+  T(cmp.restrained === '1' && cmp.win === '12' && cmp.rad === '2.5',
+    '③ §34 固定基准位对照仍走 12px / 2.5px 原位图克制档', JSON.stringify([cmp.restrained, cmp.win, cmp.rad]));
+  T(cmp.maskImage.startsWith('url("data:image/png'),
+    '③ 对照场景未被同步遮罩污染', cmp.maskImage);
+  await page.locator('[role="radio"]').filter({ hasText: '自由表面张力' }).first().click();
+  await page.waitForTimeout(700);
+
+  /* ④ 小拇指折射归一化 */
+  await page.evaluate(() => document.querySelector('[role="switch"]').scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(400);
+  const sp = await page.evaluate(() => {
+    const r = document.querySelector('[role="switch"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  });
+  await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(320);
+  const thumb = await page.evaluate(() => {
+    const out = [];
+    for (const e of document.querySelectorAll('[data-md3e-transient-drop-id]')) {
+      const r = e.getBoundingClientRect(), id = e.dataset.md3eTransientDropId;
+      const f = document.getElementById(id);
+      out.push({ size: Math.round(r.width),
+        scales: f ? [...f.querySelectorAll('feDisplacementMap')].map((x) => +x.getAttribute('scale')) : [],
+        channels: f ? [...f.querySelectorAll('feDisplacementMap')].map((x) => x.getAttribute('data-disp-channel')) : [],
+        bf: getComputedStyle(e).backdropFilter });
+    }
+    return out;
+  });
+  await page.mouse.up();
+  T(thumb.length > 0 && /url\(/.test(thumb[0].bf),
+    '④ 按压小拇指仍挂真实 url(#) 折射', JSON.stringify(thumb));
+  const scales = thumb[0]?.scales || [];
+  T(scales.length > 0 && Math.max(...scales) <= thumb[0].size * 0.4,
+    '④ 位移 scale 按尺寸归一化，不再超过控件半径', JSON.stringify({ scales, size: thumb[0]?.size }));
+  T(scales.length === 1 && (thumb[0].channels || []).includes('G'),
+    '④ 小拇指收敛为单通道弱折射（去三色重影同心环）', JSON.stringify(thumb[0]?.channels));
+
+  /* 静态红线 */
+  const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+  const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassFieldScope.tsx'), 'utf8');
+  const lab = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/LiquidDropletFusionLab.tsx'), 'utf8');
+  const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+  T(/FIELD_SYNC_MASK_ID/.test(k) && /ensureFieldMaskSync/.test(k), '⑤ 同步场遮罩在 kernel 落地');
+  T(/syncMaskDuringDrag/.test(g) && /syncMaskDuringDrag=/.test(lab), '⑤ 同步遮罩按模式开关，不污染对照场景');
+  T(/criticalSpan \* CONNECT_STRETCH \* 1\.06/.test(lab)
+    && /useState<DragSubMode>\('free-tension'\)/.test(lab), '⑤ 临界点布局与默认模式落地');
+  T(/profile: 'rim'/.test(cb) && /const refraction = Math\.max\(3, Math\.min\(8/.test(cb),
+    '⑤ 小拇指改 rim 剖面 + 尺寸派生 scale');
+  T(jsErrors.length === 0, '⑤ 零 JS 错误', jsErrors.join(';'));
+
+  console.log(`§40 吸附整体同帧 / 临界点 / 小拇指折射验收：${pass} 通过 / ${errs.length} 失败`);
+  errs.forEach((e) => console.log('  ❌ ' + e));
+  await browser.close();
+  await new Promise((r) => server.close(r));
+  process.exit(errs.length ? 1 : 0);
+})().catch((e) => { console.error('FATAL', e.message); process.exit(1); });

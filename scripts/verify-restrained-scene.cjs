@@ -89,6 +89,10 @@ const SAMPLE = `async (pts) => {
     r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
   await page.goto(`http://127.0.0.1:${PORT}${BASE}`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1700);
+  /* §40：默认已切到「恰好临界点」的自由表面张力模式；本脚本核验的是
+     §34 的 110px 固定基准位对照场景，需显式切回「橡皮擦 ↔ 铅笔（松手回弹）」。 */
+  await page.locator('[role="radio"]').filter({ hasText: '松手回弹' }).first().click();
+  await page.waitForTimeout(900);
   const sample = () => page.evaluate(eval('(' + SAMPLE + ')'), []);
 
   const g0 = await sample();

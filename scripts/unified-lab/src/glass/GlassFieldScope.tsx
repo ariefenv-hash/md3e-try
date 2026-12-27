@@ -8,11 +8,12 @@
  * 轮廓遮罩），让成员之间的间隙自然呈现连续融合的液态玻璃颈部。
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { FIELD_MEMBER_CAP, fieldFingerprint } from './containerField';
+import { FIELD_MEMBER_CAP, buildNeckPlan, fieldFingerprint } from './containerField';
 import {
   GLASS_TIERS,
   bakeDisplacementMap,
   ensureContainerFilter,
+  ensureFieldMaskSync,
   rebindGlassFilter,
   releaseGlassFilter,
   schedulePrewarm,
@@ -109,6 +110,8 @@ export interface GlassFieldScopeProps {
   refractionScale?: number;
   /** 拖拽等高频更新时改用 rAF 节流原位重绑，避免等待 idle 回调造成滞后 */
   live?: boolean;
+  /** §40 拖拽期用同步 SVG mask 消除位图解码滞后；§34 已取证的固定基准位对照场景保持位图 */
+  syncMaskDuringDrag?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
@@ -133,6 +136,7 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   appearanceKey,
   refractionScale = 1,
   live = false,
+  syncMaskDuringDrag = false,
   className = '',
   style,
 }) => {
@@ -178,9 +182,11 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       members: shapes,
       spacing,
       union,
-      restrained: restrained
-        ? { window: neckWindow, radius: neckRadius, joinK: neckJoinK }
-        : undefined,
+      /* §40：颈部预算恒按 props 下发，与 kernel 的 scaledField 完全同口径。
+         旧写法在非 restrained 模式给 undefined，kernel 退回 12/2.5 默认值，
+         导致自由吸附模式放宽的 neckWindow=20 / neckRadius=4.5 根本没生效，
+         且 interactive 的 buildNeckPlan(field) 直接返回空 → 同步遮罩缺颈部。 */
+      restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK },
     };
     const base = GLASS_TIERS[tier];
     const spec: GlassComponentSpec = {
@@ -202,19 +208,53 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     // 拖拽期每帧零 React 重渲：命令式更新合并遮罩与容器属性，保证元素与玻璃底板同帧合成
     if (quality === 'interactive') {
       const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
-      if (layer && map.maskUrl) {
-        const u = `url(${map.maskUrl})`;
-        layer.style.maskImage = u;
-        (layer.style as unknown as Record<string, string>).webkitMaskImage = u;
+      if (layer) {
+        /* §40：默认模式拖拽期轮廓改走同步 SVG mask，与图标 DOM 同帧，
+           杜绝位图解码滞后造成的分层速度差；§34 对照场景按开关保留原位图口径。 */
+        let u = map.maskUrl ? `url(${map.maskUrl})` : '';
+        let mode = 'bitmap';
+        if (syncMaskDuringDrag) {
+          const necks = buildNeckPlan(field);
+          const maskId = ensureFieldMaskSync(
+            box.width,
+            box.height,
+            shapes,
+            necks.map((n) => ({ ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius })),
+          );
+          if (maskId) {
+            u = `url(#${maskId})`;
+            mode = 'sync';
+          }
+        }
+        if (u) {
+          layer.style.maskImage = u;
+          (layer.style as unknown as Record<string, string>).webkitMaskImage = u;
+          const size = mode === 'sync' ? 'auto' : '100% 100%';
+          layer.style.maskSize = size;
+          (layer.style as unknown as Record<string, string>).webkitMaskSize = size;
+        }
+        layer.dataset.md3eGlassFieldMask = mode;
       }
       host.setAttribute('data-md3e-glass-field-filter', id);
       host.setAttribute('data-md3e-glass-field-members', String(shapes.length));
       return;
     }
 
+    /* §40：非交互烘焙（布局/子模式切换/静止）回到位图遮罩。
+       拖拽期用的同步 SVG mask 只在交互帧有效，静止态与「解码 mask PNG 采样」
+       的验收口径需要 data:image/png。两者几何同源，切换无视觉跳变。 */
+    const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
+    if (layer && map.maskUrl) {
+      const u = `url(${map.maskUrl})`;
+      layer.style.maskImage = u;
+      (layer.style as unknown as Record<string, string>).webkitMaskImage = u;
+      layer.style.maskSize = '100% 100%';
+      (layer.style as unknown as Record<string, string>).webkitMaskSize = '100% 100%';
+      layer.dataset.md3eGlassFieldMask = 'bitmap';
+    }
     setState({ filterId: id, map, field, spacing, union });
   }, [spacing, union, restrained, gaussian, neckWindow, neckRadius, neckJoinK, tier, bezel,
-    refractionStrength, dispersion, appearanceKey, refractionScale]);
+    refractionStrength, dispersion, appearanceKey, refractionScale, syncMaskDuringDrag]);
 
   const buildRef = useRef(build);
   buildRef.current = build;

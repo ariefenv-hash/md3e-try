@@ -17716,7 +17716,7 @@ void main() {
     const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
     const round = isCapsule || g.corner === "round";
     const activeField = g.field && g.field.members.length > 0 ? g.field : void 0;
-    const dispScale = w * h > 16e4 ? 0.5 : 1;
+    const dispScale = w * h <= 5e4 ? safeDpr : 1;
     const dw = Math.max(2, Math.round(w * dispScale));
     const dh = Math.max(2, Math.round(h * dispScale));
     const dBezel = Math.max(1, g.bezel * dispScale);
@@ -17974,6 +17974,52 @@ void main() {
       );
     }
     return filter;
+  }
+  var FIELD_SYNC_MASK_ID = "md3e-glass-field-sync-mask";
+  function ensureFieldMaskSync(width, height, shapes, necks) {
+    const defs = registryRoot()?.querySelector("defs");
+    if (!defs || !shapes.length) return "";
+    let mask = defs.querySelector(`#${FIELD_SYNC_MASK_ID}`);
+    if (!mask) {
+      mask = el("mask", {
+        id: FIELD_SYNC_MASK_ID,
+        maskUnits: "userSpaceOnUse",
+        maskContentUnits: "userSpaceOnUse",
+        x: 0,
+        y: 0,
+        width,
+        height,
+        "color-interpolation": "sRGB"
+      });
+      defs.appendChild(mask);
+    }
+    mask.setAttribute("width", String(width));
+    mask.setAttribute("height", String(height));
+    while (mask.firstChild) mask.removeChild(mask.firstChild);
+    for (const s of shapes) {
+      mask.appendChild(el("rect", {
+        x: s.x,
+        y: s.y,
+        width: s.w,
+        height: s.h,
+        rx: s.radius,
+        ry: s.radius,
+        fill: "#fff"
+      }));
+    }
+    for (const n of necks) {
+      if (n.radius <= 0) continue;
+      mask.appendChild(el("line", {
+        x1: n.ax,
+        y1: n.ay,
+        x2: n.bx,
+        y2: n.by,
+        stroke: "#fff",
+        "stroke-width": 2 * n.radius,
+        "stroke-linecap": "round"
+      }));
+    }
+    return FIELD_SYNC_MASK_ID;
   }
   var baseScales = /* @__PURE__ */ new Map();
   function ensureGlassFilter(g, map) {
@@ -18769,6 +18815,8 @@ void main() {
       [blurPx]
     );
     const setDropLens = (0, import_react2.useCallback)((el2, id) => {
+      const old = el2.dataset.md3eTransientDropId;
+      if (old && old !== id) releaseGlassFilter(old);
       const v = `saturate(1.32) url(#${id})`;
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
@@ -18776,6 +18824,8 @@ void main() {
       el2.dataset.md3eTransientDropId = id;
     }, []);
     const clearLens = (0, import_react2.useCallback)((el2) => {
+      const dropId = el2.dataset.md3eTransientDropId;
+      if (dropId) releaseGlassFilter(dropId);
       el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
       el2.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
       delete el2.dataset.md3eTransientDropId;
@@ -18836,8 +18886,10 @@ void main() {
         const h = Math.max(8, Math.round(r.height));
         if (w < 6 || h < 6) return null;
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
-        const bezel = Math.max(4, Math.min(12, Math.round(Math.min(w, h) * 0.36)));
-        const rad = Math.round(Math.min(w, h) / 2);
+        const short = Math.min(w, h);
+        const bezel = Math.max(3, Math.min(10, Math.round(short * 0.28)));
+        const refraction = Math.max(3, Math.min(8, Math.round(short * 0.18)));
+        const rad = Math.round(short / 2);
         const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = dropEntries.current.get(key);
         if (hit) return hit;
@@ -18845,14 +18897,14 @@ void main() {
           name: "TransientDrop",
           tier: "control",
           ...GLASS_TIERS.control,
-          profile: "convex",
+          profile: "rim",
           corner: "round",
-          finish: "prism",
+          finish: "classic",
           bezel,
-          refraction: 24,
+          refraction,
           frost: 0.04,
           radius: rad,
-          dispersion: Math.max(0.06, opts.dispersion * 0.6),
+          dispersion: 0,
           refractionScale: appearance?.refractionScale ?? opts.thickness,
           frostScale: 0.15,
           appearanceKey: appearance?.cacheKey ?? "liquid"
@@ -18874,6 +18926,9 @@ void main() {
       for (const p of pressed.current.values()) {
         if (!isTransientControl(p.el)) {
           setLens(p.el, p.slotId);
+        } else {
+          const drop = dropEntryFor(p.el);
+          if (drop) setDropLens(p.el, drop.id);
         }
         for (const t of p.extras) {
           const drop = dropEntryFor(t);
@@ -18996,8 +19051,10 @@ void main() {
           if (drop) setDropLens(t, drop.id);
           else setLens(t, slotId);
         }
-        const dropRo = extras.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
-          for (const t of extras) {
+        const targets = isTransientControl(el2) ? [el2, ...extras] : extras;
+        const dropRo = targets.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+          for (const t of targets) {
+            if (!t.dataset.md3eTransientDropId) continue;
             const drop = dropEntryFor(t);
             if (drop && t.dataset.md3eTransientDropId !== drop.id) {
               setDropLens(t, drop.id);
@@ -19005,7 +19062,18 @@ void main() {
           }
         }) : void 0;
         if (dropRo) {
-          for (const t of extras) dropRo.observe(t);
+          for (const t of targets) dropRo.observe(t);
+        }
+        if (targets.length) {
+          requestAnimationFrame(() => {
+            for (const t of targets) {
+              if (!t.dataset.md3eTransientDropId) continue;
+              const drop = dropEntryFor(t);
+              if (drop && t.dataset.md3eTransientDropId !== drop.id) {
+                setDropLens(t, drop.id);
+              }
+            }
+          });
         }
         pressed.current.set(token, { slotId, spring, el: el2, extras, dropRo });
         syncSpringAttr();
@@ -31165,6 +31233,7 @@ void main() {
     appearanceKey,
     refractionScale = 1,
     live = false,
+    syncMaskDuringDrag = false,
     className = "",
     style
   }) => {
@@ -31206,7 +31275,11 @@ void main() {
         members: shapes,
         spacing,
         union,
-        restrained: restrained ? { window: neckWindow, radius: neckRadius, joinK: neckJoinK } : void 0
+        /* §40：颈部预算恒按 props 下发，与 kernel 的 scaledField 完全同口径。
+           旧写法在非 restrained 模式给 undefined，kernel 退回 12/2.5 默认值，
+           导致自由吸附模式放宽的 neckWindow=20 / neckRadius=4.5 根本没生效，
+           且 interactive 的 buildNeckPlan(field) 直接返回空 → 同步遮罩缺颈部。 */
+        restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK }
       };
       const base = GLASS_TIERS[tier];
       const spec = {
@@ -31225,15 +31298,44 @@ void main() {
       if (filterRef.current) rebindGlassFilter(filterRef.current, map, spec);
       filterRef.current = id;
       if (quality === "interactive") {
-        const layer = host.querySelector('[data-md3e-glass-field-layer="merged"]');
-        if (layer && map.maskUrl) {
-          const u = `url(${map.maskUrl})`;
-          layer.style.maskImage = u;
-          layer.style.webkitMaskImage = u;
+        const layer2 = host.querySelector('[data-md3e-glass-field-layer="merged"]');
+        if (layer2) {
+          let u = map.maskUrl ? `url(${map.maskUrl})` : "";
+          let mode = "bitmap";
+          if (syncMaskDuringDrag) {
+            const necks = buildNeckPlan(field);
+            const maskId = ensureFieldMaskSync(
+              box.width,
+              box.height,
+              shapes,
+              necks.map((n2) => ({ ax: n2.ax, ay: n2.ay, bx: n2.bx, by: n2.by, radius: n2.radius }))
+            );
+            if (maskId) {
+              u = `url(#${maskId})`;
+              mode = "sync";
+            }
+          }
+          if (u) {
+            layer2.style.maskImage = u;
+            layer2.style.webkitMaskImage = u;
+            const size = mode === "sync" ? "auto" : "100% 100%";
+            layer2.style.maskSize = size;
+            layer2.style.webkitMaskSize = size;
+          }
+          layer2.dataset.md3eGlassFieldMask = mode;
         }
         host.setAttribute("data-md3e-glass-field-filter", id);
         host.setAttribute("data-md3e-glass-field-members", String(shapes.length));
         return;
+      }
+      const layer = host.querySelector('[data-md3e-glass-field-layer="merged"]');
+      if (layer && map.maskUrl) {
+        const u = `url(${map.maskUrl})`;
+        layer.style.maskImage = u;
+        layer.style.webkitMaskImage = u;
+        layer.style.maskSize = "100% 100%";
+        layer.style.webkitMaskSize = "100% 100%";
+        layer.dataset.md3eGlassFieldMask = "bitmap";
       }
       setState({ filterId: id, map, field, spacing, union });
     }, [
@@ -31249,7 +31351,8 @@ void main() {
       refractionStrength,
       dispersion,
       appearanceKey,
-      refractionScale
+      refractionScale,
+      syncMaskDuringDrag
     ]);
     const buildRef = (0, import_react23.useRef)(build);
     buildRef.current = build;
@@ -31428,6 +31531,7 @@ void main() {
     const evaluateTension = (0, import_react24.useCallback)(
       (allowImpulse) => {
         let nearestStretch = Infinity;
+        let nearestSumR = 1;
         for (let i = 0; i < FREE_DROPLETS.length; i++) {
           for (let j = i + 1; j < FREE_DROPLETS.length; j++) {
             const da = FREE_DROPLETS[i];
@@ -31435,7 +31539,10 @@ void main() {
             const sa = springsRef.current[da.id];
             const sb = springsRef.current[db.id];
             const st = dropletStretch(sa.x.value, sa.y.value, da.radius, sb.x.value, sb.y.value, db.radius);
-            nearestStretch = Math.min(nearestStretch, st);
+            if (st < nearestStretch) {
+              nearestStretch = st;
+              nearestSumR = da.radius + db.radius;
+            }
             const res = tensionRef.current.update(da.id, db.id, st);
             if (allowImpulse && !prefersReducedMotion() && res.event !== "none") {
               const dx = sb.x.value - sa.x.value;
@@ -31469,9 +31576,11 @@ void main() {
         } else if (count > 0) {
           reportStatus(count, `\u5DF2\u878D\u5408\u6EDE\u7559 (\u677E\u624B\u4FDD\u6301\u4F4D\u7F6E \xB7 \u62C9\u8FDC\u81F3 ${SNAP_STRETCH}\xD7 \u5206\u79BB)`);
         } else if (nearestStretch <= 1.45) {
-          reportStatus(0, `\u8FDB\u5165\u8868\u9762\u5F20\u529B\u78C1\u5438\u5708 (\u2264 ${CONNECT_STRETCH}\xD7 \u878D\u5408)`);
+          const px = Math.max(0, (nearestStretch - CONNECT_STRETCH) * nearestSumR);
+          reportStatus(0, `\u4E34\u754C\u70B9\u524D ${px.toFixed(1)}px \xB7 \u518D\u9760\u8FD1\u5373\u878D\u5408 (\u2264 ${CONNECT_STRETCH}\xD7)`);
         } else {
-          reportStatus(0, "\u72EC\u7ACB\u6D6E\u6E38 \xB7 \u62D6\u52A8\u4EFB\u610F\u5DE5\u5177\u6DB2\u6EF4\u9760\u8FD1");
+          const px = Math.max(0, (nearestStretch - CONNECT_STRETCH) * nearestSumR);
+          reportStatus(0, `\u72EC\u7ACB\u6D6E\u6E38 \xB7 \u8DDD\u4E34\u754C ${px.toFixed(1)}px\uFF0C\u62D6\u8FD1\u4EFB\u610F\u6DB2\u6EF4`);
         }
       },
       [reportStatus]
@@ -31586,7 +31695,8 @@ void main() {
         const h = box?.clientHeight ?? 224;
         const cx = w / 2;
         const cy = h / 2;
-        const spread = Math.min(126, Math.max(82, w * 0.22));
+        const criticalSpan = FREE_DROPLETS[0].radius + FREE_DROPLETS[1].radius;
+        const spread = criticalSpan * CONNECT_STRETCH * 1.06;
         const positions = [
           { x: cx - spread, y: cy },
           { x: cx, y: cy },
@@ -32213,7 +32323,7 @@ void main() {
     backdropVisual
   }) => {
     const [pattern, setPattern] = (0, import_react24.useState)("drag-fusion");
-    const [dragSubMode, setDragSubMode] = (0, import_react24.useState)("rubber-band");
+    const [dragSubMode, setDragSubMode] = (0, import_react24.useState)("free-tension");
     const [spacing, setSpacing] = (0, import_react24.useState)(18);
     const [union, setUnion] = (0, import_react24.useState)(false);
     const [magnetEnabled, setMagnetEnabled] = (0, import_react24.useState)(true);
@@ -32381,9 +32491,12 @@ void main() {
               GlassFieldScope,
               {
                 live: true,
+                syncMaskDuringDrag: pattern === "drag-fusion" && dragSubMode === "free-tension",
                 spacing,
                 union,
                 restrained: pattern === "drag-fusion" && dragSubMode === "rubber-band",
+                neckWindow: pattern === "drag-fusion" && dragSubMode === "free-tension" ? 20 : 12,
+                neckRadius: pattern === "drag-fusion" && dragSubMode === "free-tension" ? 4.5 : 2.5,
                 tier: "control",
                 bezel: 18,
                 refractionStrength: Math.round(28 * dessert.thickness),

@@ -327,6 +327,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   );
 
   const setDropLens = useCallback((el: HTMLElement, id: string) => {
+    /* §41：放大后重绑新尺寸位移图时，旧的 filter 引用必须同步释放，
+       否则每次按压都在 defs 里堆一棵树（filterDefs 红线会被慢慢吃掉）。 */
+    const old = el.dataset.md3eTransientDropId;
+    if (old && old !== id) releaseGlassFilter(old);
     const v = `saturate(1.32) url(#${id})`;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
@@ -335,6 +339,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   }, []);
 
   const clearLens = useCallback((el: HTMLElement) => {
+    /* §41：松手把该瞬态折射滤镜的引用还回去，与 setDropLens 的 refs+=1 配平 */
+    const dropId = el.dataset.md3eTransientDropId;
+    if (dropId) releaseGlassFilter(dropId);
     el.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
     el.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
     delete el.dataset.md3eTransientDropId;
@@ -399,8 +406,19 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       const h = Math.max(8, Math.round(r.height));
       if (w < 6 || h < 6) return null;
       const dpr = Math.min(2, Math.max(1, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
-      const bezel = Math.max(4, Math.min(12, Math.round(Math.min(w, h) * 0.36)));
-      const rad = Math.round(Math.min(w, h) / 2);
+      const short = Math.min(w, h);
+      /* §40：小拇指折射必须按自身尺寸归一化。
+         旧值 bezel≈short*0.36 但 refraction 恒为 24（ensureGlassFilter 再乘
+         refractionScale），对 14px 拇指相当于 24px 位移 = 半径的 3.4 倍，
+         采样跑出控件之外，把邻近背景「抽」进来，观感即用户说的「很奇怪」。
+         convex 剖面在 t→0 处斜率发散，窄环带上又会叠加阶梯/彩边。
+         改用 rim 平滑环剖面 + 尺寸派生 scale，中心保持清透。 */
+      const bezel = Math.max(3, Math.min(10, Math.round(short * 0.28)));
+      /* §41 真 Chrome 对照：三通道色散树（R/G/B 三份背景按 ±3.5% scale 叠加）
+         在 41px 小拇指上会显成 3~4 圈同心水波重影，就是「按下放大很怪」的剩余主因。
+         单通道 6px 探针里环纹几乎消失。故小尺寸 drop 收敛为单通道弱折射。 */
+      const refraction = Math.max(3, Math.min(8, Math.round(short * 0.18)));
+      const rad = Math.round(short / 2);
       const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = dropEntries.current.get(key);
       if (hit) return hit;
@@ -409,14 +427,14 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         name: 'TransientDrop',
         tier: 'control',
         ...GLASS_TIERS.control,
-        profile: 'convex',
+        profile: 'rim',
         corner: 'round',
-        finish: 'prism',
+        finish: 'classic',
         bezel,
-        refraction: 24,
+        refraction,
         frost: 0.04,
         radius: rad,
-        dispersion: Math.max(0.06, opts.dispersion * 0.6),
+        dispersion: 0,
         refractionScale: appearance?.refractionScale ?? opts.thickness,
         frostScale: 0.15,
         appearanceKey: appearance?.cacheKey ?? 'liquid',
@@ -440,6 +458,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     for (const p of pressed.current.values()) {
       if (!isTransientControl(p.el)) {
         setLens(p.el, p.slotId);
+      } else {
+        /* §41：被按下的瞬态控件自身也会因 1.38× 放大改变渲染尺寸，
+           旧实现只重算 extras → el 自己的位移图停在放大前的 24px，
+           被拉伸到 40.6px 后出现同心环/糊边（用户说的「按下后放大很怪」）。 */
+        const drop = dropEntryFor(p.el);
+        if (drop) setDropLens(p.el, drop.id);
       }
       for (const t of p.extras) {
         const drop = dropEntryFor(t);
@@ -583,10 +607,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       }
 
       // 拇指 Expressive 形变展开时自动重绑对应尺寸的位移图
+      const targets = isTransientControl(el) ? [el, ...extras] : extras;
       const dropRo =
-        extras.length && typeof ResizeObserver !== 'undefined'
+        targets.length && typeof ResizeObserver !== 'undefined'
           ? new ResizeObserver(() => {
-              for (const t of extras) {
+              for (const t of targets) {
+                if (!t.dataset.md3eTransientDropId) continue;
                 const drop = dropEntryFor(t);
                 if (drop && t.dataset.md3eTransientDropId !== drop.id) {
                   setDropLens(t, drop.id);
@@ -595,7 +621,20 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
             })
           : undefined;
       if (dropRo) {
-        for (const t of extras) dropRo.observe(t);
+        for (const t of targets) dropRo.observe(t);
+      }
+      /* §41：transform 缩放不改变 content-box，ResizeObserver 收不到；
+         下一帧（放大已应用、getBoundingClientRect 反映新尺寸）主动重绑一次。 */
+      if (targets.length) {
+        requestAnimationFrame(() => {
+          for (const t of targets) {
+            if (!t.dataset.md3eTransientDropId) continue; // 已松手，勿复活
+            const drop = dropEntryFor(t);
+            if (drop && t.dataset.md3eTransientDropId !== drop.id) {
+              setDropLens(t, drop.id);
+            }
+          }
+        });
       }
 
       pressed.current.set(token, { slotId, spring, el, extras, dropRo });

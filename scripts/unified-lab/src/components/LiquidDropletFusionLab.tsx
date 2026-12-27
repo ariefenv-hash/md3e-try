@@ -166,6 +166,7 @@ const FreeTensionDroplets: React.FC<{
   const evaluateTension = useCallback(
     (allowImpulse: boolean) => {
       let nearestStretch = Infinity;
+      let nearestSumR = 1;
       for (let i = 0; i < FREE_DROPLETS.length; i++) {
         for (let j = i + 1; j < FREE_DROPLETS.length; j++) {
           const da = FREE_DROPLETS[i];
@@ -173,7 +174,10 @@ const FreeTensionDroplets: React.FC<{
           const sa = springsRef.current[da.id];
           const sb = springsRef.current[db.id];
           const st = dropletStretch(sa.x.value, sa.y.value, da.radius, sb.x.value, sb.y.value, db.radius);
-          nearestStretch = Math.min(nearestStretch, st);
+          if (st < nearestStretch) {
+            nearestStretch = st;
+            nearestSumR = da.radius + db.radius;
+          }
           const res = tensionRef.current.update(da.id, db.id, st);
 
           if (allowImpulse && !prefersReducedMotion() && res.event !== 'none') {
@@ -209,9 +213,11 @@ const FreeTensionDroplets: React.FC<{
       } else if (count > 0) {
         reportStatus(count, `已融合滞留 (松手保持位置 · 拉远至 ${SNAP_STRETCH}× 分离)`);
       } else if (nearestStretch <= 1.45) {
-        reportStatus(0, `进入表面张力磁吸圈 (≤ ${CONNECT_STRETCH}× 融合)`);
+        const px = Math.max(0, (nearestStretch - CONNECT_STRETCH) * nearestSumR);
+        reportStatus(0, `临界点前 ${px.toFixed(1)}px · 再靠近即融合 (≤ ${CONNECT_STRETCH}×)`);
       } else {
-        reportStatus(0, '独立浮游 · 拖动任意工具液滴靠近');
+        const px = Math.max(0, (nearestStretch - CONNECT_STRETCH) * nearestSumR);
+        reportStatus(0, `独立浮游 · 距临界 ${px.toFixed(1)}px，拖近任意液滴`);
       }
     },
     [reportStatus],
@@ -334,7 +340,14 @@ const FreeTensionDroplets: React.FC<{
       const h = box?.clientHeight ?? 224;
       const cx = w / 2;
       const cy = h / 2;
-      const spread = Math.min(126, Math.max(82, w * 0.22));
+      /* §40：复位必须落在「恰好触发吸附的临界点」上。
+         旧 spread 取 82~126px（随容器宽度），A-B 中心距常达 126px，
+         stretch=126/82=1.54，离 CONNECT_STRETCH=1.02 差 42px，
+         拖很久才看得到颈部。改由半径和直接派生：
+         spread=(rA+rB)*CONNECT_STRETCH*1.06 ≈ 88.6px → stretch 1.08，
+         距临界仅 5px，轻推即黏连，吸附全过程清晰可见。 */
+      const criticalSpan = FREE_DROPLETS[0].radius + FREE_DROPLETS[1].radius;
+      const spread = criticalSpan * CONNECT_STRETCH * 1.06;
       const positions = [
         { x: cx - spread, y: cy },
         { x: cx, y: cy },
@@ -1065,7 +1078,10 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
   backdropVisual,
 }) => {
   const [pattern, setPattern] = useState<FusionPatternId>('drag-fusion');
-  const [dragSubMode, setDragSubMode] = useState<DragSubMode>('rubber-band');
+  /* §40：默认落在「恰好临界点」的自由表面张力模式。
+     rubber-band 是 §34 的 110px 固定基准位对照场景（离临界 38px），
+     保留为可切换项，不改其 GAP / LIMIT 等已取证参数。 */
+  const [dragSubMode, setDragSubMode] = useState<DragSubMode>('free-tension');
   const [spacing, setSpacing] = useState(18);
   const [union, setUnion] = useState(false);
   const [magnetEnabled, setMagnetEnabled] = useState(true);
@@ -1242,9 +1258,14 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
         </div>
         <GlassFieldScope
           live
+          syncMaskDuringDrag={pattern === 'drag-fusion' && dragSubMode === 'free-tension'}
           spacing={spacing}
           union={union}
           restrained={pattern === 'drag-fusion' && dragSubMode === 'rubber-band'}
+          /* §40：自由吸附模式放宽颈部预算，让临界点附近的黏连更清晰；
+             rubber-band 仍用 §34 已取证的 12px / 2.5px 基准，不污染对照。 */
+          neckWindow={pattern === 'drag-fusion' && dragSubMode === 'free-tension' ? 20 : 12}
+          neckRadius={pattern === 'drag-fusion' && dragSubMode === 'free-tension' ? 4.5 : 2.5}
           tier="control"
           bezel={18}
           refractionStrength={Math.round(28 * dessert.thickness)}

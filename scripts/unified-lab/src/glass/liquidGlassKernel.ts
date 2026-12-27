@@ -274,9 +274,17 @@ export function bakeDisplacementMap(
   const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
   const round = isCapsule || g.corner === 'round';
 
-  // 交互期与静止期保持同分辨率烘焙（零降采样导致的停手精度跳变），仅区分缓存归属
+  // §41：彻底移除旧 `w*h > 160_000 → 0.5` 的面积阈值降采样。
+  // 旧路线把 1180×224 的吸附场压成 590×112，再由 feImage 的
+  // preserveAspectRatio=none 拉伸回 CSS 尺寸，边缘折射位移与颈部遮罩都糊一档。
+  // 现在基准恒为 CSS px 1:1（dispScale=1），交互期与静止期同分辨率（零停手精度跳变）。
+  // 小面积高价值面（透镜 / 小球，≤50k px²）额外按 dpr 超采样，
+  // 因为它们的烘焙成本可忽略；大面积场/卡片不随 dpr 放大——
+  // 实测 dpr=2 全场 1:1 会把静止 p50 推到 133ms、拖拽 233ms（4fps），
+  // 那是拿可用性换肉眼几乎无差的一档锐度，不划算。
+  // feImage 仍声明 map.cssWidth/cssHeight（SVG userSpace = CSS px），无重建性放大。
   const activeField = g.field && g.field.members.length > 0 ? g.field : undefined;
-  const dispScale = w * h > 160_000 ? 0.5 : 1;
+  const dispScale = w * h <= 50_000 ? safeDpr : 1;
   const dw = Math.max(2, Math.round(w * dispScale));
   const dh = Math.max(2, Math.round(h * dispScale));
   const dBezel = Math.max(1, g.bezel * dispScale);
@@ -587,6 +595,60 @@ function buildFilterTree(
   }
 
   return filter;
+}
+
+/* ---------------------------------------------------------------------------
+ * §40 同步场遮罩：拖拽期用 SVG <mask> DOM 直接表达成员轮廓 + 颈部，
+ * 取代 `mask-image: url(data:image/png;...)` 的异步位图解码。
+ * 位图解码会滞后 1~N 帧，造成「图标先动、玻璃底板后动」的分层速度差；
+ * SVG 节点属性在同一 rAF 内命令式写入，与图标 DOM 同帧合成，整体无速度差。
+ * 位移图（feImage）仍按帧更新，其解码只影响内部像素弯折，不影响轮廓。
+ * ------------------------------------------------------------------------- */
+export const FIELD_SYNC_MASK_ID = 'md3e-glass-field-sync-mask';
+
+export interface FieldMaskShape {
+  x: number; y: number; w: number; h: number; radius: number;
+}
+export interface FieldMaskNeck {
+  ax: number; ay: number; bx: number; by: number; radius: number;
+}
+
+export function ensureFieldMaskSync(
+  width: number,
+  height: number,
+  shapes: FieldMaskShape[],
+  necks: FieldMaskNeck[],
+): string {
+  const defs = registryRoot()?.querySelector('defs');
+  if (!defs || !shapes.length) return '';
+  let mask = defs.querySelector<SVGElement>(`#${FIELD_SYNC_MASK_ID}`);
+  if (!mask) {
+    mask = el('mask', {
+      id: FIELD_SYNC_MASK_ID,
+      maskUnits: 'userSpaceOnUse',
+      maskContentUnits: 'userSpaceOnUse',
+      x: 0, y: 0, width, height,
+      'color-interpolation': 'sRGB',
+    });
+    defs.appendChild(mask);
+  }
+  mask.setAttribute('width', String(width));
+  mask.setAttribute('height', String(height));
+  while (mask.firstChild) mask.removeChild(mask.firstChild);
+  for (const s of shapes) {
+    mask.appendChild(el('rect', {
+      x: s.x, y: s.y, width: s.w, height: s.h,
+      rx: s.radius, ry: s.radius, fill: '#fff',
+    }));
+  }
+  for (const n of necks) {
+    if (n.radius <= 0) continue;
+    mask.appendChild(el('line', {
+      x1: n.ax, y1: n.ay, x2: n.bx, y2: n.by,
+      stroke: '#fff', 'stroke-width': 2 * n.radius, 'stroke-linecap': 'round',
+    }));
+  }
+  return FIELD_SYNC_MASK_ID;
 }
 
 const baseScales = new Map<string, { scale: number; dispersion: number }>();

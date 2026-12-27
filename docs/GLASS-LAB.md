@@ -2934,3 +2934,68 @@ Button）仍守 §38「静止扁平、按压才玻璃化」，两者分开。
 `8/8 步 · 红线 12/12`；`verify-package` 64 项、`verify-interaction` 63 项、
 `verify-section35` 85 项全绿；43 锁 0 差异、三态×明暗对比度 6.47、
 `activeLensCap=3`、7 个 section 均保持。
+
+---
+
+## §41 降采样彻底移除 + 开关小球「按下放大」折射重绑
+
+**触发**：用户看手机实机截图后追问「吸附的降采样问题是不是还没有完全去掉」，
+并明确「开关小球主要看它按下后的放大」。**两点都成立。**
+
+### 41.1 旧降采样（确实没去掉）
+
+`liquidGlassKernel.ts` 的 `bakeDisplacementMap` 里仍留着：
+
+```
+const dispScale = w * h > 160_000 ? 0.5 : 1;
+```
+
+吸附场容器 1180×224 = 264,320 px² > 160,000 → **位移图与颈部遮罩都按 0.5
+烘焙成 590×112**，再由 `feImage preserveAspectRatio=none` / `maskSize:100% 100%`
+拉伸回 CSS 尺寸。这正是 §35 头注释「零降采样导致的停手精度跳变」与实现打架的地方。
+
+**修法**：基准恒为 CSS px 1:1（`dispScale = 1`）；仅 ≤50,000 px² 的小面积高价值面
+（Optical Lens 176×176、小拇指 41×41）按 `safeDpr` 超采样，代价可忽略。
+
+```
+旧：场遮罩 590×112（拉伸 2×）· 颈部半宽 10px · 中线 alpha 236
+新：场遮罩 1180×224（CSS 1:1）· 颈部半宽 3px · 中线 alpha 255
+```
+
+§34 场景回归 18 项、§34 数学回归 17 项、§40 同帧 18 项全部保持全绿。
+
+**性能取舍（实测，不粉饰）**：曾试过全场物理像素 1:1（`dispScale = safeDpr`），
+headless dpr=2 下静止 rAF p50 **133ms**、拖拽 **233ms（p90 800ms，约 4fps）**，
+属于拿可用性换肉眼几乎无差的一档锐度，已回退。当前策略 dpr=2 静止 **50ms**、
+拖拽 **66~100ms**（软合成观察值，真机 GPU 待实测）。高 dpr 屏上场位移图相对
+物理像素仍是 0.5×，这是 `feImage` 按 CSS px 声明的固有语义，不再是主动降采样。
+
+### 41.2 按下放大的两处真因
+
+**① 位移图停在放大前尺寸。** `--md3e-transient-drop-scale = 1.38` 乘组件
+`isPressed` 的 1.05 → thumb `scale(1.449)`，24px 放大到 **40.6px**；但
+`dropEntryFor` 在放大前按 24px 烘焙，`feImage width=24` 被拉伸到 40.6，
+出现同心环、糊边。旧 `ResizeObserver` 只观察 `extras`，且 transform 缩放
+不改变 content-box，永远收不到回调。
+
+修法：把被按下的瞬态控件自身纳入 `reassertLenses` 与 rAF 重绑，
+在放大已应用的下一帧用 `getBoundingClientRect()` 重算 spec；
+`setDropLens` 切换时释放旧 filter 引用、`clearLens` 松手归还引用，
+反复按压 defs 不累积。实测放大后 `feImage width=41` 与 40.6px 吻合。
+
+**② 三通道色散树在小球上变同心水波。** 真 Chrome 四组对照截图：
+A 原样（R/G/B 三份背景按 ±3.5% scale 叠加）→ 3~4 圈同心环；
+B 统一 scale → 稍减；C 单通道 6px → 环几乎消失；D 无折射 → 干净基准。
+故小尺寸 drop 收敛为**单通道弱折射**（`dispersion: 0`，
+`refraction = clamp(short*0.18, 3, 8)`），rim 剖面保留。
+大透镜的三通道棱镜效果不受影响。
+
+### 41.3 验收与交付判据同步
+
+`verify-section41.cjs` 11 项（遮罩位图 = CSS 尺寸、feImage = CSS 宽、
+放大后位移图匹配、多次按压 defs 不累积、静态红线）接入总编排；
+§40 的「三通道色散保留」断言如实更正为「单通道弱折射」。
+**总编排 10/10 步 · 红线 14/14 全绿**。
+
+截图 `r41-shots/`：纯加载全页、临界点吸附区（零模拟）、
+小球静止 / 按下放大（交互态对照，已标明）。
