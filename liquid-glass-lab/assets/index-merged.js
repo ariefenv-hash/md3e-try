@@ -18774,6 +18774,7 @@ void main() {
   var AOSP_SYSTEMUI_DURATION = AOSP_RIPPLE_VIEW_DURATION;
   var AOSP_MAX_RIPPLES = 10;
   var AOSP_RADIUS_MULTIPLIER = 2.3;
+  var AOSP_DENSITY_SCALE = 2.1;
   var AOSP_SPARKLE_COLOR = 2382364671;
   var PI_ROTATE_RIGHT = Math.PI * 78125e-7;
   var PI_ROTATE_LEFT = Math.PI * -78125e-7;
@@ -19267,21 +19268,23 @@ void main() {
   // src/lib/pressGlow.ts
   var PRESS_GLOW_LAYER_ATTR = "data-md3e-press-glow-layer";
   var PRESS_GLOW_PHASE_ATTR = "data-md3e-press-glow-phase";
+  var PRESS_GLOW_SHADER_ATTR = "data-md3e-press-glow-shader";
   var BURST_MS = AOSP_EXIT_ANIM_DURATION + 45;
   var SPARKLE_ALPHA = (AOSP_SPARKLE_COLOR >>> 24 & 255) / 255;
   var active = /* @__PURE__ */ new Map();
+  var burstRafs = /* @__PURE__ */ new Set();
+  var burstSeq = 0;
   function clamp2(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
   }
-  function themeRipple(el2, alpha) {
-    const cs = getComputedStyle(el2);
-    const raw = (cs.getPropertyValue("--md-sys-color-primary") || "").trim();
+  function themeRippleRGBA(el2, alpha) {
+    const raw = (getComputedStyle(el2).getPropertyValue("--md-sys-color-primary") || "").trim();
     const m = raw.match(/^#([0-9a-f]{6})$/i);
     if (m) {
       const n = parseInt(m[1], 16);
-      return `rgba(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}, ${alpha})`;
+      return { r: (n >> 16 & 255) / 255, g: (n >> 8 & 255) / 255, b: (n & 255) / 255, a: alpha };
     }
-    return `rgba(255, 255, 255, ${alpha})`;
+    return { r: 1, g: 1, b: 1, a: alpha };
   }
   function makeLayer(x, y, diameter) {
     const d = document.createElement("div");
@@ -19325,30 +19328,84 @@ void main() {
     d.style.maskImage = "none";
     d.style.webkitMaskImage = "none";
     d.style.opacity = "1";
-    d.style.background = [
-      `radial-gradient(circle, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.13) 32%, rgba(255,255,255,0) 66%)`
-    ].join(",");
+    d.style.background = "radial-gradient(circle, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.13) 32%, rgba(255,255,255,0) 66%)";
   }
-  function releasePressGlow(el2) {
-    if (!el2 || typeof document === "undefined") return;
-    const rec = active.get(el2);
-    if (!rec) return;
-    active.delete(el2);
-    const d = rec.layer;
-    const r = el2.getBoundingClientRect();
-    const target = clamp2(Math.hypot(Math.max(1, r.width), Math.max(1, r.height)) * AOSP_RADIUS_MULTIPLIER, 160, 340);
-    d.setAttribute(PRESS_GLOW_PHASE_ATTR, "burst");
-    d.style.width = `${target}px`;
-    d.style.height = `${target}px`;
-    d.style.opacity = "1";
-    const ring = themeRipple(el2, 0.3);
+  function startShaderBurst(d, el2, target) {
+    const renderer = getSharedRippleRenderer();
+    if (!renderer.isSupported()) return false;
+    const ctx2d = document.createElement("canvas");
+    ctx2d.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none";
+    const ctx = ctx2d.getContext("2d");
+    if (!ctx) return false;
+    const dpr = effectiveRasterDpr(4);
+    const pw = Math.max(1, Math.round(target * dpr));
+    ctx2d.width = pw;
+    ctx2d.height = pw;
+    d.style.background = "none";
+    d.style.maskImage = "none";
+    d.style.webkitMaskImage = "none";
+    d.appendChild(ctx2d);
+    d.setAttribute(PRESS_GLOW_SHADER_ATTR, "aosp-noise-phase");
+    const sparkle = {
+      r: (AOSP_SPARKLE_COLOR >>> 16 & 255) / 255,
+      g: (AOSP_SPARKLE_COLOR >>> 8 & 255) / 255,
+      b: (AOSP_SPARKLE_COLOR & 255) / 255,
+      a: SPARKLE_ALPHA
+    };
+    const session = new RippleSession(
+      ++burstSeq,
+      {
+        mode: "framework",
+        touchX: target * 0.5,
+        touchY: target * 0.5,
+        originX: target * 0.5,
+        originY: target * 0.5,
+        width: target,
+        height: target,
+        dpr,
+        /* renderSessions: in_maxRadius = maxRadiusOverride * dpr * 2.3
+           令其等于画布内切半径 (target/2)*dpr，环正好扩散到边缘不越界。 */
+        maxRadiusOverride: target / (2 * AOSP_RADIUS_MULTIPLIER),
+        color: themeRippleRGBA(el2, 0.22),
+        sparkleColor: sparkle,
+        sparkleStrength: 0.3,
+        distortionStrength: 1,
+        systemUiShape: "circle",
+        hasMask: false,
+        maskRadius: target * 0.5,
+        densityScale: AOSP_DENSITY_SCALE,
+        speedMultiplier: 1
+      },
+      performance.now()
+    );
+    session.release(performance.now());
+    const tick = () => {
+      const now = performance.now();
+      renderer.renderSessions([session], target, target, dpr, now);
+      ctx.clearRect(0, 0, pw, pw);
+      if (!session.finished) ctx.drawImage(renderer.canvas, 0, 0, pw, pw, 0, 0, pw, pw);
+      if (session.finished) {
+        burstRafs.delete(raf);
+        d.remove();
+        return;
+      }
+      burstRafs.add(raf);
+      raf = requestAnimationFrame(tick);
+    };
+    let raf = requestAnimationFrame(tick);
+    burstRafs.add(raf);
+    return true;
+  }
+  function startCssBurst(d, el2, target) {
+    const rgb = themeRippleRGBA(el2, 0.3);
+    const ring = `rgba(${Math.round(rgb.r * 255)}, ${Math.round(rgb.g * 255)}, ${Math.round(rgb.b * 255)}, 0.3)`;
     d.style.background = [
       `radial-gradient(circle, transparent 0 38%, ${ring} 45%, rgba(255,255,255,0.18) 52%, transparent 62%)`,
       `repeating-conic-gradient(from 0deg, rgba(255,255,255,${SPARKLE_ALPHA.toFixed(3)}) 0deg 1.4deg, transparent 1.4deg 30deg)`
     ].join(",");
     d.style.maskImage = "radial-gradient(circle, transparent 0 36%, #000 43% 62%, transparent 66%)";
     d.style.webkitMaskImage = d.style.maskImage;
-    if (typeof d.animate !== "function" || prefersReducedMotion()) {
+    if (typeof d.animate !== "function") {
       d.remove();
       return;
     }
@@ -19362,6 +19419,24 @@ void main() {
     anim.onfinish = () => d.remove();
     anim.oncancel = () => d.remove();
   }
+  function releasePressGlow(el2) {
+    if (!el2 || typeof document === "undefined") return;
+    const rec = active.get(el2);
+    if (!rec) return;
+    active.delete(el2);
+    const d = rec.layer;
+    const r = el2.getBoundingClientRect();
+    const target = clamp2(Math.hypot(Math.max(1, r.width), Math.max(1, r.height)) * AOSP_RADIUS_MULTIPLIER, 160, 340);
+    d.setAttribute(PRESS_GLOW_PHASE_ATTR, "burst");
+    d.style.width = `${target}px`;
+    d.style.height = `${target}px`;
+    d.style.opacity = "1";
+    if (prefersReducedMotion()) {
+      d.remove();
+      return;
+    }
+    if (!startShaderBurst(d, el2, target)) startCssBurst(d, el2, target);
+  }
   function clearAllPressGlow() {
     for (const rec of active.values()) {
       if (rec.layer.getAttribute(PRESS_GLOW_PHASE_ATTR) !== "burst") rec.layer.remove();
@@ -19370,6 +19445,8 @@ void main() {
     if (typeof document !== "undefined") {
       document.querySelectorAll(`[${PRESS_GLOW_LAYER_ATTR}][${PRESS_GLOW_PHASE_ATTR}="follow"]`).forEach((n) => n.remove());
     }
+    for (const raf of burstRafs) cancelAnimationFrame(raf);
+    burstRafs.clear();
   }
 
   // src/glass/controlBridge.tsx
