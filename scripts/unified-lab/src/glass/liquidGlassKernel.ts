@@ -78,6 +78,14 @@ export interface GlassGeometry {
   frostScale?: number;
   /** 可选容器级平滑并集场 */
   field?: GlassField;
+  /**
+   * §54 成员级组合专用：把「非边缘折射带」写成透明（alpha=0）。
+   * 旧成员静图是整张矩形不透明中性灰，feMerge 的 source-over 会让
+   * 后一个成员的矩形灰覆盖前一个成员的边缘带 —— 液滴重叠时拖动侧
+   * 露出直角模糊截断。透明化后由 feFlood 中性灰打底，成员只贡献
+   * 自己的边缘带，重叠区互补不覆盖。
+   */
+  transparentOutside?: boolean;
 }
 
 export interface GlassComponentSpec extends GlassGeometry {
@@ -237,6 +245,7 @@ function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: Ba
     g.appearanceKey ?? '',
     g.dispersion ?? 0,
     g.lightDispersion ? 'L' : '',
+    g.transparentOutside ? 'T' : '',
     g.refractionScale ?? 1,
     g.frostScale ?? 1,
     fieldFingerprint(g.field),
@@ -395,7 +404,18 @@ export function bakeDisplacementMap(
           data[i] = Math.round(128 - nx * mag * 127);
           data[i + 1] = Math.round(128 - ny * mag * 127);
           data[i + 2] = Math.round(128 - ny * mag * 127);
-          data[i + 3] = 255;
+          if (g.transparentOutside) {
+            /* §54：只在真正有折射位移的像素保留不透明。
+               mag 是连续的（d→1 时经 smoothstep 归零），故以 RGB 偏离
+               中性灰的量作判据，阈值取 1/255：跳变处折射量 ≤ 1/127，
+               肉眼不可见；整个矩形其余部分透明，不再互相覆盖。 */
+            const dev = Math.max(
+              Math.abs(data[i] - 128), Math.abs(data[i + 1] - 128), Math.abs(data[i + 2] - 128),
+            );
+            data[i + 3] = dev >= 1 ? 255 : 0;
+          } else {
+            data[i + 3] = 255;
+          }
         }
       }
       dispCtx.putImageData(img, 0, y0);
@@ -702,6 +722,7 @@ export function bakeMemberDisplacementMap(
     profile,
     bezel,
     dispersion: 0,
+    transparentOutside: true,
   };
   return bakeDisplacementMap(w, h, dpr, spec).url;
 }
@@ -726,6 +747,7 @@ export function bakeNeckDisplacementMap(len: number, thick: number, dpr: number)
     radius: h / 2,
     bezel: Math.max(2, h / 2),
     dispersion: 0,
+    transparentOutside: true,
   };
   return bakeDisplacementMap(w, h, dpr, spec).url;
 }

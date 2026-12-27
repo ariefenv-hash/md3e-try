@@ -32,6 +32,7 @@ import {
   computeVelocityWarp,
   dropletStretch,
   guardSelection,
+  resolveContentSeparation,
 } from '../glass/fluidPhysics';
 import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
@@ -286,6 +287,34 @@ const FreeTensionDroplets: React.FC<{
         if (rsx || rsy) moving = true;
         /* §43：不再此处写图标 DOM。图标位置与场滤镜 href / 遮罩一起，
            在 syncNow 的 onCommit 中于同一 JS 任务末尾提交，杜绝分层时差。 */
+      }
+
+      /* §54 内容分离：拖动/磁吸/复位共用一条位置级约束，任意时刻
+         图标与文字标签都不会叠压。活动液滴严格跟手，其余让位并停在新
+         home（清掉相向速度），避免弹簧持续拉回重叠位置产生拉锯。
+         必须在 predicted 几何与 syncNow 之前完成 → 图标、场、内容同帧。 */
+      const bodies = FREE_DROPLETS.map((d) => {
+        const sp = springsRef.current[d.id];
+        return { id: d.id, x: sp.x.value, y: sp.y.value, radius: d.radius };
+      });
+      if (resolveContentSeparation(bodies, activeId, { w: maxW, h: maxH })) {
+        for (let i = 0; i < FREE_DROPLETS.length; i++) {
+          const d = FREE_DROPLETS[i];
+          const sp = springsRef.current[d.id];
+          sp.x.value = bodies[i].x;
+          sp.y.value = bodies[i].y;
+          if (d.id !== activeId) {
+            /* 被挤开的液滴停在新位置，不再被旧 home 拉回 */
+            sp.x.target = bodies[i].x;
+            sp.y.target = bodies[i].y;
+            sp.x.velocity *= 0.3;
+            sp.y.velocity *= 0.3;
+          }
+        }
+      }
+
+      for (const d of FREE_DROPLETS) {
+        const sp = springsRef.current[d.id];
         maxResidual = Math.max(
           maxResidual,
           Math.abs(sp.x.value - sp.x.target) + Math.abs(sp.x.velocity),

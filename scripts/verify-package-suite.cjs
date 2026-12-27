@@ -35,6 +35,7 @@ const steps = [
   { id: 'section51', name: '§51 折射回归修复（真 Chrome 14 项）', cmd: 'node scripts/verify-section51.cjs' },
   { id: 'section52', name: '§52 指尖光效 → 涟漪星扩散（真 Chrome 18 项）', cmd: 'node scripts/verify-section52.cjs' },
   { id: 'section53', name: '§53 AOSP 原版噪声相位 + HDR 能力核查（真 Chrome）', cmd: 'node scripts/verify-section53.cjs' },
+  { id: 'section54', name: '§54 拖动全面修复：内容分离 + 直角模糊（真 Chrome 23 项）', cmd: 'node scripts/verify-section54.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -87,6 +88,12 @@ const redlines = [
     const c = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     return /isolateMatrix/.test(k) && /lightDispersion: true/.test(c)
       && /0 0 0 0 0/.test(k) && /0 0 0 1 0/.test(k);
+  }],
+  ['§54 拖动零叠压 + 成员位图透明化（直角模糊根除）', () => {
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    const f = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/fluidPhysics.ts'), 'utf8');
+    return /g\.transparentOutside \? 'T' : ''/.test(k) && /dev >= 1 \? 255 : 0/.test(k)
+      && /resolveContentSeparation/.test(f) && /gap >= range \|\| gap <= 0/.test(f);
   }],
   ['§53 burst 直用 AOSP 原版噪声相位（RippleSession + 共享渲染器）', () => {
     const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/lib/pressGlow.ts'), 'utf8');
@@ -182,7 +189,7 @@ const redlines = [
   const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
   const verdict = failed.length === 0 && rlFail.length === 0;
   const report = [
-    '# §53 新真源自动化验收报告', '',
+    '# §54 新真源自动化验收报告', '',
     `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
     `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
     `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,

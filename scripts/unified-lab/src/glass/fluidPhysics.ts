@@ -256,7 +256,11 @@ export function computeMagneticPull(
     };
   }
 
-  if (gap >= range || gap <= -sumR * 0.35) {
+  /* §54：只在「有边缘间隙」时向心吸附。旧下限 `-sumR * 0.35` 允许 35% 重叠，
+     重叠区仍算 `smooth=1` 的满额向心拉力，会把非活动液滴持续推进活动液滴，
+     与内容分离约束形成逐帧拉锯（真 Chrome 实测拖动时图标/文字叠压）。
+     KDoc 本就写「靠近且尚未接触（gap 在 [0, captureRange]）」，此处对齐语义。 */
+  if (gap >= range || gap <= 0) {
     return { px: 0, py: 0, influence: 0 };
   }
 
@@ -269,6 +273,81 @@ export function computeMagneticPull(
     py: (dy / dist) * mag,
     influence: smooth,
   };
+}
+
+/* ---------------------------------------------------------------------------
+ * §54 内容分离约束（融合态「永不穿模」）
+ * ---------------------------------------------------------------------------
+ * 自由吸附模式此前没有最小中心距：液滴可以拖到中心距 7px、stretch 0.085，
+ * 玻璃场把两圆几乎并成一个，图标与文字标签直接叠压（真 Chrome 实测
+ * icon 相交 11x9px、txt 相交 18x5px，松手后仍保持重叠）。
+ *
+ * Apple 的 GlassEffectContainer 融合的是**形状轮廓**，glyph / 内容层必须各自可读；
+ * 同仓 RubberBandEraserPencil 早就用「留 2px 不重叠余量」做了同样保护。
+ * 这里把保护提到物理层：最小中心距 = (rA+rB) × MIN_CONTENT_STRETCH。
+ * 0.82 < CONNECT_STRETCH(1.02) → 仍触发融合颈部/滞回连接，语义不变；
+ * 0.82 × 82px ≈ 67px > 图标 18px、文字 30px 半宽之和 → 内容不相压。
+ */
+export const MIN_CONTENT_STRETCH = 0.82;
+
+export function contentMinDistance(ar: number, br: number): number {
+  return (ar + br) * MIN_CONTENT_STRETCH;
+}
+
+export interface SeparationBody {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+}
+
+/**
+ * 位置级排斥投影（PBD 风格，原地修改 bodies，返回是否发生修正）。
+ * - 活动液滴（手指按住的那个）**严格不移动**，保证 1:1 跟手；
+ * - 其余液滴沿中心连线让位，被推出后停在新位置；
+ * - §54 实测三体链 3 次迭代会震荡不收敛（dAB 61.25 < 67.24），
+ *   迭代 16 次完全收敛（8 次时 dAB 仍差 0.19px）；成本仅 3 体 × 3 对 × 16 = 144 次标量运算，每帧可忽略；
+ * - 完全重合时给固定 (1,0) 方向避免除零；
+ * - bounds 把推开的液滴钳回容器内，不越界。
+ */
+export function resolveContentSeparation<T extends SeparationBody>(
+  bodies: T[],
+  activeId: string | null,
+  bounds?: { w: number; h: number },
+  iterations = 16,
+): boolean {
+  let changed = false;
+  for (let it = 0; it < iterations; it++) {
+    let passChanged = false;
+    for (let i = 0; i < bodies.length; i++) {
+      for (let j = i + 1; j < bodies.length; j++) {
+        const a = bodies[i], b = bodies[j];
+        const minD = contentMinDistance(a.radius, b.radius);
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d = Math.hypot(dx, dy);
+        if (d >= minD) continue;
+        if (d < 0.001) { dx = 1; dy = 0; d = 0.001; }
+        const ux = dx / d, uy = dy / d;
+        const push = minD - d;
+        const aFixed = activeId === a.id;
+        const bFixed = activeId === b.id;
+        const wa = aFixed ? 0 : bFixed ? 1 : 0.5;
+        const wb = bFixed ? 0 : aFixed ? 1 : 0.5;
+        a.x -= ux * push * wa; a.y -= uy * push * wa;
+        b.x += ux * push * wb; b.y += uy * push * wb;
+        if (bounds) {
+          for (const o of [a, b]) {
+            o.x = clamp(o.x, o.radius + 8, Math.max(o.radius + 8, bounds.w - o.radius - 8));
+            o.y = clamp(o.y, o.radius + 8, Math.max(o.radius + 8, bounds.h - o.radius - 8));
+          }
+        }
+        passChanged = true;
+        changed = true;
+      }
+    }
+    if (!passChanged) break;
+  }
+  return changed;
 }
 
 /* ---------------------------------------------------------------------------
