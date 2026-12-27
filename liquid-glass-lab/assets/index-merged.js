@@ -18962,6 +18962,39 @@ void main() {
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
     }, []);
+    const dropRimObservers = (0, import_react2.useRef)(/* @__PURE__ */ new WeakMap());
+    const ensureDropRim = (0, import_react2.useCallback)((el2) => {
+      const parent = el2.parentElement;
+      if (!parent) return;
+      if (Math.min(el2.offsetWidth, el2.offsetHeight) < 24) return;
+      let rim = parent.querySelector(`:scope > [data-md3e-glass-drop-rim]`);
+      if (!rim) {
+        rim = document.createElement("span");
+        rim.dataset.md3eGlassDropRim = "1";
+        rim.setAttribute("aria-hidden", "true");
+        rim.style.cssText = "position:absolute;pointer-events:none;z-index:29;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,0.10), inset 0 0 0 4px rgba(255,255,255,0.40), inset 0 0 0 10px rgba(255,255,255,0.07);";
+        parent.insertBefore(rim, el2);
+      }
+      const sync = () => {
+        if (!rim || !rim.isConnected) return;
+        rim.style.left = el2.style.left;
+        rim.style.top = el2.style.top || "50%";
+        rim.style.width = `${el2.offsetWidth}px`;
+        rim.style.height = `${el2.offsetHeight}px`;
+        rim.style.transform = getComputedStyle(el2).transform;
+      };
+      sync();
+      if (!dropRimObservers.current.has(el2) && typeof MutationObserver !== "undefined") {
+        const mo = new MutationObserver(sync);
+        mo.observe(el2, { attributes: true, attributeFilter: ["style"] });
+        dropRimObservers.current.set(el2, mo);
+      }
+    }, []);
+    const removeDropRim = (0, import_react2.useCallback)((el2) => {
+      dropRimObservers.current.get(el2)?.disconnect();
+      dropRimObservers.current.delete(el2);
+      el2.parentElement?.querySelector(":scope > [data-md3e-glass-drop-rim]")?.remove();
+    }, []);
     const setDropLens = (0, import_react2.useCallback)((el2, id) => {
       const old = el2.dataset.md3eTransientDropId;
       if (old && old !== id) releaseGlassFilter(old);
@@ -18970,13 +19003,15 @@ void main() {
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
       el2.dataset.md3eTransientDropId = id;
-    }, []);
+      ensureDropRim(el2);
+    }, [ensureDropRim]);
     const clearLens = (0, import_react2.useCallback)((el2) => {
       const dropId = el2.dataset.md3eTransientDropId;
       if (dropId) releaseGlassFilter(dropId);
       el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
       el2.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
       delete el2.dataset.md3eTransientDropId;
+      removeDropRim(el2);
       if (isTransientControl(el2)) {
         el2.style.setProperty("backdrop-filter", CONTROL_GLASS_TRANSIENT_REST);
         el2.style.setProperty("-webkit-backdrop-filter", CONTROL_GLASS_TRANSIENT_REST);
@@ -18985,7 +19020,7 @@ void main() {
         el2.style.removeProperty("backdrop-filter");
         el2.style.removeProperty("-webkit-backdrop-filter");
       }
-    }, []);
+    }, [removeDropRim]);
     const entryFor = (0, import_react2.useCallback)(
       (el2) => {
         const r = el2.getBoundingClientRect();
@@ -19036,7 +19071,7 @@ void main() {
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const short = Math.min(w, h);
         const bezel = Math.max(3, Math.min(18, Math.round(short * 0.42)));
-        const refraction = Math.max(6, Math.min(16, Math.round(short * 0.34)));
+        const refraction = Math.max(8, Math.min(22, Math.round(short * 0.42)));
         const rad = Math.round(short / 2);
         const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = dropEntries.current.get(key);
