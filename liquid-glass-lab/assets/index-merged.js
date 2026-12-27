@@ -778,7 +778,7 @@
   var require_react_dom_production = __commonJS({
     "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom.production.js"(exports) {
       "use strict";
-      var React34 = require_react();
+      var React35 = require_react();
       function formatProdErrorMessage(code) {
         var url = "https://react.dev/errors/" + code;
         if (1 < arguments.length) {
@@ -820,7 +820,7 @@
           implementation
         };
       }
-      var ReactSharedInternals = React34.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+      var ReactSharedInternals = React35.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       function getCrossOriginStringAs(as, input) {
         if ("font" === as) return "";
         if ("string" === typeof input)
@@ -962,7 +962,7 @@
     "../../../../../opt/yb/runtimes/node/24/lib/node_modules/react-dom/cjs/react-dom-client.production.js"(exports) {
       "use strict";
       var Scheduler = require_scheduler();
-      var React34 = require_react();
+      var React35 = require_react();
       var ReactDOM = require_react_dom();
       function formatProdErrorMessage(code) {
         var url = "https://react.dev/errors/" + code;
@@ -1255,7 +1255,7 @@
         return null;
       }
       var isArrayImpl = Array.isArray;
-      var ReactSharedInternals = React34.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
+      var ReactSharedInternals = React35.__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       var ReactDOMSharedInternals = ReactDOM.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE;
       var sharedNotPendingObject = {
         pending: false,
@@ -14404,7 +14404,7 @@
           0 === i && attemptExplicitHydrationTarget(target);
         }
       };
-      var isomorphicReactPackageVersion$jscomp$inline_2043 = React34.version;
+      var isomorphicReactPackageVersion$jscomp$inline_2043 = React35.version;
       if ("19.3.1" !== isomorphicReactPackageVersion$jscomp$inline_2043)
         throw Error(
           formatProdErrorMessage(
@@ -14575,7 +14575,7 @@
   var import_client = __toESM(require_client(), 1);
 
   // src/App.tsx
-  var import_react35 = __toESM(require_react(), 1);
+  var import_react36 = __toESM(require_react(), 1);
 
   // src/aosp/dynamicColor.ts
   function clampInt(min, max, input) {
@@ -17919,7 +17919,18 @@ void main() {
     });
     image.setAttribute("href", map.url);
     filter.appendChild(image);
-    if (dispersion > 0.01) {
+    if (lightDispersion) {
+      filter.appendChild(
+        el("feDisplacementMap", {
+          in: "SourceGraphic",
+          in2: "dispmap",
+          scale: baseScale,
+          xChannelSelector: "R",
+          yChannelSelector: "G",
+          "data-disp-channel": "G"
+        })
+      );
+    } else if (dispersion > 0.01) {
       filter.appendChild(
         el("feDisplacementMap", {
           in: "SourceGraphic",
@@ -29964,7 +29975,7 @@ void main() {
       window.addEventListener("resize", update);
       return () => window.removeEventListener("resize", update);
     }, []);
-    const GAP3 = 4;
+    const GAP4 = 4;
     const focal = stageW * 0.58;
     const small = clamp3(stageW * 0.16, 40, 56);
     const widths = Array.from({ length: N }, (_, i) => {
@@ -29978,7 +29989,7 @@ void main() {
     let acc = 0;
     for (let i = 0; i < N; i++) {
       pos[i] = acc;
-      acc += widths[i] + GAP3;
+      acc += widths[i] + GAP4;
     }
     const i0 = Math.floor(clamp3(center, 0, N - 1.0001));
     const frac = center - i0;
@@ -31359,16 +31370,770 @@ void main() {
   }
 
   // src/components/OpticalRefractionStage.tsx
-  var import_react26 = __toESM(require_react(), 1);
+  var import_react28 = __toESM(require_react(), 1);
 
-  // src/components/FluidSegmentedLensPill.tsx
+  // src/components/WavyPlaybackBar.tsx
+  var import_react23 = __toESM(require_react(), 1);
+
+  // src/components/WavyLinearProgressDemo.tsx
   var import_react22 = __toESM(require_react(), 1);
   var import_jsx_runtime23 = __toESM(require_jsx_runtime(), 1);
+  var WAVE_HEIGHT = 10;
+  var STROKE = 4;
+  var CY = WAVE_HEIGHT / 2;
+  var GAP = 4;
+  var STOP_SIZE = 4;
+  var LAMBDA_DET = 40;
+  var LAMBDA_IND = 20;
+  var AMPLITUDE_MS = 500;
+  var WAVE_SPEED_MS_PER_LAMBDA = 1e3;
+  function amplitudeTarget(p) {
+    return p <= 0.1 || p >= 0.95 ? 0 : 1;
+  }
+  function makeCubicBezierSolver(x1, y1, x2, y2) {
+    const cx = 3 * x1;
+    const bx = 3 * (x2 - x1) - cx;
+    const ax = 1 - cx - bx;
+    const cy = 3 * y1;
+    const by2 = 3 * (y2 - y1) - cy;
+    const ay = 1 - cy - by2;
+    const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
+    const sampleY = (t) => ((ay * t + by2) * t + cy) * t;
+    const sampleDX = (t) => (3 * ax * t + 2 * bx) * t + cx;
+    return (x) => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 8; i++) {
+        const err = sampleX(t) - x;
+        if (Math.abs(err) < 1e-6) return sampleY(t);
+        const d = sampleDX(t);
+        if (Math.abs(d) < 1e-6) break;
+        t -= err / d;
+      }
+      let lo = 0;
+      let hi = 1;
+      t = x;
+      for (let i = 0; i < 24; i++) {
+        const v = sampleX(t);
+        if (Math.abs(v - x) < 1e-6) break;
+        if (v < x) lo = t;
+        else hi = t;
+        t = (lo + hi) / 2;
+      }
+      return sampleY(t);
+    };
+  }
+  var EASE_STANDARD2 = makeCubicBezierSolver(0.2, 0, 0, 1);
+  var EASE_EMPH_ACCEL = makeCubicBezierSolver(0.3, 0, 0.8, 0.15);
+  function clamp4(v, lo, hi) {
+    return Math.min(hi, Math.max(lo, v));
+  }
+  function buildWaveLut(width, lambda) {
+    const half = lambda / 2;
+    const controlY = WAVE_HEIGHT - STROKE;
+    const widthWithExtra = width + lambda * 2;
+    const xs = [];
+    const ys = [];
+    const cum = [0];
+    let px = 0;
+    let py = CY;
+    xs.push(px);
+    ys.push(py);
+    let anchorX = half;
+    let controlX = half / 2;
+    let sign = 1;
+    const STEPS = 16;
+    while (anchorX <= widthWithExtra + 1e-6) {
+      const cx = controlX;
+      const cy = CY + sign * controlY;
+      for (let s = 1; s <= STEPS; s++) {
+        const t = s / STEPS;
+        const mt = 1 - t;
+        const x = mt * mt * px + 2 * mt * t * cx + t * t * anchorX;
+        const y = mt * mt * py + 2 * mt * t * cy + t * t * CY;
+        const dx = x - xs[xs.length - 1];
+        const dy = y - ys[ys.length - 1];
+        cum.push(cum[cum.length - 1] + Math.hypot(dx, dy));
+        xs.push(x);
+        ys.push(y);
+      }
+      px = anchorX;
+      py = CY;
+      anchorX += half;
+      controlX += half;
+      sign *= -1;
+    }
+    const total = cum[cum.length - 1];
+    const boundsW = xs[xs.length - 1];
+    return { xs, ys, cum, total, scale: total / boundsW };
+  }
+  function lutPointAt(lut, dist) {
+    const d = clamp4(dist, 0, lut.total);
+    let lo = 0;
+    let hi = lut.cum.length - 1;
+    while (lo < hi - 1) {
+      const mid = lo + hi >> 1;
+      if (lut.cum[mid] <= d) lo = mid;
+      else hi = mid;
+    }
+    const span = lut.cum[hi] - lut.cum[lo];
+    const k = span > 0 ? (d - lut.cum[lo]) / span : 0;
+    return [lut.xs[lo] + (lut.xs[hi] - lut.xs[lo]) * k, lut.ys[lo] + (lut.ys[hi] - lut.ys[lo]) * k];
+  }
+  function waveSegmentD(lut, tailPx, headPx, shift, amplitude) {
+    if (headPx - tailPx <= 0) return null;
+    const d1 = (tailPx + shift) * lut.scale;
+    const d2 = (headPx + shift) * lut.scale;
+    const count = Math.max(2, Math.min(512, Math.ceil((d2 - d1) / 1.2)));
+    const px = [];
+    const py = [];
+    for (let i = 0; i <= count; i++) {
+      const [x, y] = lutPointAt(lut, d1 + (d2 - d1) * i / count);
+      px.push(x - shift);
+      py.push(y * amplitude + (1 - amplitude) * CY);
+    }
+    const tangent = (i) => {
+      const a = Math.max(0, i - 1);
+      const b = Math.min(count, i + 1);
+      return [(px[b] - px[a]) * 0.5, (py[b] - py[a]) * 0.5];
+    };
+    const k = 1 / 3;
+    const cmds = [`M ${px[0].toFixed(2)} ${py[0].toFixed(2)}`];
+    for (let i = 0; i < count; i++) {
+      const [t0x, t0y] = tangent(i);
+      const [t1x, t1y] = tangent(i + 1);
+      cmds.push(
+        `C ${(px[i] + t0x * k).toFixed(2)} ${(py[i] + t0y * k).toFixed(2)}, ${(px[i + 1] - t1x * k).toFixed(2)} ${(py[i + 1] - t1y * k).toFixed(2)}, ${px[i + 1].toFixed(2)} ${py[i + 1].toFixed(2)}`
+      );
+    }
+    return cmds.join(" ");
+  }
+  function WavyLinearProgress({ theme, progress, widthPx }) {
+    const W = Math.max(LAMBDA_DET, widthPx);
+    const capW = STROKE / 2;
+    const lut = (0, import_react22.useMemo)(() => buildWaveLut(W, LAMBDA_DET), [W]);
+    const pRef = (0, import_react22.useRef)(progress);
+    pRef.current = progress;
+    const ampRef = (0, import_react22.useRef)(0);
+    const tweenRef = (0, import_react22.useRef)(null);
+    const offsetRef = (0, import_react22.useRef)(0);
+    const lastTsRef = (0, import_react22.useRef)(0);
+    const reducedMotionRef = (0, import_react22.useRef)(false);
+    const firstRunRef = (0, import_react22.useRef)(true);
+    const waveRef = (0, import_react22.useRef)(null);
+    const trackRef = (0, import_react22.useRef)(null);
+    const stopRef = (0, import_react22.useRef)(null);
+    const p = clamp4(progress, 0, 1);
+    const target = amplitudeTarget(p);
+    (0, import_react22.useEffect)(() => {
+      if (firstRunRef.current) {
+        firstRunRef.current = false;
+        ampRef.current = target;
+        return;
+      }
+      tweenRef.current = {
+        from: ampRef.current,
+        to: target,
+        start: performance.now(),
+        easing: target > ampRef.current ? EASE_STANDARD2 : EASE_EMPH_ACCEL
+      };
+    }, [target]);
+    (0, import_react22.useEffect)(() => {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      reducedMotionRef.current = mq.matches;
+      const onChange = (e) => {
+        reducedMotionRef.current = e.matches;
+      };
+      mq.addEventListener("change", onChange);
+      const waveColor = theme.primary;
+      const trackColor = theme.secondaryContainer;
+      let raf = 0;
+      const render = (dtMs) => {
+        const pNow = clamp4(pRef.current, 0, 1);
+        const tween = tweenRef.current;
+        if (tween) {
+          const k = reducedMotionRef.current ? 1 : clamp4((performance.now() - tween.start) / AMPLITUDE_MS, 0, 1);
+          ampRef.current = tween.from + (tween.to - tween.from) * tween.easing(k);
+          if (k >= 1) tweenRef.current = null;
+        }
+        const amp = ampRef.current;
+        if (!reducedMotionRef.current) {
+          offsetRef.current = (offsetRef.current + dtMs / WAVE_SPEED_MS_PER_LAMBDA) % 1;
+        }
+        const shift = amp > 0 ? offsetRef.current * LAMBDA_DET : 0;
+        const barHeadRaw = pNow * W;
+        const barTailRaw = 0;
+        const adjHead = clamp4(barHeadRaw, capW, W - capW);
+        const adjTail = clamp4(barTailRaw, capW, W - capW);
+        const d = waveSegmentD(lut, adjTail, adjHead, shift, amp);
+        const wave = waveRef.current;
+        if (wave) {
+          if (d === null) {
+            wave.setAttribute("display", "none");
+          } else {
+            wave.removeAttribute("display");
+            wave.setAttribute("d", d);
+            wave.setAttribute("stroke", waveColor);
+          }
+        }
+        const activeVisible = barHeadRaw >= capW;
+        const adjustedGap = barHeadRaw < capW ? 0 : Math.min(barHeadRaw - capW, GAP);
+        const spacing = activeVisible ? adjustedGap + capW * 2 : adjustedGap;
+        const trackStart = Math.max(capW, adjHead + spacing);
+        const trackEnd = W - capW;
+        const track = trackRef.current;
+        if (track) {
+          if (trackEnd > trackStart) {
+            track.removeAttribute("display");
+            track.setAttribute("d", `M ${trackEnd.toFixed(2)} ${CY} L ${trackStart.toFixed(2)} ${CY}`);
+            track.setAttribute("stroke", trackColor);
+          } else {
+            track.setAttribute("display", "none");
+          }
+        }
+        const stop = stopRef.current;
+        if (stop) {
+          let stopSize = Math.min(STROKE, STOP_SIZE);
+          const xOffset = stopSize === STROKE ? 0 : STROKE / 4;
+          let indicatorX = W - stopSize - xOffset;
+          const progressX = barHeadRaw + capW;
+          if (indicatorX <= progressX) {
+            stopSize = Math.max(0, stopSize - (progressX - indicatorX));
+            indicatorX = progressX;
+          }
+          if (stopSize > 0) {
+            stop.removeAttribute("display");
+            stop.setAttribute("cx", (indicatorX + stopSize / 2).toFixed(2));
+            stop.setAttribute("cy", CY.toFixed(2));
+            stop.setAttribute("r", (stopSize / 2).toFixed(2));
+            stop.setAttribute("fill", waveColor);
+          } else {
+            stop.setAttribute("display", "none");
+          }
+        }
+      };
+      const loop = (now) => {
+        const dt = lastTsRef.current ? Math.min(100, now - lastTsRef.current) : 16;
+        lastTsRef.current = now;
+        render(dt);
+        raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+      const onVisibility = () => {
+        lastTsRef.current = 0;
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(loop);
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        cancelAnimationFrame(raf);
+        document.removeEventListener("visibilitychange", onVisibility);
+        mq.removeEventListener("change", onChange);
+      };
+    }, [theme.primary, theme.secondaryContainer, W, lut, capW]);
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+      "svg",
+      {
+        width: W,
+        height: WAVE_HEIGHT,
+        viewBox: `0 0 ${W} ${WAVE_HEIGHT}`,
+        role: "progressbar",
+        "aria-valuenow": Math.round(p * 100),
+        "aria-valuemin": 0,
+        "aria-valuemax": 100,
+        "aria-label": "Wavy \u7EBF\u6027\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u786E\u5B9A\u6001\uFF09",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("path", { ref: trackRef, fill: "none", strokeWidth: STROKE, strokeLinecap: "round", d: "" }),
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("path", { ref: waveRef, fill: "none", strokeWidth: STROKE, strokeLinecap: "round" }),
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("circle", { ref: stopRef })
+        ]
+      }
+    );
+  }
+  var CYCLE_MS = 1750;
+  var HEAD1 = { delay: 0, dur: 1e3 };
+  var TAIL1 = { delay: 250, dur: 1e3 };
+  var HEAD2 = { delay: 650, dur: 850 };
+  var TAIL2 = { delay: 900, dur: 850 };
+  function IndeterminateWavy({ theme, widthPx }) {
+    const W = Math.max(LAMBDA_IND, widthPx);
+    const capW = STROKE / 2;
+    const lut = (0, import_react22.useMemo)(() => buildWaveLut(W, LAMBDA_IND), [W]);
+    const trackRef = (0, import_react22.useRef)(null);
+    const wave1Ref = (0, import_react22.useRef)(null);
+    const wave2Ref = (0, import_react22.useRef)(null);
+    const lastTsRef = (0, import_react22.useRef)(0);
+    const offsetRef = (0, import_react22.useRef)(0);
+    const reducedMotionRef = (0, import_react22.useRef)(false);
+    (0, import_react22.useEffect)(() => {
+      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+      reducedMotionRef.current = mq.matches;
+      const onChange = (e) => {
+        reducedMotionRef.current = e.matches;
+      };
+      mq.addEventListener("change", onChange);
+      const waveColor = theme.primary;
+      const trackColor = theme.secondaryContainer;
+      let raf = 0;
+      const render = (playtime, dtMs) => {
+        if (!reducedMotionRef.current) {
+          offsetRef.current = (offsetRef.current + dtMs / WAVE_SPEED_MS_PER_LAMBDA) % 1;
+        }
+        const shift = offsetRef.current * LAMBDA_IND;
+        const t = playtime;
+        const head1 = EASE_EMPH_ACCEL(clamp4((t - HEAD1.delay) / HEAD1.dur, 0, 1));
+        const tail1 = EASE_EMPH_ACCEL(clamp4((t - TAIL1.delay) / TAIL1.dur, 0, 1));
+        const head2 = EASE_EMPH_ACCEL(clamp4((t - HEAD2.delay) / HEAD2.dur, 0, 1));
+        const tail2 = EASE_EMPH_ACCEL(clamp4((t - TAIL2.delay) / TAIL2.dur, 0, 1));
+        const amp = 1;
+        const segs = [
+          [tail1 * W, head1 * W],
+          [tail2 * W, head2 * W]
+        ];
+        const barHead0 = head1 * W;
+        const adjustedGap = barHead0 < capW ? 0 : Math.min(barHead0 - capW, GAP);
+        const activeVisible = barHead0 >= capW;
+        const spacing = activeVisible ? adjustedGap + capW * 2 : adjustedGap;
+        let nextEndTrackOffset = W - capW;
+        const trackCmds = [`M ${nextEndTrackOffset.toFixed(2)} ${CY}`];
+        const waveEls = [wave1Ref.current, wave2Ref.current];
+        for (let i = 0; i < 2; i++) {
+          const [barTail, barHead] = segs[i];
+          const adjHead = clamp4(barHead, capW, W - capW);
+          const adjTail = clamp4(barTail, capW, W - capW);
+          const d = waveSegmentD(lut, adjTail, adjHead, shift, amp);
+          const el2 = waveEls[i];
+          if (el2) {
+            if (d === null) {
+              el2.setAttribute("display", "none");
+            } else {
+              el2.removeAttribute("display");
+              el2.setAttribute("d", d);
+              el2.setAttribute("stroke", waveColor);
+            }
+          }
+          if (nextEndTrackOffset > adjHead + spacing) {
+            trackCmds.push(`L ${Math.max(capW, adjHead + spacing).toFixed(2)} ${CY}`);
+          }
+          if (barHead > barTail) {
+            nextEndTrackOffset = Math.max(capW, adjTail - spacing);
+            trackCmds.push(`M ${nextEndTrackOffset.toFixed(2)} ${CY}`);
+          }
+        }
+        if (nextEndTrackOffset > capW) {
+          trackCmds.push(`L ${capW.toFixed(2)} ${CY}`);
+        }
+        const track = trackRef.current;
+        if (track) {
+          track.setAttribute("d", trackCmds.join(" "));
+          track.setAttribute("stroke", trackColor);
+        }
+      };
+      const loop = (now) => {
+        const dt = lastTsRef.current ? Math.min(100, now - lastTsRef.current) : 16;
+        lastTsRef.current = now;
+        render(reducedMotionRef.current ? 0 : now % CYCLE_MS, dt);
+        if (!reducedMotionRef.current) raf = requestAnimationFrame(loop);
+      };
+      raf = requestAnimationFrame(loop);
+      const onVisibility = () => {
+        lastTsRef.current = 0;
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(loop);
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        cancelAnimationFrame(raf);
+        document.removeEventListener("visibilitychange", onVisibility);
+        mq.removeEventListener("change", onChange);
+      };
+    }, [theme.primary, theme.secondaryContainer, W, lut, capW]);
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+      "svg",
+      {
+        width: W,
+        height: WAVE_HEIGHT,
+        viewBox: `0 0 ${W} ${WAVE_HEIGHT}`,
+        role: "progressbar",
+        "aria-label": "Wavy \u7EBF\u6027\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u4E0D\u5B9A\u6001 disjoint\uFF09",
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("path", { ref: trackRef, fill: "none", strokeWidth: STROKE, strokeLinecap: "round" }),
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("path", { ref: wave1Ref, fill: "none", strokeWidth: STROKE, strokeLinecap: "round" }),
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("path", { ref: wave2Ref, fill: "none", strokeWidth: STROKE, strokeLinecap: "round" })
+        ]
+      }
+    );
+  }
+  function WavyProgressDemo({ theme, config }) {
+    const glass = useGlassControlStyle(theme);
+    const [indeterminate, setIndeterminate] = (0, import_react22.useState)(false);
+    const [progress, setProgress] = (0, import_react22.useState)(0.55);
+    const containerRef = (0, import_react22.useRef)(null);
+    const [width, setWidth] = (0, import_react22.useState)(360);
+    (0, import_react22.useEffect)(() => {
+      const el2 = containerRef.current;
+      if (!el2) return;
+      const update = () => setWidth(Math.max(LAMBDA_DET, Math.floor(el2.getBoundingClientRect().width)));
+      update();
+      const ro = new ResizeObserver(update);
+      ro.observe(el2);
+      return () => ro.disconnect();
+    }, []);
+    const waveColor = hexToRgbaWave(theme.primary, 1);
+    const ampTarget = amplitudeTarget(clamp4(progress, 0, 1));
+    return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+      GlassSurface,
+      {
+        tier: "card",
+        theme,
+        radius: SHAPE.extraLarge,
+        refraction: "never",
+        frost: 0.32,
+        surfaceTint: glass.isGlass ? hexWithAlpha(theme.surfaceContainerLow, glass.isDark ? 0.44 : 0.56) : void 0,
+        className: "p-6 space-y-5 shadow-xs",
+        style: glass.isGlass ? void 0 : { backgroundColor: theme.surfaceContainerLow, border: `1px solid ${theme.outlineVariant}` },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "Wavy LinearProgressIndicator\uFF08\u786E\u5B9A\u6001 + \u4E0D\u5B9A\u6001\u6CE2\u5F62\u8FDB\u5EA6\u6761\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: [
+              "m3.material.io \u5C55\u793A\u89C4\u683C \xB7 Compose M3 Expressive ",
+              "{",
+              "WavyProgressIndicator.kt \xB7 LinearWavyProgressModifiers.kt \xB7 ProgressIndicator.kt",
+              "}",
+              "\xB7 MDC-Android 1.14.0 tokens \u5BF9\u7167"
+            ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+            "div",
+            {
+              className: "space-y-4 rounded-2xl p-5",
+              style: glass.isGlass ? glass.frostedTrack(theme.surfaceContainer, 0.34) : { backgroundColor: theme.surfaceContainer },
+              children: [
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { ref: containerRef, className: "w-full", children: indeterminate ? /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(IndeterminateWavy, { theme, widthPx: width }) : /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(WavyLinearProgress, { theme, progress, widthPx: width }) }),
+                !indeterminate && /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                  AospExpressiveSlider,
+                  {
+                    label: "\u8C03\u8282\u786E\u5B9A\u6001\u8FDB\u5EA6 (progress)",
+                    value: progress,
+                    min: 0,
+                    max: 1,
+                    step: 0.01,
+                    size: "xs",
+                    compact: true,
+                    unit: "",
+                    formatValue: (v) => `progress = ${v.toFixed(2)}`,
+                    accentHex: theme.primary,
+                    theme,
+                    onChange: setProgress
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "flex items-center justify-between gap-4 pt-1", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: indeterminate ? "indeterminate\uFF1Adisjoint \u53CC\u6BB5\uFF08\u5B98\u65B9 1750ms \u56DB\u6BB5 keyframes \xB7 EasingEmphasizedAccelerate\uFF09" : `determinate\uFF1A\u632F\u5E45 ${ampTarget === 1 ? "\u6EE1\u5E45\uFF080.10 < progress < 0.95\uFF09" : "\u6536\u655B\u4E3A 0\uFF08\u22640.10 / \u22650.95\uFF0C500ms tween\uFF09"} \xB7 \u76F8\u4F4D 1 \u6CE2\u957F/\u79D2\u6EDA\u52A8` }),
+                  /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                    AospExpressiveSwitch,
+                    {
+                      checked: indeterminate,
+                      onChange: setIndeterminate,
+                      ariaLabel: "\u5207\u6362\u786E\u5B9A\u6001 / \u4E0D\u5B9A\u6001",
+                      mode: config.mode,
+                      waveColor,
+                      sparkleColor: { r: 1, g: 1, b: 1, a: config.sparkleAlpha },
+                      sparkleStrength: config.sparkleStrength,
+                      distortionStrength: config.distortionStrength,
+                      systemUiShape: config.systemUiShape,
+                      speedMultiplier: config.speedMultiplier,
+                      densityScale: config.densityScale,
+                      accentHex: theme.primary,
+                      onPrimaryHex: theme.onPrimary
+                    }
+                  )
+                ] })
+              ]
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("p", { children: "\u6309\u5B98\u65B9\u5C55\u793A\u89C4\u683C\u5B9E\u73B0\uFF08WavyProgressIndicatorDefaults.indicatorAmplitude\uFF09\uFF1Aprogress \u2264 0.10 \u6216 \u2265 0.95 \u65F6\u632F\u5E45\u6536\u655B\u4E3A 0\uFF08500ms tween\uFF1A\u589E\u5927 EasingStandard (0.2,0,0,1) / \u51CF\u5C0F EasingEmphasizedAccelerate (0.3,0,0.8,0.15)\uFF09\uFF0C\u6CE2\u5F62\u4EE5\u4E8C\u6B21\u8D1D\u585E\u5C14\uFF08\u951A\u70B9\u6BCF \u03BB/2\u3001\u63A7\u5236\u70B9 \xB16\uFF0C \u5CF0\u503C \xB13dp\uFF0C\u5BB9\u5668\u9AD8 10dp\uFF09\u7ED8\u5236\u540E\u5411\u4E2D\u5FC3\u7EBF\u584C\u7F29\u2014\u2014\u56E0\u6B64\u5934\u90E8\u62B5\u8FBE\u505C\u6B62\u6307\u793A\u70B9\u65F6\u5DF2\u4E0E\u539F\u70B9\u7CBE\u51C6\u91CD\u5408\uFF0C \u505C\u6B62\u70B9\u5E76\u968F\u5934\u90E8\u903C\u8FD1\u9010\u6B65\u6536\u7F29\u81F3\u6D88\u5931\uFF1B\u6CE2\u5F62\u76F8\u4F4D\u9ED8\u8BA4\u4EE5 1 \u6CE2\u957F/\u79D2\u6301\u7EED\u6EDA\u52A8\uFF08waveSpeed=\u03BB\uFF09\u3002" }),
+            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("p", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u8BDA\u5B9E\u7F3A\u53E3\uFF1A" }),
+              "\u5B98\u65B9\u6E90\u7801\u505C\u6B62\u6307\u793A\u5668\u4E3A\u5706\u70B9\uFF08\u65E0\u7BAD\u5934\u9020\u578B\uFF0Cm3.material.io \u89E3\u5256\u4EC5\u79F0 end stop indicator\uFF09\uFF1B \u5F27\u957F\u53D6\u6BB5\u6CBF\u7528\u5B98\u65B9\u7EBF\u6027\u6BD4\u4F8B\u4FEE\u6B63\uFF08progressPathScale\uFF09\uFF0C\u975E\u9010\u70B9\u7CBE\u786E\u89E3\uFF1BMDC-Android 1.14.0 \u7684\u5DEE\u5F02\u5B9E\u73B0\uFF08\u4E09\u6B21\u8D1D\u585E\u5C14 cos \u6CE2\u3001\u9759\u6B62\u76F8\u4F4D\u3001\u6052\u6EE1\u5E45\uFF09\u5DF2\u6309\u7528\u6237\u6307\u4EE4\u8BA9\u4F4D\u4E8E\u5B98\u65B9\u5C55\u793A\u89C4\u683C\uFF1B prefers-reduced-motion \u5B9A\u683C\u5E76\u77AC\u65F6\u6536\u655B\u3002"
+            ] })
+          ] })
+        ]
+      }
+    );
+  }
+
+  // src/components/WavyPlaybackBar.tsx
+  var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
+  var DURATION = 214;
+  var GAP2 = 4;
+  var STOP_SIZE2 = 4;
+  var BAR_H = 34;
+  var THUMB_W = 14;
+  var THUMB_H = 26;
+  var clamp5 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  var timecode = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  function WavyPlaybackBar({ theme, embedded = false }) {
+    const glass = useGlassControlStyle();
+    const [playing, setPlaying] = (0, import_react23.useState)(true);
+    const [pressed, setPressed] = (0, import_react23.useState)(false);
+    const hostRef = (0, import_react23.useRef)(null);
+    const activePathRef = (0, import_react23.useRef)(null);
+    const restPathRef = (0, import_react23.useRef)(null);
+    const thumbRef = (0, import_react23.useRef)(null);
+    const timeRef = (0, import_react23.useRef)(null);
+    const lutRef = (0, import_react23.useRef)(null);
+    const st = (0, import_react23.useRef)({
+      at: 37,
+      shift: 0,
+      playing: true,
+      dragging: false,
+      width: 0,
+      last: 0,
+      rectLeft: 0
+    });
+    const draw = (0, import_react23.useCallback)(() => {
+      const s = st.current;
+      const lut = lutRef.current;
+      const w = s.width;
+      if (!lut || w < 2) return;
+      const ratio = clamp5(s.at / DURATION, 0, 1);
+      const activeEnd = ratio * w;
+      const shift = s.shift % LAMBDA_DET;
+      const dActive = waveSegmentD(lut, 0, activeEnd, shift, 1);
+      const dRest = waveSegmentD(lut, activeEnd + GAP2, w, shift, 1);
+      if (activePathRef.current) activePathRef.current.setAttribute("d", dActive ?? "");
+      if (restPathRef.current) restPathRef.current.setAttribute("d", dRest ?? "");
+      if (thumbRef.current) thumbRef.current.style.left = `${(ratio * 100).toFixed(3)}%`;
+      if (timeRef.current) timeRef.current.textContent = `${timecode(s.at)} / ${timecode(DURATION)}`;
+      hostRef.current?.setAttribute("aria-valuenow", String(Math.round(s.at)));
+    }, []);
+    (0, import_react23.useEffect)(() => {
+      const host = hostRef.current;
+      if (!host) return;
+      const measure = () => {
+        const w = Math.max(2, Math.round(host.getBoundingClientRect().width));
+        st.current.width = w;
+        lutRef.current = buildWaveLut(w, LAMBDA_DET);
+        draw();
+      };
+      measure();
+      const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+      ro?.observe(host);
+      return () => ro?.disconnect();
+    }, [draw]);
+    (0, import_react23.useEffect)(() => {
+      st.current.playing = playing;
+    }, [playing]);
+    (0, import_react23.useEffect)(() => {
+      if (typeof window === "undefined") return;
+      let raf = 0;
+      const reduced = prefersReducedMotion();
+      const tick = (now) => {
+        const s = st.current;
+        const dt = s.last ? Math.min(0.05, (now - s.last) / 1e3) : 1 / 60;
+        s.last = now;
+        if (s.playing && !s.dragging) {
+          s.at = (s.at + dt) % DURATION;
+          s.shift += dt * 1e3 / WAVE_SPEED_MS_PER_LAMBDA * LAMBDA_DET;
+        } else if (s.playing && s.dragging) {
+          s.shift += dt * 1e3 / WAVE_SPEED_MS_PER_LAMBDA * LAMBDA_DET;
+        }
+        if (!reduced || s.dragging) draw();
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(raf);
+    }, [draw]);
+    const seekFromClientX = (0, import_react23.useCallback)((clientX) => {
+      const s = st.current;
+      const w = s.width || 1;
+      s.at = clamp5((clientX - s.rectLeft) / w, 0, 1) * DURATION;
+      draw();
+    }, [draw]);
+    const handlePointerDown = (e) => {
+      const host = hostRef.current;
+      if (!host) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const r = host.getBoundingClientRect();
+      st.current.rectLeft = r.left;
+      st.current.width = Math.max(2, Math.round(r.width));
+      st.current.dragging = true;
+      setPressed(true);
+      seekFromClientX(e.clientX);
+    };
+    const handlePointerMove = (e) => {
+      if (!st.current.dragging) return;
+      seekFromClientX(e.clientX);
+    };
+    const endDrag = () => {
+      if (!st.current.dragging) return;
+      st.current.dragging = false;
+      setPressed(false);
+    };
+    const handleKeyDown = (e) => {
+      const s = st.current;
+      let next = null;
+      if (e.key === "ArrowRight" || e.key === "ArrowUp") next = s.at + 5;
+      else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = s.at - 5;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = DURATION;
+      if (next === null) return;
+      e.preventDefault();
+      s.at = clamp5(next, 0, DURATION);
+      draw();
+    };
+    const hostStyle = {
+      /* frostedTrack 提供 --md3e-control-glass:1 与 backdrop-filter var；
+         ControlGlassBridge 据此在按下时把宿主压平为单层、把滑块挂上凸透镜 */
+      ...glass.isGlass ? glass.frostedTrack(theme.surfaceContainerHighest, 0.18) : {},
+      height: BAR_H,
+      touchAction: "none",
+      cursor: pressed ? "grabbing" : "pointer",
+      backgroundColor: glass.isGlass ? hexWithAlpha(theme.surface, theme.isDark ? 0.14 : 0.2) : theme.surfaceContainerHighest
+    };
+    const thumbStyle = {
+      ...glass.isGlass ? glass.lensThumb(theme.primary, { pressed, isChecked: true }) : { backgroundColor: theme.primary },
+      width: THUMB_W,
+      height: THUMB_H,
+      left: `${37 / DURATION * 100}%`,
+      scale: "var(--md3e-transient-drop-scale, 1)",
+      zIndex: 3
+    };
+    return /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: embedded ? "" : "space-y-2", children: [
+      !embedded && /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "flex items-center justify-between gap-2 text-xs", style: { color: theme.onSurfaceVariant }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)("span", { className: "font-semibold", children: "\u6CE2\u6D6A\u5F0F\u64AD\u653E\u6761 \xB7 Wavy Playback Bar" }),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("span", { className: "font-mono text-[11px]", children: [
+          "\u03BB=",
+          LAMBDA_DET,
+          "dp \xB7 1\u03BB/1000ms"
+        ] })
+      ] }),
+      /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("div", { className: "flex items-center gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+          "button",
+          {
+            type: "button",
+            "aria-label": playing ? "\u6682\u505C\u6CE2\u5F62\u64AD\u653E" : "\u64AD\u653E\u6CE2\u5F62",
+            onClick: () => setPlaying((v) => !v),
+            className: "shrink-0 flex h-8 w-8 items-center justify-center rounded-full",
+            style: {
+              backgroundColor: theme.primary,
+              color: theme.onPrimary,
+              border: "none",
+              cursor: "pointer"
+            },
+            children: playing ? /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Pause, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(Play, { className: "h-4 w-4" })
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+          "div",
+          {
+            ref: hostRef,
+            role: "slider",
+            tabIndex: 0,
+            "aria-label": "\u6CE2\u6D6A\u5F0F\u64AD\u653E\u8FDB\u5EA6",
+            "aria-valuemin": 0,
+            "aria-valuemax": DURATION,
+            "aria-valuenow": 37,
+            "data-md3e-wavy-playback": "1",
+            onPointerDown: handlePointerDown,
+            onPointerMove: handlePointerMove,
+            onPointerUp: endDrag,
+            onPointerCancel: endDrag,
+            onLostPointerCapture: endDrag,
+            onKeyDown: handleKeyDown,
+            className: "relative flex-1 min-w-0 select-none overflow-visible rounded-full focus-visible:outline-2",
+            style: hostStyle,
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+                "div",
+                {
+                  "aria-hidden": "true",
+                  className: "pointer-events-none absolute inset-0 rounded-full",
+                  style: {
+                    backgroundImage: `repeating-linear-gradient(90deg, ${hexWithAlpha(theme.onSurfaceVariant, 0.28)} 0 1px, transparent 1px 24px)`,
+                    opacity: 0.7
+                  }
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+                "svg",
+                {
+                  "aria-hidden": "true",
+                  className: "pointer-events-none absolute inset-0",
+                  width: "100%",
+                  height: BAR_H,
+                  style: { overflow: "visible" },
+                  children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)("g", { transform: `translate(0 ${(BAR_H - WAVE_HEIGHT * 2) / 2}) scale(1, 2)`, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+                      "path",
+                      {
+                        ref: restPathRef,
+                        fill: "none",
+                        stroke: hexWithAlpha(theme.onSurfaceVariant, 0.55),
+                        strokeWidth: STROKE,
+                        strokeLinecap: "round",
+                        vectorEffect: "non-scaling-stroke"
+                      }
+                    ),
+                    /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+                      "path",
+                      {
+                        ref: activePathRef,
+                        fill: "none",
+                        stroke: theme.primary,
+                        strokeWidth: STROKE,
+                        strokeLinecap: "round",
+                        vectorEffect: "non-scaling-stroke"
+                      }
+                    )
+                  ] })
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+                "span",
+                {
+                  "aria-hidden": "true",
+                  className: "pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full",
+                  style: { right: 0, width: STOP_SIZE2, height: STOP_SIZE2, backgroundColor: theme.primary, opacity: 0.9 }
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+                "div",
+                {
+                  ref: thumbRef,
+                  "aria-hidden": "true",
+                  "data-md3e-playback-thumb": "1",
+                  className: "pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full",
+                  style: thumbStyle
+                }
+              )
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+          "span",
+          {
+            ref: timeRef,
+            className: "shrink-0 font-mono tabular-nums text-[11px]",
+            style: { color: theme.onSurfaceVariant },
+            children: "0:37 / 3:34"
+          }
+        )
+      ] })
+    ] });
+  }
+
+  // src/components/FluidSegmentedLensPill.tsx
+  var import_react24 = __toESM(require_react(), 1);
+  var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
   var DEFAULT_SEGMENTS = [
-    { id: "explore", label: "\u63A2\u7D22", caption: "Snell \u8FB9\u7F18\u805A\u5149", icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Search, { className: "h-3.5 w-3.5" }) },
-    { id: "optics", label: "\u5149\u5B66", caption: "RGB \u4E09\u901A\u9053\u8272\u6563", icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Palette, { className: "h-3.5 w-3.5" }) },
-    { id: "spring", label: "\u5F39\u7C27", caption: "k=800 \u03B6=0.6 \u5F39\u6027", icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Bolt, { className: "h-3.5 w-3.5" }) },
-    { id: "type", label: "\u6392\u7248", caption: "\u886C\u7EBF\u7F29\u653E\u5F2F\u6298", icon: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(Type, { className: "h-3.5 w-3.5" }) }
+    { id: "explore", label: "\u63A2\u7D22", caption: "Snell \u8FB9\u7F18\u805A\u5149", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Search, { className: "h-3.5 w-3.5" }) },
+    { id: "optics", label: "\u5149\u5B66", caption: "RGB \u4E09\u901A\u9053\u8272\u6563", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Palette, { className: "h-3.5 w-3.5" }) },
+    { id: "spring", label: "\u5F39\u7C27", caption: "k=800 \u03B6=0.6 \u5F39\u6027", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Bolt, { className: "h-3.5 w-3.5" }) },
+    { id: "type", label: "\u6392\u7248", caption: "\u886C\u7EBF\u7F29\u653E\u5F2F\u6298", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Type, { className: "h-3.5 w-3.5" }) }
   ];
   var FluidSegmentedLensPill = ({
     theme,
@@ -31378,16 +32143,16 @@ void main() {
     value,
     onChange
   }) => {
-    const [internalVal, setInternalVal] = (0, import_react22.useState)(segments[0]?.id ?? "explore");
+    const [internalVal, setInternalVal] = (0, import_react24.useState)(segments[0]?.id ?? "explore");
     const activeId = value ?? internalVal;
     const activeIdx = Math.max(
       0,
       segments.findIndex((s) => s.id === activeId)
     );
-    const trackRef = (0, import_react22.useRef)(null);
-    const thumbRef = (0, import_react22.useRef)(null);
-    const [isHolding, setIsHolding] = (0, import_react22.useState)(false);
-    const physRef = (0, import_react22.useRef)({
+    const trackRef = (0, import_react24.useRef)(null);
+    const thumbRef = (0, import_react24.useRef)(null);
+    const [isHolding, setIsHolding] = (0, import_react24.useState)(false);
+    const physRef = (0, import_react24.useRef)({
       x: { value: 0, velocity: 0, target: 0 },
       sx: { value: 1, velocity: 0, target: 1 },
       sy: { value: 1, velocity: 0, target: 1 },
@@ -31403,7 +32168,7 @@ void main() {
       segW: 96,
       padX: 4
     });
-    const measure = (0, import_react22.useCallback)(() => {
+    const measure = (0, import_react24.useCallback)(() => {
       const track = trackRef.current;
       if (!track) return 96;
       const padX = 4;
@@ -31415,7 +32180,7 @@ void main() {
       }
       return segW;
     }, [segments.length]);
-    const applyThumbTransform = (0, import_react22.useCallback)(() => {
+    const applyThumbTransform = (0, import_react24.useCallback)(() => {
       const thumb = thumbRef.current;
       if (!thumb) return;
       const p = physRef.current;
@@ -31423,7 +32188,7 @@ void main() {
       const totalSy = p.sy.value * p.lift.value;
       thumb.style.transform = `translate3d(${p.x.value.toFixed(2)}px, 0, 0) scale(${totalSx.toFixed(4)}, ${totalSy.toFixed(4)})`;
     }, []);
-    const kick = (0, import_react22.useCallback)(() => {
+    const kick = (0, import_react24.useCallback)(() => {
       const p = physRef.current;
       if (p.raf) return;
       p.lastTs = 0;
@@ -31444,7 +32209,7 @@ void main() {
       };
       p.raf = requestAnimationFrame(loop);
     }, [applyThumbTransform]);
-    const selectIndex = (0, import_react22.useCallback)(
+    const selectIndex = (0, import_react24.useCallback)(
       (idx) => {
         const clamped = clamp(idx, 0, segments.length - 1);
         const next = segments[clamped];
@@ -31463,7 +32228,7 @@ void main() {
       },
       [segments, value, onChange, measure, applyThumbTransform, kick]
     );
-    (0, import_react22.useEffect)(() => {
+    (0, import_react24.useEffect)(() => {
       const sync = () => {
         const segW = measure();
         const targetX = activeIdx * segW;
@@ -31485,7 +32250,7 @@ void main() {
       ro.observe(track);
       return () => ro.disconnect();
     }, [activeIdx, measure, applyThumbTransform, kick]);
-    (0, import_react22.useEffect)(() => {
+    (0, import_react24.useEffect)(() => {
       const p = physRef.current;
       return () => {
         if (p.raf) cancelAnimationFrame(p.raf);
@@ -31580,8 +32345,8 @@ void main() {
     };
     const activeSeg = segments[activeIdx] ?? segments[0];
     const isMatte = material === "matte";
-    return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("div", { className: "space-y-3", "data-md3e-skip-taffy": "1", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "space-y-3", "data-md3e-skip-taffy": "1", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
         "div",
         {
           ref: trackRef,
@@ -31600,7 +32365,7 @@ void main() {
             WebkitBackdropFilter: isMatte ? void 0 : "blur(12px) saturate(1.2)"
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
               "div",
               {
                 ref: thumbRef,
@@ -31615,7 +32380,7 @@ void main() {
                   transformOrigin: "center",
                   willChange: "transform"
                 },
-                children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
                   GlassSurface,
                   {
                     tier: "control",
@@ -31641,14 +32406,14 @@ void main() {
                       border: `1px solid ${hexWithAlpha("#ffffff", theme.isDark ? 0.26 : 0.58)}`,
                       transition: "box-shadow 180ms ease, border-color 180ms ease"
                     },
-                    children: /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("div", { className: "h-full w-full" })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "h-full w-full" })
                   }
                 )
               }
             ),
             segments.map((seg, i) => {
               const selected = i === activeIdx;
-              return /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+              return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
                 "button",
                 {
                   type: "button",
@@ -31664,7 +32429,7 @@ void main() {
                   },
                   children: [
                     seg.icon,
-                    /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "whitespace-nowrap", children: seg.label })
+                    /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "whitespace-nowrap", children: seg.label })
                   ]
                 },
                 seg.id
@@ -31673,19 +32438,19 @@ void main() {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
         "div",
         {
           className: "flex flex-wrap items-center justify-between gap-2 text-xs px-1",
           style: { color: theme.onSurfaceVariant },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { children: [
               "\u5F53\u524D\u6D3B\u8DC3\u900F\u955C\uFF1A",
-              /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("strong", { style: { color: theme.onSurface }, children: activeSeg.label }),
+              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("strong", { style: { color: theme.onSurface }, children: activeSeg.label }),
               " \xB7 ",
               activeSeg.caption
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime23.jsx)("span", { className: "font-mono text-[11px] tabular-nums", children: isHolding ? "\u62AC\u5347\u62D6\u62FD\u4E2D \xB7 \u6298\u5C04\u589E\u5F3A + \u901F\u5EA6\u5F62\u53D8" : "\u70B9\u51FB\u6216\u6309\u4F4F\u900F\u955C\u5DE6\u53F3\u62D6\u52A8\uFF0C\u677E\u624B\u5F39\u7C27\u5438\u9644\u843D\u4F4D" })
+            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "font-mono text-[11px] tabular-nums", children: isHolding ? "\u62AC\u5347\u62D6\u62FD\u4E2D \xB7 \u6298\u5C04\u589E\u5F3A + \u901F\u5EA6\u5F62\u53D8" : "\u70B9\u51FB\u6216\u6309\u4F4F\u900F\u955C\u5DE6\u53F3\u62D6\u52A8\uFF0C\u677E\u624B\u5F39\u7C27\u5438\u9644\u843D\u4F4D" })
           ]
         }
       )
@@ -31693,7 +32458,7 @@ void main() {
   };
 
   // src/components/LiquidDropletFusionLab.tsx
-  var import_react24 = __toESM(require_react(), 1);
+  var import_react26 = __toESM(require_react(), 1);
 
   // src/glass/dragPhysics.ts
   var DRAG_TENSION = 0.55;
@@ -31722,8 +32487,8 @@ void main() {
   }
 
   // src/glass/GlassFieldScope.tsx
-  var import_react23 = __toESM(require_react(), 1);
-  var import_jsx_runtime24 = __toESM(require_jsx_runtime(), 1);
+  var import_react25 = __toESM(require_react(), 1);
+  var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
   var NoopActions = {
     registerMember: () => {
     },
@@ -31736,10 +32501,10 @@ void main() {
     settle: () => {
     }
   };
-  var ActionsContext = (0, import_react23.createContext)(NoopActions);
-  var StateContext = (0, import_react23.createContext)(null);
+  var ActionsContext = (0, import_react25.createContext)(NoopActions);
+  var StateContext = (0, import_react25.createContext)(null);
   function useGlassFieldActions() {
-    return (0, import_react23.useContext)(ActionsContext);
+    return (0, import_react25.useContext)(ActionsContext);
   }
   var GlassFieldScope = ({
     children,
@@ -31765,22 +32530,22 @@ void main() {
     className = "",
     style
   }) => {
-    const hostRef = (0, import_react23.useRef)(null);
-    const members = (0, import_react23.useRef)(/* @__PURE__ */ new Map());
-    const filterRef = (0, import_react23.useRef)("");
-    const liveRafRef = (0, import_react23.useRef)(0);
-    const fastCapableRef = (0, import_react23.useRef)(false);
-    const settleSeq = (0, import_react23.useRef)(0);
-    const settleRafRef = (0, import_react23.useRef)(0);
+    const hostRef = (0, import_react25.useRef)(null);
+    const members = (0, import_react25.useRef)(/* @__PURE__ */ new Map());
+    const filterRef = (0, import_react25.useRef)("");
+    const liveRafRef = (0, import_react25.useRef)(0);
+    const fastCapableRef = (0, import_react25.useRef)(false);
+    const settleSeq = (0, import_react25.useRef)(0);
+    const settleRafRef = (0, import_react25.useRef)(0);
     fastCapableRef.current = live && syncMaskDuringDrag;
-    const [state, setState] = (0, import_react23.useState)({
+    const [state, setState] = (0, import_react25.useState)({
       filterId: "",
       map: null,
       field: null,
       spacing,
       union
     });
-    const build = (0, import_react23.useCallback)((quality = "final", onCommit, predicted) => {
+    const build = (0, import_react25.useCallback)((quality = "final", onCommit, predicted) => {
       const host = hostRef.current;
       if (!host || !members.current.size) return;
       const box = host.getBoundingClientRect();
@@ -31927,9 +32692,9 @@ void main() {
       refractionScale,
       syncMaskDuringDrag
     ]);
-    const buildRef = (0, import_react23.useRef)(build);
+    const buildRef = (0, import_react25.useRef)(build);
     buildRef.current = build;
-    const schedule = (0, import_react23.useCallback)((interactive = false) => {
+    const schedule = (0, import_react25.useCallback)((interactive = false) => {
       if (live) {
         if (liveRafRef.current) return;
         liveRafRef.current = requestAnimationFrame(() => {
@@ -31940,12 +32705,12 @@ void main() {
       }
       schedulePrewarm(() => buildRef.current("final"));
     }, [live]);
-    const scheduleRef = (0, import_react23.useRef)(schedule);
+    const scheduleRef = (0, import_react25.useRef)(schedule);
     scheduleRef.current = schedule;
-    (0, import_react23.useEffect)(() => {
+    (0, import_react25.useEffect)(() => {
       if (members.current.size > 0) build("final");
     }, [build, layoutKey]);
-    const actions = (0, import_react23.useMemo)(
+    const actions = (0, import_react25.useMemo)(
       () => ({
         registerMember(id, el2) {
           members.current.set(id, el2);
@@ -32009,7 +32774,7 @@ void main() {
       }),
       []
     );
-    (0, import_react23.useEffect)(() => {
+    (0, import_react25.useEffect)(() => {
       const host = hostRef.current;
       if (!host) return;
       const ro = new ResizeObserver(() => scheduleRef.current());
@@ -32031,11 +32796,11 @@ void main() {
         members.current.clear();
       };
     }, []);
-    const value = (0, import_react23.useMemo)(() => state, [state]);
+    const value = (0, import_react25.useMemo)(() => state, [state]);
     const maskUrl = state.map?.maskUrl;
     const smoothPx = fieldBlurPx + Math.min(2, gaussian * 0.05);
     const fieldLayerFilter = state.filterId && supportsBackdropRefraction ? `blur(${smoothPx}px) saturate(1.32) url(#${state.filterId})` : `blur(${Math.max(4, smoothPx * 2)}px) saturate(1.32)`;
-    return /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(ActionsContext.Provider, { value: actions, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(StateContext.Provider, { value, children: /* @__PURE__ */ (0, import_jsx_runtime24.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ActionsContext.Provider, { value: actions, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(StateContext.Provider, { value, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
       "div",
       {
         ref: hostRef,
@@ -32052,7 +32817,7 @@ void main() {
         className,
         style: { position: "relative", isolation: "isolate", ...style },
         children: [
-          renderFieldLayer && maskUrl && /* @__PURE__ */ (0, import_jsx_runtime24.jsx)(
+          renderFieldLayer && maskUrl && /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
             "div",
             {
               "aria-hidden": "true",
@@ -32081,7 +32846,7 @@ void main() {
   };
 
   // src/components/LiquidDropletFusionLab.tsx
-  var import_jsx_runtime25 = __toESM(require_jsx_runtime(), 1);
+  var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
   var PATTERN_OPTIONS = [
     { value: "drag-fusion", label: "\u81EA\u7531\u5438\u9644 / \u6A61\u76AE\u64E6\u2194\u94C5\u7B14" },
     { value: "fab-morph", label: "FAB \u6DB2\u6001\u840C\u53D1" },
@@ -32106,26 +32871,26 @@ void main() {
     };
   }
   function renderDropletIcon(icon) {
-    if (icon === "eraser") return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Eraser, { size: 18, "aria-hidden": "true" });
-    if (icon === "pencil") return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Edit3, { size: 18, "aria-hidden": "true" });
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Sliders, { size: 18, "aria-hidden": "true" });
+    if (icon === "eraser") return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Eraser, { size: 18, "aria-hidden": "true" });
+    if (icon === "pencil") return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Edit3, { size: 18, "aria-hidden": "true" });
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Sliders, { size: 18, "aria-hidden": "true" });
   }
   var FreeTensionDroplets = ({ theme, material, spacing, magnetEnabled, magnetStrength, onStatusChange, resetSignal }) => {
     const actions = useGlassFieldActions();
-    const scopePrefix = (0, import_react24.useId)();
-    const containerRef = (0, import_react24.useRef)(null);
-    const nodeRefs = (0, import_react24.useRef)({});
-    const springsRef = (0, import_react24.useRef)({});
-    const tensionRef = (0, import_react24.useRef)(new TensionHysteresis());
-    const dragRef = (0, import_react24.useRef)(null);
-    const rafRef = (0, import_react24.useRef)(0);
-    const stillRef = (0, import_react24.useRef)(0);
-    const lastTsRef = (0, import_react24.useRef)(0);
-    const lastReportedRef = (0, import_react24.useRef)("");
+    const scopePrefix = (0, import_react26.useId)();
+    const containerRef = (0, import_react26.useRef)(null);
+    const nodeRefs = (0, import_react26.useRef)({});
+    const springsRef = (0, import_react26.useRef)({});
+    const tensionRef = (0, import_react26.useRef)(new TensionHysteresis());
+    const dragRef = (0, import_react26.useRef)(null);
+    const rafRef = (0, import_react26.useRef)(0);
+    const stillRef = (0, import_react26.useRef)(0);
+    const lastTsRef = (0, import_react26.useRef)(0);
+    const lastReportedRef = (0, import_react26.useRef)("");
     if (Object.keys(springsRef.current).length === 0) {
       for (const d of FREE_DROPLETS) springsRef.current[d.id] = makeSprings(d);
     }
-    const applyNodeStyle = (0, import_react24.useCallback)((d) => {
+    const applyNodeStyle = (0, import_react26.useCallback)((d) => {
       const el2 = nodeRefs.current[d.id];
       const sp = springsRef.current[d.id];
       if (!el2 || !sp) return;
@@ -32133,7 +32898,7 @@ void main() {
       el2.style.top = `${(sp.y.value - d.radius).toFixed(2)}px`;
       el2.style.transform = `scale(${sp.sx.value.toFixed(4)}, ${sp.sy.value.toFixed(4)})`;
     }, []);
-    const reportStatus = (0, import_react24.useCallback)(
+    const reportStatus = (0, import_react26.useCallback)(
       (connectedPairs, phase) => {
         const key = `${connectedPairs}|${phase}`;
         if (key === lastReportedRef.current) return;
@@ -32142,7 +32907,7 @@ void main() {
       },
       [onStatusChange]
     );
-    const evaluateTension = (0, import_react24.useCallback)(
+    const evaluateTension = (0, import_react26.useCallback)(
       (allowImpulse) => {
         let nearestStretch = Infinity;
         let nearestSumR = 1;
@@ -32199,7 +32964,7 @@ void main() {
       },
       [reportStatus]
     );
-    const stepAll = (0, import_react24.useCallback)(
+    const stepAll = (0, import_react26.useCallback)(
       (now) => {
         const dt = lastTsRef.current ? Math.min(0.032, (now - lastTsRef.current) / 1e3) : 1 / 60;
         lastTsRef.current = now;
@@ -32324,13 +33089,13 @@ void main() {
       },
       [actions, applyNodeStyle, evaluateTension, magnetEnabled, magnetStrength, spacing]
     );
-    const kick = (0, import_react24.useCallback)(() => {
+    const kick = (0, import_react26.useCallback)(() => {
       if (!rafRef.current) {
         lastTsRef.current = 0;
         rafRef.current = requestAnimationFrame(stepAll);
       }
     }, [stepAll]);
-    const layoutInitial = (0, import_react24.useCallback)(
+    const layoutInitial = (0, import_react26.useCallback)(
       (animate) => {
         const box = containerRef.current;
         const w = box?.clientWidth ?? 520;
@@ -32367,7 +33132,7 @@ void main() {
       },
       [actions, applyNodeStyle, evaluateTension, kick]
     );
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       FREE_DROPLETS.forEach((d) => {
         const el2 = nodeRefs.current[d.id];
         if (el2) actions.registerMember(`${scopePrefix}-${d.id}`, el2);
@@ -32386,7 +33151,7 @@ void main() {
         FREE_DROPLETS.forEach((d) => actions.unregisterMember(`${scopePrefix}-${d.id}`));
       };
     }, [actions, scopePrefix, layoutInitial]);
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       if (resetSignal > 0) layoutInitial(true);
     }, [resetSignal, layoutInitial]);
     const onDropDown = (d) => (e) => {
@@ -32455,14 +33220,14 @@ void main() {
       kick();
     };
     const isGlass = material !== "matte";
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       "div",
       {
         ref: containerRef,
         "data-md3e-skip-taffy": "1",
         className: "relative h-[224px] w-full select-none",
         style: { touchAction: "none" },
-        children: FREE_DROPLETS.map((d) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+        children: FREE_DROPLETS.map((d) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
           "div",
           {
             ref: (el2) => {
@@ -32488,8 +33253,8 @@ void main() {
               willChange: "transform, left, top"
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "pointer-events-none flex items-center justify-center", children: renderDropletIcon(d.icon) }),
-              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "text-[10px] font-semibold mt-0.5 pointer-events-none", children: d.sublabel })
+              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "pointer-events-none flex items-center justify-center", children: renderDropletIcon(d.icon) }),
+              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-[10px] font-semibold mt-0.5 pointer-events-none", children: d.sublabel })
             ]
           },
           d.id
@@ -32499,19 +33264,19 @@ void main() {
   };
   var RubberBandEraserPencil = ({ theme, material, spacing, onStatusChange }) => {
     const actions = useGlassFieldActions();
-    const scopePrefix = (0, import_react24.useId)();
-    const hostRef = (0, import_react24.useRef)(null);
-    const refs = (0, import_react24.useRef)({});
-    const gesture = (0, import_react24.useRef)(null);
-    const pending = (0, import_react24.useRef)(null);
-    const rafRef = (0, import_react24.useRef)(0);
-    const settleRaf = (0, import_react24.useRef)(0);
-    const GAP3 = 110;
+    const scopePrefix = (0, import_react26.useId)();
+    const hostRef = (0, import_react26.useRef)(null);
+    const refs = (0, import_react26.useRef)({});
+    const gesture = (0, import_react26.useRef)(null);
+    const pending = (0, import_react26.useRef)(null);
+    const rafRef = (0, import_react26.useRef)(0);
+    const settleRaf = (0, import_react26.useRef)(0);
+    const GAP4 = 110;
     const NECK_WINDOW = 12;
     const DIAMETER = 72;
-    const INITIAL_EDGE_GAP = GAP3 - DIAMETER;
+    const INITIAL_EDGE_GAP = GAP4 - DIAMETER;
     const LIMIT = dragTravelLimit(INITIAL_EDGE_GAP, 2);
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       for (const id of ["eraser", "pencil"]) {
         const el2 = refs.current[id];
         if (el2) actions.registerMember(`${scopePrefix}-${id}`, el2);
@@ -32521,7 +33286,7 @@ void main() {
         for (const id of ["eraser", "pencil"]) actions.unregisterMember(`${scopePrefix}-${id}`);
       };
     }, [actions, scopePrefix, onStatusChange]);
-    (0, import_react24.useEffect)(
+    (0, import_react26.useEffect)(
       () => () => {
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
         if (settleRaf.current) cancelAnimationFrame(settleRaf.current);
@@ -32596,17 +33361,17 @@ void main() {
     };
     const isGlass = material !== "matte";
     const items = [
-      { id: "eraser", label: "\u6A61\u76AE\u64E6", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Eraser, { size: 20, "aria-hidden": "true" }), offset: -GAP3 / 2 },
-      { id: "pencil", label: "\u94C5\u7B14", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Edit3, { size: 20, "aria-hidden": "true" }), offset: GAP3 / 2 }
+      { id: "eraser", label: "\u6A61\u76AE\u64E6", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Eraser, { size: 20, "aria-hidden": "true" }), offset: -GAP4 / 2 },
+      { id: "pencil", label: "\u94C5\u7B14", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Edit3, { size: 20, "aria-hidden": "true" }), offset: GAP4 / 2 }
     ];
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       "div",
       {
         ref: hostRef,
         "data-md3e-skip-taffy": "1",
         className: "relative flex h-[224px] w-full items-center justify-center select-none",
         style: { touchAction: "none" },
-        children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+        children: items.map((it) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
           "button",
           {
             ref: (el2) => {
@@ -32645,7 +33410,7 @@ void main() {
             },
             children: [
               it.icon,
-              /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "mt-0.5 text-[10px] font-semibold", children: it.label })
+              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "mt-0.5 text-[10px] font-semibold", children: it.label })
             ]
           },
           it.id
@@ -32655,22 +33420,22 @@ void main() {
   };
   var FabMorphScene = ({ theme, material, onStatusChange }) => {
     const actions = useGlassFieldActions();
-    const prefix = (0, import_react24.useId)();
-    const fabRef = (0, import_react24.useRef)(null);
-    const itemRefs = (0, import_react24.useRef)([]);
-    const [expanded, setExpanded] = (0, import_react24.useState)(false);
-    const MENU_ITEMS = (0, import_react24.useMemo)(
+    const prefix = (0, import_react26.useId)();
+    const fabRef = (0, import_react26.useRef)(null);
+    const itemRefs = (0, import_react26.useRef)([]);
+    const [expanded, setExpanded] = (0, import_react26.useState)(false);
+    const MENU_ITEMS = (0, import_react26.useMemo)(
       () => [
-        { id: "act-edit", label: "\u7F16\u8F91", dx: 82, icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Edit3, { size: 16, "aria-hidden": "true" }) },
-        { id: "act-share", label: "\u5206\u4EAB", dx: 162, icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Share2, { size: 16, "aria-hidden": "true" }) },
-        { id: "act-archive", label: "\u5F52\u6863", dx: 242, icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Archive, { size: 16, "aria-hidden": "true" }) }
+        { id: "act-edit", label: "\u7F16\u8F91", dx: 82, icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Edit3, { size: 16, "aria-hidden": "true" }) },
+        { id: "act-share", label: "\u5206\u4EAB", dx: 162, icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Share2, { size: 16, "aria-hidden": "true" }) },
+        { id: "act-archive", label: "\u5F52\u6863", dx: 242, icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Archive, { size: 16, "aria-hidden": "true" }) }
       ],
       []
     );
-    const xSprings = (0, import_react24.useRef)(MENU_ITEMS.map(() => ({ value: 0, velocity: 0, target: 0 })));
-    const sSprings = (0, import_react24.useRef)(MENU_ITEMS.map(() => ({ value: 0.25, velocity: 0, target: 0.25 })));
-    const rafRef = (0, import_react24.useRef)(0);
-    (0, import_react24.useEffect)(() => {
+    const xSprings = (0, import_react26.useRef)(MENU_ITEMS.map(() => ({ value: 0, velocity: 0, target: 0 })));
+    const sSprings = (0, import_react26.useRef)(MENU_ITEMS.map(() => ({ value: 0.25, velocity: 0, target: 0.25 })));
+    const rafRef = (0, import_react26.useRef)(0);
+    (0, import_react26.useEffect)(() => {
       const fab = fabRef.current;
       if (fab) actions.registerMember(`${prefix}-fab`, fab);
       MENU_ITEMS.forEach((it, i) => {
@@ -32683,7 +33448,7 @@ void main() {
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
       };
     }, [actions, prefix, MENU_ITEMS]);
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       MENU_ITEMS.forEach((it, i) => {
         xSprings.current[i].target = expanded ? it.dx : 0;
         sSprings.current[i].target = expanded ? 1 : 0.25;
@@ -32722,13 +33487,13 @@ void main() {
       rafRef.current = requestAnimationFrame(tick);
     }, [expanded, actions, MENU_ITEMS, onStatusChange]);
     const isGlass = material !== "matte";
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
       "div",
       {
         "data-md3e-skip-taffy": "1",
         className: "relative flex h-[224px] w-full items-center justify-center select-none overflow-x-auto",
-        children: /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "relative h-14 w-[340px] shrink-0", children: [
-          MENU_ITEMS.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "relative h-14 w-[340px] shrink-0", children: [
+          MENU_ITEMS.map((it, i) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
             "button",
             {
               ref: (el2) => {
@@ -32747,12 +33512,12 @@ void main() {
               },
               children: [
                 it.icon,
-                /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: it.label })
+                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: it.label })
               ]
             },
             it.id
           )),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
             "button",
             {
               ref: fabRef,
@@ -32766,7 +33531,7 @@ void main() {
                 color: isGlass ? theme.isDark ? "#ffffff" : "#0f172a" : theme.onPrimary,
                 border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`
               },
-              children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
                 "span",
                 {
                   style: {
@@ -32774,7 +33539,7 @@ void main() {
                     transform: `rotate(${expanded ? 45 : 0}deg)`,
                     transition: `transform ${MOTION_FIELD_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`
                   },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Plus, { size: 22, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Plus, { size: 22, "aria-hidden": "true" })
                 }
               )
             }
@@ -32785,19 +33550,19 @@ void main() {
   };
   var ToolbarGroupScene = ({ theme, material, spacing, union, onStatusChange }) => {
     const actions = useGlassFieldActions();
-    const prefix = (0, import_react24.useId)();
-    const refs = (0, import_react24.useRef)([]);
-    const [compactGap, setCompactGap] = (0, import_react24.useState)(false);
-    const TOOLS = (0, import_react24.useMemo)(
+    const prefix = (0, import_react26.useId)();
+    const refs = (0, import_react26.useRef)([]);
+    const [compactGap, setCompactGap] = (0, import_react26.useState)(false);
+    const TOOLS = (0, import_react26.useMemo)(
       () => [
-        { id: "fav", label: "\u6536\u85CF", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Heart, { size: 18, "aria-hidden": "true" }) },
-        { id: "share", label: "\u5206\u4EAB", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Share2, { size: 18, "aria-hidden": "true" }) },
-        { id: "mark", label: "\u4E66\u7B7E", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Bookmark, { size: 18, "aria-hidden": "true" }) },
-        { id: "tune", label: "\u8C03\u53C2", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Sliders, { size: 18, "aria-hidden": "true" }) }
+        { id: "fav", label: "\u6536\u85CF", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Heart, { size: 18, "aria-hidden": "true" }) },
+        { id: "share", label: "\u5206\u4EAB", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Share2, { size: 18, "aria-hidden": "true" }) },
+        { id: "mark", label: "\u4E66\u7B7E", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Bookmark, { size: 18, "aria-hidden": "true" }) },
+        { id: "tune", label: "\u8C03\u53C2", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Sliders, { size: 18, "aria-hidden": "true" }) }
       ],
       []
     );
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       TOOLS.forEach((t, i) => {
         const el2 = refs.current[i];
         if (el2) actions.registerMember(`${prefix}-${t.id}`, el2);
@@ -32806,7 +33571,7 @@ void main() {
         TOOLS.forEach((t) => actions.unregisterMember(`${prefix}-${t.id}`));
       };
     }, [actions, prefix, TOOLS]);
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       const gap = compactGap ? 14 : 56;
       const fusedAcross = union || gap <= spacing * 1.15;
       onStatusChange({
@@ -32828,14 +33593,14 @@ void main() {
     }, [compactGap, spacing, union, actions, onStatusChange]);
     const isGlass = material !== "matte";
     const groupGap = compactGap ? 14 : 56;
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
       "div",
       {
         "data-md3e-skip-taffy": "1",
         className: "flex h-[224px] w-full flex-col items-center justify-center gap-5 select-none",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "flex items-center", children: TOOLS.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(import_react24.default.Fragment, { children: [
-            i === 2 && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "flex items-center", children: TOOLS.map((t, i) => /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(import_react26.default.Fragment, { children: [
+            i === 2 && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
               "div",
               {
                 "aria-hidden": "true",
@@ -32845,7 +33610,7 @@ void main() {
                 }
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
               "button",
               {
                 ref: (el2) => {
@@ -32864,7 +33629,7 @@ void main() {
               }
             )
           ] }, t.id)) }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
             M3Button,
             {
               theme,
@@ -32880,19 +33645,19 @@ void main() {
   };
   var ConnectedButtonGroupScene = ({ theme, material, spacing, union, onStatusChange }) => {
     const actions = useGlassFieldActions();
-    const prefix = (0, import_react24.useId)();
-    const refs = (0, import_react24.useRef)([]);
-    const [selected, setSelected] = (0, import_react24.useState)(0);
-    const [showThird, setShowThird] = (0, import_react24.useState)(true);
-    const ITEMS = (0, import_react24.useMemo)(
+    const prefix = (0, import_react26.useId)();
+    const refs = (0, import_react26.useRef)([]);
+    const [selected, setSelected] = (0, import_react26.useState)(0);
+    const [showThird, setShowThird] = (0, import_react26.useState)(true);
+    const ITEMS = (0, import_react26.useMemo)(
       () => [
-        { id: "grid", label: "\u7F51\u683C", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(AlignLeft, { size: 16, "aria-hidden": "true" }) },
-        { id: "list", label: "\u5217\u8868", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Sliders, { size: 16, "aria-hidden": "true" }) },
-        ...showThird ? [{ id: "cols", label: "\u5206\u680F", icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Bookmark, { size: 16, "aria-hidden": "true" }) }] : []
+        { id: "grid", label: "\u7F51\u683C", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(AlignLeft, { size: 16, "aria-hidden": "true" }) },
+        { id: "list", label: "\u5217\u8868", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Sliders, { size: 16, "aria-hidden": "true" }) },
+        ...showThird ? [{ id: "cols", label: "\u5206\u680F", icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Bookmark, { size: 16, "aria-hidden": "true" }) }] : []
       ],
       [showThird]
     );
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       ITEMS.forEach((it, i) => {
         const el2 = refs.current[i];
         if (el2) actions.registerMember(`${prefix}-${it.id}`, el2);
@@ -32901,7 +33666,7 @@ void main() {
         ITEMS.forEach((it) => actions.unregisterMember(`${prefix}-${it.id}`));
       };
     }, [actions, prefix, ITEMS]);
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       const el2 = refs.current[ITEMS.length - 1];
       if (!el2 || ITEMS.length < 2 || typeof el2.animate !== "function") return;
       const anim = el2.animate(
@@ -32913,7 +33678,7 @@ void main() {
       );
       return () => anim.cancel();
     }, [ITEMS.length]);
-    (0, import_react24.useEffect)(() => {
+    (0, import_react26.useEffect)(() => {
       const fused = union || spacing >= 12;
       onStatusChange({
         connectedPairs: fused ? ITEMS.length - 1 : 0,
@@ -32933,15 +33698,15 @@ void main() {
       return () => cancelAnimationFrame(raf);
     }, [ITEMS.length, spacing, union, actions, onStatusChange]);
     const isGlass = material !== "matte";
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
       "div",
       {
         "data-md3e-skip-taffy": "1",
         className: "flex h-[224px] w-full flex-col items-center justify-center gap-5 select-none",
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "flex items-center gap-2", children: ITEMS.map((it, i) => {
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "flex items-center gap-2", children: ITEMS.map((it, i) => {
             const active2 = i === selected;
-            return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+            return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
               "button",
               {
                 ref: (el2) => {
@@ -32958,14 +33723,14 @@ void main() {
                   border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`
                 },
                 children: [
-                  active2 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Check, { size: 15, "aria-hidden": "true" }) : it.icon,
-                  /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: it.label })
+                  active2 ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Check, { size: 15, "aria-hidden": "true" }) : it.icon,
+                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: it.label })
                 ]
               },
               it.id
             );
           }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
             M3Button,
             {
               theme,
@@ -32987,34 +33752,34 @@ void main() {
     blurPx,
     backdropVisual
   }) => {
-    const [pattern, setPattern] = (0, import_react24.useState)("drag-fusion");
-    const [dragSubMode, setDragSubMode] = (0, import_react24.useState)("free-tension");
-    const [spacing, setSpacing] = (0, import_react24.useState)(18);
-    const [union, setUnion] = (0, import_react24.useState)(false);
-    const [magnetEnabled, setMagnetEnabled] = (0, import_react24.useState)(true);
-    const [magnetStrength, setMagnetStrength] = (0, import_react24.useState)(0.9);
-    const [resetSignal, setResetSignal] = (0, import_react24.useState)(0);
-    const [status, setStatus] = (0, import_react24.useState)({ connectedPairs: 0, phase: "\u72EC\u7ACB\u6D6E\u6E38 \xB7 \u62D6\u52A8\u4EFB\u610F\u5DE5\u5177\u6DB2\u6EF4\u9760\u8FD1" });
+    const [pattern, setPattern] = (0, import_react26.useState)("drag-fusion");
+    const [dragSubMode, setDragSubMode] = (0, import_react26.useState)("free-tension");
+    const [spacing, setSpacing] = (0, import_react26.useState)(18);
+    const [union, setUnion] = (0, import_react26.useState)(false);
+    const [magnetEnabled, setMagnetEnabled] = (0, import_react26.useState)(true);
+    const [magnetStrength, setMagnetStrength] = (0, import_react26.useState)(0.9);
+    const [resetSignal, setResetSignal] = (0, import_react26.useState)(0);
+    const [status, setStatus] = (0, import_react26.useState)({ connectedPairs: 0, phase: "\u72EC\u7ACB\u6D6E\u6E38 \xB7 \u62D6\u52A8\u4EFB\u610F\u5DE5\u5177\u6DB2\u6EF4\u9760\u8FD1" });
     const wave = hexToRgbaWave(theme.primary, 0.24);
     const sparkle = { r: 1, g: 1, b: 1, a: config.sparkleAlpha };
-    const handleStatusChange = (0, import_react24.useCallback)((next) => {
+    const handleStatusChange = (0, import_react26.useCallback)((next) => {
       setStatus(next);
     }, []);
-    return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "space-y-4", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "space-y-1 max-w-2xl", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "iOS 26 GlassEffectContainer \xD7 \u771F\u5B9E\u6DB2\u6001\u5438\u9644\u4E0E\u5F62\u6001\u6F14\u5316\u5B9E\u9A8C\u5BA4" }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "space-y-4", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "space-y-1 max-w-2xl", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "iOS 26 GlassEffectContainer \xD7 \u771F\u5B9E\u6DB2\u6001\u5438\u9644\u4E0E\u5F62\u6001\u6F14\u5316\u5B9E\u9A8C\u5BA4" }),
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
             "\u5F7B\u5E95\u6574\u5408\u4FEE\u590D\u6DB2\u6001\u5438\u9644\u7684\u5B98\u65B9\u5DE5\u7A0B\u843D\u70B9\uFF1A\u6240\u6709\u5207\u6362\u5668\u5747\u4E3A\u539F\u751F MD3e \u63A7\u4EF6\uFF0C\u6210\u5458\u5171\u7528\u540C\u4E00\u5F20",
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("code", { className: "font-mono text-[11px]", children: "IQ smin" }),
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("code", { className: "font-mono text-[11px]", children: "IQ smin" }),
             " \u5171\u4EAB\u4F4D\u79FB\u573A\uFF0C\u5E76\u901A\u8FC7\u878D\u533A",
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("code", { className: "font-mono text-[11px]", children: "bridge" }),
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("code", { className: "font-mono text-[11px]", children: "bridge" }),
             " \u8FB9\u754C\u6DE1\u51FA\u6D88\u9664\u5185\u90E8\u63A5\u7F1D\u3002"
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
           M3SegmentedGroup,
           {
             theme,
@@ -33027,8 +33792,8 @@ void main() {
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-3", children: [
-        pattern === "drag-fusion" ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-3", children: [
+        pattern === "drag-fusion" ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
           M3SegmentedGroup,
           {
             theme,
@@ -33039,10 +33804,10 @@ void main() {
             rippleMode: config.mode,
             compact: true
           }
-        ) : /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "text-xs font-medium", style: { color: theme.onSurfaceVariant }, children: pattern === "fab-morph" ? "\u70B9\u51FB\u5DE6\u4FA7 + \u6309\u94AE\u89C2\u5BDF\u52A8\u4F5C\u80F6\u56CA\u4ECE FAB \u6DB2\u6EF4\u539F\u70B9\u751F\u957F\u840C\u53D1" : pattern === "toolbar-group" ? "\u8C03\u8282 spacing \u4E0E ToolbarSpacer \u4F53\u9A8C\u5206\u7EC4\u81EA\u52A8\u878D\u5408\u4E0E\u5206\u9694" : "\u8C03\u8282 spacing \u4E0E glassEffectUnion \u4F53\u9A8C\u8FDE\u63A5\u6309\u94AE\u7EC4\u7684\u5355\u4E00\u8FDE\u7EED\u80F6\u56CA" }),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
-          pattern === "drag-fusion" && dragSubMode === "free-tension" && /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "flex items-center gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+        ) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-xs font-medium", style: { color: theme.onSurfaceVariant }, children: pattern === "fab-morph" ? "\u70B9\u51FB\u5DE6\u4FA7 + \u6309\u94AE\u89C2\u5BDF\u52A8\u4F5C\u80F6\u56CA\u4ECE FAB \u6DB2\u6EF4\u539F\u70B9\u751F\u957F\u840C\u53D1" : pattern === "toolbar-group" ? "\u8C03\u8282 spacing \u4E0E ToolbarSpacer \u4F53\u9A8C\u5206\u7EC4\u81EA\u52A8\u878D\u5408\u4E0E\u5206\u9694" : "\u8C03\u8282 spacing \u4E0E glassEffectUnion \u4F53\u9A8C\u8FDE\u63A5\u6309\u94AE\u7EC4\u7684\u5355\u4E00\u8FDE\u7EED\u80F6\u56CA" }),
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
+          pattern === "drag-fusion" && dragSubMode === "free-tension" && /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex items-center gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
               AospExpressiveSwitch,
               {
                 checked: magnetEnabled,
@@ -33064,10 +33829,10 @@ void main() {
                 thumbUncheckedIconHex: theme.surfaceContainerHighest
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "text-xs font-medium whitespace-nowrap", style: { color: theme.onSurface }, children: "\u8868\u9762\u5F20\u529B\u78C1\u5438" })
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-xs font-medium whitespace-nowrap", style: { color: theme.onSurface }, children: "\u8868\u9762\u5F20\u529B\u78C1\u5438" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "flex items-center gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex items-center gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
               AospExpressiveSwitch,
               {
                 checked: union,
@@ -33089,24 +33854,24 @@ void main() {
                 thumbUncheckedIconHex: theme.surfaceContainerHighest
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "text-xs font-medium whitespace-nowrap", style: { color: theme.onSurface }, children: "glassEffectUnion" })
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-xs font-medium whitespace-nowrap", style: { color: theme.onSurface }, children: "glassEffectUnion" })
           ] }),
-          pattern === "drag-fusion" && dragSubMode === "free-tension" && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+          pattern === "drag-fusion" && dragSubMode === "free-tension" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
             M3Button,
             {
               theme,
               variant: "outlined",
               size: "s",
               rippleMode: config.mode,
-              icon: /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
+              icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
               onClick: () => setResetSignal((n) => n + 1),
               children: "\u590D\u4F4D\u6DB2\u6EF4"
             }
           )
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
           AospExpressiveSlider,
           {
             size: "xs",
@@ -33125,7 +33890,7 @@ void main() {
             onChange: setSpacing
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
           AospExpressiveSlider,
           {
             size: "xs",
@@ -33145,14 +33910,14 @@ void main() {
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
         "div",
         {
           className: "relative overflow-hidden rounded-2xl border",
           style: { borderColor: theme.outlineVariant },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { "aria-hidden": "true", className: "absolute inset-0 pointer-events-none", children: backdropVisual }),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { "aria-hidden": "true", className: "absolute inset-0 pointer-events-none", children: backdropVisual }),
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
               GlassFieldScope,
               {
                 live: true,
@@ -33175,7 +33940,7 @@ void main() {
                 appearanceKey: `${pattern}-${dragSubMode}-${material}-${theme.variant}-${theme.isDark ? "d" : "l"}`,
                 className: "relative z-10 w-full",
                 children: [
-                  pattern === "drag-fusion" && dragSubMode === "free-tension" && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  pattern === "drag-fusion" && dragSubMode === "free-tension" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
                     FreeTensionDroplets,
                     {
                       theme,
@@ -33187,7 +33952,7 @@ void main() {
                       resetSignal
                     }
                   ),
-                  pattern === "drag-fusion" && dragSubMode === "rubber-band" && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  pattern === "drag-fusion" && dragSubMode === "rubber-band" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
                     RubberBandEraserPencil,
                     {
                       theme,
@@ -33196,7 +33961,7 @@ void main() {
                       onStatusChange: handleStatusChange
                     }
                   ),
-                  pattern === "fab-morph" && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  pattern === "fab-morph" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
                     FabMorphScene,
                     {
                       theme,
@@ -33204,7 +33969,7 @@ void main() {
                       onStatusChange: handleStatusChange
                     }
                   ),
-                  pattern === "toolbar-group" && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  pattern === "toolbar-group" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
                     ToolbarGroupScene,
                     {
                       theme,
@@ -33214,7 +33979,7 @@ void main() {
                       onStatusChange: handleStatusChange
                     }
                   ),
-                  pattern === "button-group" && /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(
+                  pattern === "button-group" && /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
                     ConnectedButtonGroupScene,
                     {
                       theme,
@@ -33230,22 +33995,22 @@ void main() {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
         "div",
         {
           className: "flex flex-wrap items-center justify-between gap-2 text-xs px-1",
           style: { color: theme.onSurfaceVariant },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { children: [
               "\u5F53\u524D\u6865\u63A5\uFF1A",
-              /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)("strong", { style: { color: theme.onSurface }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("strong", { style: { color: theme.onSurface }, children: [
                 status.connectedPairs,
                 " \u5904"
               ] }),
               " \xB7 ",
               status.phase
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { className: "font-mono text-[11px] tabular-nums", children: pattern === "drag-fusion" && dragSubMode === "rubber-band" ? "restrained: \u786C\u5E76\u96C6 + \u5C40\u90E8\u7EC6\u9888 \u22642.5px \xB7 window 12px \xB7 syncNow \u540C\u5E27" : `smin k=${spacing * 2}px \xB7 syncNow(60fps \u96F6 React \u91CD\u6E32)` })
+            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "font-mono text-[11px] tabular-nums", children: pattern === "drag-fusion" && dragSubMode === "rubber-band" ? "restrained: \u786C\u5E76\u96C6 + \u5C40\u90E8\u7EC6\u9888 \u22642.5px \xB7 window 12px \xB7 syncNow \u540C\u5E27" : `smin k=${spacing * 2}px \xB7 syncNow(60fps \u96F6 React \u91CD\u6E32)` })
           ]
         }
       )
@@ -33253,23 +34018,23 @@ void main() {
   };
 
   // src/components/SplitButtonDemo.tsx
-  var import_react25 = __toESM(require_react(), 1);
-  var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
+  var import_react27 = __toESM(require_react(), 1);
+  var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
   function overshoot2(t, tension = 1) {
     t -= 1;
     return t * t * ((tension + 1) * t + tension) + 1;
   }
   function useChevronRotation(checked) {
-    const [rotation, setRotation] = (0, import_react25.useState)(0);
-    const rafRef = (0, import_react25.useRef)(null);
-    (0, import_react25.useEffect)(() => {
+    const [rotation, setRotation] = (0, import_react27.useState)(0);
+    const rafRef = (0, import_react27.useRef)(null);
+    (0, import_react27.useEffect)(() => {
       const from = rotation;
       const to = checked ? 180 : 0;
       const start = performance.now();
-      const DURATION = 200;
+      const DURATION2 = 200;
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       const tick = (now) => {
-        const t = Math.min(1, (now - start) / DURATION);
+        const t = Math.min(1, (now - start) / DURATION2);
         setRotation(from + (to - from) * overshoot2(t, 1));
         if (t < 1) rafRef.current = requestAnimationFrame(tick);
       };
@@ -33282,8 +34047,8 @@ void main() {
   }
   function SplitButton({ theme, variant, label, icon }) {
     const glass = useGlassControlStyle(theme);
-    const [checked, setChecked] = (0, import_react25.useState)(false);
-    const [pressedSide, setPressedSide] = (0, import_react25.useState)(null);
+    const [checked, setChecked] = (0, import_react27.useState)(false);
+    const [pressedSide, setPressedSide] = (0, import_react27.useState)(null);
     const rotation = useChevronRotation(checked);
     const containerColor = variant === "filled" ? theme.primary : theme.secondaryContainer;
     const contentColor = variant === "filled" ? theme.onPrimary : theme.onSecondaryContainer;
@@ -33293,13 +34058,13 @@ void main() {
     const innerCorner = checked ? 24 : pressedSide !== null ? 12 : 4;
     const leadingRadius = `999px ${innerCorner}px ${innerCorner}px 999px`;
     const trailingRadius = `${innerCorner}px 999px 999px ${innerCorner}px`;
-    return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
       "div",
       {
         className: "inline-flex items-center",
         style: { gap: "2px" },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
             "button",
             {
               type: "button",
@@ -33330,12 +34095,12 @@ void main() {
                 transition: splitTransition
               },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { style: { width: "20px", height: "20px", display: "inline-flex" }, children: icon }),
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { children: label })
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { style: { width: "20px", height: "20px", display: "inline-flex" }, children: icon }),
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: label })
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
             "button",
             {
               type: "button",
@@ -33356,7 +34121,7 @@ void main() {
                 justifyContent: "center",
                 transition: splitTransition
               },
-              children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                 "span",
                 {
                   style: {
@@ -33365,7 +34130,7 @@ void main() {
                     display: "inline-flex",
                     transform: `rotate(${rotation}deg)`
                   },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ChevronDown, { size: 24, strokeWidth: 2, "aria-hidden": "true" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ChevronDown, { size: 24, strokeWidth: 2, "aria-hidden": "true" })
                 }
               )
             }
@@ -33377,7 +34142,7 @@ void main() {
   function SplitButtonDemo({ theme, embedded = false }) {
     const glass = useGlassControlStyle(theme);
     if (embedded) {
-      return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
+      return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
         "div",
         {
           className: "flex flex-wrap items-center justify-center gap-5 rounded-xl py-2.5 px-3",
@@ -33385,29 +34150,29 @@ void main() {
             backgroundColor: glass.isGlass ? hexWithAlpha(theme.surfaceContainerLow, 0.16) : hexWithAlpha(theme.surfaceContainerLow, 0.42)
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
               SplitButton,
               {
                 theme,
                 variant: "filled",
                 label: "Filled Split",
-                icon: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
+                icon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
               SplitButton,
               {
                 theme,
                 variant: "tonal",
                 label: "Tonal Split",
-                icon: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
+                icon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
               }
             )
           ]
         }
       );
     }
-    return /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
       "div",
       {
         className: "rounded-3xl border p-6 space-y-5",
@@ -33416,45 +34181,45 @@ void main() {
           backgroundColor: theme.surfaceContainerLow
         },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "SplitButton \u5206\u4F53\u6309\u94AE\uFF08M3 Expressive\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: "MDC-Android 1.14.0 \xB7 split_button_tokens.xml" })
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "SplitButton \u5206\u4F53\u6309\u94AE\uFF08M3 Expressive\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: "MDC-Android 1.14.0 \xB7 split_button_tokens.xml" })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
             "div",
             {
               className: "flex flex-wrap items-center justify-center gap-8 rounded-xl py-[10px]",
               style: { backgroundColor: theme.surfaceContainerLowest },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                   SplitButton,
                   {
                     theme,
                     variant: "filled",
                     label: "Filled",
-                    icon: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
+                    icon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
                   SplitButton,
                   {
                     theme,
                     variant: "tonal",
                     label: "Tonal",
-                    icon: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
+                    icon: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ErrorIcon, { size: 20, "aria-hidden": "true" })
                   }
                 )
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("p", { children: "\u70B9\u51FB\u53F3\u4FA7\u7BAD\u5934\u5207\u6362 checked \u6001\uFF1Achevron 0\u2192180\xB0\uFF08200ms\uFF0COvershoot tension=1.0\uFF09\uFF0C\u5185\u89D2 4dp\u219250%\uFF1B \u6309\u538B\u4EFB\u4E00\u4FA7\u5185\u89D2 4dp\u219212dp\u3002\u5168\u90E8\u53D6\u503C\u89C1\u6587\u4EF6\u5934\u6CE8\u91CA\u6240\u5F15\u6E90\u7801\u8DEF\u5F84\u3002" }) })
+          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { children: "\u70B9\u51FB\u53F3\u4FA7\u7BAD\u5934\u5207\u6362 checked \u6001\uFF1Achevron 0\u2192180\xB0\uFF08200ms\uFF0COvershoot tension=1.0\uFF09\uFF0C\u5185\u89D2 4dp\u219250%\uFF1B \u6309\u538B\u4EFB\u4E00\u4FA7\u5185\u89D2 4dp\u219212dp\u3002\u5168\u90E8\u53D6\u503C\u89C1\u6587\u4EF6\u5934\u6CE8\u91CA\u6240\u5F15\u6E90\u7801\u8DEF\u5F84\u3002" }) })
         ]
       }
     );
   }
 
   // src/components/OpticalRefractionStage.tsx
-  var import_jsx_runtime27 = __toESM(require_jsx_runtime(), 1);
+  var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
   var MATERIAL_OPTIONS = [
     { value: "matte", label: "Matte \xB7 \u57FA\u51C6" },
     { value: "liquid", label: "Liquid \xB7 \u6E05\u900F" },
@@ -33486,16 +34251,16 @@ void main() {
     onResetDessert
   }) => {
     const glass = useGlassControlStyle(theme);
-    const [demoSwitch, setDemoSwitch] = (0, import_react26.useState)(true);
-    const [demoSlider, setDemoSlider] = (0, import_react26.useState)(68);
-    const [demoCheck, setDemoCheck] = (0, import_react26.useState)("checked");
-    const [playingMedia, setPlayingMedia] = (0, import_react26.useState)(true);
-    const [liked, setLiked] = (0, import_react26.useState)(false);
-    const stageAreaRef = (0, import_react26.useRef)(null);
-    const puckOuterRef = (0, import_react26.useRef)(null);
-    const puckWarpTargetRef = (0, import_react26.useRef)(null);
-    const [puckHeld, setPuckHeld] = (0, import_react26.useState)(false);
-    const puckPhysRef = (0, import_react26.useRef)({
+    const [demoSwitch, setDemoSwitch] = (0, import_react28.useState)(true);
+    const [demoSlider, setDemoSlider] = (0, import_react28.useState)(68);
+    const [demoCheck, setDemoCheck] = (0, import_react28.useState)("checked");
+    const [playingMedia, setPlayingMedia] = (0, import_react28.useState)(true);
+    const [liked, setLiked] = (0, import_react28.useState)(false);
+    const stageAreaRef = (0, import_react28.useRef)(null);
+    const puckOuterRef = (0, import_react28.useRef)(null);
+    const puckWarpTargetRef = (0, import_react28.useRef)(null);
+    const [puckHeld, setPuckHeld] = (0, import_react28.useState)(false);
+    const puckPhysRef = (0, import_react28.useRef)({
       x: { value: 50, velocity: 0, target: 50 },
       y: { value: 46, velocity: 0, target: 46 },
       sx: { value: 1, velocity: 0, target: 1 },
@@ -33547,7 +34312,7 @@ void main() {
       el2.style.setProperty("--md3e-lg-x", `${px.toFixed(1)}%`);
       el2.style.setProperty("--md3e-lg-y", `${py.toFixed(1)}%`);
     };
-    (0, import_react26.useEffect)(() => {
+    (0, import_react28.useEffect)(() => {
       const p = puckPhysRef.current;
       return () => {
         if (p.raf) cancelAnimationFrame(p.raf);
@@ -33557,7 +34322,7 @@ void main() {
     const wave = hexToRgbaWave(theme.primary, 0.24);
     const sparkle = { r: 1, g: 1, b: 1, a: config.sparkleAlpha };
     const activeFlavor = DESSERT_FLAVORS[variant];
-    const wallpaperUrl = (0, import_react26.useMemo)(() => {
+    const wallpaperUrl = (0, import_react28.useMemo)(() => {
       const found = WALLPAPER_PRESETS.find((w) => w.id === backdropKind);
       return found ? found.src : withBasePath("/wallpapers/wallpaper_pixel_botanical_1795891822621.jpg");
     }, [backdropKind]);
@@ -33617,9 +34382,9 @@ void main() {
       } catch {
       }
     };
-    const backdropVisual = (0, import_react26.useMemo)(() => {
+    const backdropVisual = (0, import_react28.useMemo)(() => {
       if (backdropKind === "grid") {
-        return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
           "div",
           {
             "aria-hidden": "true",
@@ -33628,7 +34393,7 @@ void main() {
               background: `linear-gradient(125deg, ${theme.primary}, ${theme.tertiary}, ${theme.secondaryContainer})`
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 "div",
                 {
                   className: "absolute inset-0",
@@ -33637,14 +34402,14 @@ void main() {
                   }
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 "div",
                 {
                   className: "absolute -left-20 top-10 h-64 w-64 rounded-full blur-2xl opacity-65",
                   style: { backgroundColor: theme.primaryContainer }
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 "div",
                 {
                   className: "absolute right-8 bottom-8 h-72 w-72 rounded-full blur-2xl opacity-65",
@@ -33656,7 +34421,7 @@ void main() {
         );
       }
       if (backdropKind === "typography") {
-        return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
           "div",
           {
             "aria-hidden": "true",
@@ -33666,7 +34431,7 @@ void main() {
               color: theme.onSurface
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 "div",
                 {
                   style: { fontFamily: "var(--font-serif)", opacity: 0.28 },
@@ -33674,22 +34439,22 @@ void main() {
                   children: "Snell\u2019s Law n=1.5 \xB7 \u6298\u5C04\u5149\u5B66 \xB7 MD3 Expressive"
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
                 "div",
                 {
                   style: { fontFamily: "var(--font-mono)", opacity: 0.34 },
                   className: "grid grid-cols-3 gap-4 text-xs sm:text-sm leading-relaxed",
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "01. Squircle |x|\u2074+|y|\u2074=r\u2074" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "02. k=800 \xB7 \u03B6=0.6 FastSpatial" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "03. feDisplacementMap R/G/B" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "04. HCT Primary Container" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "05. Corner Shape Spring" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "06. True Perimeter Refraction" })
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "01. Squircle |x|\u2074+|y|\u2074=r\u2074" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "02. k=800 \xB7 \u03B6=0.6 FastSpatial" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "03. feDisplacementMap R/G/B" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "04. HCT Primary Container" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "05. Corner Shape Spring" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "06. True Perimeter Refraction" })
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 "div",
                 {
                   style: { fontFamily: "var(--font-display)", opacity: 0.26 },
@@ -33701,8 +34466,8 @@ void main() {
           }
         );
       }
-      return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { "aria-hidden": "true", className: "absolute inset-0 overflow-hidden", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+      return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { "aria-hidden": "true", className: "absolute inset-0 overflow-hidden", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
           "img",
           {
             src: wallpaperUrl,
@@ -33711,7 +34476,7 @@ void main() {
             className: "h-full w-full object-cover scale-[1.03]"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
           "div",
           {
             className: "absolute inset-0",
@@ -33722,8 +34487,8 @@ void main() {
         )
       ] });
     }, [backdropKind, wallpaperUrl, theme]);
-    return /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "space-y-5", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "space-y-5", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
         GlassSurface,
         {
           tier: "panel",
@@ -33736,10 +34501,10 @@ void main() {
           style: {
             boxShadow: SHADOW.level1
           },
-          children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "space-y-4", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-4", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "space-y-4", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-4", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                   M3SegmentedGroup,
                   {
                     theme,
@@ -33750,7 +34515,7 @@ void main() {
                     rippleMode: config.mode
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                   M3ExposedSelect,
                   {
                     theme,
@@ -33763,7 +34528,7 @@ void main() {
                     minWidth: 210
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                   M3ExposedSelect,
                   {
                     theme,
@@ -33777,21 +34542,21 @@ void main() {
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 M3Button,
                 {
                   theme,
                   variant: "outlined",
                   size: "s",
                   rippleMode: config.mode,
-                  icon: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
+                  icon: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
                   onClick: onResetDessert,
                   children: "\u91CD\u7F6E\u5149\u5B66\u53C2\u6570"
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-2 pt-1", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-2 pt-1", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 AospExpressiveSlider,
                 {
                   size: "xs",
@@ -33811,7 +34576,7 @@ void main() {
                   onChange: (v) => onDessertChange({ sweetness: v })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 AospExpressiveSlider,
                 {
                   size: "xs",
@@ -33831,7 +34596,7 @@ void main() {
                   onChange: (v) => onDessertChange({ thickness: v })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 AospExpressiveSlider,
                 {
                   size: "xs",
@@ -33851,7 +34616,7 @@ void main() {
                   onChange: (v) => onDessertChange({ frost: v })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 AospExpressiveSlider,
                 {
                   size: "xs",
@@ -33872,27 +34637,27 @@ void main() {
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
               "div",
               {
                 className: "flex flex-wrap items-center justify-between gap-2 text-xs pt-1",
                 style: { color: theme.onSurfaceVariant },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("span", { children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("span", { children: [
                     "\u5F53\u524D\u53E3\u5473\uFF1A",
                     activeFlavor.name,
                     " \xB7 ",
                     activeFlavor.note,
                     activeFlavor.paletteOnly ? "\uFF08\u4EC5 palette \u53D8\u4F53\uFF09" : ""
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "font-mono tabular-nums text-[11px]", children: "Matte / Liquid / Dessert \xB7 k=800 \u03B6=0.6" })
+                  /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "font-mono tabular-nums text-[11px]", children: "Matte / Liquid / Dessert \xB7 k=800 \u03B6=0.6" })
                 ]
               }
             )
           ] })
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
         "div",
         {
           ref: stageAreaRef,
@@ -33903,8 +34668,8 @@ void main() {
           },
           children: [
             backdropVisual,
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "relative z-10 flex flex-wrap items-center justify-between gap-4", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "relative z-10 flex flex-wrap items-center justify-between gap-4", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 GlassSurface,
                 {
                   tier: "control",
@@ -33922,8 +34687,8 @@ void main() {
                     boxShadow: SHADOW.level2,
                     color: theme.onSurface
                   },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex items-center gap-3", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                  children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex items-center gap-3", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                       AospRippleSurface,
                       {
                         mode: config.mode,
@@ -33936,10 +34701,10 @@ void main() {
                         onClick: () => {
                         },
                         className: "flex h-8 w-8 items-center justify-center rounded-full",
-                        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SkipBack, { className: "h-4 w-4" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(SkipBack, { className: "h-4 w-4" })
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                       AospRippleSurface,
                       {
                         mode: config.mode,
@@ -33955,10 +34720,10 @@ void main() {
                           ...glass.surfaceTint(theme.primary, glass.isDessert ? 0.78 : 0.68, 0.56),
                           color: theme.onPrimary
                         },
-                        children: playingMedia ? /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Pause, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Play, { className: "h-4 w-4" })
+                        children: playingMedia ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Pause, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Play, { className: "h-4 w-4" })
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                       AospRippleSurface,
                       {
                         mode: config.mode,
@@ -33971,12 +34736,12 @@ void main() {
                         onClick: () => {
                         },
                         className: "flex h-8 w-8 items-center justify-center rounded-full",
-                        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SkipForward, { className: "h-4 w-4" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(SkipForward, { className: "h-4 w-4" })
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "h-4 w-px bg-current opacity-20" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-xs font-semibold whitespace-nowrap pr-1", children: "Floating Glass Toolbar" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "h-4 w-px bg-current opacity-20" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "text-xs font-semibold whitespace-nowrap pr-1", children: "Floating Glass Toolbar" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                       AospRippleSurface,
                       {
                         mode: config.mode,
@@ -33989,10 +34754,10 @@ void main() {
                         onClick: () => setLiked((l) => !l),
                         className: "flex h-8 w-8 items-center justify-center rounded-full",
                         style: { color: liked ? theme.primary : void 0 },
-                        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Heart, { className: "h-4 w-4" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Heart, { className: "h-4 w-4" })
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                       AospRippleSurface,
                       {
                         mode: config.mode,
@@ -34005,13 +34770,13 @@ void main() {
                         onClick: () => {
                         },
                         className: "flex h-8 w-8 items-center justify-center rounded-full",
-                        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Share2, { className: "h-4 w-4" })
+                        children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Share2, { className: "h-4 w-4" })
                       }
                     )
                   ] })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 GlassSurface,
                 {
                   tier: "control",
@@ -34029,14 +34794,14 @@ void main() {
                     boxShadow: SHADOW.level1,
                     color: theme.onSurface
                   },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex items-center gap-2 text-xs font-medium whitespace-nowrap", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Hand, { className: "h-3.5 w-3.5" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { children: "\u62D6\u62FD\u4E0B\u65B9\u900F\u955C\u5706\u76D8\u5B9E\u65F6\u89C2\u5BDF\u8FB9\u7F18\u6298\u5C04" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex items-center gap-2 text-xs font-medium whitespace-nowrap", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Hand, { className: "h-3.5 w-3.5" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { children: "\u62D6\u62FD\u4E0B\u65B9\u900F\u955C\u5706\u76D8\u5B9E\u65F6\u89C2\u5BDF\u8FB9\u7F18\u6298\u5C04" })
                   ] })
                 }
               )
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
               "div",
               {
                 ref: puckOuterRef,
@@ -34054,14 +34819,14 @@ void main() {
                   touchAction: "none",
                   cursor: puckHeld ? "grabbing" : "grab"
                 },
-                children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                   "div",
                   {
                     ref: puckWarpTargetRef,
                     "data-md3e-press-glow": "1",
                     className: "rounded-full",
                     style: { transformOrigin: "center", willChange: "transform" },
-                    children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                       GlassSurface,
                       {
                         tier: "control",
@@ -34082,7 +34847,7 @@ void main() {
                           boxShadow: puckHeld ? "0 24px 52px rgba(0,0,0,0.38), 0 6px 16px rgba(0,0,0,0.22)" : "0 18px 42px rgba(0,0,0,0.32), 0 4px 12px rgba(0,0,0,0.18)",
                           transition: "box-shadow 180ms ease"
                         },
-                        children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+                        children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
                           "div",
                           {
                             className: "flex flex-col items-center justify-center text-center px-3 pointer-events-none",
@@ -34091,9 +34856,9 @@ void main() {
                               textShadow: theme.isDark ? "0 1px 4px rgba(0,0,0,0.65)" : "0 1px 3px rgba(255,255,255,0.8)"
                             },
                             children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(Sliders, { className: "h-4 w-4 mb-1 opacity-85" }),
-                              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-xs font-semibold tracking-tight", children: "Optical Lens" }),
-                              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "font-mono text-[10px] opacity-80", children: "Snell n=1.5 \xB7 \u5F39\u7C27\u62D6\u62FD" })
+                              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Sliders, { className: "h-4 w-4 mb-1 opacity-85" }),
+                              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "text-xs font-semibold tracking-tight", children: "Optical Lens" }),
+                              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "font-mono text-[10px] opacity-80", children: "Snell n=1.5 \xB7 \u5F39\u7C27\u62D6\u62FD" })
                             ]
                           }
                         )
@@ -34103,8 +34868,8 @@ void main() {
                 )
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-5 pt-24 sm:pt-28", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "relative z-10 grid grid-cols-1 lg:grid-cols-2 gap-5 pt-24 sm:pt-28", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 GlassSurface,
                 {
                   tier: "card",
@@ -34120,13 +34885,13 @@ void main() {
                   style: {
                     boxShadow: SHADOW.level2
                   },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "space-y-4", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex items-center justify-between gap-3", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "Expressive \u4EA4\u4E92\u63A7\u4EF6\u77E9\u9635" }),
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: "\u6309\u538B\u65F6\u9A71\u52A8\u5706\u89D2\u5F39\u7C27\u4E0E\u73BB\u7483\u6298\u5C04\u539A\u5EA6\u8109\u51B2" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "space-y-4", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex items-center justify-between gap-3", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "Expressive \u4EA4\u4E92\u63A7\u4EF6\u77E9\u9635" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("p", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: "\u6309\u538B\u65F6\u9A71\u52A8\u5706\u89D2\u5F39\u7C27\u4E0E\u73BB\u7483\u6298\u5C04\u539A\u5EA6\u8109\u51B2" })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                         M3LoadingIndicator,
                         {
                           theme,
@@ -34137,9 +34902,9 @@ void main() {
                         }
                       )
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-4 py-1", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "flex items-center gap-3", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-4 py-1", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex items-center gap-3", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                           AospExpressiveSwitch,
                           {
                             checked: demoSwitch,
@@ -34161,9 +34926,9 @@ void main() {
                             thumbUncheckedIconHex: theme.surfaceContainerHighest
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-xs font-medium", style: { color: theme.onSurface }, children: "FastSpatial Switch" })
+                        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "text-xs font-medium", style: { color: theme.onSurface }, children: "FastSpatial Switch" })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
                         AospRippleSurface,
                         {
                           mode: config.mode,
@@ -34180,7 +34945,7 @@ void main() {
                             color: theme.onSurface
                           },
                           children: [
-                            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                               MdcCheckboxAvd,
                               {
                                 state: demoCheck,
@@ -34191,12 +34956,12 @@ void main() {
                                 ariaLabel: "\u4E09\u6001 AVD \u590D\u9009\u6846"
                               }
                             ),
-                            /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("span", { className: "text-xs font-medium", children: "AVD Checkbox" })
+                            /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "text-xs font-medium", children: "AVD Checkbox" })
                           ]
                         }
                       )
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                       AospExpressiveSlider,
                       {
                         label: `Expressive \u6ED1\u5757 (${material === "matte" ? "2dp \u6309\u538B\u538B\u6241" : "\u6309\u538B\u77AC\u65F6\u6E05\u900F\u900F\u955C"} + 6dp \u8F68\u9053\u95F4\u9699)`,
@@ -34213,11 +34978,18 @@ void main() {
                         sparkleColor: sparkle,
                         onChange: setDemoSlider
                       }
-                    )
+                    ),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "space-y-1.5 pt-1", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex items-center justify-between gap-2 text-[11px]", style: { color: theme.onSurfaceVariant }, children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "font-semibold", children: "\u6CE2\u6D6A\u5F0F\u64AD\u653E\u6761 \xB7 \u5B9E\u65F6\u6298\u5C04\u6E90" }),
+                        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("span", { className: "font-mono", children: "\u03BB=40dp \xB7 1\u03BB/1000ms" })
+                      ] }),
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(WavyPlaybackBar, { theme, embedded: true })
+                    ] })
                   ] })
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                 GlassSurface,
                 {
                   tier: "card",
@@ -34233,13 +35005,13 @@ void main() {
                   style: {
                     boxShadow: SHADOW.level2
                   },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "space-y-4", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "MaterialButtonGroup & SplitButton" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: "\u90BB\u9879\u6324\u538B\u53D8\u5F62 + 200ms Overshoot \u5C55\u5F00\u89D2\u6807\uFF0C\u7F6E\u4E8E\u771F\u5B9E\u5149\u5B66\u73BB\u7483\u8868\u9762" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "space-y-4", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "MaterialButtonGroup & SplitButton" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("p", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: "\u90BB\u9879\u6324\u538B\u53D8\u5F62 + 200ms Overshoot \u5C55\u5F00\u89D2\u6807\uFF0C\u7F6E\u4E8E\u771F\u5B9E\u5149\u5B66\u73BB\u7483\u8868\u9762" })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(MaterialButtonGroupDemo, { theme, embedded: true }),
-                    /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "pt-1", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(SplitButtonDemo, { theme, embedded: true }) })
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(MaterialButtonGroupDemo, { theme, embedded: true }),
+                    /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "pt-1", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(SplitButtonDemo, { theme, embedded: true }) })
                   ] })
                 }
               )
@@ -34247,7 +35019,7 @@ void main() {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
         GlassSurface,
         {
           tier: "card",
@@ -34258,7 +35030,7 @@ void main() {
           refraction: "never",
           className: "p-5",
           style: { boxShadow: SHADOW.level1 },
-          children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+          children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
             LiquidDropletFusionLab,
             {
               theme,
@@ -34271,7 +35043,7 @@ void main() {
           )
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
         GlassSurface,
         {
           tier: "card",
@@ -34282,19 +35054,19 @@ void main() {
           refraction: "never",
           className: "p-5",
           style: { boxShadow: SHADOW.level1 },
-          children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { className: "space-y-4", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)("div", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "\u6D41\u4F53\u78C1\u5438\u5206\u6BB5\u900F\u955C\u80F6\u56CA\uFF08Fluid Segmented Lens Pill\uFF09" }),
-              /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u6A21\u62DF iOS 26 \u6DB2\u6001\u73BB\u7483\u5206\u6BB5\u63A7\u4EF6\uFF1A\u6309\u4F4F\u6ED1\u5757\u6C34\u5E73\u62D6\u52A8\u65F6\u4F1A\u62AC\u5347\u5E76\u653E\u5927\u8FB9\u7F18\u6298\u5C04\uFF0C\u968F\u901F\u5EA6\u9762\u79EF\u5B88\u6052\u62C9\u4F38\u3001\u8D8A\u754C\u6A61\u80F6\u963B\u5C3C\u56DE\u5F39\uFF0C\u677E\u624B\u6309 Expressive \u5F39\u7C27\u5438\u9644\u843D\u4F4D\u3002" })
+          children: /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "space-y-4", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "\u6D41\u4F53\u78C1\u5438\u5206\u6BB5\u900F\u955C\u80F6\u56CA\uFF08Fluid Segmented Lens Pill\uFF09" }),
+              /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u6A21\u62DF iOS 26 \u6DB2\u6001\u73BB\u7483\u5206\u6BB5\u63A7\u4EF6\uFF1A\u6309\u4F4F\u6ED1\u5757\u6C34\u5E73\u62D6\u52A8\u65F6\u4F1A\u62AC\u5347\u5E76\u653E\u5927\u8FB9\u7F18\u6298\u5C04\uFF0C\u968F\u901F\u5EA6\u9762\u79EF\u5B88\u6052\u62C9\u4F38\u3001\u8D8A\u754C\u6A61\u80F6\u963B\u5C3C\u56DE\u5F39\uFF0C\u677E\u624B\u6309 Expressive \u5F39\u7C27\u5438\u9644\u843D\u4F4D\u3002" })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(
               "div",
               {
                 className: "relative overflow-hidden rounded-2xl border p-5 sm:p-7",
                 style: { borderColor: theme.outlineVariant },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { "aria-hidden": "true", className: "absolute inset-0 pointer-events-none opacity-85", children: backdropVisual }),
-                  /* @__PURE__ */ (0, import_jsx_runtime27.jsx)("div", { className: "relative z-10 mx-auto max-w-xl", children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { "aria-hidden": "true", className: "absolute inset-0 pointer-events-none opacity-85", children: backdropVisual }),
+                  /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "relative z-10 mx-auto max-w-xl", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
                     FluidSegmentedLensPill,
                     {
                       theme,
@@ -34312,22 +35084,22 @@ void main() {
   };
 
   // src/components/RomAndAospPortSuite.tsx
-  var import_react27 = __toESM(require_react(), 1);
-  var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
+  var import_react29 = __toESM(require_react(), 1);
+  var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
   var PredictiveBackCard = ({
     theme,
     isDark
   }) => {
-    const containerRef = (0, import_react27.useRef)(null);
-    const [swipeEdge, setSwipeEdge] = (0, import_react27.useState)("left");
-    const [progress, setProgress] = (0, import_react27.useState)(0);
-    const [phase, setPhase] = (0, import_react27.useState)("idle");
-    const [postCommitFrame, setPostCommitFrame] = (0, import_react27.useState)(null);
-    const dragRef = (0, import_react27.useRef)(null);
-    const springRef = (0, import_react27.useRef)({ value: 0, velocity: 0, target: 0 });
-    const rafRef = (0, import_react27.useRef)(null);
-    const resetTimerRef = (0, import_react27.useRef)(null);
-    const stopAnim = (0, import_react27.useCallback)(() => {
+    const containerRef = (0, import_react29.useRef)(null);
+    const [swipeEdge, setSwipeEdge] = (0, import_react29.useState)("left");
+    const [progress, setProgress] = (0, import_react29.useState)(0);
+    const [phase, setPhase] = (0, import_react29.useState)("idle");
+    const [postCommitFrame, setPostCommitFrame] = (0, import_react29.useState)(null);
+    const dragRef = (0, import_react29.useRef)(null);
+    const springRef = (0, import_react29.useRef)({ value: 0, velocity: 0, target: 0 });
+    const rafRef = (0, import_react29.useRef)(null);
+    const resetTimerRef = (0, import_react29.useRef)(null);
+    const stopAnim = (0, import_react29.useCallback)(() => {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
@@ -34337,14 +35109,14 @@ void main() {
         resetTimerRef.current = null;
       }
     }, []);
-    const resetToForeground = (0, import_react27.useCallback)(() => {
+    const resetToForeground = (0, import_react29.useCallback)(() => {
       stopAnim();
       setPostCommitFrame(null);
       setPhase("idle");
       springRef.current = { value: 0, velocity: 0, target: 0 };
       setProgress(0);
     }, [stopAnim]);
-    const animateCancelToZero = (0, import_react27.useCallback)(() => {
+    const animateCancelToZero = (0, import_react29.useCallback)(() => {
       stopAnim();
       setPostCommitFrame(null);
       setPhase("canceling");
@@ -34366,7 +35138,7 @@ void main() {
       };
       rafRef.current = requestAnimationFrame(tick);
     }, [stopAnim]);
-    const runPostCommitExit = (0, import_react27.useCallback)(
+    const runPostCommitExit = (0, import_react29.useCallback)(
       (startProgress, releaseVelocity = 1.4) => {
         stopAnim();
         const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -34433,18 +35205,18 @@ void main() {
       },
       [isDark, resetToForeground, stopAnim, swipeEdge]
     );
-    (0, import_react27.useEffect)(() => () => stopAnim(), [stopAnim]);
+    (0, import_react29.useEffect)(() => () => stopAnim(), [stopAnim]);
     const width = containerRef.current?.clientWidth || 380;
     const preFrame = computePredictiveBackFrame(progress, swipeEdge, width, isDark);
     const frame = postCommitFrame ?? preFrame;
     const thresholdMet = progress > 0.42;
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "AOSP 17 \u9884\u6D4B\u6027\u8FD4\u56DE (Predictive Back)" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "DefaultCrossActivityBackAnimation.kt \xB7 PRE_COMMIT(0.85) \u2192 POST_COMMIT(450ms EMPHASIZED)" })
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "AOSP 17 \u9884\u6D4B\u6027\u8FD4\u56DE (Predictive Back)" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "DefaultCrossActivityBackAnimation.kt \xB7 PRE_COMMIT(0.85) \u2192 POST_COMMIT(450ms EMPHASIZED)" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "flex items-center gap-2", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "flex items-center gap-2", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           "button",
           {
             type: "button",
@@ -34458,7 +35230,7 @@ void main() {
           }
         ) })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
         "div",
         {
           ref: containerRef,
@@ -34517,7 +35289,7 @@ void main() {
           },
           className: "relative h-64 cursor-grab overflow-hidden rounded-2xl select-none active:cursor-grabbing",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
               "div",
               {
                 className: "absolute inset-0 flex flex-col justify-between p-5",
@@ -34528,9 +35300,9 @@ void main() {
                   borderRadius: 20
                 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex items-center justify-between text-xs font-mono opacity-85", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: "MODE_OPENING \xB7 Launcher / Previous Task" }),
-                    phase === "committed" && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex items-center justify-between text-xs font-mono opacity-85", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: "MODE_OPENING \xB7 Launcher / Previous Task" }),
+                    phase === "committed" && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                       "span",
                       {
                         className: "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
@@ -34542,9 +35314,9 @@ void main() {
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "space-y-1", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "font-display text-lg font-bold", children: "\u4E0A\u4E00\u7EA7\u7CFB\u7EDF\u8BBE\u7F6E\u9875" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "font-mono text-xs opacity-80 tabular-nums", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "space-y-1", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "font-display text-lg font-bold", children: "\u4E0A\u4E00\u7EA7\u7CFB\u7EDF\u8BBE\u7F6E\u9875" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "font-mono text-xs opacity-80 tabular-nums", children: [
                       "scale ",
                       frame.enteringScale.toFixed(3),
                       " \xB7 tx ",
@@ -34552,7 +35324,7 @@ void main() {
                       "dp"
                     ] })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                     "div",
                     {
                       className: "h-2 w-24 rounded-full opacity-40",
@@ -34562,7 +35334,7 @@ void main() {
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               "div",
               {
                 "aria-hidden": "true",
@@ -34570,7 +35342,7 @@ void main() {
                 style: { opacity: frame.scrimAlpha }
               }
             ),
-            phase !== "committed" && /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+            phase !== "committed" && /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
               "div",
               {
                 className: "absolute inset-0 flex flex-col justify-between p-5 shadow-md",
@@ -34583,19 +35355,19 @@ void main() {
                   border: `1px solid ${theme.outlineVariant}`
                 },
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex items-center justify-between", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "inline-flex items-center gap-2 text-xs font-semibold", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ArrowLeft, { className: "h-4 w-4", style: { color: theme.primary } }),
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: phase === "post_commit" ? "POST_COMMIT \xB7 450ms EMPHASIZED \u9000\u51FA\u4E2D" : "MODE_CLOSING \xB7 \u5F53\u524D Activity" })
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex items-center justify-between", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "inline-flex items-center gap-2 text-xs font-semibold", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(ArrowLeft, { className: "h-4 w-4", style: { color: theme.primary } }),
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: phase === "post_commit" ? "POST_COMMIT \xB7 450ms EMPHASIZED \u9000\u51FA\u4E2D" : "MODE_CLOSING \xB7 \u5F53\u524D Activity" })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "font-mono text-[11px] tabular-nums", style: { color: theme.primary }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: "font-mono text-[11px] tabular-nums", style: { color: theme.primary }, children: [
                       "scale ",
                       frame.closingScale.toFixed(3)
                     ] })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "space-y-2 text-center", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "font-display text-base font-bold", children: "\u5728\u6B64\u753B\u5E03\u5DE6\u6216\u53F3\u8FB9\u7F18\u8D77\u624B\u5411\u5185\u62D6\u62FD\u4F53\u9A8C\u9884\u6D4B\u6027\u8FD4\u56DE" }),
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "flex items-center justify-center", children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "space-y-2 text-center", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "font-display text-base font-bold", children: "\u5728\u6B64\u753B\u5E03\u5DE6\u6216\u53F3\u8FB9\u7F18\u8D77\u624B\u5411\u5185\u62D6\u62FD\u4F53\u9A8C\u9884\u6D4B\u6027\u8FD4\u56DE" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "flex items-center justify-center", children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                       "span",
                       {
                         className: "rounded-full px-3 py-1 text-[11px] font-medium transition-colors",
@@ -34607,22 +35379,22 @@ void main() {
                       }
                     ) })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
                     "div",
                     {
                       className: "flex items-center justify-between font-mono text-[11px] tabular-nums",
                       style: { color: theme.onSurfaceVariant },
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { children: [
                           "radius: ",
                           frame.closingCornerRadius.toFixed(1),
                           "dp"
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { children: [
                           "alpha: ",
                           frame.closingAlpha.toFixed(2)
                         ] }),
-                        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { children: [
                           "scrim: ",
                           frame.scrimAlpha.toFixed(2)
                         ] })
@@ -34635,7 +35407,7 @@ void main() {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         AospExpressiveSlider,
         {
           label: "\u624B\u52A8\u8C03\u8282\u9884\u6D4B\u6027\u8FD4\u56DE\u8FDB\u5EA6 (BackEvent.progress)",
@@ -34658,14 +35430,14 @@ void main() {
     ] });
   };
   var PixelBiometricAndChargingCard = ({ theme }) => {
-    const stageRef = (0, import_react27.useRef)(null);
-    const canvasRef = (0, import_react27.useRef)(null);
-    const rafRef = (0, import_react27.useRef)(null);
-    const dwellRef = (0, import_react27.useRef)(null);
-    const sessionsRef = (0, import_react27.useRef)([]);
-    const nextIdRef = (0, import_react27.useRef)(1);
-    const [statusLabel, setStatusLabel] = (0, import_react27.useState)("\u6309\u4F4F\u6307\u7EB9\u89E6\u53D1 DwellRippleShader.kt \xB7 \u677E\u624B\u89E6\u53D1 AuthRippleController");
-    const runLoop = (0, import_react27.useCallback)(() => {
+    const stageRef = (0, import_react29.useRef)(null);
+    const canvasRef = (0, import_react29.useRef)(null);
+    const rafRef = (0, import_react29.useRef)(null);
+    const dwellRef = (0, import_react29.useRef)(null);
+    const sessionsRef = (0, import_react29.useRef)([]);
+    const nextIdRef = (0, import_react29.useRef)(1);
+    const [statusLabel, setStatusLabel] = (0, import_react29.useState)("\u6309\u4F4F\u6307\u7EB9\u89E6\u53D1 DwellRippleShader.kt \xB7 \u677E\u624B\u89E6\u53D1 AuthRippleController");
+    const runLoop = (0, import_react29.useCallback)(() => {
       const canvas = canvasRef.current;
       const stage = stageRef.current;
       if (!canvas || !stage) {
@@ -34726,12 +35498,12 @@ void main() {
         rafRef.current = null;
       }
     }, [theme.primary]);
-    const ensureLoop = (0, import_react27.useCallback)(() => {
+    const ensureLoop = (0, import_react29.useCallback)(() => {
       if (rafRef.current === null) {
         rafRef.current = requestAnimationFrame(runLoop);
       }
     }, [runLoop]);
-    (0, import_react27.useEffect)(() => {
+    (0, import_react29.useEffect)(() => {
       return () => {
         if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       };
@@ -34769,12 +35541,12 @@ void main() {
       setStatusLabel(label);
       ensureLoop();
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "Pixel SystemUIGoogle \u5C4F\u4E0B\u6307\u7EB9\u9A7B\u7559\u4E0E\u5145\u7535\u6D9F\u6F2A" }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "DwellRippleShader.kt (phase1=3t+0.367) \xB7 AuthRippleController (800ms) \xB7 WiredChargingRippleController (1750ms)" })
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "Pixel SystemUIGoogle \u5C4F\u4E0B\u6307\u7EB9\u9A7B\u7559\u4E0E\u5145\u7535\u6D9F\u6F2A" }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "DwellRippleShader.kt (phase1=3t+0.367) \xB7 AuthRippleController (800ms) \xB7 WiredChargingRippleController (1750ms)" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
         "div",
         {
           ref: stageRef,
@@ -34784,7 +35556,7 @@ void main() {
           },
           className: "relative flex h-64 flex-col items-center justify-between overflow-hidden rounded-2xl p-5 select-none",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               "canvas",
               {
                 ref: canvasRef,
@@ -34792,8 +35564,8 @@ void main() {
                 className: "pointer-events-none absolute inset-0 h-full w-full"
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "relative z-10 text-xs text-center font-medium", style: { color: theme.onSurfaceVariant }, children: statusLabel }),
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "relative z-10 text-xs text-center font-medium", style: { color: theme.onSurfaceVariant }, children: statusLabel }),
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               "button",
               {
                 type: "button",
@@ -34831,10 +35603,10 @@ void main() {
                 },
                 className: "relative z-10 flex h-16 w-16 items-center justify-center rounded-full shadow-xs transition-transform active:scale-95",
                 "aria-label": "Hold UDFPS fingerprint sensor",
-                children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Fingerprint, { className: "h-7 w-7" })
+                children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Fingerprint, { className: "h-7 w-7" })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
               "button",
               {
                 type: "button",
@@ -34854,7 +35626,7 @@ void main() {
                 },
                 className: "relative z-10 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-medium hover:opacity-90 transition-opacity whitespace-nowrap",
                 children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Bolt, { className: "h-3.5 w-3.5" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Bolt, { className: "h-3.5 w-3.5" }),
                   "\u6A21\u62DF\u6709\u7EBF\u5FEB\u5145\u63D2\u5165 (1750ms)"
                 ]
               }
@@ -34862,41 +35634,41 @@ void main() {
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "grid grid-cols-3 gap-2.5 text-center font-mono text-xs tabular-nums", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "rounded-xl p-2.5", style: { backgroundColor: theme.surfaceContainerLowest }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "Dwell Freq 1 / 2" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "font-semibold", style: { color: theme.onSurface }, children: "0.012 / 0.018" })
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "grid grid-cols-3 gap-2.5 text-center font-mono text-xs tabular-nums", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "rounded-xl p-2.5", style: { backgroundColor: theme.surfaceContainerLowest }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "Dwell Freq 1 / 2" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "font-semibold", style: { color: theme.onSurface }, children: "0.012 / 0.018" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "rounded-xl p-2.5", style: { backgroundColor: theme.surfaceContainerLowest }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "AuthUnlock" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "font-semibold", style: { color: theme.onSurface }, children: "800 ms" })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "rounded-xl p-2.5", style: { backgroundColor: theme.surfaceContainerLowest }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "AuthUnlock" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "font-semibold", style: { color: theme.onSurface }, children: "800 ms" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "rounded-xl p-2.5", style: { backgroundColor: theme.surfaceContainerLowest }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "WiredCharging" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "font-semibold", style: { color: theme.onSurface }, children: "1750 ms" })
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "rounded-xl p-2.5", style: { backgroundColor: theme.surfaceContainerLowest }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "WiredCharging" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "font-semibold", style: { color: theme.onSurface }, children: "1750 ms" })
         ] })
       ] })
     ] });
   };
   var ExpressiveQsAndRomExtensionsCard = ({ theme }) => {
-    const [tiles, setTiles] = (0, import_react27.useState)([
+    const [tiles, setTiles] = (0, import_react29.useState)([
       { id: "wifi", label: "WLAN", sub: "Android17_5G", active: true, icon: "wifi" },
       { id: "bt", label: "\u84DD\u7259", sub: "Pixel Buds", active: true, icon: "bt" },
       { id: "torch", label: "\u624B\u7535\u7B52", sub: "\u5173\u95ED", active: false, icon: "torch" }
     ]);
-    const [bouncedIdx, setBouncedIdx] = (0, import_react27.useState)(null);
+    const [bouncedIdx, setBouncedIdx] = (0, import_react29.useState)(null);
     const bounceScaleX = QS_TILE_AOSP17.BOUNCE_SIZE_DP / 200;
-    const [caffeineStep, setCaffeineStep] = (0, import_react27.useState)(-1);
-    const [caffeineRemaining, setCaffeineRemaining] = (0, import_react27.useState)(0);
-    const [trafficKbps, setTrafficKbps] = (0, import_react27.useState)(12400);
-    const [trafficUnit, setTrafficUnit] = (0, import_react27.useState)("autobytes");
-    const [scrambleEnabled, setScrambleEnabled] = (0, import_react27.useState)(true);
-    const [pinDigits, setPinDigits] = (0, import_react27.useState)(() => scramblePinDigits(false));
-    const [enteredPin, setEnteredPin] = (0, import_react27.useState)("");
-    (0, import_react27.useEffect)(() => {
+    const [caffeineStep, setCaffeineStep] = (0, import_react29.useState)(-1);
+    const [caffeineRemaining, setCaffeineRemaining] = (0, import_react29.useState)(0);
+    const [trafficKbps, setTrafficKbps] = (0, import_react29.useState)(12400);
+    const [trafficUnit, setTrafficUnit] = (0, import_react29.useState)("autobytes");
+    const [scrambleEnabled, setScrambleEnabled] = (0, import_react29.useState)(true);
+    const [pinDigits, setPinDigits] = (0, import_react29.useState)(() => scramblePinDigits(false));
+    const [enteredPin, setEnteredPin] = (0, import_react29.useState)("");
+    (0, import_react29.useEffect)(() => {
       setPinDigits(scramblePinDigits(scrambleEnabled));
     }, []);
-    (0, import_react27.useEffect)(() => {
+    (0, import_react29.useEffect)(() => {
       if (caffeineStep < 0) return;
       const dur = LINEAGE_CAFFEINE_DURATIONS_SEC[caffeineStep];
       if (dur < 0) return;
@@ -34938,13 +35710,13 @@ void main() {
       }
     };
     const netFmt = formatLineageNetworkTraffic(trafficKbps, trafficUnit);
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-5 p-6", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "Android 17 Expressive QS & \u7C7B\u539F\u751F ROM \u7CFB\u7EDF\u6269\u5C55" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "shade_dimens.xml (24dp\u219450dp) \xB7 BounceableTileViewModel.kt \xB7 LineageOS 24.0 \xB7 GrapheneOS 17" })
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-5 p-6", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "Android 17 Expressive QS & \u7C7B\u539F\u751F ROM \u7CFB\u7EDF\u6269\u5C55" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "shade_dimens.xml (24dp\u219450dp) \xB7 BounceableTileViewModel.kt \xB7 LineageOS 24.0 \xB7 GrapheneOS 17" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
           "div",
           {
             className: "inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono text-xs tabular-nums",
@@ -34953,19 +35725,19 @@ void main() {
               color: theme.onSurface
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(MonitorHeart, { className: "h-3.5 w-3.5", style: { color: theme.primary } }),
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: netFmt.hiddenByThreshold ? "AutoHide (<\u9608\u503C)" : `${netFmt.value} ${netFmt.unit}` })
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(MonitorHeart, { className: "h-3.5 w-3.5", style: { color: theme.primary } }),
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: netFmt.hiddenByThreshold ? "AutoHide (<\u9608\u503C)" : `${netFmt.value} ${netFmt.unit}` })
             ]
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "grid grid-cols-2 gap-3", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "grid grid-cols-2 gap-3", children: [
         tiles.map((tile, idx) => {
           const isBouncing = bouncedIdx === idx;
           const isNeighborSqueezed = bouncedIdx !== null && bouncedIdx !== idx && Math.floor(bouncedIdx / 2) === Math.floor(idx / 2);
           const scaleX = isBouncing ? 1 + bounceScaleX : isNeighborSqueezed ? 1 - bounceScaleX : 1;
           const cornerRadius = tile.active ? QS_TILE_AOSP17.ACTIVE_TILE_CORNER_RADIUS_DP : QS_TILE_AOSP17.INACTIVE_TILE_CORNER_RADIUS_DP;
-          return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
             "button",
             {
               type: "button",
@@ -34980,7 +35752,7 @@ void main() {
               },
               className: "flex items-center gap-3 px-4 text-left",
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
                   "span",
                   {
                     className: "flex h-10 w-10 shrink-0 items-center justify-center",
@@ -34991,13 +35763,13 @@ void main() {
                       transition: `transform ${QS_TILE_AOSP17.BOUNCE_DURATION_MS / 2}ms cubic-bezier(0.05,0,0,1)`
                     },
                     children: [
-                      tile.icon === "wifi" && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Wifi, { className: "h-5 w-5" }),
-                      tile.icon === "bt" && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Bluetooth, { className: "h-5 w-5" }),
-                      tile.icon === "torch" && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Flashlight, { className: "h-5 w-5" })
+                      tile.icon === "wifi" && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Wifi, { className: "h-5 w-5" }),
+                      tile.icon === "bt" && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Bluetooth, { className: "h-5 w-5" }),
+                      tile.icon === "torch" && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Flashlight, { className: "h-5 w-5" })
                     ]
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
                   "span",
                   {
                     className: "min-w-0 origin-left",
@@ -35006,8 +35778,8 @@ void main() {
                       transition: `transform ${QS_TILE_AOSP17.BOUNCE_DURATION_MS / 2}ms cubic-bezier(0.05,0,0,1)`
                     },
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "block text-sm font-semibold truncate", children: tile.label }),
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "block text-xs opacity-80 truncate", children: tile.sub })
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "block text-sm font-semibold truncate", children: tile.label }),
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "block text-xs opacity-80 truncate", children: tile.sub })
                     ]
                   }
                 )
@@ -35020,7 +35792,7 @@ void main() {
           const active2 = caffeineStep >= 0;
           const isBouncing = bouncedIdx === 3;
           const isNeighborSqueezed = bouncedIdx === 2;
-          return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+          return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
             "button",
             {
               type: "button",
@@ -35035,7 +35807,7 @@ void main() {
               },
               className: "flex items-center gap-3 px-4 text-left",
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                   "span",
                   {
                     className: "flex h-10 w-10 shrink-0 items-center justify-center",
@@ -35046,10 +35818,10 @@ void main() {
                       transform: isBouncing ? `scale(${QS_TILE_AOSP17.ICON_BOUNCE_SCALE})` : "scale(1)",
                       transition: `transform ${QS_TILE_AOSP17.BOUNCE_DURATION_MS / 2}ms cubic-bezier(0.05,0,0,1)`
                     },
-                    children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Coffee, { className: "h-5 w-5" })
+                    children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Coffee, { className: "h-5 w-5" })
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
                   "span",
                   {
                     className: "min-w-0 origin-left",
@@ -35058,8 +35830,8 @@ void main() {
                       transition: `transform ${QS_TILE_AOSP17.BOUNCE_DURATION_MS / 2}ms cubic-bezier(0.05,0,0,1)`
                     },
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "block text-sm font-semibold truncate", children: "Caffeine (Lineage)" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "block font-mono text-xs opacity-85 tabular-nums truncate", children: active2 ? formatCaffeineLabel(caffeineRemaining) : "\u70B9\u51FB\u5FAA\u73AF 5m/10m/30m/\u221E" })
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "block text-sm font-semibold truncate", children: "Caffeine (Lineage)" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "block font-mono text-xs opacity-85 tabular-nums truncate", children: active2 ? formatCaffeineLabel(caffeineRemaining) : "\u70B9\u51FB\u5FAA\u73AF 5m/10m/30m/\u221E" })
                     ]
                   }
                 )
@@ -35068,8 +35840,8 @@ void main() {
           );
         })()
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "grid gap-4 sm:grid-cols-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "grid gap-4 sm:grid-cols-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
           "div",
           {
             className: "space-y-3 rounded-2xl p-4",
@@ -35078,8 +35850,8 @@ void main() {
               border: `1px solid ${theme.outlineVariant}`
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "text-xs font-semibold", style: { color: theme.onSurface }, children: "LineageOS NetworkTraffic.java \u7F51\u901F\u683C\u5F0F\u5316" }),
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "text-xs font-semibold", style: { color: theme.onSurface }, children: "LineageOS NetworkTraffic.java \u7F51\u901F\u683C\u5F0F\u5316" }),
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                 AospExpressiveSlider,
                 {
                   label: "\u6A21\u62DF\u541E\u5410\u901F\u7387 (kbps)",
@@ -35093,7 +35865,7 @@ void main() {
                   theme
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "flex flex-wrap gap-1.5", children: ["autobytes", "kilobytes", "megabytes", "megabits"].map((u) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "flex flex-wrap gap-1.5", children: ["autobytes", "kilobytes", "megabytes", "megabits"].map((u) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                 "button",
                 {
                   type: "button",
@@ -35110,7 +35882,7 @@ void main() {
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
           "div",
           {
             className: "space-y-3 rounded-2xl p-4",
@@ -35119,12 +35891,12 @@ void main() {
               border: `1px solid ${theme.outlineVariant}`
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex items-center justify-between gap-2", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "inline-flex items-center gap-1.5 text-xs font-semibold", style: { color: theme.onSurface }, children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Lock, { className: "h-3.5 w-3.5", style: { color: theme.primary } }),
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex items-center justify-between gap-2", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "inline-flex items-center gap-1.5 text-xs font-semibold", style: { color: theme.onSurface }, children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Lock, { className: "h-3.5 w-3.5", style: { color: theme.primary } }),
                   "GrapheneOS 17 PIN \u4E71\u5E8F"
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
                   "button",
                   {
                     type: "button",
@@ -35139,20 +35911,20 @@ void main() {
                     },
                     className: "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap",
                     children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Shuffle, { className: "h-3 w-3" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Shuffle, { className: "h-3 w-3" }),
                       scrambleEnabled ? "\u5DF2\u4E71\u5E8F" : "\u6807\u51C6\u5E8F"
                     ]
                   }
                 )
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
                 "div",
                 {
                   className: "flex h-7 items-center justify-between rounded-lg px-3 font-mono text-xs",
                   style: { backgroundColor: theme.surfaceContainer, color: theme.onSurface },
                   children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { children: enteredPin ? "\u2022".repeat(enteredPin.length) : "ExtSettings PIN" }),
-                    enteredPin && /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { children: enteredPin ? "\u2022".repeat(enteredPin.length) : "ExtSettings PIN" }),
+                    enteredPin && /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                       "button",
                       {
                         type: "button",
@@ -35165,7 +35937,7 @@ void main() {
                   ]
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("div", { className: "grid grid-cols-5 gap-1.5", children: pinDigits.map((d) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "grid grid-cols-5 gap-1.5", children: pinDigits.map((d) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                 "button",
                 {
                   type: "button",
@@ -35205,25 +35977,25 @@ void main() {
     { title: "ValueAnimator", detail: "prefers-reduced-motion \u81EA\u52A8\u5207\u6362 TYPE_NONE \u7981\u7528\u7279\u6548" }
   ];
   var EdgeStretchCard = ({ theme }) => {
-    const displayCanvasRef = (0, import_react27.useRef)(null);
-    const backingCanvasRef = (0, import_react27.useRef)(null);
-    const glRendererRef = (0, import_react27.useRef)(null);
-    const startEdgeRef = (0, import_react27.useRef)(new EdgeStretchEffect("start"));
-    const endEdgeRef = (0, import_react27.useRef)(new EdgeStretchEffect("end"));
-    const scrollerRef = (0, import_react27.useRef)(new AospSplineOverScroller(2.625));
-    const scrollYRef = (0, import_react27.useRef)(0);
-    const maxScrollRef = (0, import_react27.useRef)(180);
-    const rafRef = (0, import_react27.useRef)(null);
-    const wheelIdleRef = (0, import_react27.useRef)(null);
-    const dragRef = (0, import_react27.useRef)(null);
-    const [readout, setReadout] = (0, import_react27.useState)({
+    const displayCanvasRef = (0, import_react29.useRef)(null);
+    const backingCanvasRef = (0, import_react29.useRef)(null);
+    const glRendererRef = (0, import_react29.useRef)(null);
+    const startEdgeRef = (0, import_react29.useRef)(new EdgeStretchEffect("start"));
+    const endEdgeRef = (0, import_react29.useRef)(new EdgeStretchEffect("end"));
+    const scrollerRef = (0, import_react29.useRef)(new AospSplineOverScroller(2.625));
+    const scrollYRef = (0, import_react29.useRef)(0);
+    const maxScrollRef = (0, import_react29.useRef)(180);
+    const rafRef = (0, import_react29.useRef)(null);
+    const wheelIdleRef = (0, import_react29.useRef)(null);
+    const dragRef = (0, import_react29.useRef)(null);
+    const [readout, setReadout] = (0, import_react29.useState)({
       distance: 0,
       vec: 0,
       scrollY: 0,
       velocity: 0,
       gpuReady: true
     });
-    const paintListToBacking = (0, import_react27.useCallback)(
+    const paintListToBacking = (0, import_react29.useCallback)(
       (widthCss, heightCss, dpr) => {
         if (!backingCanvasRef.current) {
           backingCanvasRef.current = document.createElement("canvas");
@@ -35267,7 +36039,7 @@ void main() {
       },
       [theme]
     );
-    const renderFrame = (0, import_react27.useCallback)(() => {
+    const renderFrame = (0, import_react29.useCallback)(() => {
       const display = displayCanvasRef.current;
       if (!display) return;
       const widthCss = display.clientWidth || 480;
@@ -35309,7 +36081,7 @@ void main() {
         gpuReady: glr.isReady()
       });
     }, [paintListToBacking]);
-    const tickMotion = (0, import_react27.useCallback)(() => {
+    const tickMotion = (0, import_react29.useCallback)(() => {
       const now = performance.now();
       const scroller = scrollerRef.current;
       let scrollerActive = false;
@@ -35334,12 +36106,12 @@ void main() {
         rafRef.current = null;
       }
     }, [renderFrame]);
-    const ensureLoop = (0, import_react27.useCallback)(() => {
+    const ensureLoop = (0, import_react29.useCallback)(() => {
       if (rafRef.current === null) {
         rafRef.current = requestAnimationFrame(tickMotion);
       }
     }, [tickMotion]);
-    (0, import_react27.useEffect)(() => {
+    (0, import_react29.useEffect)(() => {
       renderFrame();
       const obs = new ResizeObserver(() => renderFrame());
       if (displayCanvasRef.current) obs.observe(displayCanvasRef.current);
@@ -35351,20 +36123,20 @@ void main() {
         glRendererRef.current = null;
       };
     }, [renderFrame]);
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "GPU StretchEffect.cpp \xD7 SplineOverScroller" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "WebGL2 \u9010\u50CF\u7D20\u975E\u7EBF\u6027 warp (0.7) \xB7 OverScroller 101\u70B9\u6837\u6761\u7529\u52A8 \xB7 \u03C9=24.657" })
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "GPU StretchEffect.cpp \xD7 SplineOverScroller" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: "WebGL2 \u9010\u50CF\u7D20\u975E\u7EBF\u6027 warp (0.7) \xB7 OverScroller 101\u70B9\u6837\u6761\u7529\u52A8 \xB7 \u03C9=24.657" })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "font-mono text-xs tabular-nums", style: { color: theme.primary }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: "font-mono text-xs tabular-nums", style: { color: theme.primary }, children: [
           "dist ",
           readout.distance.toFixed(3),
           " \xB7 vec ",
           readout.vec.toFixed(4)
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
         "canvas",
         {
           ref: displayCanvasRef,
@@ -35483,8 +36255,8 @@ void main() {
           className: "h-64 w-full cursor-ns-resize rounded-2xl select-none"
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs", style: { color: theme.onSurfaceVariant }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { className: "font-mono tabular-nums", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-2 text-xs", style: { color: theme.onSurfaceVariant }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: "font-mono tabular-nums", children: [
           "scroll ",
           Math.round(readout.scrollY),
           "px \xB7 vel ",
@@ -35492,8 +36264,8 @@ void main() {
           "px/s \xB7 ",
           readout.gpuReady ? "WebGL2 GPU" : "2D Fallback"
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex items-center gap-3", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex items-center gap-3", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "button",
             {
               type: "button",
@@ -35508,7 +36280,7 @@ void main() {
               children: "\u6837\u6761\u7529\u52A8\u649E\u9876"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "button",
             {
               type: "button",
@@ -35565,20 +36337,20 @@ void main() {
     theme,
     isDark
   }) => {
-    const [large, setLarge] = (0, import_react27.useState)(false);
-    const [useMonetColors, setUseMonetColors] = (0, import_react27.useState)(true);
-    const [phase, setPhase] = (0, import_react27.useState)("idle");
-    const [pullOverscrollPx, setPullOverscrollPx] = (0, import_react27.useState)(0);
-    const [items, setItems] = (0, import_react27.useState)([
+    const [large, setLarge] = (0, import_react29.useState)(false);
+    const [useMonetColors, setUseMonetColors] = (0, import_react29.useState)(true);
+    const [phase, setPhase] = (0, import_react29.useState)("idle");
+    const [pullOverscrollPx, setPullOverscrollPx] = (0, import_react29.useState)(0);
+    const [items, setItems] = (0, import_react29.useState)([
       "Android 17 SwipeRefreshLayout.java \xB7 moveSpinner() \u5F39\u5F13\u66F2\u7EBF",
       "CircularProgressDrawable.java \xB7 1332ms \u626B\u63CF + 216\xB0 \u7EC4\u65CB\u8F6C",
       "drawTriangle() \xB7 \u5207\u5411\u7BAD\u5934\u968F startAngle + sweepAngle \u65CB\u8F6C"
     ]);
-    const spinnerCanvasRef = (0, import_react27.useRef)(null);
-    const dragStartYRef = (0, import_react27.useRef)(0);
-    const dragOverscrollRef = (0, import_react27.useRef)(0);
-    const targetYRef = (0, import_react27.useRef)(0);
-    const ringStateRef = (0, import_react27.useRef)({
+    const spinnerCanvasRef = (0, import_react29.useRef)(null);
+    const dragStartYRef = (0, import_react29.useRef)(0);
+    const dragOverscrollRef = (0, import_react29.useRef)(0);
+    const targetYRef = (0, import_react29.useRef)(0);
+    const ringStateRef = (0, import_react29.useRef)({
       startTrim: 0,
       endTrim: 0,
       rotation: 0,
@@ -35598,11 +36370,11 @@ void main() {
       alphaAt: 0,
       offsetY: -40
     });
-    const rafRef = (0, import_react27.useRef)(null);
-    const timerRef = (0, import_react27.useRef)(null);
+    const rafRef = (0, import_react29.useRef)(null);
+    const timerRef = (0, import_react29.useRef)(null);
     const boxSize = large ? SWIPE_REFRESH_CONST.CIRCLE_DIAMETER_LARGE : SWIPE_REFRESH_CONST.CIRCLE_DIAMETER;
     const paletteColors = useMonetColors ? [theme.primary, theme.tertiary, theme.secondary] : [isDark ? "#FFFFFF" : "#000000"];
-    const drawSpinner = (0, import_react27.useCallback)(() => {
+    const drawSpinner = (0, import_react29.useCallback)(() => {
       const canvas = spinnerCanvasRef.current;
       if (!canvas) return;
       const dpr = effectiveRasterDpr(2.5);
@@ -35674,7 +36446,7 @@ void main() {
       }
       ctx.restore();
     }, [boxSize, large, paletteColors]);
-    const applyDragSpinner = (0, import_react27.useCallback)(
+    const applyDragSpinner = (0, import_react29.useCallback)(
       (overscrollTop) => {
         const target = SWIPE_REFRESH_CONST.DEFAULT_CIRCLE_TARGET;
         const originalDragPercent = overscrollTop / target;
@@ -35713,14 +36485,14 @@ void main() {
       },
       [boxSize, drawSpinner]
     );
-    const pillRef = (0, import_react27.useRef)(null);
-    const updatePillDom = (0, import_react27.useCallback)(() => {
+    const pillRef = (0, import_react29.useRef)(null);
+    const updatePillDom = (0, import_react29.useCallback)(() => {
       if (!pillRef.current) return;
       const st = ringStateRef.current;
       pillRef.current.style.transform = `translate3d(-50%, ${st.offsetY.toFixed(2)}px, 0) scale(${st.scale.toFixed(4)})`;
       pillRef.current.style.opacity = st.offsetY <= -boxSize + 1 ? "0" : "1";
     }, [boxSize]);
-    (0, import_react27.useEffect)(() => {
+    (0, import_react29.useEffect)(() => {
       if (phase === "idle") {
         ringStateRef.current.offsetY = -boxSize;
         ringStateRef.current.scale = 1;
@@ -35892,11 +36664,11 @@ void main() {
         };
       }
     }, [boxSize, drawSpinner, paletteColors.length, phase, updatePillDom]);
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6 lg:col-span-2", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "androidx SwipeRefreshLayout \xD7 CircularProgressDrawable \u771F\u503C\u79FB\u690D" }),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: [
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(GlassSurface, { tier: "card", theme, radius: 24, refraction: "never", className: "flex flex-col justify-between gap-4 p-6 lg:col-span-2", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("h3", { className: "text-base font-semibold", style: { color: theme.onSurface }, children: "androidx SwipeRefreshLayout \xD7 CircularProgressDrawable \u771F\u503C\u79FB\u690D" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("p", { className: "mt-0.5 font-mono text-[11px]", style: { color: theme.onSurfaceVariant }, children: [
             "CircleImageView (",
             boxSize,
             "dp) \xB7 DRAG_RATE=0.5 \xB7 target=64dp \xB7 1332ms/216\xB0 \xB7 CENTER_RADIUS=",
@@ -35904,8 +36676,8 @@ void main() {
             "dp"
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "button",
             {
               type: "button",
@@ -35919,7 +36691,7 @@ void main() {
               children: large ? "LARGE 56dp (r=11)" : "DEFAULT 40dp (r=7.5)"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "button",
             {
               type: "button",
@@ -35933,7 +36705,7 @@ void main() {
               children: useMonetColors ? "Monet \u591A\u8272\u8F6E\u6362" : "\u9ED8\u8BA4 Color.BLACK"
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
             "button",
             {
               type: "button",
@@ -35955,7 +36727,7 @@ void main() {
           )
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
         "div",
         {
           onPointerDown: (e) => {
@@ -35994,7 +36766,7 @@ void main() {
           },
           className: "relative h-64 cursor-grab overflow-hidden rounded-2xl p-4 select-none active:cursor-grabbing",
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
               "div",
               {
                 ref: pillRef,
@@ -36009,19 +36781,19 @@ void main() {
                   transform: `translate3d(-50%, -${boxSize}px, 0)`
                 },
                 className: "pointer-events-none absolute z-10 flex items-center justify-center rounded-full",
-                children: /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("canvas", { ref: spinnerCanvasRef, style: { width: boxSize, height: boxSize } })
+                children: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("canvas", { ref: spinnerCanvasRef, style: { width: boxSize, height: boxSize } })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "space-y-2.5 pt-2", children: [
-              /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex items-center justify-between text-xs", style: { color: theme.onSurfaceVariant }, children: [
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("span", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "space-y-2.5 pt-2", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex items-center justify-between text-xs", style: { color: theme.onSurfaceVariant }, children: [
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { children: [
                   "\u5728\u533A\u57DF\u5185\u5411\u4E0B\u62D6\u62FD\u8D8A\u8FC7 64dp \u89E6\u53D1\u7EBF\uFF08\u5F53\u524D\u62C9\u8DDD ",
                   pullOverscrollPx.toFixed(1),
                   "dp\uFF09"
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "font-mono font-semibold", style: { color: theme.primary }, children: phase })
+                /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "font-mono font-semibold", style: { color: theme.primary }, children: phase })
               ] }),
-              items.map((txt) => /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+              items.map((txt) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
                 "div",
                 {
                   className: "rounded-xl px-4 py-3 text-xs",
@@ -36040,9 +36812,9 @@ void main() {
     ] });
   };
   var RomAndAospPortSuite = ({ theme, isDark }) => {
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("section", { id: "rom-suite", className: "scroll-mt-24 space-y-6", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
+    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("section", { id: "rom-suite", className: "scroll-mt-24 space-y-6", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
           "h2",
           {
             className: "font-display text-2xl font-bold tracking-tight",
@@ -36050,33 +36822,33 @@ void main() {
             children: "Android 17 AOSP \u4E0E\u7C7B\u539F\u751F ROM \u7CFB\u7EDF\u7EA7\u79FB\u690D\u6838\u67E5\u5957\u4EF6"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("p", { className: "mt-1 text-sm", style: { color: theme.onSurfaceVariant }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("p", { className: "mt-1 text-sm", style: { color: theme.onSurfaceVariant }, children: [
           "\u5168\u90E8\u57FA\u4E8E ",
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("code", { className: "font-mono text-xs", children: "android-17.0.0_r1" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("code", { className: "font-mono text-xs", children: "android-17.0.0_r1" }),
           "\u3001Pixel SystemUI\u3001 LineageOS ",
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("code", { className: "font-mono text-xs", children: "lineage-24.0" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("code", { className: "font-mono text-xs", children: "lineage-24.0" }),
           "\u3001GrapheneOS",
           " ",
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("code", { className: "font-mono text-xs", children: "17" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("code", { className: "font-mono text-xs", children: "17" }),
           " \u4E0E",
           " ",
-          /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("code", { className: "font-mono text-xs", children: "androidx.swiperefreshlayout" }),
+          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("code", { className: "font-mono text-xs", children: "androidx.swiperefreshlayout" }),
           " \u771F\u5B9E\u7CFB\u7EDF\u6E90\u7801\u76F4\u8BD1\u79FB\u690D\u3002"
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(PredictiveBackCard, { theme, isDark }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(PixelBiometricAndChargingCard, { theme }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(ExpressiveQsAndRomExtensionsCard, { theme }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(EdgeStretchCard, { theme }),
-        /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(SwipeRefreshCard, { theme, isDark })
+      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(PredictiveBackCard, { theme, isDark }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(PixelBiometricAndChargingCard, { theme }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(ExpressiveQsAndRomExtensionsCard, { theme }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(EdgeStretchCard, { theme }),
+        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(SwipeRefreshCard, { theme, isDark })
       ] })
     ] });
   };
 
   // src/components/SourceInspector.tsx
-  var import_react28 = __toESM(require_react(), 1);
-  var import_jsx_runtime29 = __toESM(require_jsx_runtime(), 1);
+  var import_react30 = __toESM(require_react(), 1);
+  var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
   var FALLBACK_THEME = resolveTheme(DEFAULT_LAB_CONFIG, false);
   var AOSP_BOUNCEABLE_SOURCE = `// packages/SystemUI/compose/scene/src/com/android/compose/animation/Bounceable.kt
 // + packages/SystemUI/src/com/android/systemui/qs/panels/ui/viewmodel/BounceableTileViewModel.kt
@@ -36249,12 +37021,12 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
       code: FRAMEWORK_FRAGMENT_SHADER_GLSL
     }
   ];
-  var SourceInspector = import_react28.default.memo(() => {
+  var SourceInspector = import_react30.default.memo(() => {
     const { theme: scopeTheme } = useLiquidGlassScope();
     const theme = scopeTheme ?? FALLBACK_THEME;
     const glass = useGlassControlStyle(theme);
-    const [activeTab, setActiveTab] = (0, import_react28.useState)("agsl_framework");
-    const [copied, setCopied] = (0, import_react28.useState)(false);
+    const [activeTab, setActiveTab] = (0, import_react30.useState)("agsl_framework");
+    const [copied, setCopied] = (0, import_react30.useState)(false);
     const current = TABS.find((t) => t.id === activeTab) ?? TABS[0];
     const handleCopy = async () => {
       try {
@@ -36264,14 +37036,14 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
       } catch {
       }
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("section", { id: "source", className: "scroll-mt-24 space-y-5", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("h2", { className: "font-display text-2xl font-semibold tracking-tight", style: { color: theme.onSurface }, children: "AOSP \u539F\u59CB\u6E90\u7801\u4E0E AGSL \u2192 WebGL2 \u79FB\u690D\u5BF9\u7167" }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("p", { className: "mt-1 text-sm", style: { color: theme.onSurfaceVariant }, children: "\u4EE5\u4E0B\u7740\u8272\u5668\u5E38\u91CF\u3001Uniform \u516C\u5F0F\u3001HCT \u52A8\u6001\u8272\u4E0E\u8D1D\u585E\u5C14\u5F62\u53D8\u7B97\u6CD5\u76F4\u63A5\u5BF9\u7167 AOSP / AndroidX / MDC-Android \u4ED3\u5E93\u3002" })
+    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("section", { id: "source", className: "scroll-mt-24 space-y-5", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { children: [
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("h2", { className: "font-display text-2xl font-semibold tracking-tight", style: { color: theme.onSurface }, children: "AOSP \u539F\u59CB\u6E90\u7801\u4E0E AGSL \u2192 WebGL2 \u79FB\u690D\u5BF9\u7167" }),
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "mt-1 text-sm", style: { color: theme.onSurfaceVariant }, children: "\u4EE5\u4E0B\u7740\u8272\u5668\u5E38\u91CF\u3001Uniform \u516C\u5F0F\u3001HCT \u52A8\u6001\u8272\u4E0E\u8D1D\u585E\u5C14\u5F62\u53D8\u7B97\u6CD5\u76F4\u63A5\u5BF9\u7167 AOSP / AndroidX / MDC-Android \u4ED3\u5E93\u3002" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "overflow-hidden shadow-xs", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3", style: { borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.5 : 1) }, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("div", { className: "flex flex-wrap items-center gap-1.5", children: TABS.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "overflow-hidden shadow-xs", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3", style: { borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.5 : 1) }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { className: "flex flex-wrap items-center gap-1.5", children: TABS.map((tab) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
             M3FilterChip,
             {
               theme,
@@ -36281,19 +37053,19 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
             },
             tab.id
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
             M3Button,
             {
               theme,
               variant: "tonal",
               size: "s",
-              icon: copied ? /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Check, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(Copy, { className: "h-3.5 w-3.5" }),
+              icon: copied ? /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(Check, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(Copy, { className: "h-3.5 w-3.5" }),
               onClick: handleCopy,
               children: copied ? "\u5DF2\u590D\u5236" : "\u590D\u5236\u6E90\u7801"
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
           "div",
           {
             className: "border-b px-4 py-2 text-xs font-mono truncate",
@@ -36305,13 +37077,13 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
             children: current.path
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("pre", { className: "max-h-[420px] overflow-auto bg-slate-950/92 p-5 text-xs leading-relaxed text-slate-100 font-mono", children: /* @__PURE__ */ (0, import_jsx_runtime29.jsx)("code", { children: current.code }) })
+        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("pre", { className: "max-h-[420px] overflow-auto bg-slate-950/92 p-5 text-xs leading-relaxed text-slate-100 font-mono", children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("code", { children: current.code }) })
       ] })
     ] });
   });
 
   // src/components/SpringLabDemo.tsx
-  var import_react29 = __toESM(require_react(), 1);
+  var import_react31 = __toESM(require_react(), 1);
 
   // src/aosp/springPresets.ts
   var ANDROIDX_SPRING = {
@@ -36341,21 +37113,21 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
   ];
 
   // src/components/SpringLabDemo.tsx
-  var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
+  var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
   var STAGE_H = 240;
   var SpringLabDemo = ({ theme }) => {
     const glass = useGlassControlStyle(theme);
-    const [stiffness, setStiffness] = (0, import_react29.useState)(ANDROIDX_SPRING.StiffnessMedium);
-    const [damping, setDamping] = (0, import_react29.useState)(ANDROIDX_SPRING.DampingRatioNoBouncy);
-    const [dragging, setDragging] = (0, import_react29.useState)(false);
-    const [live, setLive] = (0, import_react29.useState)({ disp: 0, vel: 0 });
-    const stageRef = (0, import_react29.useRef)(null);
-    const stateRef = (0, import_react29.useRef)({ value: 0, velocity: 0, target: 0 });
-    const rafRef = (0, import_react29.useRef)(0);
-    const lastTsRef = (0, import_react29.useRef)(0);
-    const trailRef = (0, import_react29.useRef)([]);
-    const [, forceTick] = (0, import_react29.useState)(0);
-    (0, import_react29.useEffect)(() => {
+    const [stiffness, setStiffness] = (0, import_react31.useState)(ANDROIDX_SPRING.StiffnessMedium);
+    const [damping, setDamping] = (0, import_react31.useState)(ANDROIDX_SPRING.DampingRatioNoBouncy);
+    const [dragging, setDragging] = (0, import_react31.useState)(false);
+    const [live, setLive] = (0, import_react31.useState)({ disp: 0, vel: 0 });
+    const stageRef = (0, import_react31.useRef)(null);
+    const stateRef = (0, import_react31.useRef)({ value: 0, velocity: 0, target: 0 });
+    const rafRef = (0, import_react31.useRef)(0);
+    const lastTsRef = (0, import_react31.useRef)(0);
+    const trailRef = (0, import_react31.useRef)([]);
+    const [, forceTick] = (0, import_react31.useState)(0);
+    (0, import_react31.useEffect)(() => {
       const loop = (ts) => {
         const dt = lastTsRef.current ? (ts - lastTsRef.current) / 1e3 : 0.016;
         lastTsRef.current = ts;
@@ -36371,14 +37143,14 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
       rafRef.current = requestAnimationFrame(loop);
       return () => cancelAnimationFrame(rafRef.current);
     }, [dragging, stiffness, damping]);
-    const pointerMove = (0, import_react29.useCallback)((e) => {
+    const pointerMove = (0, import_react31.useCallback)((e) => {
       if (!dragging || !stageRef.current) return;
       const box = stageRef.current.getBoundingClientRect();
       const y = e.clientY - box.top - box.height / 2;
       stateRef.current.value = Math.max(-STAGE_H / 2 + 28, Math.min(STAGE_H / 2 - 28, y));
       stateRef.current.velocity = 0;
     }, [dragging]);
-    const release = (0, import_react29.useCallback)(() => {
+    const release = (0, import_react31.useCallback)(() => {
       if (!dragging) return;
       setDragging(false);
       stateRef.current.target = 0;
@@ -36395,35 +37167,35 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
     };
     const puckY = stateRef.current.value;
     const underDamped = damping < 1;
-    return /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "p-5 shadow-xs space-y-4", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "min-w-0", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("h3", { className: "flex items-center gap-2 text-sm font-semibold", style: { color: theme.onSurface }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Play, { className: "h-4 w-4", style: { color: theme.primary } }),
+    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "p-5 shadow-xs space-y-4", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "min-w-0", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("h3", { className: "flex items-center gap-2 text-sm font-semibold", style: { color: theme.onSurface }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Play, { className: "h-4 w-4", style: { color: theme.primary } }),
             "androidx Spring \u52B2\u5EA6\u5B9E\u9A8C\u5BA4 \xB7 Spring.kt \u771F\u503C"
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("p", { className: "mt-0.5 text-xs", style: { color: theme.onSurfaceVariant }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("p", { className: "mt-0.5 text-xs", style: { color: theme.onSurfaceVariant }, children: [
             "\u5E38\u91CF\u9010\u503C\u8F6C\u8BD1\u81EA androidx-main",
             " ",
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("code", { className: "font-mono", children: "VectorizedAnimationSpec.kt L835-880" }),
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("code", { className: "font-mono", children: "VectorizedAnimationSpec.kt L835-880" }),
             "\uFF08object Spring\uFF09\uFF0C \u7269\u7406\u65B9\u7A0B = ",
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("code", { className: "font-mono", children: "SpringSimulation.kt L62-68" }),
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("code", { className: "font-mono", children: "SpringSimulation.kt L62-68" }),
             "\uFF08accel = -k\xB7x - c\xB7v\uFF0C c = 2\xB7\u221Ak\xB7\u03B6\uFF09\u3002\u62D6\u62FD\u6D6E\u5B50\u6216\u70B9\u51FB\u300C\u8F7B\u5F39\u300D\uFF0C\u89C2\u5BDF\u4E0D\u540C (stiffness, dampingRatio) \u7EC4\u5408\u7684\u56DE\u4F4D\u624B\u611F\u3002"
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
           M3Button,
           {
             theme,
             variant: "outlined",
             size: "s",
-            icon: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
+            icon: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
             onClick: reset,
             children: "\u590D\u4F4D"
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
         "div",
         {
           ref: stageRef,
@@ -36442,8 +37214,8 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
             borderColor: theme.outlineVariant
           },
           children: [
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "absolute inset-x-6 top-1/2 border-t border-dashed", style: { borderColor: theme.outlineVariant } }),
-            trailRef.current.map((y, i) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "absolute inset-x-6 top-1/2 border-t border-dashed", style: { borderColor: theme.outlineVariant } }),
+            trailRef.current.map((y, i) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
               "div",
               {
                 className: "absolute rounded-full",
@@ -36460,7 +37232,7 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
               },
               i
             )),
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
               "div",
               {
                 className: "absolute flex items-center justify-center rounded-[14px] font-mono text-[10px]",
@@ -36482,14 +37254,14 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
                 ]
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("span", { className: "absolute left-4 top-3 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: underDamped ? "under-damped\uFF08\u4F1A\u8FC7\u51B2\u632F\u8361\uFF09" : "critically damped\uFF08\u6700\u77ED\u65F6\u95F4\u56DE\u4F4D\u4E0D\u632F\u8361\uFF09" })
+            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "absolute left-4 top-3 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: underDamped ? "under-damped\uFF08\u4F1A\u8FC7\u51B2\u632F\u8361\uFF09" : "critically damped\uFF08\u6700\u77ED\u65F6\u95F4\u56DE\u4F4D\u4E0D\u632F\u8361\uFF09" })
           ]
         }
       ),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "grid grid-cols-1 gap-3 md:grid-cols-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "space-y-1.5", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "stiffness\uFF08\u52B2\u5EA6\uFF0CVectorizedAnimationSpec.kt L838-856\uFF09" }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "flex flex-wrap gap-2", children: STIFFNESS_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "grid grid-cols-1 gap-3 md:grid-cols-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "space-y-1.5", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "stiffness\uFF08\u52B2\u5EA6\uFF0CVectorizedAnimationSpec.kt L838-856\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "flex flex-wrap gap-2", children: STIFFNESS_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
             M3FilterChip,
             {
               theme,
@@ -36500,9 +37272,9 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
             p.label
           )) })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "space-y-1.5", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "dampingRatio\uFF08\u963B\u5C3C\u6BD4\uFF0CL860-884\uFF09" }),
-          /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "flex flex-wrap gap-2", children: DAMPING_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "space-y-1.5", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "dampingRatio\uFF08\u963B\u5C3C\u6BD4\uFF0CL860-884\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "flex flex-wrap gap-2", children: DAMPING_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
             M3FilterChip,
             {
               theme,
@@ -36514,19 +37286,19 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
           )) })
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
           M3Button,
           {
             theme,
             variant: "tonal",
             size: "s",
-            icon: /* @__PURE__ */ (0, import_jsx_runtime30.jsx)(Play, { className: "h-3.5 w-3.5" }),
+            icon: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Play, { className: "h-3.5 w-3.5" }),
             onClick: flick,
             children: "\u8F7B\u5F39\uFF08\u521D\u901F -1400px/s\uFF09"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime30.jsxs)("span", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("span", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: [
           stiffness,
           " N\xB7m\u207B\xB9 \xD7 ",
           damping,
@@ -36534,19 +37306,19 @@ private static void repeatAroundCenter(List<VertexAndRounding> template, ..., bo
           ANDROIDX_SPRING.DefaultDisplacementThreshold
         ] })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("div", { className: "rounded-lg bg-slate-950/90 border border-slate-800 px-4 py-3 font-mono text-[11px] leading-relaxed text-emerald-300/90 overflow-x-auto whitespace-pre", children: `// androidx compose\uFF08AndroidX \u5B98\u65B9\u63A8\u8350\u914D\u7F6E\u8868\uFF0Cobject Spring L838-888\uFF09
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "rounded-lg bg-slate-950/90 border border-slate-800 px-4 py-3 font-mono text-[11px] leading-relaxed text-emerald-300/90 overflow-x-auto whitespace-pre", children: `// androidx compose\uFF08AndroidX \u5B98\u65B9\u63A8\u8350\u914D\u7F6E\u8868\uFF0Cobject Spring L838-888\uFF09
 Animatable.animateTo(target, spring(
   dampingRatio = ${damping === 1 ? "Spring.DampingRatioNoBouncy" : `Spring.DampingRatio${["HighBouncy(0.2)", "MediumBouncy(0.5)", "LowBouncy(0.75)"].find((l) => l.includes(String(damping))) ?? damping}`},
   stiffness    = Spring.Stiffness${STIFFNESS_PRESETS.find((p) => p.value === stiffness)?.label.split(" \xB7 ")[0] ?? stiffness},
 ))
 // SpringSimulation.kt L62-68\uFF1Aaccel = -k\xB7(x-target) - c\xB7v\uFF0Ck = stiffness\uFF0Cc = 2\xB7\u221Ak\xB7\u03B6` }),
-      /* @__PURE__ */ (0, import_jsx_runtime30.jsx)("p", { className: "text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u4E0E 29 \u8F6E\u5DF2\u6838\u5B9E\u7684 M3 motion \u5F39\u7C27\uFF08material3 StandardMotionTokens 1400/0.9 \xB7 ExpressiveMotionTokens 800/0.6 \xB7 LoadingIndicatorAnimatorDelegate 200/0.6\uFF09\u540C\u5C5E\u4E00\u5957\u7269\u7406\u5F15\u64CE\u2014\u2014\u672C\u5B9E\u9A8C\u5BA4\u7684\u52B2\u5EA6/\u963B\u5C3C\u9884\u8BBE\u662F androidx \u4FA7\u53E6\u4E00\u4EFD\u72EC\u7ACB\u6743\u5A01\u6E05\u5355\uFF08object Spring\uFF09\uFF0C\u4E24\u8868\u5728\u771F\u5B9E App \u5185\u540C\u65F6\u5B58\u5728\u3001\u7528\u9014\u4E0D\u540C\uFF08\u7EC4\u4EF6 motion token vs. \u901A\u7528\u7269\u7406\u52A8\u753B\u63A8\u8350\u914D\u7F6E\uFF09\u3002" })
+      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u4E0E 29 \u8F6E\u5DF2\u6838\u5B9E\u7684 M3 motion \u5F39\u7C27\uFF08material3 StandardMotionTokens 1400/0.9 \xB7 ExpressiveMotionTokens 800/0.6 \xB7 LoadingIndicatorAnimatorDelegate 200/0.6\uFF09\u540C\u5C5E\u4E00\u5957\u7269\u7406\u5F15\u64CE\u2014\u2014\u672C\u5B9E\u9A8C\u5BA4\u7684\u52B2\u5EA6/\u963B\u5C3C\u9884\u8BBE\u662F androidx \u4FA7\u53E6\u4E00\u4EFD\u72EC\u7ACB\u6743\u5A01\u6E05\u5355\uFF08object Spring\uFF09\uFF0C\u4E24\u8868\u5728\u771F\u5B9E App \u5185\u540C\u65F6\u5B58\u5728\u3001\u7528\u9014\u4E0D\u540C\uFF08\u7EC4\u4EF6 motion token vs. \u901A\u7528\u7269\u7406\u52A8\u753B\u63A8\u8350\u914D\u7F6E\uFF09\u3002" })
     ] });
   };
 
   // src/components/StretchOverscrollDemo.tsx
-  var import_react30 = __toESM(require_react(), 1);
-  var import_jsx_runtime31 = __toESM(require_jsx_runtime(), 1);
+  var import_react32 = __toESM(require_react(), 1);
+  var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
   var ROW_H = 60;
   var ROWS = [
     "\u7F51\u7EDC\u548C\u4E92\u8054\u7F51",
@@ -36576,38 +37348,38 @@ Animatable.animateTo(target, spring(
   var H_CONTENT_W = CHIPS.length * (CHIP_W + CHIP_GAP) - CHIP_GAP;
   function StretchOverscrollDemo({ theme }) {
     const glass = useGlassControlStyle(theme);
-    const verticalRef = (0, import_react30.useRef)(null);
-    const vContentRef = (0, import_react30.useRef)(null);
-    const horizontalRef = (0, import_react30.useRef)(null);
-    const hContentRef = (0, import_react30.useRef)(null);
-    const statusRef = (0, import_react30.useRef)(null);
-    const reducedMotionRef = (0, import_react30.useRef)(false);
-    const vRowRefs = (0, import_react30.useRef)([]);
-    const hChipRefs = (0, import_react30.useRef)([]);
-    const vWarpActiveRef = (0, import_react30.useRef)(false);
-    const hWarpActiveRef = (0, import_react30.useRef)(false);
-    const vScrollerRef = (0, import_react30.useRef)(new AospSplineOverScroller(1));
-    const hScrollerRef = (0, import_react30.useRef)(new AospSplineOverScroller(1));
-    const flingDensityRef = (0, import_react30.useRef)(1);
-    const vEngine = (0, import_react30.useRef)({
+    const verticalRef = (0, import_react32.useRef)(null);
+    const vContentRef = (0, import_react32.useRef)(null);
+    const horizontalRef = (0, import_react32.useRef)(null);
+    const hContentRef = (0, import_react32.useRef)(null);
+    const statusRef = (0, import_react32.useRef)(null);
+    const reducedMotionRef = (0, import_react32.useRef)(false);
+    const vRowRefs = (0, import_react32.useRef)([]);
+    const hChipRefs = (0, import_react32.useRef)([]);
+    const vWarpActiveRef = (0, import_react32.useRef)(false);
+    const hWarpActiveRef = (0, import_react32.useRef)(false);
+    const vScrollerRef = (0, import_react32.useRef)(new AospSplineOverScroller(1));
+    const hScrollerRef = (0, import_react32.useRef)(new AospSplineOverScroller(1));
+    const flingDensityRef = (0, import_react32.useRef)(1);
+    const vEngine = (0, import_react32.useRef)({
       top: new EdgeStretchEffect("start"),
       bottom: new EdgeStretchEffect("end"),
       offset: 0,
       maxOffset: ROWS.length * ROW_H - VIEWPORT_H
     });
-    const hEngine = (0, import_react30.useRef)({
+    const hEngine = (0, import_react32.useRef)({
       top: new EdgeStretchEffect("start"),
       bottom: new EdgeStretchEffect("end"),
       offset: 0,
       // 容器宽需实测（响应式列宽），mount/resize 时写入；先置 0 防止误判边界
       maxOffset: 0
     });
-    const dragging = (0, import_react30.useRef)(false);
-    const pointerLast = (0, import_react30.useRef)({ x: 0, y: 0, t: 0 });
-    const pointerVel = (0, import_react30.useRef)({ x: 0, y: 0 });
-    const wheelTimer = (0, import_react30.useRef)(null);
-    const rafRef = (0, import_react30.useRef)(null);
-    (0, import_react30.useEffect)(() => {
+    const dragging = (0, import_react32.useRef)(false);
+    const pointerLast = (0, import_react32.useRef)({ x: 0, y: 0, t: 0 });
+    const pointerVel = (0, import_react32.useRef)({ x: 0, y: 0 });
+    const wheelTimer = (0, import_react32.useRef)(null);
+    const rafRef = (0, import_react32.useRef)(null);
+    (0, import_react32.useEffect)(() => {
       vEngine.current.top.size = VIEWPORT_H;
       vEngine.current.bottom.size = VIEWPORT_H;
       reducedMotionRef.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -36633,7 +37405,7 @@ Animatable.animateTo(target, spring(
       if (horizontalRef.current) ro.observe(horizontalRef.current);
       return () => ro.disconnect();
     }, []);
-    const applyTransforms = (0, import_react30.useCallback)(() => {
+    const applyTransforms = (0, import_react32.useCallback)(() => {
       const v = vEngine.current;
       const oV = v.top.stretchVec + v.bottom.stretchVec;
       const vEl = vContentRef.current;
@@ -36693,8 +37465,8 @@ Animatable.animateTo(target, spring(
         statusRef.current.textContent = `mDistance \u9876 ${v.top.distance.toFixed(3)} / \u5E95 ${v.bottom.distance.toFixed(3)} \xB7 vecY ${vecY.toFixed(4)} \xB7 ${vecY !== 0 ? "\u62C9\u4F38\u4E2D" : "\u9759\u6B62"}`;
       }
     }, []);
-    const tickRef = (0, import_react30.useRef)(null);
-    const tick = (0, import_react30.useCallback)(() => {
+    const tickRef = (0, import_react32.useRef)(null);
+    const tick = (0, import_react32.useCallback)(() => {
       const now = performance.now();
       const v = vEngine.current;
       const vs = vScrollerRef.current;
@@ -36730,10 +37502,10 @@ Animatable.animateTo(target, spring(
       const active2 = !vScrollerRef.current.isFinished || !hScrollerRef.current.isFinished || v.top.active || v.bottom.active || h.top.active || h.bottom.active;
       rafRef.current = active2 ? requestAnimationFrame(() => tickRef.current?.()) : null;
     }, [applyTransforms]);
-    (0, import_react30.useEffect)(() => {
+    (0, import_react32.useEffect)(() => {
       tickRef.current = tick;
     }, [tick]);
-    const ensureRaf = (0, import_react30.useCallback)(() => {
+    const ensureRaf = (0, import_react32.useCallback)(() => {
       if (rafRef.current == null) rafRef.current = requestAnimationFrame(() => tickRef.current?.());
     }, []);
     const onPointerDown = (e) => {
@@ -36814,7 +37586,7 @@ Animatable.animateTo(target, spring(
       }
       ensureRaf();
     };
-    (0, import_react30.useEffect)(() => {
+    (0, import_react32.useEffect)(() => {
       const onWheel = (e) => {
         const target = e.currentTarget;
         const inVertical = target === verticalRef.current;
@@ -36861,13 +37633,13 @@ Animatable.animateTo(target, spring(
         if (wheelTimer.current != null) window.clearTimeout(wheelTimer.current);
       };
     }, [ensureRaf]);
-    (0, import_react30.useEffect)(() => {
+    (0, import_react32.useEffect)(() => {
       applyTransforms();
     }, [applyTransforms]);
     const rowBg = glass.isGlass ? glass.frostedTrack(theme.surfaceContainer, 0.34) : { backgroundColor: theme.surfaceContainer };
     const chipColors = [theme.primary, theme.secondary, theme.tertiary, theme.primaryContainer, theme.secondaryContainer, theme.tertiaryContainer, theme.outlineVariant, theme.inverseSurface];
     const chipOnColors = [theme.onPrimary, theme.onSecondary, theme.onTertiary, theme.onPrimaryContainer, theme.onSecondaryContainer, theme.onTertiaryContainer, theme.onSurface, theme.inversePrimary];
-    return /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
       GlassSurface,
       {
         tier: "card",
@@ -36879,9 +37651,9 @@ Animatable.animateTo(target, spring(
         className: "p-6 space-y-5 shadow-xs",
         style: glass.isGlass ? void 0 : { backgroundColor: theme.surfaceContainerLow, border: `1px solid ${theme.outlineVariant}` },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "\u8FB9\u754C\u62C9\u4F38 Overscroll\uFF08Stretch Edge Effect \xB7 Android 12+\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "\u8FB9\u754C\u62C9\u4F38 Overscroll\uFF08Stretch Edge Effect \xB7 Android 12+\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: [
               "EdgeEffect.java TYPE_STRETCH ",
               "{",
               "L98-148 \u5E38\u91CF \xB7 L426-443 onPullDistance \xB7 L749-798 \u5F39\u7C27 \xB7 L820-838 \u963B\u5C3C\u5411\u91CF",
@@ -36893,14 +37665,14 @@ Animatable.animateTo(target, spring(
               " \xB7 android-17.0.0_r1"
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
             "div",
             {
               className: "space-y-4 rounded-2xl p-5",
               style: glass.isGlass ? glass.frostedTrack(theme.surfaceContainer, 0.3) : { backgroundColor: theme.surfaceContainer },
-              children: /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "flex flex-col sm:flex-row gap-5 items-start", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "w-full sm:w-[340px] sm:shrink-0", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+              children: /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "flex flex-col sm:flex-row gap-5 items-start", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "w-full sm:w-[340px] sm:shrink-0", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
                     "div",
                     {
                       className: "w-full max-w-[300px] rounded-[28px] overflow-hidden shadow-sm",
@@ -36909,7 +37681,7 @@ Animatable.animateTo(target, spring(
                         border: `8px solid ${hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.58 : 1)}`
                       },
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                           "div",
                           {
                             className: "flex items-center gap-2 px-4",
@@ -36917,10 +37689,10 @@ Animatable.animateTo(target, spring(
                               height: 48,
                               ...glass.isGlass ? glass.frostedTrack(theme.surface, 0.42) : { backgroundColor: theme.surface }
                             },
-                            children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "text-xs font-medium", style: { color: theme.onSurface }, children: "\u8BBE\u7F6E \xB7 \u58C1\u7EB8\u548C\u6837\u5F0F" })
+                            children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "text-xs font-medium", style: { color: theme.onSurface }, children: "\u8BBE\u7F6E \xB7 \u58C1\u7EB8\u548C\u6837\u5F0F" })
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                           "div",
                           {
                             ref: verticalRef,
@@ -36941,7 +37713,7 @@ Animatable.animateTo(target, spring(
                             "data-stretch-local": "true",
                             role: "region",
                             "aria-label": "\u8FB9\u754C\u62C9\u4F38\u6F14\u793A\u5217\u8868\uFF08\u62D6\u62FD\u6216\u6EDA\u8F6E\u5230\u8FB9\u754C\u7EE7\u7EED\uFF09",
-                            children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("div", { ref: vContentRef, className: "will-change-transform", children: ROWS.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)(
+                            children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { ref: vContentRef, className: "will-change-transform", children: ROWS.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
                               "div",
                               {
                                 ref: (el2) => {
@@ -36955,15 +37727,15 @@ Animatable.animateTo(target, spring(
                                   borderBottom: `1px solid ${hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.35 : 0.25)}`
                                 },
                                 children: [
-                                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                                     "span",
                                     {
                                       className: "h-8 w-8 rounded-full shrink-0",
                                       style: glass.isGlass ? glass.surfaceTint(i % 3 === 0 ? theme.primaryContainer : i % 3 === 1 ? theme.secondaryContainer : theme.tertiaryContainer, 0.7, 0.45) : { backgroundColor: i % 3 === 0 ? theme.primaryContainer : i % 3 === 1 ? theme.secondaryContainer : theme.tertiaryContainer }
                                     }
                                   ),
-                                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "text-sm truncate", style: { color: theme.onSurface }, children: label }),
-                                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "ml-auto text-xs shrink-0", style: { color: theme.onSurfaceVariant }, children: "\u203A" })
+                                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "text-sm truncate", style: { color: theme.onSurface }, children: label }),
+                                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "ml-auto text-xs shrink-0", style: { color: theme.onSurfaceVariant }, children: "\u203A" })
                                 ]
                               },
                               label
@@ -36973,10 +37745,10 @@ Animatable.animateTo(target, spring(
                       ]
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "mt-2 text-[10px] max-w-full break-all", style: { color: theme.onSurfaceVariant }, children: "\u62D6\u62FD/\u6EDA\u8F6E\u5230\u9876\u6216\u5E95\u7EE7\u7EED\u7528\u529B \u2192 \u6BCF\u884C\u6309 StretchEffect.cpp \u6E90\u7801\u6620\u5C04\u72EC\u7ACB\u5F62\u53D8 \uFF08\u8FD1\u951A\u8FB9\u62C9\u4F38\u5F3A\u3001\u8FDC\u7AEF\u5F31\uFF0C\u975E\u7EBF\u6027\u771F\u503C\uFF09\uFF1B\u677E\u624B\u56DE\u5F39\uFF08\u03C9=24.657\uFF0C\u03B6=0.98\uFF09\uFF1B \u5FEB\u901F\u7529\u52A8 \u2192 SplineOverScroller \u6837\u6761\u6469\u64E6\uFF0C\u649E\u8FB9\u754C\u6B8B\u901F \u2192 onAbsorb\uFF08\xD713\uFF09\u3002" })
+                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "mt-2 text-[10px] max-w-full break-all", style: { color: theme.onSurfaceVariant }, children: "\u62D6\u62FD/\u6EDA\u8F6E\u5230\u9876\u6216\u5E95\u7EE7\u7EED\u7528\u529B \u2192 \u6BCF\u884C\u6309 StretchEffect.cpp \u6E90\u7801\u6620\u5C04\u72EC\u7ACB\u5F62\u53D8 \uFF08\u8FD1\u951A\u8FB9\u62C9\u4F38\u5F3A\u3001\u8FDC\u7AEF\u5F31\uFF0C\u975E\u7EBF\u6027\u771F\u503C\uFF09\uFF1B\u677E\u624B\u56DE\u5F39\uFF08\u03C9=24.657\uFF0C\u03B6=0.98\uFF09\uFF1B \u5FEB\u901F\u7529\u52A8 \u2192 SplineOverScroller \u6837\u6761\u6469\u64E6\uFF0C\u649E\u8FB9\u754C\u6B8B\u901F \u2192 onAbsorb\uFF08\xD713\uFF09\u3002" })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "flex-1 min-w-0 max-w-full space-y-3", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "flex-1 min-w-0 max-w-full space-y-3", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                     "div",
                     {
                       ref: horizontalRef,
@@ -36995,13 +37767,13 @@ Animatable.animateTo(target, spring(
                       "data-stretch-local": "true",
                       role: "region",
                       "aria-label": "\u8FB9\u754C\u62C9\u4F38\u6F14\u793A\u6A2A\u5411\u80F6\u56CA\u6761\uFF08\u62D6\u62FD\u6216\u6EDA\u8F6E\u5230\u8FB9\u754C\u7EE7\u7EED\uFF09",
-                      children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                      children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                         "div",
                         {
                           ref: hContentRef,
                           className: "will-change-transform h-full",
                           style: { width: H_CONTENT_W },
-                          children: CHIPS.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                          children: CHIPS.map((label, i) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                             "div",
                             {
                               ref: (el2) => {
@@ -37015,7 +37787,7 @@ Animatable.animateTo(target, spring(
                                 left: i * (CHIP_W + CHIP_GAP),
                                 ...glass.isGlass ? glass.surfaceTint(chipColors[i % chipColors.length], 0.72, 0.5) : { backgroundColor: chipColors[i % chipColors.length] }
                               },
-                              children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                              children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                                 "span",
                                 {
                                   className: "text-xs font-medium",
@@ -37030,13 +37802,13 @@ Animatable.animateTo(target, spring(
                       )
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("p", { className: "text-[10px] leading-relaxed break-all", style: { color: theme.onSurfaceVariant }, children: "\u53CC\u8F74\u540C\u6E90\uFF1A\u6BCF\u6761\u8FB9\u4E00\u4E2A EdgeEffect \u5B9E\u4F8B\uFF08\u4E0E ScrollView \u9876/\u5E95\u4E24\u5B9E\u4F8B\u4E00\u81F4\uFF0C\u6E90\u7801 onPullDistance \u7684 max(0,\xB7) \u5373\u5355\u8FB9\u6052\u6B63\u8BED\u4E49\uFF09\uFF1Brelease \u5F39\u7C27\u4E3A\u89E3\u6790\u6B20\u963B\u5C3C\u89E3\uFF0C \u8FD1\u5E73\u8861\u5904 200px/s + 8px \u9608\u503C\u5207\u6362\u7EBF\u6027\u63D2\u503C\u901F\u8FBE\uFF08updateSpring L757-774\uFF09\u3002" }),
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "text-[10px] leading-relaxed break-all", style: { color: theme.onSurfaceVariant }, children: "\u53CC\u8F74\u540C\u6E90\uFF1A\u6BCF\u6761\u8FB9\u4E00\u4E2A EdgeEffect \u5B9E\u4F8B\uFF08\u4E0E ScrollView \u9876/\u5E95\u4E24\u5B9E\u4F8B\u4E00\u81F4\uFF0C\u6E90\u7801 onPullDistance \u7684 max(0,\xB7) \u5373\u5355\u8FB9\u6052\u6B63\u8BED\u4E49\uFF09\uFF1Brelease \u5F39\u7C27\u4E3A\u89E3\u6790\u6B20\u963B\u5C3C\u89E3\uFF0C \u8FD1\u5E73\u8861\u5904 200px/s + 8px \u9608\u503C\u5207\u6362\u7EBF\u6027\u63D2\u503C\u901F\u8FBE\uFF08updateSpring L757-774\uFF09\u3002" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                     "div",
                     {
                       className: "rounded-lg px-3 py-2",
                       style: glass.isGlass ? glass.frostedTrack(theme.surfaceContainer, 0.34) : { backgroundColor: theme.surfaceContainer },
-                      children: /* @__PURE__ */ (0, import_jsx_runtime31.jsx)(
+                      children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
                         "span",
                         {
                           ref: statusRef,
@@ -37047,29 +37819,29 @@ Animatable.animateTo(target, spring(
                       )
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("p", { className: "text-[10px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u6D4F\u89C8\u5668\u963B\u62E6\u8BF4\u660E\uFF1A" }),
+                  /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("p", { className: "text-[10px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u6D4F\u89C8\u5668\u963B\u62E6\u8BF4\u660E\uFF1A" }),
                     "\u5BB9\u5668\u5DF2\u8BBE ",
-                    /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("code", { className: "font-mono", children: "overscroll-behavior: contain" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("code", { className: "font-mono", children: "overscroll-behavior: contain" }),
                     "\uFF08\u963B\u65AD Windows Edge / Chrome \u539F\u751F\u8FC7\u6EDA\u52A8\u753B\u4E0E\u9875\u9762\u6EDA\u52A8\u94FE\uFF09\u3001 \u6309\u8F74 ",
-                    /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("code", { className: "font-mono", children: "touch-action" }),
+                    /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("code", { className: "font-mono", children: "touch-action" }),
                     "\uFF08\u5782\u76F4\u5217\u8868 pan-x\u3001\u80F6\u56CA\u6761 pan-y\uFF0C\u624B\u52BF\u6309\u771F\u673A\u8BED\u4E49\u4EF2\u88C1\uFF0C\u4E0D\u4EA7\u751F\u9875\u9762\u6EDA\u52A8\u6B7B\u533A\uFF09+ Pointer Events \u81EA\u7BA1\u62D6\u62FD\u3001 wheel \u975E passive + preventDefault\uFF08\u963B\u65AD\u539F\u751F\u6EDA\u8F6E\u5E73\u6ED1\u6EDA\u52A8\uFF09\u2014\u2014\u7F3A\u4E00\uFF0C\u539F\u751F\u52A8\u753B \u5C31\u4F1A\u76D6\u4F4F\u672C\u6548\u679C\u3002"
                   ] })
                 ] })
               ] })
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("p", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u5F3A\u5EA6\u6765\u6E90\uFF1A" }),
+          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("p", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u5F3A\u5EA6\u6765\u6E90\uFF1A" }),
               "vecY = dampStretchVector(clamp(mDistance, \u22121, 1))\uFF0C= 0.016\xB7|v|\uFF08\u7EBF\u6027\uFF09+ 0.016\xB7(1\u2212e^(\u2212|v|\xB7e/0.33))\uFF08\u6307\u6570\uFF09\uFF0C\u6700\u5927\u7EA6 \xB10.032\u2014\u2014\u5185\u5BB9\u62C9\u4F38\u4E0A\u9650\u4E3A\u5BB9\u5668\u9AD8\u7684\u7EA6 3.2%\uFF08\u6E90\u7801\u6052\u5B9A\u5E38\u91CF\uFF0C\u4E0D\u968F\u5BB9\u5668\u7F29\u653E\uFF09\u3002"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("p", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u5F62\u53D8\u6620\u5C04\uFF08\u7B2C 35 \u8F6E\u771F\u503C\u5347\u7EA7\uFF09\uFF1A" }),
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("p", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u5F62\u53D8\u6620\u5C04\uFF08\u7B2C 35 \u8F6E\u771F\u503C\u5347\u7EA7\uFF09\uFF1A" }),
               "\u771F\u673A\u4E3A RenderNode \u4F4D\u56FE\u6574\u4F53 warp\uFF1B\u672C\u7EC4\u4EF6\u6EDA\u52A8\u4F4D\u79FB\u7531\u5BB9\u5668 translate \u627F\u62C5\uFF0C warp \u6BB5\u5BF9\u6BCF\u884C/\u6BCF\u80F6\u56CA\u6309 StretchEffect.cpp computeReverseOverscroll \uFF08L285-303\uFF09\u6E90\u7801\u539F\u5F0F\u72EC\u7ACB\u91C7\u6837\uFF1A\u5C4F\u5E55 = f(o, \u5143\u7D20\u5F52\u4E00\u4F4D\u7F6E)\xB7\u89C6\u53E3\u5C3A\u5BF8\uFF0C \u884C\u9AD8\u968F\u5C40\u90E8\u5BFC\u6570\u53D8\u5316\uFF08\u8FD1\u951A\u8FB9\u5F3A\u3001\u8FDC\u7AEF\u5F31\uFF0C0.7 \u63D2\u503C\uFF09\uFF0C\u6620\u5C04\u8FDE\u7EED\u884C\u95F4\u65E0\u7F1D\u9699\uFF0C \u4E0E GPU \u9010\u50CF\u7D20 warp \u540C\u4E00\u6620\u5C04\u51FD\u6570\u2014\u2014\u4E24\u7AEF\u4E0E\u4E2D\u6BB5\u5747\u4E3A\u6E90\u7801\u771F\u503C\u3002"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime31.jsxs)("p", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime31.jsx)("span", { className: "text-amber-600 dark:text-amber-400", children: "\u8BDA\u5B9E\u58F0\u660E\uFF1A" }),
+            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("p", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "text-amber-600 dark:text-amber-400", children: "\u8BDA\u5B9E\u58F0\u660E\uFF1A" }),
               "\u2460 \u5F62\u53D8\u5DF2\u6309\u6E90\u7801\u6620\u5C04\u9010\u5143\u7D20\u91C7\u6837\uFF0C\u6B8B\u4F59\u5DEE\u5F02\u4EC5\u4E3A\u91C7\u6837\u7C92\u5EA6\uFF08\u884C\u9AD8 60px/\u80F6\u56CA\u5BBD 108px\uFF09\u4E0E GPU \u9010\u50CF\u7D20\u4E4B\u522B\uFF0C\u89C6\u89C9\u4E0D\u53EF\u5206\u8FA8\uFF1B\u2461 \u7529\u52A8\u5DF2\u56DE\u6E90 SplineOverScroller \uFF08OverScroller.java 100 \u70B9\u6837\u6761 \xB7 SCROLL_FRICTION=0.015 \xB7 DECELERATION_ RATE=ln(0.78)/ln(0.9) \xB7 INFLEXION=0.35 \xB7 \u7269\u7406\u7CFB\u6570 9.80665\xD739.37\xD7ppi\xD70.84\uFF09\uFF0C \u9608\u503C/\u94B3\u4F4D\u53D6 ViewConfiguration 50/8000dp\uFF0C\u5BC6\u5EA6\u53D6 devicePixelRatio \u4E3A Web \u9002\u914D\u6807\u6CE8\uFF1B\u2462 \u6EDA\u8F6E\u7A7A\u95F2 120ms \u89E6\u53D1 onRelease \u4E3A Web \u9002\u914D\uFF08Android \u6EDA\u8F6E\u8D70 smoothScrollBy\uFF0C\u65E0\u8FC7\u6EDA stretch \u6E90\u7801\u8BED\u4E49\uFF09\uFF1B\u2463 prefers-reduced-motion \u4E0B \u6548\u679C\u7981\u7528\uFF08\u5BF9\u5E94\u6E90\u7801 animators disabled \u2192 TYPE_NONE\uFF0CEdgeEffect.java L260-262\uFF09\u3002\u62C9\u4F38\u5E38\u91CF\u3001\u5F39\u7C27\u53C2\u6570\u3001\u963B\u5C3C\u5411\u91CF\u3001\u6837\u6761\u6469\u64E6\u5747\u4E3A\u6E90\u7801\u539F\u503C\u3002"
             ] })
           ] })
@@ -37079,11 +37851,11 @@ Animatable.animateTo(target, spring(
   }
 
   // src/components/VariableFontPlayground.tsx
-  var import_react32 = __toESM(require_react(), 1);
+  var import_react34 = __toESM(require_react(), 1);
 
   // src/components/OnlineFontLibrary.tsx
-  var import_react31 = __toESM(require_react(), 1);
-  var import_jsx_runtime32 = __toESM(require_jsx_runtime(), 1);
+  var import_react33 = __toESM(require_react(), 1);
+  var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
   var ONLINE_GROUPS = [
     {
       "id": "google",
@@ -37594,18 +38366,18 @@ Animatable.animateTo(target, spring(
   var CODE_SAMPLE = 'const ok = (o0, l1I) => o0 !== l1I && "2026"; // 0O 1lI != ===';
   var OnlineFontLibrary = ({ theme }) => {
     const glass = useGlassControlStyle(theme);
-    const [cat, setCat] = (0, import_react31.useState)("all");
-    const [query, setQuery] = (0, import_react31.useState)("");
-    const [text, setText] = (0, import_react31.useState)("\u5C71\u4E2D\u4F55\u4E8B\uFF0C\u677E\u82B1\u917F\u9152\uFF0C\u6625\u6C34\u714E\u8336\u30022026 & 27 AaBbGg");
-    const [size, setSize] = (0, import_react31.useState)(28);
-    const [wght, setWght] = (0, import_react31.useState)(400);
-    const [mixFlex, setMixFlex] = (0, import_react31.useState)(true);
-    const [toast, setToast] = (0, import_react31.useState)("");
-    const [axes, setAxes] = (0, import_react31.useState)({
+    const [cat, setCat] = (0, import_react33.useState)("all");
+    const [query, setQuery] = (0, import_react33.useState)("");
+    const [text, setText] = (0, import_react33.useState)("\u5C71\u4E2D\u4F55\u4E8B\uFF0C\u677E\u82B1\u917F\u9152\uFF0C\u6625\u6C34\u714E\u8336\u30022026 & 27 AaBbGg");
+    const [size, setSize] = (0, import_react33.useState)(28);
+    const [wght, setWght] = (0, import_react33.useState)(400);
+    const [mixFlex, setMixFlex] = (0, import_react33.useState)(true);
+    const [toast, setToast] = (0, import_react33.useState)("");
+    const [axes, setAxes] = (0, import_react33.useState)({
       "gs-flex": { wght: 500, rond: 80, wdth: 100, slnt: 0 },
       "roboto-flex": { wght: 500, wdth: 100, grad: 0 }
     });
-    const visible = (0, import_react31.useMemo)(() => {
+    const visible = (0, import_react33.useMemo)(() => {
       const q = query.trim().toLowerCase();
       return ONLINE_FONTS.filter((f) => {
         if (cat !== "all" && f.group !== cat) return false;
@@ -37613,7 +38385,7 @@ Animatable.animateTo(target, spring(
         return [f.name, f.en, f.badge, f.note].some((v) => (v || "").toLowerCase().includes(q));
       });
     }, [cat, query]);
-    (0, import_react31.useEffect)(() => {
+    (0, import_react33.useEffect)(() => {
       ensureFontCss(visible.map((f) => f.url));
     }, [visible]);
     const setAxis = (key, axis, v) => setAxes((p) => ({ ...p, [key]: { ...p[key], [axis]: v } }));
@@ -37657,7 +38429,7 @@ Animatable.animateTo(target, spring(
       });
     };
     const pillCls = (t) => "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap " + (t === "vf" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300" : t === "warn" ? "bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300" : "bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300");
-    const tabBtn = (id, label, n) => /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+    const tabBtn = (id, label, n) => /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
       M3FilterChip,
       {
         theme,
@@ -37670,52 +38442,52 @@ Animatable.animateTo(target, spring(
     const axisSliders = (f) => {
       if (f.type === "gs-flex") {
         const a = axes["gs-flex"];
-        return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
           "div",
           {
             className: "grid grid-cols-1 gap-1 rounded-lg p-2",
             style: glass.isGlass ? glass.frostedTrack(theme.surfaceContainerLow, 0.34) : { backgroundColor: theme.surfaceContainerLowest },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u5B57\u91CD wght", value: a.wght, min: 100, max: 1e3, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("gs-flex", "wght", v) }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u5706\u89D2 ROND", value: a.rond, min: 0, max: 100, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("gs-flex", "rond", v) }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u5B57\u5BBD wdth", value: a.wdth, min: 40, max: 150, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("gs-flex", "wdth", v) })
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u5B57\u91CD wght", value: a.wght, min: 100, max: 1e3, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("gs-flex", "wght", v) }),
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u5706\u89D2 ROND", value: a.rond, min: 0, max: 100, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("gs-flex", "rond", v) }),
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u5B57\u5BBD wdth", value: a.wdth, min: 40, max: 150, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("gs-flex", "wdth", v) })
             ]
           }
         );
       }
       if (f.type === "roboto-flex") {
         const a = axes["roboto-flex"];
-        return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(
+        return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
           "div",
           {
             className: "grid grid-cols-1 gap-1 rounded-lg p-2",
             style: glass.isGlass ? glass.frostedTrack(theme.surfaceContainerLow, 0.34) : { backgroundColor: theme.surfaceContainerLowest },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u5B57\u91CD wght", value: a.wght, min: 100, max: 1e3, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("roboto-flex", "wght", v) }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u5B57\u5BBD wdth", value: a.wdth, min: 35, max: 150, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("roboto-flex", "wdth", v) }),
-              /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u7B14\u753B\u68AF\u5EA6 GRAD", value: a.grad, min: -200, max: 150, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("roboto-flex", "grad", v) })
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u5B57\u91CD wght", value: a.wght, min: 100, max: 1e3, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("roboto-flex", "wght", v) }),
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u5B57\u5BBD wdth", value: a.wdth, min: 35, max: 150, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("roboto-flex", "wdth", v) }),
+              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u7B14\u753B\u68AF\u5EA6 GRAD", value: a.grad, min: -200, max: 150, step: 1, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: (v) => setAxis("roboto-flex", "grad", v) })
             ]
           }
         );
       }
       return null;
     };
-    const fontCard = (f) => /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "flex flex-col gap-2 p-4 shadow-xs", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex items-start justify-between gap-2 border-b pb-2", style: { borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.45 : 1) }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "min-w-0", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "truncate text-sm font-semibold", style: { color: theme.onSurface }, children: f.name }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "mt-0.5 truncate text-[11px]", style: { color: theme.onSurfaceVariant }, children: f.en })
+    const fontCard = (f) => /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "flex flex-col gap-2 p-4 shadow-xs", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex items-start justify-between gap-2 border-b pb-2", style: { borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.45 : 1) }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "min-w-0", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "truncate text-sm font-semibold", style: { color: theme.onSurface }, children: f.name }),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "mt-0.5 truncate text-[11px]", style: { color: theme.onSurfaceVariant }, children: f.en })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: pillCls(f.badgeType), children: f.badge })
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: pillCls(f.badgeType), children: f.badge })
       ] }),
-      f.type === "emoji" ? /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex items-center gap-3 py-2", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("img", { src: "https://fonts.gstatic.com/s/e/noto3demoji/latest/1f60a/128.png", width: 56, height: 56, alt: "Noto 3D Emoji \u793A\u4F8B" }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+      f.type === "emoji" ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex items-center gap-3 py-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("img", { src: "https://fonts.gstatic.com/s/e/noto3demoji/latest/1f60a/128.png", width: 56, height: 56, alt: "Noto 3D Emoji \u793A\u4F8B" }),
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
           "\u5B98\u65B9 CDN 3D \u6E32\u67D3\u793A\u4F8B\uFF08\u7EA6 220MB \u4F4D\u56FE\u5B57\u4F53\u4E0D\u8D70\u5168\u91CF\u52A0\u8F7D\uFF09",
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("br", {}),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("a", { href: "https://googlefonts.github.io/noto-emoji-files/", target: "_blank", rel: "noopener noreferrer", style: { color: theme.primary }, className: "font-semibold no-underline", children: "\u6253\u5F00\u5168\u91CF 3D Emoji \u5728\u7EBF\u6D4F\u89C8\u7AD9 \u2197" })
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("br", {}),
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("a", { href: "https://googlefonts.github.io/noto-emoji-files/", target: "_blank", rel: "noopener noreferrer", style: { color: theme.primary }, className: "font-semibold no-underline", children: "\u6253\u5F00\u5168\u91CF 3D Emoji \u5728\u7EBF\u6D4F\u89C8\u7AD9 \u2197" })
         ] })
-      ] }) : /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+      ] }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
         "div",
         {
           className: "min-h-[76px] break-words leading-relaxed py-1 " + (f.type === "code" ? "rounded-lg px-3 font-mono" : ""),
@@ -37728,9 +38500,9 @@ Animatable.animateTo(target, spring(
         }
       ),
       axisSliders(f),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex items-center justify-between gap-2 border-t pt-2", style: { borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.45 : 1) }, children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("span", { className: "flex-1 text-[11px] leading-snug", style: { color: theme.onSurfaceVariant }, children: f.note }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex items-center justify-between gap-2 border-t pt-2", style: { borderColor: hexWithAlpha(theme.outlineVariant, glass.isGlass ? 0.45 : 1) }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "flex-1 text-[11px] leading-snug", style: { color: theme.onSurfaceVariant }, children: f.note }),
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
           M3Button,
           {
             theme,
@@ -37742,39 +38514,39 @@ Animatable.animateTo(target, spring(
         )
       ] })
     ] }, f.name);
-    return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "p-5 shadow-xs space-y-4", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "min-w-0", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "\u5728\u7EBF\u5B57\u4F53\u9986 \xB7 42 \u9879 CDN \u5B57\u4F53" }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("p", { className: "mt-0.5 text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "Google \u7CFB\u7EDF\u65B0\u5B57\u4F53\u3001\u975E\u9ED1\u4F53\u4E2D\u6587\u53EF\u53D8\u5B57\u4F53\uFF0C\u4EE5\u53CA\u4E24\u6279 30 \u6B3E\u7EBF\u4E0A\u514D\u8D39\u827A\u672F\u4E0E\u4F18\u96C5\u4E2D\u6587\u5B57\u4F53\u3002 \u5B57\u4F53 CSS \u6309\u5F53\u524D\u5206\u7EC4\u61D2\u6CE8\u5165\uFF0C\u4E0E\u4E0A\u65B9\u672C\u5730 fvar \u5B9E\u6D4B\u591A\u8F74\u5B9E\u9A8C\u5BA4\u4E92\u8865\u3002" })
+    return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "p-5 shadow-xs space-y-4", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "min-w-0", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "\u5728\u7EBF\u5B57\u4F53\u9986 \xB7 42 \u9879 CDN \u5B57\u4F53" }),
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { className: "mt-0.5 text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "Google \u7CFB\u7EDF\u65B0\u5B57\u4F53\u3001\u975E\u9ED1\u4F53\u4E2D\u6587\u53EF\u53D8\u5B57\u4F53\uFF0C\u4EE5\u53CA\u4E24\u6279 30 \u6B3E\u7EBF\u4E0A\u514D\u8D39\u827A\u672F\u4E0E\u4F18\u96C5\u4E2D\u6587\u5B57\u4F53\u3002 \u5B57\u4F53 CSS \u6309\u5F53\u524D\u5206\u7EC4\u61D2\u6CE8\u5165\uFF0C\u4E0E\u4E0A\u65B9\u672C\u5730 fvar \u5B9E\u6D4B\u591A\u8F74\u5B9E\u9A8C\u5BA4\u4E92\u8865\u3002" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
         tabBtn("all", "\u5168\u90E8", ONLINE_FONTS.length),
         ONLINE_GROUPS.map((g) => tabBtn(g.id, g.title.split("\u3001")[0].replace(/^[一二三四]、/, ""), ONLINE_FONTS.filter((f) => f.group === g.id).length))
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex flex-wrap items-center gap-3", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
           M3TextField,
           {
             theme,
             value: text,
             onChange: setText,
-            leadingIcon: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Type, { className: "h-4 w-4" }),
+            leadingIcon: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Type, { className: "h-4 w-4" }),
             placeholder: "\u8F93\u5165\u4EFB\u610F\u6D4B\u8BD5\u6587\u5B57\uFF08\u4E2D\u6587/\u82F1\u6587/\u6570\u5B57\u6DF7\u6392\uFF09...",
             className: "min-w-[240px] flex-[2]"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
           M3TextField,
           {
             theme,
             value: query,
             onChange: setQuery,
-            leadingIcon: /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(Search, { className: "h-4 w-4" }),
+            leadingIcon: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(Search, { className: "h-4 w-4" }),
             placeholder: "\u641C\u7D22\u5B57\u4F53\u540D\u6216\u98CE\u683C...",
             className: "min-w-[160px] flex-1"
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
           M3CheckboxRow,
           {
             theme,
@@ -37784,32 +38556,32 @@ Animatable.animateTo(target, spring(
           }
         )
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u9884\u89C8\u5B57\u53F7", value: size, min: 18, max: 54, step: 1, size: "xs", compact: true, unit: "px", accentHex: theme.primary, theme, onChange: setSize }),
-        /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(AospExpressiveSlider, { label: "\u5168\u5C40\u5B57\u91CD", value: wght, min: 200, max: 900, step: 10, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: setWght })
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u9884\u89C8\u5B57\u53F7", value: size, min: 18, max: 54, step: 1, size: "xs", compact: true, unit: "px", accentHex: theme.primary, theme, onChange: setSize }),
+        /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(AospExpressiveSlider, { label: "\u5168\u5C40\u5B57\u91CD", value: wght, min: 200, max: 900, step: 10, size: "xs", compact: true, unit: "", accentHex: theme.primary, theme, onChange: setWght })
       ] }),
       ONLINE_GROUPS.filter((g) => cat === "all" || cat === g.id).map((g) => {
         const items = visible.filter((f) => f.group === g.id);
         if (items.length === 0) return null;
-        return /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "space-y-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("div", { className: "flex flex-wrap items-baseline gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("h4", { className: "text-[13px] font-semibold", style: { color: theme.onSurface }, children: g.title }),
-            /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("span", { className: "text-[11px]", style: { color: theme.onSurfaceVariant }, children: [
+        return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "space-y-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex flex-wrap items-baseline gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("h4", { className: "text-[13px] font-semibold", style: { color: theme.onSurface }, children: g.title }),
+            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "text-[11px]", style: { color: theme.onSurfaceVariant }, children: [
               g.desc,
               " \xB7 \u5171 ",
               items.length,
               " \u9879"
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime32.jsx)("div", { className: "grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3", children: items.map(fontCard) })
+          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3", children: items.map(fontCard) })
         ] }, g.id);
       }),
-      visible.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime32.jsxs)("p", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: [
+      visible.length === 0 && /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("p", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: [
         "\u6CA1\u6709\u5339\u914D\u300C",
         query,
         "\u300D\u7684\u5B57\u4F53\uFF0C\u6362\u4E2A\u5173\u952E\u8BCD\u8BD5\u8BD5\u3002"
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime32.jsx)(
+      /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
         "div",
         {
           className: "pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-5 py-2.5 text-xs text-white transition-opacity " + (toast ? "opacity-100" : "opacity-0"),
@@ -37820,7 +38592,7 @@ Animatable.animateTo(target, spring(
   };
 
   // src/components/VariableFontPlayground.tsx
-  var import_jsx_runtime33 = __toESM(require_jsx_runtime(), 1);
+  var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
   var EN_FONTS = [
     {
       id: "gsf",
@@ -38004,17 +38776,17 @@ Animatable.animateTo(target, spring(
   };
   var VariableFontPlayground = ({ theme }) => {
     const glass = useGlassControlStyle(theme);
-    const [enId, setEnId] = (0, import_react32.useState)("gsf");
-    const [cnId, setCnId] = (0, import_react32.useState)("wenyuan-rounded");
-    const [wght, setWght] = (0, import_react32.useState)(400);
-    const [enAxes, setEnAxes] = (0, import_react32.useState)(
+    const [enId, setEnId] = (0, import_react34.useState)("gsf");
+    const [cnId, setCnId] = (0, import_react34.useState)("wenyuan-rounded");
+    const [wght, setWght] = (0, import_react34.useState)(400);
+    const [enAxes, setEnAxes] = (0, import_react34.useState)(
       () => Object.fromEntries(EN_FONTS.map((f) => [f.id, enDefaults(f.id)]))
     );
-    const [cnAxes, setCnAxes] = (0, import_react32.useState)(() => ({ "ROND-cn": 100 }));
-    const [fontSize, setFontSize] = (0, import_react32.useState)(56);
-    const [text, setText] = (0, import_react32.useState)("Hello 2026\uFF0C\u63A2\u7D22 Material You \u4E0E\u4E1C\u65B9\u5B57\u4F53\u7684\u4EA4\u878D\u4E4B\u7F8E\u3002");
-    const [fontStatus, setFontStatus] = (0, import_react32.useState)("loading");
-    const [applied, setApplied] = (0, import_react32.useState)(null);
+    const [cnAxes, setCnAxes] = (0, import_react34.useState)(() => ({ "ROND-cn": 100 }));
+    const [fontSize, setFontSize] = (0, import_react34.useState)(56);
+    const [text, setText] = (0, import_react34.useState)("Hello 2026\uFF0C\u63A2\u7D22 Material You \u4E0E\u4E1C\u65B9\u5B57\u4F53\u7684\u4EA4\u878D\u4E4B\u7F8E\u3002");
+    const [fontStatus, setFontStatus] = (0, import_react34.useState)("loading");
+    const [applied, setApplied] = (0, import_react34.useState)(null);
     const enFont = EN_FONTS.find((f) => f.id === enId);
     const cnFont = CN_FONTS.find((f) => f.id === cnId);
     const EN_WGHT = {
@@ -38033,23 +38805,23 @@ Animatable.animateTo(target, spring(
     };
     const wghtMin = Math.max(EN_WGHT[enId][0], CN_WGHT[cnId][0]);
     const wghtMax = Math.min(EN_WGHT[enId][1], CN_WGHT[cnId][1]);
-    (0, import_react32.useEffect)(() => {
+    (0, import_react34.useEffect)(() => {
       setWght((w) => Math.min(wghtMax, Math.max(wghtMin, w)));
     }, [wghtMin, wghtMax]);
-    const variationCss = (0, import_react32.useMemo)(() => {
+    const variationCss = (0, import_react34.useMemo)(() => {
       const parts = Object.entries(enAxes[enId]).map(([k, v]) => `'${k.replace("-cn", "")}' ${v}`);
       if (cnFont.family === "Resource Han Rounded CN VF") {
         parts.push(`'ROND' ${cnAxes["ROND-cn"] ?? 100}`);
       }
       return parts.join(", ");
     }, [enAxes, enId, cnFont, cnAxes]);
-    const familyCss = (0, import_react32.useMemo)(() => {
+    const familyCss = (0, import_react34.useMemo)(() => {
       const stack = [`'${enFont.family}'`];
       if (cnFont.family) stack.push(`'${cnFont.family}'`);
       stack.push("sans-serif");
       return stack.join(", ");
     }, [enFont, cnFont]);
-    (0, import_react32.useEffect)(() => {
+    (0, import_react34.useEffect)(() => {
       if (!cnFont.family) {
         setFontStatus("ready");
         return;
@@ -38065,7 +38837,7 @@ Animatable.animateTo(target, spring(
         alive = false;
       };
     }, [cnFont]);
-    (0, import_react32.useEffect)(() => {
+    (0, import_react34.useEffect)(() => {
       try {
         const raw = localStorage.getItem(VF_LS_KEY);
         if (!raw) return;
@@ -38123,37 +38895,37 @@ Animatable.animateTo(target, spring(
       setEnId("gsf");
       setCnId("wenyuan-rounded");
     };
-    return /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-5", children: [
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "p-5 shadow-xs space-y-5", children: [
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "min-w-0", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("h3", { className: "flex items-center gap-2 text-sm font-semibold", style: { color: theme.onSurface }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Type, { className: "h-4 w-4", style: { color: theme.primary } }),
+    return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "space-y-5", children: [
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(GlassSurface, { tier: "card", theme, radius: 16, refraction: "never", className: "p-5 shadow-xs space-y-5", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "min-w-0", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("h3", { className: "flex items-center gap-2 text-sm font-semibold", style: { color: theme.onSurface }, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Type, { className: "h-4 w-4", style: { color: theme.primary } }),
               "\u53EF\u53D8\u5B57\u4F53\u5B9E\u9A8C\u5BA4 \xB7 4 \u82F1\u6587 \xD7 5 \u4E2D\u6587 \u591A\u5B57\u4F53\u591A\u8F74"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("p", { className: "mt-0.5 text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("p", { className: "mt-0.5 text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
               "\u6BCF\u6761\u8F74\u7684\u53D6\u503C\u8303\u56F4\u5747\u4E3A\u771F\u5B9E\u5B57\u4F53\u6587\u4EF6 fvar \u8868\u5B9E\u6D4B\u3002\u82F1\u6587\u4E0E\u6570\u5B57\u7531\u9009\u5B9A\u7684\u82F1\u6587\u53EF\u53D8\u5B57\u4F53\u6E32\u67D3\uFF0C \u6C49\u5B57\u7531\u9009\u5B9A\u7684\u4E2D\u6587\u53EF\u53D8\u5B57\u4F53\u63A5\u7BA1\uFF1B",
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("code", { className: "font-mono", children: "font-weight" }),
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("code", { className: "font-mono", children: "font-weight" }),
               " \u540C\u65F6\u9A71\u52A8\u4E2D\u82F1 wght\uFF0C",
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("code", { className: "font-mono", children: "font-variation-settings" }),
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("code", { className: "font-mono", children: "font-variation-settings" }),
               " \u4EC5\u9A71\u52A8\u5404\u81EA\u4E13\u5C5E\u8F74\u3002"
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             M3Button,
             {
               theme,
               variant: "outlined",
               size: "s",
-              icon: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
+              icon: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }),
               onClick: resetAll,
               children: "\u590D\u4F4D"
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-1.5", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u82F1\u6587\u53EF\u53D8\u5B57\u4F53\uFF08\u672C\u5730\u5185\u7F6E \xB7 google/fonts ofl \u539F\u6587\u4EF6\uFF09" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "flex flex-wrap items-center gap-2", children: EN_FONTS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "space-y-1.5", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u82F1\u6587\u53EF\u53D8\u5B57\u4F53\uFF08\u672C\u5730\u5185\u7F6E \xB7 google/fonts ofl \u539F\u6587\u4EF6\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "flex flex-wrap items-center gap-2", children: EN_FONTS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             M3FilterChip,
             {
               theme,
@@ -38163,11 +38935,11 @@ Animatable.animateTo(target, spring(
             },
             f.id
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: enFont.source })
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: enFont.source })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-1.5", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u4E2D\u6587\u53EF\u53D8\u5B57\u4F53\uFF08CDN \u5206\u7247 / \u672C\u5730\u5B50\u96C6\uFF09" }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "flex flex-wrap items-center gap-2", children: CN_FONTS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "space-y-1.5", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u4E2D\u6587\u53EF\u53D8\u5B57\u4F53\uFF08CDN \u5206\u7247 / \u672C\u5730\u5B50\u96C6\uFF09" }),
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "flex flex-wrap items-center gap-2", children: CN_FONTS.map((f) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             M3FilterChip,
             {
               theme,
@@ -38177,8 +38949,8 @@ Animatable.animateTo(target, spring(
             },
             f.id
           )) }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: cnId === "none" ? "\u2212 \u672A\u9009\u62E9\u4E2D\u6587\u5B57\u4F53\uFF08\u6C49\u5B57\u5C06\u56DE\u9000\u7CFB\u7EDF\u5B57\u4F53\uFF09" : cnFont.source }),
-          cnFont.family && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: cnId === "none" ? "\u2212 \u672A\u9009\u62E9\u4E2D\u6587\u5B57\u4F53\uFF08\u6C49\u5B57\u5C06\u56DE\u9000\u7CFB\u7EDF\u5B57\u4F53\uFF09" : cnFont.source }),
+          cnFont.family && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             "span",
             {
               className: "inline-flex items-center gap-1.5 font-mono text-[10px]",
@@ -38187,7 +38959,7 @@ Animatable.animateTo(target, spring(
             }
           )
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)(
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
           "div",
           {
             className: "rounded-xl border px-6 py-8 overflow-hidden",
@@ -38196,7 +38968,7 @@ Animatable.animateTo(target, spring(
               borderColor: theme.outlineVariant
             },
             children: [
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                 "div",
                 {
                   contentEditable: true,
@@ -38214,24 +38986,24 @@ Animatable.animateTo(target, spring(
                   children: text
                 }
               ),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "mt-4", style: { fontFamily: familyCss, fontWeight: wght, fontVariationSettings: variationCss }, children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "text-sm leading-loose", style: { color: theme.onSurfaceVariant }, children: MIXED_BODY_TEXT }) }),
-              /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "mt-4", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "mt-4", style: { fontFamily: familyCss, fontWeight: wght, fontVariationSettings: variationCss }, children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "text-sm leading-loose", style: { color: theme.onSurfaceVariant }, children: MIXED_BODY_TEXT }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "mt-4", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
                 M3TextField,
                 {
                   theme,
                   value: text,
                   onChange: setText,
-                  leadingIcon: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(Type, { className: "h-4 w-4" }),
+                  leadingIcon: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(Type, { className: "h-4 w-4" }),
                   placeholder: "\u4FEE\u6539\u5927\u6807\u9898\u6DF7\u6392\u6587\u672C..."
                 }
               ) })
             ]
           }
         ),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "space-y-4", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u2460 \u4E2D\u82F1\u8054\u52A8 \xB7 font-weight \u9A71\u52A8 wght\uFF08\u8303\u56F4\u53D6\u53CC\u65B9 fvar \u4EA4\u96C6\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2.5", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "space-y-4", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u2460 \u4E2D\u82F1\u8054\u52A8 \xB7 font-weight \u9A71\u52A8 wght\uFF08\u8303\u56F4\u53D6\u53CC\u65B9 fvar \u4EA4\u96C6\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2.5", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
               AospExpressiveSlider,
               {
                 label: W_GSF.label,
@@ -38249,15 +39021,15 @@ Animatable.animateTo(target, spring(
               }
             ) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: [
               "\u2461 \u5F53\u524D\u82F1\u6587\u5B57\u4F53\u4E13\u5C5E\u8F74 \xB7 ",
               enFont.family,
               "\uFF08",
               enFont.axes.length,
               " \u6761\uFF0C\u5168\u90E8\u5C55\u5F00\uFF09"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-2.5", children: enFont.axes.map((a) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-2.5", children: enFont.axes.map((a) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
               AospExpressiveSlider,
               {
                 label: `${a.label}\uFF08${enFont.family}\uFF09`,
@@ -38276,15 +39048,15 @@ Animatable.animateTo(target, spring(
               a.key
             )) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: [
               "\u2462 \u5F53\u524D\u4E2D\u6587\u5B57\u4F53\u4E13\u5C5E\u8F74 \xB7 ",
               cnFont.family ?? "\u672A\u9009\u62E9",
               "\uFF08",
               cnFont.axes.length,
               " \u6761\uFF0C\u5168\u90E8\u5C55\u5F00\uFF09"
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-2.5", children: cnFont.axes.map((a) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-2.5", children: cnFont.axes.map((a) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
               AospExpressiveSlider,
               {
                 label: `${a.label}\uFF08${cnFont.family}\uFF09`,
@@ -38303,9 +39075,9 @@ Animatable.animateTo(target, spring(
               a.key
             )) })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { children: [
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u2463 \u9884\u89C8\u5B57\u53F7" }),
-            /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2.5", children: /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "mb-1.5 font-mono text-[10px]", style: { color: theme.onSurfaceVariant }, children: "\u2463 \u9884\u89C8\u5B57\u53F7" }),
+            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-2.5", children: /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
               AospExpressiveSlider,
               {
                 label: "\u9884\u89C8\u5B57\u53F7",
@@ -38323,10 +39095,10 @@ Animatable.animateTo(target, spring(
             ) })
           ] })
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
           MIXED_PRESETS.map((p) => {
             const active2 = p.en === enId && p.cn === cnId && p.wght === wght && JSON.stringify(p.enAxes) === JSON.stringify(enAxes[enId]) && (!p.cnAxes || JSON.stringify(p.cnAxes) === JSON.stringify(cnAxes));
-            return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+            return /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
               M3FilterChip,
               {
                 theme,
@@ -38343,7 +39115,7 @@ Animatable.animateTo(target, spring(
               p.label
             );
           }),
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             M3Button,
             {
               theme,
@@ -38354,7 +39126,7 @@ Animatable.animateTo(target, spring(
               children: applied ? "\u5DF2\u5E94\u7528\u5230\u5168\u7AD9\uFF08\u70B9\u51FB\u5237\u65B0\uFF09" : "\u5E94\u7528\u5230\u5168\u7AD9"
             }
           ),
-          applied && /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+          applied && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             M3Button,
             {
               theme,
@@ -38365,9 +39137,9 @@ Animatable.animateTo(target, spring(
             }
           )
         ] }),
-        enId === "gsf" && /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
-          /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("span", { className: "font-mono text-[10px] shrink-0", style: { color: theme.onSurfaceVariant }, children: "GSF \u5355\u98DE\u9884\u8BBE\uFF1A" }),
-          GSF_ENGLISH_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
+        enId === "gsf" && /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
+          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "font-mono text-[10px] shrink-0", style: { color: theme.onSurfaceVariant }, children: "GSF \u5355\u98DE\u9884\u8BBE\uFF1A" }),
+          GSF_ENGLISH_PRESETS.map((p) => /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
             M3FilterChip,
             {
               theme,
@@ -38381,528 +39153,32 @@ Animatable.animateTo(target, spring(
             p.label
           ))
         ] }),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("div", { className: "rounded-lg bg-slate-950/90 border border-slate-800 px-4 py-3 font-mono text-[11px] leading-relaxed text-emerald-300/90 overflow-x-auto whitespace-pre", children: `.mixed-typography {
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "rounded-lg bg-slate-950/90 border border-slate-800 px-4 py-3 font-mono text-[11px] leading-relaxed text-emerald-300/90 overflow-x-auto whitespace-pre", children: `.mixed-typography {
   font-family: ${familyCss};
   font-weight: ${wght}; /* \u540C\u65F6\u9A71\u52A8\u4E2D\u82F1\u6587\u53EF\u53D8\u5B57\u91CD */
   font-variation-settings: ${variationCss || "/* \u5F53\u524D\u5B57\u4F53\u65E0\u4E13\u5C5E\u8F74 */"}; /* \u5404\u81EA\u4E13\u5C5E\u8F74 */
   font-synthesis-style: none;
 }` }),
-        /* @__PURE__ */ (0, import_jsx_runtime33.jsx)("p", { className: "text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u5168\u7AD9\u5E94\u7528\u8303\u56F4\uFF1A\u82F1\u6587\u5B57\u4F53\uFF08--vf-en\uFF09\u3001\u4E2D\u6587\u5B57\u4F53\u642D\u914D\uFF08--vf-cn\uFF09\u4E0E\u82F1\u6587\u5706\u89D2 ROND\uFF08--vf-rond\uFF09\u5199\u5165 :root\uFF0C\u5176\u4F59\u4E13\u5C5E\u8F74\u4E0D\u5168\u5C40\u5316\uFF0C\u907F\u514D\u8986\u76D6\u7EC4\u4EF6\u8BED\u4E49\u5B57\u91CD\u5C42\u7EA7\u3002" })
+        /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { className: "text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u5168\u7AD9\u5E94\u7528\u8303\u56F4\uFF1A\u82F1\u6587\u5B57\u4F53\uFF08--vf-en\uFF09\u3001\u4E2D\u6587\u5B57\u4F53\u642D\u914D\uFF08--vf-cn\uFF09\u4E0E\u82F1\u6587\u5706\u89D2 ROND\uFF08--vf-rond\uFF09\u5199\u5165 :root\uFF0C\u5176\u4F59\u4E13\u5C5E\u8F74\u4E0D\u5168\u5C40\u5316\uFF0C\u907F\u514D\u8986\u76D6\u7EC4\u4EF6\u8BED\u4E49\u5B57\u91CD\u5C42\u7EA7\u3002" })
       ] }),
-      /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(OnlineFontLibrary, { theme })
+      /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(OnlineFontLibrary, { theme })
     ] });
   };
 
   // src/components/WavyCircularProgressDemo.tsx
-  var import_react33 = __toESM(require_react(), 1);
-  var import_jsx_runtime34 = __toESM(require_jsx_runtime(), 1);
+  var import_react35 = __toESM(require_react(), 1);
+  var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   var SIZE = 48;
-  var STROKE = 4;
-  var RADIUS = (SIZE - STROKE) / 2;
-  var GAP = 4;
+  var STROKE2 = 4;
+  var RADIUS = (SIZE - STROKE2) / 2;
+  var GAP3 = 4;
   var LAMBDA = 15;
-  var CAP_W = STROKE / 2;
+  var CAP_W = STROKE2 / 2;
   var PETALS = Math.max(5, Math.round(2 * Math.PI * RADIUS / LAMBDA));
   var INNER_RATIO = 0.75;
   var CIRC = 2 * Math.PI * RADIUS;
   var WAVE_CYCLE_MS = LAMBDA / LAMBDA * 1e3 * PETALS;
-  var AMPLITUDE_MS = 500;
-  function makeCubicBezierSolver(x1, y1, x2, y2) {
-    const cx = 3 * x1;
-    const bx = 3 * (x2 - x1) - cx;
-    const ax = 1 - cx - bx;
-    const cy = 3 * y1;
-    const by2 = 3 * (y2 - y1) - cy;
-    const ay = 1 - cy - by2;
-    const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
-    const sampleY = (t) => ((ay * t + by2) * t + cy) * t;
-    const sampleDX = (t) => (3 * ax * t + 2 * bx) * t + cx;
-    return (x) => {
-      if (x <= 0) return 0;
-      if (x >= 1) return 1;
-      let t = x;
-      for (let i = 0; i < 8; i++) {
-        const err = sampleX(t) - x;
-        if (Math.abs(err) < 1e-6) return sampleY(t);
-        const d = sampleDX(t);
-        if (Math.abs(d) < 1e-6) break;
-        t -= err / d;
-      }
-      let lo = 0;
-      let hi = 1;
-      t = x;
-      for (let i = 0; i < 24; i++) {
-        const v = sampleX(t);
-        if (Math.abs(v - x) < 1e-6) break;
-        if (v < x) lo = t;
-        else hi = t;
-        t = (lo + hi) / 2;
-      }
-      return sampleY(t);
-    };
-  }
-  var EASE_STANDARD2 = makeCubicBezierSolver(0.2, 0, 0, 1);
-  var EASE_EMPH_ACCEL = makeCubicBezierSolver(0.3, 0, 0.8, 0.15);
-  var EASE_EMPH_DECEL = makeCubicBezierSolver(0.05, 0.7, 0.1, 1);
-  function clamp4(v, lo, hi) {
-    return Math.min(hi, Math.max(lo, v));
-  }
-  function amplitudeTarget(p) {
-    return p <= 0.1 || p >= 0.95 ? 0 : 1;
-  }
-  var FLOWER_CIRCLE = RoundedPolygon.circle(PETALS * 2, RADIUS);
-  var FLOWER_STAR = RoundedPolygon.star(
-    PETALS,
-    RADIUS,
-    RADIUS * INNER_RATIO,
-    // 16.5 = 0.75·22
-    { radius: 0.35, smoothing: 0.4 },
-    { radius: 0.5, smoothing: 0 }
-  );
-  var FLOWER_MORPH = new Morph(FLOWER_CIRCLE, FLOWER_STAR);
-  var toTopClockwise = (x, y) => [y, -x];
-  var FLOWER_SUBSAMPLES = 32;
-  function buildFlowerLut(amp) {
-    const cubics = FLOWER_MORPH.asCubics(amp).map((c) => c.transformed(toTopClockwise));
-    const cum = [0];
-    const segCum = [];
-    for (const c of cubics) {
-      const acc = [0];
-      let prev = c.pointOnCurve(0);
-      for (let k = 1; k <= FLOWER_SUBSAMPLES; k++) {
-        const q = c.pointOnCurve(k / FLOWER_SUBSAMPLES);
-        acc.push(acc[acc.length - 1] + Math.hypot(q.x - prev.x, q.y - prev.y));
-        prev = q;
-      }
-      segCum.push(acc);
-      cum.push(cum[cum.length - 1] + acc[acc.length - 1]);
-    }
-    const total = cum[cum.length - 1] || 1;
-    return { cubics, cum, segCum, total, amp };
-  }
-  function arcToT(lut, i, arcFromSegStart) {
-    const acc = lut.segCum[i];
-    const target = clamp4(arcFromSegStart, 0, acc[acc.length - 1]);
-    let lo = 0;
-    let hi = FLOWER_SUBSAMPLES;
-    while (lo < hi - 1) {
-      const mid = lo + hi >> 1;
-      if (acc[mid] <= target) lo = mid;
-      else hi = mid;
-    }
-    const span = acc[hi] - acc[lo];
-    const f = span > 1e-9 ? (target - acc[lo]) / span : 0;
-    return clamp4((lo + f) / FLOWER_SUBSAMPLES, 0, 1);
-  }
-  function locateCubic(lut, dist) {
-    const total = lut.total;
-    const d = (dist % total + total) % total;
-    let lo = 0;
-    let hi = lut.cum.length - 1;
-    while (lo < hi - 1) {
-      const mid = lo + hi >> 1;
-      if (lut.cum[mid] <= d) lo = mid;
-      else hi = mid;
-    }
-    const i = Math.min(lut.cubics.length - 1, lo);
-    const arcIn = clamp4(d - lut.cum[i], 0, lut.cum[i + 1] - lut.cum[i]);
-    return { i, t: arcToT(lut, i, arcIn), arcIn };
-  }
-  function sliceCubic(c, t0, t1) {
-    const a = clamp4(t0, 0, 1);
-    const b = clamp4(t1, 0, 1);
-    if (b <= a + 1e-6) return null;
-    const tail = c.split(a)[1];
-    const denom = 1 - a;
-    const local = denom > 1e-6 ? clamp4((b - a) / denom, 0, 1) : 1;
-    return tail.split(local)[0];
-  }
-  var fmt = (v) => v.toFixed(6);
-  function flowerSegmentD(lut, startArc, stopArc) {
-    const span = stopArc - startArc;
-    if (span <= 0 || lut.cubics.length === 0) return null;
-    const total = lut.total;
-    let cursor = (startArc % total + total) % total;
-    let left = span;
-    const cmds = [];
-    let first = true;
-    let guard = 0;
-    while (left > 1e-6 && guard++ < lut.cubics.length + 4) {
-      const loc = locateCubic(lut, cursor);
-      const segEnd = lut.cum[loc.i + 1];
-      const toEnd = Math.max(1e-6, segEnd - cursor);
-      const take = Math.min(left, toEnd);
-      const t1 = arcToT(lut, loc.i, loc.arcIn + take);
-      const sliced = sliceCubic(lut.cubics[loc.i], loc.t, t1);
-      if (sliced) {
-        if (first) {
-          cmds.push(`M ${fmt(sliced.anchor0X)} ${fmt(sliced.anchor0Y)}`);
-          first = false;
-        }
-        cmds.push(
-          `C ${fmt(sliced.control0X)} ${fmt(sliced.control0Y)}, ${fmt(sliced.control1X)} ${fmt(sliced.control1Y)}, ${fmt(sliced.anchor1X)} ${fmt(sliced.anchor1Y)}`
-        );
-      }
-      left -= take;
-      cursor += take;
-      if (cursor >= total - 1e-9) cursor -= total;
-    }
-    return cmds.length > 1 ? cmds.join(" ") : null;
-  }
-  function WavyCircular({ theme, progress, indeterminate, scale = 1 }) {
-    const p = clamp4(progress, 0, 1);
-    const pRef = (0, import_react33.useRef)(p);
-    pRef.current = p;
-    const ampRef = (0, import_react33.useRef)(0);
-    const tweenRef = (0, import_react33.useRef)(null);
-    const offsetRef = (0, import_react33.useRef)(0);
-    const lastTsRef = (0, import_react33.useRef)(0);
-    const reducedMotionRef = (0, import_react33.useRef)(false);
-    const lutRef = (0, import_react33.useRef)(buildFlowerLut(0));
-    const firstRunRef = (0, import_react33.useRef)(true);
-    const progressGRef = (0, import_react33.useRef)(null);
-    const progressPathRef = (0, import_react33.useRef)(null);
-    const spinGRef = (0, import_react33.useRef)(null);
-    const trackRef = (0, import_react33.useRef)(null);
-    const target = indeterminate ? 1 : amplitudeTarget(p);
-    (0, import_react33.useEffect)(() => {
-      if (indeterminate) {
-        ampRef.current = 1;
-        lutRef.current = buildFlowerLut(1);
-        tweenRef.current = null;
-        return;
-      }
-      if (firstRunRef.current) {
-        firstRunRef.current = false;
-        ampRef.current = target;
-        lutRef.current = buildFlowerLut(target);
-        tweenRef.current = null;
-        return;
-      }
-      tweenRef.current = {
-        from: ampRef.current,
-        to: target,
-        start: performance.now(),
-        easing: target > ampRef.current ? EASE_STANDARD2 : EASE_EMPH_ACCEL
-      };
-    }, [target, indeterminate]);
-    (0, import_react33.useEffect)(() => {
-      if (indeterminate) return;
-      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-      reducedMotionRef.current = mq.matches;
-      const onChange = (e) => {
-        reducedMotionRef.current = e.matches;
-      };
-      mq.addEventListener("change", onChange);
-      let raf = 0;
-      const render = (dtMs) => {
-        const pNow = clamp4(pRef.current, 0, 1);
-        const tween = tweenRef.current;
-        if (tween) {
-          const k = reducedMotionRef.current ? 1 : clamp4((performance.now() - tween.start) / AMPLITUDE_MS, 0, 1);
-          ampRef.current = tween.from + (tween.to - tween.from) * tween.easing(k);
-          if (k >= 1) tweenRef.current = null;
-        }
-        const amp = ampRef.current;
-        const lut = lutRef.current;
-        if (Math.abs(lut.amp - amp) > 5e-4) {
-          const next = buildFlowerLut(amp);
-          lutRef.current = next;
-        }
-        const cur = lutRef.current;
-        if (!reducedMotionRef.current) {
-          offsetRef.current = (offsetRef.current + dtMs / WAVE_CYCLE_MS) % 1;
-        }
-        const offset = offsetRef.current;
-        const shift = offset * cur.total;
-        const pStopArc = pNow * cur.total;
-        const d = flowerSegmentD(cur, shift, pStopArc + shift);
-        const path = progressPathRef.current;
-        if (path) {
-          if (d === null) {
-            path.setAttribute("display", "none");
-          } else {
-            path.removeAttribute("display");
-            path.setAttribute("d", d);
-            path.setAttribute("stroke", theme.primary);
-          }
-        }
-        const g = progressGRef.current;
-        if (g) {
-          const offsetAngle = offset * 360 % 360;
-          g.setAttribute("transform", offsetAngle !== 0 ? `rotate(${(-offsetAngle).toFixed(3)})` : "");
-        }
-        const spacing = 2 * Math.min(pStopArc, CAP_W) + Math.min(pStopArc, GAP);
-        const tStart = pNow * CIRC + spacing;
-        const tStop = CIRC - spacing;
-        const track = trackRef.current;
-        if (track) {
-          const span = tStop - tStart;
-          if (span > 0) {
-            track.removeAttribute("display");
-            track.setAttribute("stroke", theme.secondaryContainer);
-            track.setAttribute("stroke-dasharray", `${span.toFixed(2)} ${(CIRC - span).toFixed(2)}`);
-            track.setAttribute("stroke-dashoffset", (-tStart).toFixed(2));
-          } else {
-            track.setAttribute("display", "none");
-          }
-        }
-      };
-      const loop = (now) => {
-        const dt = lastTsRef.current ? Math.min(100, now - lastTsRef.current) : 16;
-        lastTsRef.current = now;
-        render(dt);
-        raf = requestAnimationFrame(loop);
-      };
-      raf = requestAnimationFrame(loop);
-      const onVisibility = () => {
-        lastTsRef.current = 0;
-        cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(loop);
-      };
-      document.addEventListener("visibilitychange", onVisibility);
-      return () => {
-        cancelAnimationFrame(raf);
-        document.removeEventListener("visibilitychange", onVisibility);
-        mq.removeEventListener("change", onChange);
-      };
-    }, [indeterminate, theme.primary, theme.secondaryContainer]);
-    (0, import_react33.useEffect)(() => {
-      if (!indeterminate) return;
-      const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-      reducedMotionRef.current = mq.matches;
-      const onChange = (e) => {
-        reducedMotionRef.current = e.matches;
-      };
-      mq.addEventListener("change", onChange);
-      let raf = 0;
-      const RETREAT_MS = 6e3;
-      const SWEEP_MIN = 0.1;
-      const SWEEP_MAX = 0.87;
-      const SPIN_DELAYS = [0, 1500, 3e3, 4500];
-      const SPIN_MS = 300;
-      ampRef.current = 1;
-      lutRef.current = buildFlowerLut(1);
-      const render = (playtime, dtMs) => {
-        const cur = lutRef.current;
-        if (!reducedMotionRef.current) {
-          offsetRef.current = (offsetRef.current + dtMs / WAVE_CYCLE_MS) % 1;
-        }
-        const offset = offsetRef.current;
-        const shift = offset * cur.total;
-        const t = playtime;
-        const sweep = t < RETREAT_MS / 2 ? SWEEP_MIN + (SWEEP_MAX - SWEEP_MIN) * EASE_STANDARD2(t / (RETREAT_MS / 2)) : SWEEP_MAX - (SWEEP_MAX - SWEEP_MIN) * EASE_STANDARD2((t - RETREAT_MS / 2) / (RETREAT_MS / 2));
-        const globalRot = 1080 * t / RETREAT_MS;
-        let addRot = 0;
-        for (const delay of SPIN_DELAYS) {
-          addRot += 90 * EASE_EMPH_DECEL(clamp4((t - delay) / SPIN_MS, 0, 1));
-        }
-        const deg = (globalRot + addRot) % 360;
-        spinGRef.current?.setAttribute("transform", `rotate(${deg.toFixed(3)})`);
-        const pStopArc = sweep * cur.total;
-        const d = flowerSegmentD(cur, shift, pStopArc + shift);
-        const path = progressPathRef.current;
-        if (path) {
-          if (d === null) {
-            path.setAttribute("display", "none");
-          } else {
-            path.removeAttribute("display");
-            path.setAttribute("d", d);
-            path.setAttribute("stroke", theme.primary);
-          }
-        }
-        const g = progressGRef.current;
-        if (g) {
-          const offsetAngle = offset * 360 % 360;
-          g.setAttribute("transform", offsetAngle !== 0 ? `rotate(${(-offsetAngle).toFixed(3)})` : "");
-        }
-        const spacing = 2 * Math.min(pStopArc, CAP_W) + Math.min(pStopArc, GAP);
-        const tStart = sweep * CIRC + spacing;
-        const tStop = CIRC - spacing;
-        const track = trackRef.current;
-        if (track) {
-          const span = tStop - tStart;
-          if (span > 0) {
-            track.removeAttribute("display");
-            track.setAttribute("stroke", theme.secondaryContainer);
-            track.setAttribute("stroke-dasharray", `${span.toFixed(2)} ${(CIRC - span).toFixed(2)}`);
-            track.setAttribute("stroke-dashoffset", (-tStart).toFixed(2));
-          } else {
-            track.setAttribute("display", "none");
-          }
-        }
-      };
-      const loop = (now) => {
-        const dt = lastTsRef.current ? Math.min(100, now - lastTsRef.current) : 16;
-        lastTsRef.current = now;
-        render(reducedMotionRef.current ? 0 : now % RETREAT_MS, dt);
-        if (!reducedMotionRef.current) raf = requestAnimationFrame(loop);
-      };
-      raf = requestAnimationFrame(loop);
-      const onVisibility = () => {
-        lastTsRef.current = 0;
-        cancelAnimationFrame(raf);
-        raf = requestAnimationFrame(loop);
-      };
-      document.addEventListener("visibilitychange", onVisibility);
-      return () => {
-        cancelAnimationFrame(raf);
-        document.removeEventListener("visibilitychange", onVisibility);
-        mq.removeEventListener("change", onChange);
-      };
-    }, [indeterminate, theme.primary, theme.secondaryContainer]);
-    return /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
-      "svg",
-      {
-        width: SIZE * scale,
-        height: SIZE * scale,
-        viewBox: `0 0 ${SIZE} ${SIZE}`,
-        role: scale === 1 ? "progressbar" : void 0,
-        "aria-label": scale === 1 ? indeterminate ? "\u5706\u5F62\u6CE2\u5F62\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u4E0D\u5B9A\u6001 retreat\uFF09" : "\u5706\u5F62\u6CE2\u5F62\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u786E\u5B9A\u6001\uFF09" : void 0,
-        children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("g", { transform: "translate(24 24)", children: indeterminate ? /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("g", { ref: spinGRef, children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
-            "circle",
-            {
-              ref: trackRef,
-              r: RADIUS,
-              transform: "rotate(-90)",
-              fill: "none",
-              strokeWidth: STROKE,
-              strokeLinecap: "round",
-              strokeDasharray: "0 9999"
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("g", { ref: progressGRef, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("path", { ref: progressPathRef, fill: "none", strokeWidth: STROKE, strokeLinecap: "round" }) })
-        ] }) : /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(import_jsx_runtime34.Fragment, { children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
-            "circle",
-            {
-              ref: trackRef,
-              r: RADIUS,
-              transform: "rotate(-90)",
-              fill: "none",
-              strokeWidth: STROKE,
-              strokeLinecap: "round",
-              strokeDasharray: "0 9999"
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("g", { ref: progressGRef, children: /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("path", { ref: progressPathRef, fill: "none", strokeWidth: STROKE, strokeLinecap: "round" }) })
-        ] }) })
-      }
-    );
-  }
-  function WavyCircularDemo({ theme, config }) {
-    const glass = useGlassControlStyle(theme);
-    const [indeterminate, setIndeterminate] = (0, import_react33.useState)(false);
-    const [progress, setProgress] = (0, import_react33.useState)(0.55);
-    const waveColor = hexToRgbaWave(theme.primary, 1);
-    const ampTarget = amplitudeTarget(clamp4(progress, 0, 1));
-    return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
-      GlassSurface,
-      {
-        tier: "card",
-        theme,
-        radius: SHAPE.extraLarge,
-        refraction: "never",
-        frost: 0.32,
-        surfaceTint: glass.isGlass ? hexWithAlpha(theme.surfaceContainerLow, glass.isDark ? 0.44 : 0.56) : void 0,
-        className: "p-6 space-y-5 shadow-xs",
-        style: glass.isGlass ? void 0 : { backgroundColor: theme.surfaceContainerLow, border: `1px solid ${theme.outlineVariant}` },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "Wavy CircularProgressIndicator\uFF08\u5706\u5F62\u6CE2\u5F62\u8FDB\u5EA6\u6761\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: [
-              "m3.material.io \u5C55\u793A\u89C4\u683C \xB7 Compose M3 Expressive ",
-              "{",
-              "WavyProgressIndicator.kt \xB7 CircularWavyProgressModifiers.kt",
-              "}",
-              " \xB7 MDC-Android 1.14.0 tokens \u5BF9\u7167"
-            ] })
-          ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
-            "div",
-            {
-              className: "space-y-4 rounded-2xl p-5",
-              style: glass.isGlass ? glass.frostedTrack(theme.surfaceContainer, 0.34) : { backgroundColor: theme.surfaceContainer },
-              children: [
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex flex-wrap items-center gap-8", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex flex-col items-center gap-2", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(WavyCircular, { theme, progress, indeterminate }),
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "1\xD7\uFF0848dp \u771F\u5B9E\u5C3A\u5BF8\uFF09" })
-                  ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex flex-col items-center gap-2", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(WavyCircular, { theme, progress, indeterminate, scale: 3 }),
-                    /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "3\xD7 \u653E\u5927\u89C6\u56FE\uFF08\u51E0\u4F55\u4ECD\u4E3A 48dp \u4EE4\u724C\u503C\uFF09" })
-                  ] })
-                ] }),
-                !indeterminate && /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
-                  AospExpressiveSlider,
-                  {
-                    label: "\u8C03\u8282\u786E\u5B9A\u6001\u8FDB\u5EA6 (progress)",
-                    value: progress,
-                    min: 0,
-                    max: 1,
-                    step: 0.01,
-                    size: "xs",
-                    compact: true,
-                    unit: "",
-                    formatValue: (v) => `progress = ${v.toFixed(2)}`,
-                    accentHex: theme.primary,
-                    theme,
-                    onChange: setProgress
-                  }
-                ),
-                /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "flex items-center justify-between gap-4 pt-1", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("div", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: indeterminate ? "indeterminate\uFF1Aretreat\uFF086000ms \xB7 1080\xB0 \u7EBF\u6027 + 4\xD790\xB0 EmphasizedDecelerate \u7A81\u8F6C \xB7 sweep 0.1\u21940.87\uFF09" : `determinate\uFF1A\u632F\u5E45 ${ampTarget === 1 ? "\u6EE1\u5E45\uFF08\u5706\u21949 \u9F7F\u661F\u5F62 Morph\uFF09" : "\u6536\u655B\u4E3A 0\uFF08\u6B63\u89C4\u5706\uFF0C\u22640.10 / \u22650.95\uFF09"} \xB7 \u76F8\u4F4D\u6BCF 9s \u4E00\u5708\uFF081 \u6CE2\u957F/\u79D2\uFF09` }),
-                  /* @__PURE__ */ (0, import_jsx_runtime34.jsx)(
-                    AospExpressiveSwitch,
-                    {
-                      checked: indeterminate,
-                      onChange: setIndeterminate,
-                      ariaLabel: "\u5207\u6362\u5706\u5F62\u6CE2\u5F62\u786E\u5B9A\u6001 / \u4E0D\u5B9A\u6001",
-                      mode: config.mode,
-                      waveColor,
-                      sparkleColor: { r: 1, g: 1, b: 1, a: config.sparkleAlpha },
-                      sparkleStrength: config.sparkleStrength,
-                      distortionStrength: config.distortionStrength,
-                      systemUiShape: config.systemUiShape,
-                      speedMultiplier: config.speedMultiplier,
-                      densityScale: config.densityScale,
-                      accentHex: theme.primary,
-                      onPrimaryHex: theme.onPrimary
-                    }
-                  )
-                ] })
-              ]
-            }
-          ),
-          /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("p", { children: "\u6309\u5B98\u65B9\u5C55\u793A\u89C4\u683C\u5B9E\u73B0\uFF1A\u6D3B\u52A8\u5F27 = \u5706 \u2194 RoundedPolygon.star \u7684 Morph\uFF08\u5B98\u65B9 9 \u9F7F\u3001innerRadius 0.75 \u2192 \u5916\u5F84 22 / \u8C37\u5F84 16.5\u3001\u91CD\u5706\u89D2 0.35/0.5\uFF1B\u7B2C 38 \u8F6E\u8D77\u76F4\u63A5\u8C03\u7528 materialShapes.ts \u7684\u5B98\u65B9 Morph\uFF0C\u6781\u5F84\u4F59\u5F26\u8FD1\u4F3C\u5DF2\u9000\u5F79\uFF09\uFF1B progress \u2264 0.10 \u6216 \u2265 0.95 \u65F6\u632F\u5E45\u6536\u655B\u4E3A 0\uFF08500ms tween\uFF09\u2014\u2014\u9759\u6B62\u4E0E\u7A7A\u8F7D\u65F6\u4E3A\u6B63\u89C4\u5706\uFF1B \u6CE2\u5F62\u76F8\u4F4D\u6BCF 9000ms \u6EDA\u52A8\u4E00\u6574\u5708\uFF08waveSpeed=\u03BB \u2192 \u6BCF\u79D2 1 \u6CE2\u957F\uFF09\uFF0C\u53D6\u6BB5\u540E\u6309 \u2212offset\xB7360\xB0 \u65CB\u8F6C\u8865\u507F\u4F7F\u7AEF\u70B9\u56FA\u5B9A\u3001\u6CE2\u5F62\u6ED1\u52A8\uFF1B\u8F68\u9053\u6052\u4E3A\u5706\uFF0C\u4E24\u7AEF\u7559 trackSpacing = 2\xB7min(pStop,capWidth)+min(pStop,gap)\u3002\u4E0D\u5B9A\u6001 retreat\uFF1A6000ms \u5468\u671F\u30011080\xB0 \u7EBF\u6027\u6052\u65CB + 4\xD790\xB0\uFF08300ms EasingEmphasizedDecelerate\uFF09\u7A81\u8F6C\u3001\u5F27\u957F sweep 0.1\u21940.87\uFF08\u4E24\u7A0B EasingStandard\uFF09\u3002" }),
-            /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)("p", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime34.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u8BDA\u5B9E\u7F3A\u53E3\uFF1A" }),
-              "\u7B2C 38 \u8F6E\u8D77\u82B1\u5F62\u5DF2\u63A5\u5165 materialShapes.ts \u7684\u5B98\u65B9 RoundedPolygon.star + Morph \uFF08\u89D2\u90E8\u5706\u89D2 / smoothing \u540C\u6E90\uFF0C\u539F\u300C\u50CF\u7D20\u4F59\u5F26\u8FD1\u4F3C\u300D\u4E0E\u300C\u4E9A\u50CF\u7D20\u5DEE\u5F02\u300D\u6807\u6CE8\u64A4\u9500\uFF09\uFF1B \u4F59\u4E0B\u4EC5\u5F27\u957F\u2192\u53C2\u6570 t \u7684\u53CD\u89E3\u63D2\u503C\u8BEF\u5DEE\u4E0E\u8D77\u70B9\u89D2\u76F8\u4F4D\uFF08\u6309 MDC/\u5C55\u793A\u7AD9\u300Carc starts at top\u300D\u7EA6\u5B9A\uFF09\uFF0C \u5747\u975E\u7F51\u9875\u7AEF\u6781\u9650\uFF1B\u6E32\u67D3\u8F6E\u5ED3\u6765\u81EA\u5B98\u65B9 Morph \u539F\u751F Cubic\uFF0C\u4E0D\u518D\u6709\u6298\u7EBF\u6298\u89D2\u3002MDC-Android 1.14.0 \u7684\u5DEE\u5F02\u5B9E\u73B0\uFF081.6dp \u5355\u5411\u5185\u51F9\u6CE2\u3001\u9759\u6B62\u76F8\u4F4D\u3001 \u6052\u6EE1\u5E45\uFF09\u5DF2\u6309\u7528\u6237\u6307\u4EE4\u8BA9\u4F4D\u4E8E\u5B98\u65B9\u5C55\u793A\u89C4\u683C\uFF1Bprefers-reduced-motion \u5B9A\u683C\u5E76\u77AC\u65F6\u6536\u655B\u3002"
-            ] })
-          ] })
-        ]
-      }
-    );
-  }
-
-  // src/components/WavyLinearProgressDemo.tsx
-  var import_react34 = __toESM(require_react(), 1);
-  var import_jsx_runtime35 = __toESM(require_jsx_runtime(), 1);
-  var WAVE_HEIGHT = 10;
-  var STROKE2 = 4;
-  var CY = WAVE_HEIGHT / 2;
-  var GAP2 = 4;
-  var STOP_SIZE = 4;
-  var LAMBDA_DET = 40;
-  var LAMBDA_IND = 20;
   var AMPLITUDE_MS2 = 500;
-  var WAVE_SPEED_MS_PER_LAMBDA = 1e3;
-  function amplitudeTarget2(p) {
-    return p <= 0.1 || p >= 0.95 ? 0 : 1;
-  }
   function makeCubicBezierSolver2(x1, y1, x2, y2) {
     const cx = 3 * x1;
     const bx = 3 * (x2 - x1) - cx;
@@ -38939,50 +39215,60 @@ Animatable.animateTo(target, spring(
   }
   var EASE_STANDARD3 = makeCubicBezierSolver2(0.2, 0, 0, 1);
   var EASE_EMPH_ACCEL2 = makeCubicBezierSolver2(0.3, 0, 0.8, 0.15);
-  function clamp5(v, lo, hi) {
+  var EASE_EMPH_DECEL = makeCubicBezierSolver2(0.05, 0.7, 0.1, 1);
+  function clamp6(v, lo, hi) {
     return Math.min(hi, Math.max(lo, v));
   }
-  function buildWaveLut(width, lambda) {
-    const half = lambda / 2;
-    const controlY = WAVE_HEIGHT - STROKE2;
-    const widthWithExtra = width + lambda * 2;
-    const xs = [];
-    const ys = [];
-    const cum = [0];
-    let px = 0;
-    let py = CY;
-    xs.push(px);
-    ys.push(py);
-    let anchorX = half;
-    let controlX = half / 2;
-    let sign = 1;
-    const STEPS = 16;
-    while (anchorX <= widthWithExtra + 1e-6) {
-      const cx = controlX;
-      const cy = CY + sign * controlY;
-      for (let s = 1; s <= STEPS; s++) {
-        const t = s / STEPS;
-        const mt = 1 - t;
-        const x = mt * mt * px + 2 * mt * t * cx + t * t * anchorX;
-        const y = mt * mt * py + 2 * mt * t * cy + t * t * CY;
-        const dx = x - xs[xs.length - 1];
-        const dy = y - ys[ys.length - 1];
-        cum.push(cum[cum.length - 1] + Math.hypot(dx, dy));
-        xs.push(x);
-        ys.push(y);
-      }
-      px = anchorX;
-      py = CY;
-      anchorX += half;
-      controlX += half;
-      sign *= -1;
-    }
-    const total = cum[cum.length - 1];
-    const boundsW = xs[xs.length - 1];
-    return { xs, ys, cum, total, scale: total / boundsW };
+  function amplitudeTarget2(p) {
+    return p <= 0.1 || p >= 0.95 ? 0 : 1;
   }
-  function lutPointAt(lut, dist) {
-    const d = clamp5(dist, 0, lut.total);
+  var FLOWER_CIRCLE = RoundedPolygon.circle(PETALS * 2, RADIUS);
+  var FLOWER_STAR = RoundedPolygon.star(
+    PETALS,
+    RADIUS,
+    RADIUS * INNER_RATIO,
+    // 16.5 = 0.75·22
+    { radius: 0.35, smoothing: 0.4 },
+    { radius: 0.5, smoothing: 0 }
+  );
+  var FLOWER_MORPH = new Morph(FLOWER_CIRCLE, FLOWER_STAR);
+  var toTopClockwise = (x, y) => [y, -x];
+  var FLOWER_SUBSAMPLES = 32;
+  function buildFlowerLut(amp) {
+    const cubics = FLOWER_MORPH.asCubics(amp).map((c) => c.transformed(toTopClockwise));
+    const cum = [0];
+    const segCum = [];
+    for (const c of cubics) {
+      const acc = [0];
+      let prev = c.pointOnCurve(0);
+      for (let k = 1; k <= FLOWER_SUBSAMPLES; k++) {
+        const q = c.pointOnCurve(k / FLOWER_SUBSAMPLES);
+        acc.push(acc[acc.length - 1] + Math.hypot(q.x - prev.x, q.y - prev.y));
+        prev = q;
+      }
+      segCum.push(acc);
+      cum.push(cum[cum.length - 1] + acc[acc.length - 1]);
+    }
+    const total = cum[cum.length - 1] || 1;
+    return { cubics, cum, segCum, total, amp };
+  }
+  function arcToT(lut, i, arcFromSegStart) {
+    const acc = lut.segCum[i];
+    const target = clamp6(arcFromSegStart, 0, acc[acc.length - 1]);
+    let lo = 0;
+    let hi = FLOWER_SUBSAMPLES;
+    while (lo < hi - 1) {
+      const mid = lo + hi >> 1;
+      if (acc[mid] <= target) lo = mid;
+      else hi = mid;
+    }
+    const span = acc[hi] - acc[lo];
+    const f = span > 1e-9 ? (target - acc[lo]) / span : 0;
+    return clamp6((lo + f) / FLOWER_SUBSAMPLES, 0, 1);
+  }
+  function locateCubic(lut, dist) {
+    const total = lut.total;
+    const d = (dist % total + total) % total;
     let lo = 0;
     let hi = lut.cum.length - 1;
     while (lo < hi - 1) {
@@ -38990,59 +39276,79 @@ Animatable.animateTo(target, spring(
       if (lut.cum[mid] <= d) lo = mid;
       else hi = mid;
     }
-    const span = lut.cum[hi] - lut.cum[lo];
-    const k = span > 0 ? (d - lut.cum[lo]) / span : 0;
-    return [lut.xs[lo] + (lut.xs[hi] - lut.xs[lo]) * k, lut.ys[lo] + (lut.ys[hi] - lut.ys[lo]) * k];
+    const i = Math.min(lut.cubics.length - 1, lo);
+    const arcIn = clamp6(d - lut.cum[i], 0, lut.cum[i + 1] - lut.cum[i]);
+    return { i, t: arcToT(lut, i, arcIn), arcIn };
   }
-  function waveSegmentD(lut, tailPx, headPx, shift, amplitude) {
-    if (headPx - tailPx <= 0) return null;
-    const d1 = (tailPx + shift) * lut.scale;
-    const d2 = (headPx + shift) * lut.scale;
-    const count = Math.max(2, Math.min(512, Math.ceil((d2 - d1) / 1.2)));
-    const px = [];
-    const py = [];
-    for (let i = 0; i <= count; i++) {
-      const [x, y] = lutPointAt(lut, d1 + (d2 - d1) * i / count);
-      px.push(x - shift);
-      py.push(y * amplitude + (1 - amplitude) * CY);
-    }
-    const tangent = (i) => {
-      const a = Math.max(0, i - 1);
-      const b = Math.min(count, i + 1);
-      return [(px[b] - px[a]) * 0.5, (py[b] - py[a]) * 0.5];
-    };
-    const k = 1 / 3;
-    const cmds = [`M ${px[0].toFixed(2)} ${py[0].toFixed(2)}`];
-    for (let i = 0; i < count; i++) {
-      const [t0x, t0y] = tangent(i);
-      const [t1x, t1y] = tangent(i + 1);
-      cmds.push(
-        `C ${(px[i] + t0x * k).toFixed(2)} ${(py[i] + t0y * k).toFixed(2)}, ${(px[i + 1] - t1x * k).toFixed(2)} ${(py[i + 1] - t1y * k).toFixed(2)}, ${px[i + 1].toFixed(2)} ${py[i + 1].toFixed(2)}`
-      );
-    }
-    return cmds.join(" ");
+  function sliceCubic(c, t0, t1) {
+    const a = clamp6(t0, 0, 1);
+    const b = clamp6(t1, 0, 1);
+    if (b <= a + 1e-6) return null;
+    const tail = c.split(a)[1];
+    const denom = 1 - a;
+    const local = denom > 1e-6 ? clamp6((b - a) / denom, 0, 1) : 1;
+    return tail.split(local)[0];
   }
-  function WavyLinearProgress({ theme, progress, widthPx }) {
-    const W = Math.max(LAMBDA_DET, widthPx);
-    const capW = STROKE2 / 2;
-    const lut = (0, import_react34.useMemo)(() => buildWaveLut(W, LAMBDA_DET), [W]);
-    const pRef = (0, import_react34.useRef)(progress);
-    pRef.current = progress;
-    const ampRef = (0, import_react34.useRef)(0);
-    const tweenRef = (0, import_react34.useRef)(null);
-    const offsetRef = (0, import_react34.useRef)(0);
-    const lastTsRef = (0, import_react34.useRef)(0);
-    const reducedMotionRef = (0, import_react34.useRef)(false);
-    const firstRunRef = (0, import_react34.useRef)(true);
-    const waveRef = (0, import_react34.useRef)(null);
-    const trackRef = (0, import_react34.useRef)(null);
-    const stopRef = (0, import_react34.useRef)(null);
-    const p = clamp5(progress, 0, 1);
-    const target = amplitudeTarget2(p);
-    (0, import_react34.useEffect)(() => {
+  var fmt = (v) => v.toFixed(6);
+  function flowerSegmentD(lut, startArc, stopArc) {
+    const span = stopArc - startArc;
+    if (span <= 0 || lut.cubics.length === 0) return null;
+    const total = lut.total;
+    let cursor = (startArc % total + total) % total;
+    let left = span;
+    const cmds = [];
+    let first = true;
+    let guard = 0;
+    while (left > 1e-6 && guard++ < lut.cubics.length + 4) {
+      const loc = locateCubic(lut, cursor);
+      const segEnd = lut.cum[loc.i + 1];
+      const toEnd = Math.max(1e-6, segEnd - cursor);
+      const take = Math.min(left, toEnd);
+      const t1 = arcToT(lut, loc.i, loc.arcIn + take);
+      const sliced = sliceCubic(lut.cubics[loc.i], loc.t, t1);
+      if (sliced) {
+        if (first) {
+          cmds.push(`M ${fmt(sliced.anchor0X)} ${fmt(sliced.anchor0Y)}`);
+          first = false;
+        }
+        cmds.push(
+          `C ${fmt(sliced.control0X)} ${fmt(sliced.control0Y)}, ${fmt(sliced.control1X)} ${fmt(sliced.control1Y)}, ${fmt(sliced.anchor1X)} ${fmt(sliced.anchor1Y)}`
+        );
+      }
+      left -= take;
+      cursor += take;
+      if (cursor >= total - 1e-9) cursor -= total;
+    }
+    return cmds.length > 1 ? cmds.join(" ") : null;
+  }
+  function WavyCircular({ theme, progress, indeterminate, scale = 1 }) {
+    const p = clamp6(progress, 0, 1);
+    const pRef = (0, import_react35.useRef)(p);
+    pRef.current = p;
+    const ampRef = (0, import_react35.useRef)(0);
+    const tweenRef = (0, import_react35.useRef)(null);
+    const offsetRef = (0, import_react35.useRef)(0);
+    const lastTsRef = (0, import_react35.useRef)(0);
+    const reducedMotionRef = (0, import_react35.useRef)(false);
+    const lutRef = (0, import_react35.useRef)(buildFlowerLut(0));
+    const firstRunRef = (0, import_react35.useRef)(true);
+    const progressGRef = (0, import_react35.useRef)(null);
+    const progressPathRef = (0, import_react35.useRef)(null);
+    const spinGRef = (0, import_react35.useRef)(null);
+    const trackRef = (0, import_react35.useRef)(null);
+    const target = indeterminate ? 1 : amplitudeTarget2(p);
+    (0, import_react35.useEffect)(() => {
+      if (indeterminate) {
+        ampRef.current = 1;
+        lutRef.current = buildFlowerLut(1);
+        tweenRef.current = null;
+        return;
+      }
       if (firstRunRef.current) {
         firstRunRef.current = false;
         ampRef.current = target;
+        lutRef.current = buildFlowerLut(target);
+        tweenRef.current = null;
         return;
       }
       tweenRef.current = {
@@ -39051,78 +39357,66 @@ Animatable.animateTo(target, spring(
         start: performance.now(),
         easing: target > ampRef.current ? EASE_STANDARD3 : EASE_EMPH_ACCEL2
       };
-    }, [target]);
-    (0, import_react34.useEffect)(() => {
+    }, [target, indeterminate]);
+    (0, import_react35.useEffect)(() => {
+      if (indeterminate) return;
       const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
       reducedMotionRef.current = mq.matches;
       const onChange = (e) => {
         reducedMotionRef.current = e.matches;
       };
       mq.addEventListener("change", onChange);
-      const waveColor = theme.primary;
-      const trackColor = theme.secondaryContainer;
       let raf = 0;
       const render = (dtMs) => {
-        const pNow = clamp5(pRef.current, 0, 1);
+        const pNow = clamp6(pRef.current, 0, 1);
         const tween = tweenRef.current;
         if (tween) {
-          const k = reducedMotionRef.current ? 1 : clamp5((performance.now() - tween.start) / AMPLITUDE_MS2, 0, 1);
+          const k = reducedMotionRef.current ? 1 : clamp6((performance.now() - tween.start) / AMPLITUDE_MS2, 0, 1);
           ampRef.current = tween.from + (tween.to - tween.from) * tween.easing(k);
           if (k >= 1) tweenRef.current = null;
         }
         const amp = ampRef.current;
-        if (!reducedMotionRef.current) {
-          offsetRef.current = (offsetRef.current + dtMs / WAVE_SPEED_MS_PER_LAMBDA) % 1;
+        const lut = lutRef.current;
+        if (Math.abs(lut.amp - amp) > 5e-4) {
+          const next = buildFlowerLut(amp);
+          lutRef.current = next;
         }
-        const shift = amp > 0 ? offsetRef.current * LAMBDA_DET : 0;
-        const barHeadRaw = pNow * W;
-        const barTailRaw = 0;
-        const adjHead = clamp5(barHeadRaw, capW, W - capW);
-        const adjTail = clamp5(barTailRaw, capW, W - capW);
-        const d = waveSegmentD(lut, adjTail, adjHead, shift, amp);
-        const wave = waveRef.current;
-        if (wave) {
+        const cur = lutRef.current;
+        if (!reducedMotionRef.current) {
+          offsetRef.current = (offsetRef.current + dtMs / WAVE_CYCLE_MS) % 1;
+        }
+        const offset = offsetRef.current;
+        const shift = offset * cur.total;
+        const pStopArc = pNow * cur.total;
+        const d = flowerSegmentD(cur, shift, pStopArc + shift);
+        const path = progressPathRef.current;
+        if (path) {
           if (d === null) {
-            wave.setAttribute("display", "none");
+            path.setAttribute("display", "none");
           } else {
-            wave.removeAttribute("display");
-            wave.setAttribute("d", d);
-            wave.setAttribute("stroke", waveColor);
+            path.removeAttribute("display");
+            path.setAttribute("d", d);
+            path.setAttribute("stroke", theme.primary);
           }
         }
-        const activeVisible = barHeadRaw >= capW;
-        const adjustedGap = barHeadRaw < capW ? 0 : Math.min(barHeadRaw - capW, GAP2);
-        const spacing = activeVisible ? adjustedGap + capW * 2 : adjustedGap;
-        const trackStart = Math.max(capW, adjHead + spacing);
-        const trackEnd = W - capW;
+        const g = progressGRef.current;
+        if (g) {
+          const offsetAngle = offset * 360 % 360;
+          g.setAttribute("transform", offsetAngle !== 0 ? `rotate(${(-offsetAngle).toFixed(3)})` : "");
+        }
+        const spacing = 2 * Math.min(pStopArc, CAP_W) + Math.min(pStopArc, GAP3);
+        const tStart = pNow * CIRC + spacing;
+        const tStop = CIRC - spacing;
         const track = trackRef.current;
         if (track) {
-          if (trackEnd > trackStart) {
+          const span = tStop - tStart;
+          if (span > 0) {
             track.removeAttribute("display");
-            track.setAttribute("d", `M ${trackEnd.toFixed(2)} ${CY} L ${trackStart.toFixed(2)} ${CY}`);
-            track.setAttribute("stroke", trackColor);
+            track.setAttribute("stroke", theme.secondaryContainer);
+            track.setAttribute("stroke-dasharray", `${span.toFixed(2)} ${(CIRC - span).toFixed(2)}`);
+            track.setAttribute("stroke-dashoffset", (-tStart).toFixed(2));
           } else {
             track.setAttribute("display", "none");
-          }
-        }
-        const stop = stopRef.current;
-        if (stop) {
-          let stopSize = Math.min(STROKE2, STOP_SIZE);
-          const xOffset = stopSize === STROKE2 ? 0 : STROKE2 / 4;
-          let indicatorX = W - stopSize - xOffset;
-          const progressX = barHeadRaw + capW;
-          if (indicatorX <= progressX) {
-            stopSize = Math.max(0, stopSize - (progressX - indicatorX));
-            indicatorX = progressX;
-          }
-          if (stopSize > 0) {
-            stop.removeAttribute("display");
-            stop.setAttribute("cx", (indicatorX + stopSize / 2).toFixed(2));
-            stop.setAttribute("cy", CY.toFixed(2));
-            stop.setAttribute("r", (stopSize / 2).toFixed(2));
-            stop.setAttribute("fill", waveColor);
-          } else {
-            stop.setAttribute("display", "none");
           }
         }
       };
@@ -39144,109 +39438,76 @@ Animatable.animateTo(target, spring(
         document.removeEventListener("visibilitychange", onVisibility);
         mq.removeEventListener("change", onChange);
       };
-    }, [theme.primary, theme.secondaryContainer, W, lut, capW]);
-    return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
-      "svg",
-      {
-        width: W,
-        height: WAVE_HEIGHT,
-        viewBox: `0 0 ${W} ${WAVE_HEIGHT}`,
-        role: "progressbar",
-        "aria-valuenow": Math.round(p * 100),
-        "aria-valuemin": 0,
-        "aria-valuemax": 100,
-        "aria-label": "Wavy \u7EBF\u6027\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u786E\u5B9A\u6001\uFF09",
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("path", { ref: trackRef, fill: "none", strokeWidth: STROKE2, strokeLinecap: "round", d: "" }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("path", { ref: waveRef, fill: "none", strokeWidth: STROKE2, strokeLinecap: "round" }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("circle", { ref: stopRef })
-        ]
-      }
-    );
-  }
-  var CYCLE_MS = 1750;
-  var HEAD1 = { delay: 0, dur: 1e3 };
-  var TAIL1 = { delay: 250, dur: 1e3 };
-  var HEAD2 = { delay: 650, dur: 850 };
-  var TAIL2 = { delay: 900, dur: 850 };
-  function IndeterminateWavy({ theme, widthPx }) {
-    const W = Math.max(LAMBDA_IND, widthPx);
-    const capW = STROKE2 / 2;
-    const lut = (0, import_react34.useMemo)(() => buildWaveLut(W, LAMBDA_IND), [W]);
-    const trackRef = (0, import_react34.useRef)(null);
-    const wave1Ref = (0, import_react34.useRef)(null);
-    const wave2Ref = (0, import_react34.useRef)(null);
-    const lastTsRef = (0, import_react34.useRef)(0);
-    const offsetRef = (0, import_react34.useRef)(0);
-    const reducedMotionRef = (0, import_react34.useRef)(false);
-    (0, import_react34.useEffect)(() => {
+    }, [indeterminate, theme.primary, theme.secondaryContainer]);
+    (0, import_react35.useEffect)(() => {
+      if (!indeterminate) return;
       const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
       reducedMotionRef.current = mq.matches;
       const onChange = (e) => {
         reducedMotionRef.current = e.matches;
       };
       mq.addEventListener("change", onChange);
-      const waveColor = theme.primary;
-      const trackColor = theme.secondaryContainer;
       let raf = 0;
+      const RETREAT_MS = 6e3;
+      const SWEEP_MIN = 0.1;
+      const SWEEP_MAX = 0.87;
+      const SPIN_DELAYS = [0, 1500, 3e3, 4500];
+      const SPIN_MS = 300;
+      ampRef.current = 1;
+      lutRef.current = buildFlowerLut(1);
       const render = (playtime, dtMs) => {
+        const cur = lutRef.current;
         if (!reducedMotionRef.current) {
-          offsetRef.current = (offsetRef.current + dtMs / WAVE_SPEED_MS_PER_LAMBDA) % 1;
+          offsetRef.current = (offsetRef.current + dtMs / WAVE_CYCLE_MS) % 1;
         }
-        const shift = offsetRef.current * LAMBDA_IND;
+        const offset = offsetRef.current;
+        const shift = offset * cur.total;
         const t = playtime;
-        const head1 = EASE_EMPH_ACCEL2(clamp5((t - HEAD1.delay) / HEAD1.dur, 0, 1));
-        const tail1 = EASE_EMPH_ACCEL2(clamp5((t - TAIL1.delay) / TAIL1.dur, 0, 1));
-        const head2 = EASE_EMPH_ACCEL2(clamp5((t - HEAD2.delay) / HEAD2.dur, 0, 1));
-        const tail2 = EASE_EMPH_ACCEL2(clamp5((t - TAIL2.delay) / TAIL2.dur, 0, 1));
-        const amp = 1;
-        const segs = [
-          [tail1 * W, head1 * W],
-          [tail2 * W, head2 * W]
-        ];
-        const barHead0 = head1 * W;
-        const adjustedGap = barHead0 < capW ? 0 : Math.min(barHead0 - capW, GAP2);
-        const activeVisible = barHead0 >= capW;
-        const spacing = activeVisible ? adjustedGap + capW * 2 : adjustedGap;
-        let nextEndTrackOffset = W - capW;
-        const trackCmds = [`M ${nextEndTrackOffset.toFixed(2)} ${CY}`];
-        const waveEls = [wave1Ref.current, wave2Ref.current];
-        for (let i = 0; i < 2; i++) {
-          const [barTail, barHead] = segs[i];
-          const adjHead = clamp5(barHead, capW, W - capW);
-          const adjTail = clamp5(barTail, capW, W - capW);
-          const d = waveSegmentD(lut, adjTail, adjHead, shift, amp);
-          const el2 = waveEls[i];
-          if (el2) {
-            if (d === null) {
-              el2.setAttribute("display", "none");
-            } else {
-              el2.removeAttribute("display");
-              el2.setAttribute("d", d);
-              el2.setAttribute("stroke", waveColor);
-            }
-          }
-          if (nextEndTrackOffset > adjHead + spacing) {
-            trackCmds.push(`L ${Math.max(capW, adjHead + spacing).toFixed(2)} ${CY}`);
-          }
-          if (barHead > barTail) {
-            nextEndTrackOffset = Math.max(capW, adjTail - spacing);
-            trackCmds.push(`M ${nextEndTrackOffset.toFixed(2)} ${CY}`);
+        const sweep = t < RETREAT_MS / 2 ? SWEEP_MIN + (SWEEP_MAX - SWEEP_MIN) * EASE_STANDARD3(t / (RETREAT_MS / 2)) : SWEEP_MAX - (SWEEP_MAX - SWEEP_MIN) * EASE_STANDARD3((t - RETREAT_MS / 2) / (RETREAT_MS / 2));
+        const globalRot = 1080 * t / RETREAT_MS;
+        let addRot = 0;
+        for (const delay of SPIN_DELAYS) {
+          addRot += 90 * EASE_EMPH_DECEL(clamp6((t - delay) / SPIN_MS, 0, 1));
+        }
+        const deg = (globalRot + addRot) % 360;
+        spinGRef.current?.setAttribute("transform", `rotate(${deg.toFixed(3)})`);
+        const pStopArc = sweep * cur.total;
+        const d = flowerSegmentD(cur, shift, pStopArc + shift);
+        const path = progressPathRef.current;
+        if (path) {
+          if (d === null) {
+            path.setAttribute("display", "none");
+          } else {
+            path.removeAttribute("display");
+            path.setAttribute("d", d);
+            path.setAttribute("stroke", theme.primary);
           }
         }
-        if (nextEndTrackOffset > capW) {
-          trackCmds.push(`L ${capW.toFixed(2)} ${CY}`);
+        const g = progressGRef.current;
+        if (g) {
+          const offsetAngle = offset * 360 % 360;
+          g.setAttribute("transform", offsetAngle !== 0 ? `rotate(${(-offsetAngle).toFixed(3)})` : "");
         }
+        const spacing = 2 * Math.min(pStopArc, CAP_W) + Math.min(pStopArc, GAP3);
+        const tStart = sweep * CIRC + spacing;
+        const tStop = CIRC - spacing;
         const track = trackRef.current;
         if (track) {
-          track.setAttribute("d", trackCmds.join(" "));
-          track.setAttribute("stroke", trackColor);
+          const span = tStop - tStart;
+          if (span > 0) {
+            track.removeAttribute("display");
+            track.setAttribute("stroke", theme.secondaryContainer);
+            track.setAttribute("stroke-dasharray", `${span.toFixed(2)} ${(CIRC - span).toFixed(2)}`);
+            track.setAttribute("stroke-dashoffset", (-tStart).toFixed(2));
+          } else {
+            track.setAttribute("display", "none");
+          }
         }
       };
       const loop = (now) => {
         const dt = lastTsRef.current ? Math.min(100, now - lastTsRef.current) : 16;
         lastTsRef.current = now;
-        render(reducedMotionRef.current ? 0 : now % CYCLE_MS, dt);
+        render(reducedMotionRef.current ? 0 : now % RETREAT_MS, dt);
         if (!reducedMotionRef.current) raf = requestAnimationFrame(loop);
       };
       raf = requestAnimationFrame(loop);
@@ -39261,41 +39522,54 @@ Animatable.animateTo(target, spring(
         document.removeEventListener("visibilitychange", onVisibility);
         mq.removeEventListener("change", onChange);
       };
-    }, [theme.primary, theme.secondaryContainer, W, lut, capW]);
-    return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+    }, [indeterminate, theme.primary, theme.secondaryContainer]);
+    return /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
       "svg",
       {
-        width: W,
-        height: WAVE_HEIGHT,
-        viewBox: `0 0 ${W} ${WAVE_HEIGHT}`,
-        role: "progressbar",
-        "aria-label": "Wavy \u7EBF\u6027\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u4E0D\u5B9A\u6001 disjoint\uFF09",
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("path", { ref: trackRef, fill: "none", strokeWidth: STROKE2, strokeLinecap: "round" }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("path", { ref: wave1Ref, fill: "none", strokeWidth: STROKE2, strokeLinecap: "round" }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("path", { ref: wave2Ref, fill: "none", strokeWidth: STROKE2, strokeLinecap: "round" })
-        ]
+        width: SIZE * scale,
+        height: SIZE * scale,
+        viewBox: `0 0 ${SIZE} ${SIZE}`,
+        role: scale === 1 ? "progressbar" : void 0,
+        "aria-label": scale === 1 ? indeterminate ? "\u5706\u5F62\u6CE2\u5F62\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u4E0D\u5B9A\u6001 retreat\uFF09" : "\u5706\u5F62\u6CE2\u5F62\u8FDB\u5EA6\u6307\u793A\u5668\uFF08\u786E\u5B9A\u6001\uFF09" : void 0,
+        children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("g", { transform: "translate(24 24)", children: indeterminate ? /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("g", { ref: spinGRef, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+            "circle",
+            {
+              ref: trackRef,
+              r: RADIUS,
+              transform: "rotate(-90)",
+              fill: "none",
+              strokeWidth: STROKE2,
+              strokeLinecap: "round",
+              strokeDasharray: "0 9999"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("g", { ref: progressGRef, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("path", { ref: progressPathRef, fill: "none", strokeWidth: STROKE2, strokeLinecap: "round" }) })
+        ] }) : /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(import_jsx_runtime36.Fragment, { children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+            "circle",
+            {
+              ref: trackRef,
+              r: RADIUS,
+              transform: "rotate(-90)",
+              fill: "none",
+              strokeWidth: STROKE2,
+              strokeLinecap: "round",
+              strokeDasharray: "0 9999"
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("g", { ref: progressGRef, children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("path", { ref: progressPathRef, fill: "none", strokeWidth: STROKE2, strokeLinecap: "round" }) })
+        ] }) })
       }
     );
   }
-  function WavyProgressDemo({ theme, config }) {
+  function WavyCircularDemo({ theme, config }) {
     const glass = useGlassControlStyle(theme);
-    const [indeterminate, setIndeterminate] = (0, import_react34.useState)(false);
-    const [progress, setProgress] = (0, import_react34.useState)(0.55);
-    const containerRef = (0, import_react34.useRef)(null);
-    const [width, setWidth] = (0, import_react34.useState)(360);
-    (0, import_react34.useEffect)(() => {
-      const el2 = containerRef.current;
-      if (!el2) return;
-      const update = () => setWidth(Math.max(LAMBDA_DET, Math.floor(el2.getBoundingClientRect().width)));
-      update();
-      const ro = new ResizeObserver(update);
-      ro.observe(el2);
-      return () => ro.disconnect();
-    }, []);
+    const [indeterminate, setIndeterminate] = (0, import_react35.useState)(false);
+    const [progress, setProgress] = (0, import_react35.useState)(0.55);
     const waveColor = hexToRgbaWave(theme.primary, 1);
-    const ampTarget = amplitudeTarget2(clamp5(progress, 0, 1));
-    return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+    const ampTarget = amplitudeTarget2(clamp6(progress, 0, 1));
+    return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
       GlassSurface,
       {
         tier: "card",
@@ -39307,24 +39581,33 @@ Animatable.animateTo(target, spring(
         className: "p-6 space-y-5 shadow-xs",
         style: glass.isGlass ? void 0 : { backgroundColor: theme.surfaceContainerLow, border: `1px solid ${theme.outlineVariant}` },
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "Wavy LinearProgressIndicator\uFF08\u786E\u5B9A\u6001 + \u4E0D\u5B9A\u6001\u6CE2\u5F62\u8FDB\u5EA6\u6761\uFF09" }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: [
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex flex-wrap items-baseline justify-between gap-2", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "Wavy CircularProgressIndicator\uFF08\u5706\u5F62\u6CE2\u5F62\u8FDB\u5EA6\u6761\uFF09" }),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("span", { className: "font-mono text-[10px] break-all", style: { color: theme.onSurfaceVariant }, children: [
               "m3.material.io \u5C55\u793A\u89C4\u683C \xB7 Compose M3 Expressive ",
               "{",
-              "WavyProgressIndicator.kt \xB7 LinearWavyProgressModifiers.kt \xB7 ProgressIndicator.kt",
+              "WavyProgressIndicator.kt \xB7 CircularWavyProgressModifiers.kt",
               "}",
-              "\xB7 MDC-Android 1.14.0 tokens \u5BF9\u7167"
+              " \xB7 MDC-Android 1.14.0 tokens \u5BF9\u7167"
             ] })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
             "div",
             {
               className: "space-y-4 rounded-2xl p-5",
               style: glass.isGlass ? glass.frostedTrack(theme.surfaceContainer, 0.34) : { backgroundColor: theme.surfaceContainer },
               children: [
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { ref: containerRef, className: "w-full", children: indeterminate ? /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(IndeterminateWavy, { theme, widthPx: width }) : /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(WavyLinearProgress, { theme, progress, widthPx: width }) }),
-                !indeterminate && /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex flex-wrap items-center gap-8", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex flex-col items-center gap-2", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(WavyCircular, { theme, progress, indeterminate }),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "1\xD7\uFF0848dp \u771F\u5B9E\u5C3A\u5BF8\uFF09" })
+                  ] }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex flex-col items-center gap-2", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(WavyCircular, { theme, progress, indeterminate, scale: 3 }),
+                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "text-[10px]", style: { color: theme.onSurfaceVariant }, children: "3\xD7 \u653E\u5927\u89C6\u56FE\uFF08\u51E0\u4F55\u4ECD\u4E3A 48dp \u4EE4\u724C\u503C\uFF09" })
+                  ] })
+                ] }),
+                !indeterminate && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                   AospExpressiveSlider,
                   {
                     label: "\u8C03\u8282\u786E\u5B9A\u6001\u8FDB\u5EA6 (progress)",
@@ -39341,14 +39624,14 @@ Animatable.animateTo(target, spring(
                     onChange: setProgress
                   }
                 ),
-                /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "flex items-center justify-between gap-4 pt-1", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("div", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: indeterminate ? "indeterminate\uFF1Adisjoint \u53CC\u6BB5\uFF08\u5B98\u65B9 1750ms \u56DB\u6BB5 keyframes \xB7 EasingEmphasizedAccelerate\uFF09" : `determinate\uFF1A\u632F\u5E45 ${ampTarget === 1 ? "\u6EE1\u5E45\uFF080.10 < progress < 0.95\uFF09" : "\u6536\u655B\u4E3A 0\uFF08\u22640.10 / \u22650.95\uFF0C500ms tween\uFF09"} \xB7 \u76F8\u4F4D 1 \u6CE2\u957F/\u79D2\u6EDA\u52A8` }),
-                  /* @__PURE__ */ (0, import_jsx_runtime35.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex items-center justify-between gap-4 pt-1", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "text-xs", style: { color: theme.onSurfaceVariant }, children: indeterminate ? "indeterminate\uFF1Aretreat\uFF086000ms \xB7 1080\xB0 \u7EBF\u6027 + 4\xD790\xB0 EmphasizedDecelerate \u7A81\u8F6C \xB7 sweep 0.1\u21940.87\uFF09" : `determinate\uFF1A\u632F\u5E45 ${ampTarget === 1 ? "\u6EE1\u5E45\uFF08\u5706\u21949 \u9F7F\u661F\u5F62 Morph\uFF09" : "\u6536\u655B\u4E3A 0\uFF08\u6B63\u89C4\u5706\uFF0C\u22640.10 / \u22650.95\uFF09"} \xB7 \u76F8\u4F4D\u6BCF 9s \u4E00\u5708\uFF081 \u6CE2\u957F/\u79D2\uFF09` }),
+                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
                     AospExpressiveSwitch,
                     {
                       checked: indeterminate,
                       onChange: setIndeterminate,
-                      ariaLabel: "\u5207\u6362\u786E\u5B9A\u6001 / \u4E0D\u5B9A\u6001",
+                      ariaLabel: "\u5207\u6362\u5706\u5F62\u6CE2\u5F62\u786E\u5B9A\u6001 / \u4E0D\u5B9A\u6001",
                       mode: config.mode,
                       waveColor,
                       sparkleColor: { r: 1, g: 1, b: 1, a: config.sparkleAlpha },
@@ -39365,11 +39648,11 @@ Animatable.animateTo(target, spring(
               ]
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("p", { children: "\u6309\u5B98\u65B9\u5C55\u793A\u89C4\u683C\u5B9E\u73B0\uFF08WavyProgressIndicatorDefaults.indicatorAmplitude\uFF09\uFF1Aprogress \u2264 0.10 \u6216 \u2265 0.95 \u65F6\u632F\u5E45\u6536\u655B\u4E3A 0\uFF08500ms tween\uFF1A\u589E\u5927 EasingStandard (0.2,0,0,1) / \u51CF\u5C0F EasingEmphasizedAccelerate (0.3,0,0.8,0.15)\uFF09\uFF0C\u6CE2\u5F62\u4EE5\u4E8C\u6B21\u8D1D\u585E\u5C14\uFF08\u951A\u70B9\u6BCF \u03BB/2\u3001\u63A7\u5236\u70B9 \xB16\uFF0C \u5CF0\u503C \xB13dp\uFF0C\u5BB9\u5668\u9AD8 10dp\uFF09\u7ED8\u5236\u540E\u5411\u4E2D\u5FC3\u7EBF\u584C\u7F29\u2014\u2014\u56E0\u6B64\u5934\u90E8\u62B5\u8FBE\u505C\u6B62\u6307\u793A\u70B9\u65F6\u5DF2\u4E0E\u539F\u70B9\u7CBE\u51C6\u91CD\u5408\uFF0C \u505C\u6B62\u70B9\u5E76\u968F\u5934\u90E8\u903C\u8FD1\u9010\u6B65\u6536\u7F29\u81F3\u6D88\u5931\uFF1B\u6CE2\u5F62\u76F8\u4F4D\u9ED8\u8BA4\u4EE5 1 \u6CE2\u957F/\u79D2\u6301\u7EED\u6EDA\u52A8\uFF08waveSpeed=\u03BB\uFF09\u3002" }),
-            /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)("p", { children: [
-              /* @__PURE__ */ (0, import_jsx_runtime35.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u8BDA\u5B9E\u7F3A\u53E3\uFF1A" }),
-              "\u5B98\u65B9\u6E90\u7801\u505C\u6B62\u6307\u793A\u5668\u4E3A\u5706\u70B9\uFF08\u65E0\u7BAD\u5934\u9020\u578B\uFF0Cm3.material.io \u89E3\u5256\u4EC5\u79F0 end stop indicator\uFF09\uFF1B \u5F27\u957F\u53D6\u6BB5\u6CBF\u7528\u5B98\u65B9\u7EBF\u6027\u6BD4\u4F8B\u4FEE\u6B63\uFF08progressPathScale\uFF09\uFF0C\u975E\u9010\u70B9\u7CBE\u786E\u89E3\uFF1BMDC-Android 1.14.0 \u7684\u5DEE\u5F02\u5B9E\u73B0\uFF08\u4E09\u6B21\u8D1D\u585E\u5C14 cos \u6CE2\u3001\u9759\u6B62\u76F8\u4F4D\u3001\u6052\u6EE1\u5E45\uFF09\u5DF2\u6309\u7528\u6237\u6307\u4EE4\u8BA9\u4F4D\u4E8E\u5B98\u65B9\u5C55\u793A\u89C4\u683C\uFF1B prefers-reduced-motion \u5B9A\u683C\u5E76\u77AC\u65F6\u6536\u655B\u3002"
+          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-1.5 text-[11px] leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { children: "\u6309\u5B98\u65B9\u5C55\u793A\u89C4\u683C\u5B9E\u73B0\uFF1A\u6D3B\u52A8\u5F27 = \u5706 \u2194 RoundedPolygon.star \u7684 Morph\uFF08\u5B98\u65B9 9 \u9F7F\u3001innerRadius 0.75 \u2192 \u5916\u5F84 22 / \u8C37\u5F84 16.5\u3001\u91CD\u5706\u89D2 0.35/0.5\uFF1B\u7B2C 38 \u8F6E\u8D77\u76F4\u63A5\u8C03\u7528 materialShapes.ts \u7684\u5B98\u65B9 Morph\uFF0C\u6781\u5F84\u4F59\u5F26\u8FD1\u4F3C\u5DF2\u9000\u5F79\uFF09\uFF1B progress \u2264 0.10 \u6216 \u2265 0.95 \u65F6\u632F\u5E45\u6536\u655B\u4E3A 0\uFF08500ms tween\uFF09\u2014\u2014\u9759\u6B62\u4E0E\u7A7A\u8F7D\u65F6\u4E3A\u6B63\u89C4\u5706\uFF1B \u6CE2\u5F62\u76F8\u4F4D\u6BCF 9000ms \u6EDA\u52A8\u4E00\u6574\u5708\uFF08waveSpeed=\u03BB \u2192 \u6BCF\u79D2 1 \u6CE2\u957F\uFF09\uFF0C\u53D6\u6BB5\u540E\u6309 \u2212offset\xB7360\xB0 \u65CB\u8F6C\u8865\u507F\u4F7F\u7AEF\u70B9\u56FA\u5B9A\u3001\u6CE2\u5F62\u6ED1\u52A8\uFF1B\u8F68\u9053\u6052\u4E3A\u5706\uFF0C\u4E24\u7AEF\u7559 trackSpacing = 2\xB7min(pStop,capWidth)+min(pStop,gap)\u3002\u4E0D\u5B9A\u6001 retreat\uFF1A6000ms \u5468\u671F\u30011080\xB0 \u7EBF\u6027\u6052\u65CB + 4\xD790\xB0\uFF08300ms EasingEmphasizedDecelerate\uFF09\u7A81\u8F6C\u3001\u5F27\u957F sweep 0.1\u21940.87\uFF08\u4E24\u7A0B EasingStandard\uFF09\u3002" }),
+            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("p", { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { className: "font-medium", style: { color: theme.onSurface }, children: "\u8BDA\u5B9E\u7F3A\u53E3\uFF1A" }),
+              "\u7B2C 38 \u8F6E\u8D77\u82B1\u5F62\u5DF2\u63A5\u5165 materialShapes.ts \u7684\u5B98\u65B9 RoundedPolygon.star + Morph \uFF08\u89D2\u90E8\u5706\u89D2 / smoothing \u540C\u6E90\uFF0C\u539F\u300C\u50CF\u7D20\u4F59\u5F26\u8FD1\u4F3C\u300D\u4E0E\u300C\u4E9A\u50CF\u7D20\u5DEE\u5F02\u300D\u6807\u6CE8\u64A4\u9500\uFF09\uFF1B \u4F59\u4E0B\u4EC5\u5F27\u957F\u2192\u53C2\u6570 t \u7684\u53CD\u89E3\u63D2\u503C\u8BEF\u5DEE\u4E0E\u8D77\u70B9\u89D2\u76F8\u4F4D\uFF08\u6309 MDC/\u5C55\u793A\u7AD9\u300Carc starts at top\u300D\u7EA6\u5B9A\uFF09\uFF0C \u5747\u975E\u7F51\u9875\u7AEF\u6781\u9650\uFF1B\u6E32\u67D3\u8F6E\u5ED3\u6765\u81EA\u5B98\u65B9 Morph \u539F\u751F Cubic\uFF0C\u4E0D\u518D\u6709\u6298\u7EBF\u6298\u89D2\u3002MDC-Android 1.14.0 \u7684\u5DEE\u5F02\u5B9E\u73B0\uFF081.6dp \u5355\u5411\u5185\u51F9\u6CE2\u3001\u9759\u6B62\u76F8\u4F4D\u3001 \u6052\u6EE1\u5E45\uFF09\u5DF2\u6309\u7528\u6237\u6307\u4EE4\u8BA9\u4F4D\u4E8E\u5B98\u65B9\u5C55\u793A\u89C4\u683C\uFF1Bprefers-reduced-motion \u5B9A\u683C\u5E76\u77AC\u65F6\u6536\u655B\u3002"
             ] })
           ] })
         ]
@@ -39378,7 +39661,7 @@ Animatable.animateTo(target, spring(
   }
 
   // src/App.tsx
-  var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
+  var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
   var SUITE_TABS = [
     { value: "interactive", label: "\u4EA4\u4E92\u6D9F\u6F2A\u4E0E\u51E0\u4F55" },
     { value: "expressive", label: "Expressive \u52A8\u6548\u7EC4\u4EF6" },
@@ -39387,24 +39670,24 @@ Animatable.animateTo(target, spring(
     { value: "system", label: "AOSP \u7CFB\u7EDF\u79FB\u690D\u4E0E\u6E90\u7801" }
   ];
   function App() {
-    const [isDark, setIsDark] = (0, import_react35.useState)(false);
-    const [config, setConfig] = (0, import_react35.useState)(DEFAULT_LAB_CONFIG);
-    const [telemetry, setTelemetry] = (0, import_react35.useState)(null);
-    const [material, setMaterial] = (0, import_react35.useState)("dessert");
-    const [dessert, setDessert] = (0, import_react35.useState)(DESSERT_DEFAULTS);
-    const [backdropKind, setBackdropKind] = (0, import_react35.useState)("botanical");
-    const [suiteTab, setSuiteTab] = (0, import_react35.useState)("interactive");
-    const suiteHostRef = (0, import_react35.useRef)(null);
-    (0, import_react35.useEffect)(() => {
+    const [isDark, setIsDark] = (0, import_react36.useState)(false);
+    const [config, setConfig] = (0, import_react36.useState)(DEFAULT_LAB_CONFIG);
+    const [telemetry, setTelemetry] = (0, import_react36.useState)(null);
+    const [material, setMaterial] = (0, import_react36.useState)("dessert");
+    const [dessert, setDessert] = (0, import_react36.useState)(DESSERT_DEFAULTS);
+    const [backdropKind, setBackdropKind] = (0, import_react36.useState)("botanical");
+    const [suiteTab, setSuiteTab] = (0, import_react36.useState)("interactive");
+    const suiteHostRef = (0, import_react36.useRef)(null);
+    (0, import_react36.useEffect)(() => {
       playViewEnterTransition(suiteHostRef.current);
     }, [suiteTab]);
     const setStretchTarget = useGlobalStretchOverscroll();
-    const theme = (0, import_react35.useMemo)(() => resolveTheme(config, isDark), [config, isDark]);
+    const theme = (0, import_react36.useMemo)(() => resolveTheme(config, isDark), [config, isDark]);
     const activeVariant = config.themeVariant ?? DESSERT_DEMO_VARIANT;
     const handleVariantChange = (v) => {
       setConfig((prev) => ({ ...prev, themeVariant: v }));
     };
-    (0, import_react35.useEffect)(() => {
+    (0, import_react36.useEffect)(() => {
       const root = document.documentElement;
       root.classList.toggle("dark", isDark);
       root.style.setProperty("--md-sys-color-primary", theme.primary);
@@ -39424,8 +39707,8 @@ Animatable.animateTo(target, spring(
       root.style.setProperty("--md-sys-color-outline", theme.outline);
       root.style.setProperty("--md-sys-color-outline-variant", theme.outlineVariant);
     }, [isDark, theme]);
-    const scopeBackdropNode = (0, import_react35.useMemo)(
-      () => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+    const scopeBackdropNode = (0, import_react36.useMemo)(
+      () => /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
         "div",
         {
           "aria-hidden": "true",
@@ -39438,7 +39721,7 @@ Animatable.animateTo(target, spring(
       [isDark, theme]
     );
     const headerGlass = resolveGlassControlStyle(material, theme, dessert);
-    return /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+    return /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
       LiquidGlassScope,
       {
         material,
@@ -39446,9 +39729,9 @@ Animatable.animateTo(target, spring(
         dessert,
         backdropNode: scopeBackdropNode,
         children: [
-          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { id: "stretch-portal-host" }),
-          /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "relative z-10 min-h-screen transition-colors", children: [
-            /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { id: "stretch-portal-host" }),
+          /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "relative z-10 min-h-screen transition-colors", children: [
+            /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
               "header",
               {
                 className: "sticky top-0 z-40 border-b transition-colors",
@@ -39456,8 +39739,8 @@ Animatable.animateTo(target, spring(
                   ...headerGlass.isGlass ? headerGlass.surfaceTint(theme.surface, isDark ? 0.62 : 0.66, 0.36) : { backgroundColor: theme.surface },
                   borderColor: hexWithAlpha(theme.outlineVariant, headerGlass.isGlass ? 0.55 : 1)
                 },
-                children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "mx-auto flex max-w-7xl items-center justify-between gap-8 px-6 py-3.5", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "mx-auto flex max-w-7xl items-center justify-between gap-8 px-6 py-3.5", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                     "a",
                     {
                       href: "#stage",
@@ -39466,14 +39749,14 @@ Animatable.animateTo(target, spring(
                       children: "Glass Lab \xB7 MD3e"
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
                     "nav",
                     {
                       "aria-label": "\u4E3B\u5BFC\u822A",
                       className: "hidden md:flex min-w-0 items-center gap-6 text-sm font-medium overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
                       style: { color: theme.onSurfaceVariant },
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "a",
                           {
                             href: "#stage",
@@ -39481,7 +39764,7 @@ Animatable.animateTo(target, spring(
                             children: "\u5149\u5B66\u6298\u5C04\u53F0"
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "a",
                           {
                             href: "#materials",
@@ -39489,7 +39772,7 @@ Animatable.animateTo(target, spring(
                             children: "\u4E09\u6001\u6750\u8D28\u5BF9\u7167"
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "a",
                           {
                             href: "#components",
@@ -39497,7 +39780,7 @@ Animatable.animateTo(target, spring(
                             children: "MD3e \u7EC4\u4EF6\u77E9\u9635"
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "a",
                           {
                             href: "#architecture",
@@ -39508,14 +39791,14 @@ Animatable.animateTo(target, spring(
                       ]
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "flex items-center shrink-0", children: /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "flex items-center shrink-0", children: /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                     M3Button,
                     {
                       theme,
                       variant: "filled",
                       size: "s",
                       rippleMode: config.mode,
-                      icon: isDark ? /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Sun, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(Moon, { className: "h-3.5 w-3.5" }),
+                      icon: isDark ? /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Sun, { className: "h-3.5 w-3.5" }) : /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(Moon, { className: "h-3.5 w-3.5" }),
                       onClick: () => setIsDark((d) => !d),
                       children: isDark ? "\u6D45\u8272\u6A21\u5F0F" : "\u6DF1\u8272\u6A21\u5F0F"
                     }
@@ -39523,25 +39806,25 @@ Animatable.animateTo(target, spring(
                 ] })
               }
             ),
-            /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { ref: setStretchTarget, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("main", { className: "mx-auto max-w-7xl px-6 py-10 space-y-16", children: [
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "stage", className: "scroll-mt-24 space-y-6", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "max-w-3xl space-y-3", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+            /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { ref: setStretchTarget, children: [
+              /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("main", { className: "mx-auto max-w-7xl px-6 py-10 space-y-16", children: [
+                /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("section", { id: "stage", className: "scroll-mt-24 space-y-6", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "max-w-3xl space-y-3", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
                       "div",
                       {
                         className: "flex flex-wrap items-center gap-2 text-xs",
                         style: { color: theme.onSurfaceVariant },
                         children: [
-                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: "Material Design 3 Expressive" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: "Snell Perimeter Refraction" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
-                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("span", { children: "Monet HCT & Spring Physics" })
+                          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: "Material Design 3 Expressive" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: "Snell Perimeter Refraction" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { "aria-hidden": "true", children: "\xB7" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("span", { children: "Monet HCT & Spring Physics" })
                         ]
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                       "h1",
                       {
                         className: "font-display text-3xl sm:text-5xl font-bold tracking-tight [text-wrap:balance]",
@@ -39549,20 +39832,20 @@ Animatable.animateTo(target, spring(
                         children: "\u6DB2\u6001\u73BB\u7483\u5149\u5B66\u6298\u5C04 \xD7 MD3e \u7EC4\u4EF6\u878D\u5408\u5B9E\u9A8C\u5BA4"
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
                       "p",
                       {
                         className: "text-base leading-relaxed",
                         style: { color: theme.onSurfaceVariant },
                         children: [
                           "\u5C06 AOSP Android 17 / MDC 1.14.0 \u7684\u52A8\u6001\u53D6\u8272\u3001WebGL2 \u6D9F\u6F2A\u4E0E\u5F39\u7C27\u7269\u7406\uFF0C\u4E0E\u57FA\u4E8E Snell \u6298\u5C04\u5B9A\u5F8B\u7684\u66F2\u9762\u8FB9\u7F18\u4F4D\u79FB\u573A\uFF08",
-                          /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { className: "font-mono text-xs", children: "feDisplacementMap" }),
+                          /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("code", { className: "font-mono text-xs", children: "feDisplacementMap" }),
                           "\uFF09\u548C\u771F\u5B9E\u68F1\u955C\u8272\u6563\u6298\u5C04\u878D\u4E3A\u4E00\u4F53\u3002\u5168\u7AD9\u6240\u6709\u8868\u5355\u3001\u83DC\u5355\u3001\u6ED1\u5757\u3001\u5F00\u5173\u4E0E\u6309\u94AE\u5747\u91C7\u7528\u539F\u751F MD3e \u7EC4\u4EF6\u5B9E\u73B0\u3002"
                         ]
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                     OpticalRefractionStage,
                     {
                       theme,
@@ -39579,9 +39862,9 @@ Animatable.animateTo(target, spring(
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "materials", className: "scroll-mt-24 space-y-5", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "max-w-3xl space-y-2", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("section", { id: "materials", className: "scroll-mt-24 space-y-5", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "max-w-3xl space-y-2", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                       "h2",
                       {
                         className: "font-display text-2xl font-bold tracking-tight",
@@ -39589,25 +39872,25 @@ Animatable.animateTo(target, spring(
                         children: "Matte / Liquid / Dessert \u4E09\u6001\u6750\u8D28\u540C\u53F0\u5BF9\u7167"
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("p", { className: "text-sm leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("p", { className: "text-sm leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
                       "\u540C\u4E00\u6761\u9AD8\u53CD\u5DEE\u6E10\u53D8\u4E0E\u7F51\u683C\u6807\u5C3A\u4E4B\u4E0A\uFF0C\u76F4\u89C2\u5BF9\u6BD4",
                       " ",
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { className: "font-mono text-xs", children: "Matte" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("code", { className: "font-mono text-xs", children: "Matte" }),
                       "\uFF08AOSP \u539F\u8C8C\u5BF9\u7167\uFF09\u3001",
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { className: "font-mono text-xs", children: "Liquid" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("code", { className: "font-mono text-xs", children: "Liquid" }),
                       "\uFF08\u4E2D\u6027\u6E05\u900F\u5149\u5B66\u900F\u955C\uFF09\u4E0E",
                       " ",
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { className: "font-mono text-xs", children: "Dessert" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("code", { className: "font-mono text-xs", children: "Dessert" }),
                       "\uFF08Monet HCT \u7CD6\u6D46\u7740\u8272 + \u771F\u5B9E\u8FB9\u7F18\u6298\u5C04\uFF09\u3002"
                     ] })
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)(
                     "div",
                     {
                       className: "relative overflow-hidden rounded-[28px] border p-6",
                       style: { borderColor: theme.outlineVariant },
                       children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "div",
                           {
                             "aria-hidden": "true",
@@ -39619,7 +39902,7 @@ Animatable.animateTo(target, spring(
                             }
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "div",
                           {
                             "aria-hidden": "true",
@@ -39629,7 +39912,7 @@ Animatable.animateTo(target, spring(
                             }
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("div", { className: "relative z-10 grid gap-5 md:grid-cols-3", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("div", { className: "relative z-10 grid gap-5 md:grid-cols-3", children: [
                           [
                             "matte",
                             "Matte \xB7 AOSP \u57FA\u51C6",
@@ -39645,7 +39928,7 @@ Animatable.animateTo(target, spring(
                             `Dessert \xB7 ${DESSERT_FLAVORS[activeVariant].name}`,
                             "\u53E0\u52A0 Monet primaryContainer \u7CD6\u6D46\u5E95\u4E0E contrast \u2265 4.5:1 \u4FDD\u62A4\u62A4\u680F\u3002"
                           ]
-                        ].map(([mode, title, desc]) => /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        ].map(([mode, title, desc]) => /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           GlassSurface,
                           {
                             tier: "card",
@@ -39663,9 +39946,9 @@ Animatable.animateTo(target, spring(
                             style: {
                               boxShadow: SHADOW.level2
                             },
-                            children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-2", children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex items-center justify-between gap-2", children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                            children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-2", children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "flex items-center justify-between gap-2", children: [
+                                /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                                   "h3",
                                   {
                                     className: "font-display text-base font-semibold",
@@ -39673,7 +39956,7 @@ Animatable.animateTo(target, spring(
                                     children: title
                                   }
                                 ),
-                                material === mode && /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                                material === mode && /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                                   "span",
                                   {
                                     className: "font-mono text-[11px] font-semibold",
@@ -39682,7 +39965,7 @@ Animatable.animateTo(target, spring(
                                   }
                                 )
                               ] }),
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                                 "p",
                                 {
                                   className: "text-xs leading-relaxed",
@@ -39698,10 +39981,10 @@ Animatable.animateTo(target, spring(
                     }
                   )
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "components", className: "scroll-mt-24 space-y-6", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "flex flex-wrap items-end justify-between gap-4", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "max-w-2xl space-y-2", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("section", { id: "components", className: "scroll-mt-24 space-y-6", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "flex flex-wrap items-end justify-between gap-4", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "max-w-2xl space-y-2", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                         "h2",
                         {
                           className: "font-display text-2xl font-bold tracking-tight",
@@ -39709,13 +39992,13 @@ Animatable.animateTo(target, spring(
                           children: "AOSP / MDC \u79FB\u690D\u7EC4\u4EF6\u5168\u96C6"
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("p", { className: "text-sm leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("p", { className: "text-sm leading-relaxed", style: { color: theme.onSurfaceVariant }, children: [
                         "\u5207\u6362\u4E0B\u65B9\u5206\u7EC4\u4EE5\u4EA4\u4E92\u4F53\u9A8C\u5168\u90E8 26 \u4E2A\u79FB\u690D\u6A21\u5757\uFF1B\u6240\u6709 M3 \u5361\u7247\u5BB9\u5668\u5DF2\u4E0E\u5F53\u524D\u6750\u8D28\u6A21\u5F0F\uFF08",
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("code", { className: "font-mono text-xs", children: material }),
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("code", { className: "font-mono text-xs", children: material }),
                         "\uFF09\u8054\u52A8\u3002"
                       ] })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                       M3SegmentedGroup,
                       {
                         theme,
@@ -39728,9 +40011,9 @@ Animatable.animateTo(target, spring(
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { ref: suiteHostRef, children: [
-                    suiteTab === "interactive" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { ref: suiteHostRef, children: [
+                    suiteTab === "interactive" && /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-12", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                         InteractiveLab,
                         {
                           isDark,
@@ -39740,45 +40023,45 @@ Animatable.animateTo(target, spring(
                           theme
                         }
                       ),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(CurveAndMathPanel, { mode: config.mode, telemetry, theme }),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(SpringLabDemo, { theme })
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(CurveAndMathPanel, { mode: config.mode, telemetry, theme }),
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(SpringLabDemo, { theme })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(MaterialShapesGallery, { theme })
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(MaterialShapesGallery, { theme })
                     ] }),
-                    suiteTab === "expressive" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ExpressiveControlsGallery, { isDark, config, theme }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(ComponentGallery, { config, isDark, theme }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(WavyProgressDemo, { theme, config }),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(WavyCircularDemo, { theme, config })
+                    suiteTab === "expressive" && /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-12", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(ExpressiveControlsGallery, { isDark, config, theme }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(ComponentGallery, { config, isDark, theme }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(WavyProgressDemo, { theme, config }),
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(WavyCircularDemo, { theme, config })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(LoadingIndicatorDemo, { theme }),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(RowSqueezeGallery, { isDark, theme, config })
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(LoadingIndicatorDemo, { theme }),
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(RowSqueezeGallery, { isDark, theme, config })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(MaterialButtonGroupDemo, { theme }),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(SplitButtonDemo, { theme })
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "grid gap-6 lg:grid-cols-2", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(MaterialButtonGroupDemo, { theme }),
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(SplitButtonDemo, { theme })
                       ] }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(StretchOverscrollDemo, { theme })
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(StretchOverscrollDemo, { theme })
                     ] }),
-                    suiteTab === "m3" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(M3CoreComponentsGallery, { theme, config }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(M3StructuralComponentsGallery, { theme, config })
+                    suiteTab === "m3" && /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-12", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(M3CoreComponentsGallery, { theme, config }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(M3StructuralComponentsGallery, { theme, config })
                     ] }),
-                    suiteTab === "typography" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(AmbientBackdrop, { config, onConfigChange: setConfig, theme }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(VariableFontPlayground, { theme })
+                    suiteTab === "typography" && /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-12", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(AmbientBackdrop, { config, onConfigChange: setConfig, theme }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(VariableFontPlayground, { theme })
                     ] }),
-                    suiteTab === "system" && /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-12", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(RomAndAospPortSuite, { theme, isDark }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(SourceInspector, {})
+                    suiteTab === "system" && /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-12", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(RomAndAospPortSuite, { theme, isDark }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(SourceInspector, {})
                     ] })
                   ] })
                 ] }),
-                /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("section", { id: "architecture", className: "scroll-mt-24 space-y-4", children: [
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("section", { id: "architecture", className: "scroll-mt-24 space-y-4", children: [
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                     "h2",
                     {
                       className: "font-display text-2xl font-bold tracking-tight",
@@ -39786,7 +40069,7 @@ Animatable.animateTo(target, spring(
                       children: "\u5149\u5B66\u6298\u5C04\u4E0E MD3e \u878D\u5408\u5951\u7EA6"
                     }
                   ),
-                  /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                  /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                     GlassSurface,
                     {
                       tier: "card",
@@ -39794,22 +40077,22 @@ Animatable.animateTo(target, spring(
                       radius: SHAPE.large,
                       refraction: "never",
                       className: "overflow-x-auto",
-                      children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("table", { className: "w-full min-w-[640px] text-left text-xs", children: [
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                      children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("table", { className: "w-full min-w-[640px] text-left text-xs", children: [
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "thead",
                           {
                             style: {
                               backgroundColor: headerGlass.isGlass ? hexWithAlpha(theme.surfaceContainer, 0.42) : theme.surfaceContainer,
                               color: theme.onSurfaceVariant
                             },
-                            children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("tr", { children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("th", { className: "px-4 py-3 font-semibold", children: "\u5C42\u7EA7 / \u673A\u5236" }),
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("th", { className: "px-4 py-3 font-semibold", children: "\u6838\u5FC3\u5B9E\u73B0" }),
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("th", { className: "px-4 py-3 font-semibold", children: "\u8BBE\u8BA1\u8BED\u8A00\u878D\u5408\u4F5C\u7528" })
+                            children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("tr", { children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("th", { className: "px-4 py-3 font-semibold", children: "\u5C42\u7EA7 / \u673A\u5236" }),
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("th", { className: "px-4 py-3 font-semibold", children: "\u6838\u5FC3\u5B9E\u73B0" }),
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("th", { className: "px-4 py-3 font-semibold", children: "\u8BBE\u8BA1\u8BED\u8A00\u878D\u5408\u4F5C\u7528" })
                             ] })
                           }
                         ),
-                        /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+                        /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                           "tbody",
                           {
                             className: "divide-y",
@@ -39848,10 +40131,10 @@ Animatable.animateTo(target, spring(
                                 "M3SegmentedGroup / ExposedSelect / Slider / Switch / AVD Checkbox",
                                 "\u5F7B\u5E95\u6D88\u9664\u4EFB\u4F55\u6D4F\u89C8\u5668\u9ED8\u8BA4\u8868\u5355\u6216\u539F\u751F\u6309\u94AE\u62FC\u63A5\uFF0C\u5168\u7AD9\u7EDF\u4E00 AOSP android-17.0.0_r1 \u4E0E MDC-Android 1.14.0 \u89E6\u8FBE\u89C4\u8303\u3002"
                               ]
-                            ].map(([name, impl, role]) => /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("tr", { style: { borderColor: theme.outlineVariant }, children: [
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("td", { className: "px-4 py-3 font-medium whitespace-nowrap", children: name }),
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("td", { className: "px-4 py-3 font-mono tabular-nums text-[11px]", children: impl }),
-                              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("td", { className: "px-4 py-3 leading-relaxed", style: { color: theme.onSurfaceVariant }, children: role })
+                            ].map(([name, impl, role]) => /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("tr", { style: { borderColor: theme.outlineVariant }, children: [
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("td", { className: "px-4 py-3 font-medium whitespace-nowrap", children: name }),
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("td", { className: "px-4 py-3 font-mono tabular-nums text-[11px]", children: impl }),
+                              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("td", { className: "px-4 py-3 leading-relaxed", style: { color: theme.onSurfaceVariant }, children: role })
                             ] }, name))
                           }
                         )
@@ -39860,27 +40143,27 @@ Animatable.animateTo(target, spring(
                   )
                 ] })
               ] }),
-              /* @__PURE__ */ (0, import_jsx_runtime36.jsx)(
+              /* @__PURE__ */ (0, import_jsx_runtime37.jsx)(
                 "footer",
                 {
                   className: "border-t mt-16 py-10",
                   style: { borderColor: theme.outlineVariant },
-                  children: /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "mx-auto max-w-7xl px-6 grid gap-6 md:grid-cols-2 lg:grid-cols-4", children: [
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-1.5", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Material Design 3 Expressive" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u8272\u5F69\u3001\u5F39\u7C27\u3001\u6CE2\u6D6A\u8FDB\u5EA6\u3001\u5F62\u72B6\u5F62\u53D8\u4E0E\u6D9F\u6F2A\u7740\u8272\u5668\u4E25\u683C\u5BF9\u9F50 AOSP android-17.0.0_r1 \u4E0E MDC-Android 1.14.0\u3002" })
+                  children: /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "mx-auto max-w-7xl px-6 grid gap-6 md:grid-cols-2 lg:grid-cols-4", children: [
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-1.5", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Material Design 3 Expressive" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u8272\u5F69\u3001\u5F39\u7C27\u3001\u6CE2\u6D6A\u8FDB\u5EA6\u3001\u5F62\u72B6\u5F62\u53D8\u4E0E\u6D9F\u6F2A\u7740\u8272\u5668\u4E25\u683C\u5BF9\u9F50 AOSP android-17.0.0_r1 \u4E0E MDC-Android 1.14.0\u3002" })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-1.5", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Optical Liquid Glass" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u91C7\u7528 Snell \u6298\u5C04\u7387\u5256\u9762\u3001\u8D85\u692D\u5706\u6709\u7B26\u53F7\u8DDD\u79BB\u573A\u4E0E 64 \u884C\u5206\u5757\u4F4D\u79FB\u56FE\u70D8\u7119\uFF0C\u652F\u6301\u5BB9\u5668\u7EA7 smin \u5171\u4EAB\u573A\u4E0E\u901F\u5EA6\u5F62\u53D8\u3002" })
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-1.5", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Optical Liquid Glass" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u91C7\u7528 Snell \u6298\u5C04\u7387\u5256\u9762\u3001\u8D85\u692D\u5706\u6709\u7B26\u53F7\u8DDD\u79BB\u573A\u4E0E 64 \u884C\u5206\u5757\u4F4D\u79FB\u56FE\u70D8\u7119\uFF0C\u652F\u6301\u5BB9\u5668\u7EA7 smin \u5171\u4EAB\u573A\u4E0E\u901F\u5EA6\u5F62\u53D8\u3002" })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-1.5", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Zero Default Controls" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u5168\u7AD9\u8C03\u8BD5\u680F\u3001\u9009\u62E9\u5668\u3001\u6587\u672C\u57DF\u3001\u590D\u9009\u6846\u4E0E\u6ED1\u5757\u5747\u7531 MD3e \u7EC4\u4EF6\u6784\u5EFA\uFF0C\u4FDD\u6301\u89C6\u89C9\u4E0E\u4EA4\u4E92\u624B\u611F\u4E00\u81F4\u3002" })
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-1.5", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Zero Default Controls" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u5168\u7AD9\u8C03\u8BD5\u680F\u3001\u9009\u62E9\u5668\u3001\u6587\u672C\u57DF\u3001\u590D\u9009\u6846\u4E0E\u6ED1\u5757\u5747\u7531 MD3e \u7EC4\u4EF6\u6784\u5EFA\uFF0C\u4FDD\u6301\u89C6\u89C9\u4E0E\u4EA4\u4E92\u624B\u611F\u4E00\u81F4\u3002" })
                     ] }),
-                    /* @__PURE__ */ (0, import_jsx_runtime36.jsxs)("div", { className: "space-y-1.5", children: [
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Clean Source Delivery" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime36.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u72EC\u7ACB\u7CBE\u7B80\u7684 Vite + React + TypeScript \u6E90\u7801\u5305\uFF0C\u5185\u7F6E\u79BB\u7EBF\u53EF\u53D8\u5B57\u4F53\u4E0E\u58C1\u7EB8\u8D44\u4EA7\uFF0C\u65E0\u65E0\u5173\u6A21\u677F\u6B8B\u7559\u3002" })
+                    /* @__PURE__ */ (0, import_jsx_runtime37.jsxs)("div", { className: "space-y-1.5", children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("h3", { className: "text-sm font-semibold", style: { color: theme.onSurface }, children: "Clean Source Delivery" }),
+                      /* @__PURE__ */ (0, import_jsx_runtime37.jsx)("p", { className: "text-xs leading-relaxed", style: { color: theme.onSurfaceVariant }, children: "\u72EC\u7ACB\u7CBE\u7B80\u7684 Vite + React + TypeScript \u6E90\u7801\u5305\uFF0C\u5185\u7F6E\u79BB\u7EBF\u53EF\u53D8\u5B57\u4F53\u4E0E\u58C1\u7EB8\u8D44\u4EA7\uFF0C\u65E0\u65E0\u5173\u6A21\u677F\u6B8B\u7559\u3002" })
                     ] })
                   ] })
                 }
@@ -39893,8 +40176,8 @@ Animatable.animateTo(target, spring(
   }
 
   // src/main.tsx
-  var import_jsx_runtime37 = __toESM(require_jsx_runtime(), 1);
-  (0, import_client.createRoot)(document.getElementById("root")).render(/* @__PURE__ */ (0, import_jsx_runtime37.jsx)(App, {}));
+  var import_jsx_runtime38 = __toESM(require_jsx_runtime(), 1);
+  (0, import_client.createRoot)(document.getElementById("root")).render(/* @__PURE__ */ (0, import_jsx_runtime38.jsx)(App, {}));
 })();
 /*! Bundled license information:
 
