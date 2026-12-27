@@ -17843,9 +17843,9 @@ void main() {
   var seq = 0;
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ISOLATE = {
-    R: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0",
-    G: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0",
-    B: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0"
+    R: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+    G: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 0",
+    B: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 0"
   };
   function registryRoot() {
     if (typeof document === "undefined") return null;
@@ -18267,7 +18267,7 @@ void main() {
   function getFilterBaseScale(filterId) {
     return baseScales.get(filterId)?.scale ?? 0;
   }
-  function setFilterScale(filterId, scale) {
+  function setFilterScale(filterId, scale, cap) {
     if (!filterId || typeof document === "undefined") return false;
     const filter = document.getElementById(filterId);
     if (!filter) return false;
@@ -18278,7 +18278,8 @@ void main() {
     maps.forEach((node) => {
       const ch = node.getAttribute("data-disp-channel");
       const factor = ch === "R" ? 1 - disp : ch === "B" ? 1 + disp : 1;
-      node.setAttribute("scale", (safeScale * factor).toFixed(2));
+      const v = safeScale * factor;
+      node.setAttribute("scale", (cap === void 0 ? v : Math.min(cap, v)).toFixed(2));
     });
     return true;
   }
@@ -18703,7 +18704,7 @@ void main() {
       const running = stepInteractionChannel(c, dt);
       for (const id of ids) {
         const activeBase = getFilterBaseScale(id) || base;
-        setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase * c.value));
+        setFilterScale(id, activeBase * c.value, caps?.[id]);
       }
       const done = !running && !pressed && Math.abs(c.value - 1) < 2e-3;
       if (done) {
@@ -18752,7 +18753,7 @@ void main() {
         retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
         for (const id of ids) {
           const activeBase = getFilterBaseScale(id) || base;
-          setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase));
+          setFilterScale(id, activeBase, caps?.[id]);
         }
       }
     };
@@ -19054,7 +19055,11 @@ void main() {
           refraction,
           frost: 0.04,
           radius: rad,
-          dispersion: 0,
+          /* §50：按下态小球「一点点」棱镜色散。
+             取 0.02 → 41px 放大态三通道 scale 19.16 / 19.55 / 19.94，
+             B 通道仍 < 本地半径 20.29（§40 不越界红线）；
+             更高值会让 B 越过半径并在纯色底上显出颗粒/彩边噪点。 */
+          dispersion: 0.02,
           refractionScale: appearance?.refractionScale ?? opts.thickness,
           frostScale: 0.15,
           appearanceKey: appearance?.cacheKey ?? "liquid"
