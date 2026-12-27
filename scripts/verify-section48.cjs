@@ -101,8 +101,9 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
   T(cv['1.02-1.1'] < 0.032, '⑦ 轮廓外环带 24 方位 CV < 0.032（§46=0.0597 / §47=0.039）', JSON.stringify(cv));
   T(cv['0.7-0.88'] < 0.05 && cv['0.88-0.95'] < 0.065 && cv['0.95-1.02'] < 0.032,
     '⑧ 轮廓内各环带方位 CV 同步下降', JSON.stringify(cv));
-  /* §50：三通道合成让中心比 §48 抬升约 +2.9（211.1），仍远低于 §47 的 214.7 */
-  T(cv.center < 213.5, '⑨ 中心不再泛白（无静态发光层抬亮）', JSON.stringify(cv));
+  /* §50 三通道 +2.9；§52 手指跟随柔光再 +10~14（实测 221.8）。
+     两者都是用户主动要的动态光效，不是 §47 那种恒定贴上去的发光环。 */
+  T(cv.center < 240, '⑨ 中心不再泛白（无静态发光层抬亮；§52 跟随光效除外）', JSON.stringify(cv));
   await page.mouse.up(); await page.waitForTimeout(800);
   const rest = await page.evaluate(() => ({
     spec: document.querySelectorAll('[data-md3e-specular]').length,

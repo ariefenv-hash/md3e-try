@@ -62,6 +62,12 @@ export interface GlassGeometry {
   corner?: 'squircle' | 'round';
   /** 色散强度（0 关闭，>0 开启 RGB 三通道棱镜色散） */
   dispersion?: number;
+  /**
+   * §51 轻色散合成标记：仅「小尺寸瞬态水滴」用 alpha=0 的三份通道图，
+   * 避免 alpha 相加把半透明小球压暗；大面/常驻折射面必须保持 alpha=1，
+   * 否则 Chromium 会把整个色散层当透明丢弃，棱镜彩边折射全站消失。
+   */
+  lightDispersion?: boolean;
   /** 光照风味 */
   finish?: GlassFinish;
   /** 外观缓存键因子 */
@@ -230,6 +236,7 @@ function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: Ba
     // 避免换口味、明暗、雾霜或色散后复用旧位图；LRU 64 上限不变。
     g.appearanceKey ?? '',
     g.dispersion ?? 0,
+    g.lightDispersion ? 'L' : '',
     g.refractionScale ?? 1,
     g.frostScale ?? 1,
     fieldFingerprint(g.field),
@@ -448,16 +455,23 @@ let rootSvg: SVGSVGElement | null = null;
 let seq = 0;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/* §50：alpha 行置 0。旧写法 `0 0 0 1 0` 让三份通道图各带 alpha=1，
-   再经 feComposite arithmetic (k2=k3=1) 相加得 alpha=3，Chromium 在
-   premultiplied 合成下把整块玻璃压暗到约 0.6 倍（真 Chrome 实测小球中心
-   208 → 122），正是 §41 记录的「三通道色散 == 同心水波重影 + 发灰」主因。
-   三份 alpha=0 后 RGB 正常相加，中心回到 208~212，色散才可轻量启用。 */
-const ISOLATE = {
-  R: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0',
-  G: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 0',
-  B: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 0',
+/* §51 分治：色散通道的 RGB 隔离行固定，alpha 行按用途选。
+   - 常规大面 / 常驻折射面：`0 0 0 1 0`（三份各带 alpha=1）。
+     feComposite arithmetic (k2=k3=1) 后 Chromium 才把 RGB 差值作为
+     棱镜色散输出；把 alpha 置 0 会让整层被当透明丢弃，实测透镜/底板/
+     悬停卡片的彩边折射全站消失（用户："好多组件的折射效果又掉了"）。
+   - 小尺寸瞬态水滴（lightDispersion）：`0 0 0 0 0`。它自带半透明底 +
+     saturate，三份 alpha=1 相加会把它压暗约 0.6 倍（真 Chrome 实测
+     小球中心 208 → 122），置 0 后回到 208~212，色散才可轻量启用。
+   §50 曾一刀切把全站置 0，是按小球单点证据误判为通用 bug，本轮更正。 */
+const ISOLATE_RGB = {
+  R: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0',
+  G: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0',
+  B: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0',
 };
+function isolateMatrix(ch: 'R' | 'G' | 'B', light: boolean): string {
+  return `${ISOLATE_RGB[ch]}  ${light ? '0 0 0 0 0' : '0 0 0 1 0'}`;
+}
 
 function registryRoot(): SVGSVGElement | null {
   if (typeof document === 'undefined') return null;
@@ -505,6 +519,7 @@ function buildFilterTree(
   map: BakedMap,
   baseScale: number,
   dispersion: number,
+  lightDispersion = false,
 ): SVGElement {
   const filter = el('filter', {
     id,
@@ -539,7 +554,7 @@ function buildFilterTree(
         result: 'dispR',
       }),
     );
-    filter.appendChild(el('feColorMatrix', { in: 'dispR', values: ISOLATE.R, result: 'chR' }));
+    filter.appendChild(el('feColorMatrix', { in: 'dispR', values: isolateMatrix('R', lightDispersion), result: 'chR' }));
 
     filter.appendChild(
       el('feDisplacementMap', {
@@ -552,7 +567,7 @@ function buildFilterTree(
         result: 'dispG',
       }),
     );
-    filter.appendChild(el('feColorMatrix', { in: 'dispG', values: ISOLATE.G, result: 'chG' }));
+    filter.appendChild(el('feColorMatrix', { in: 'dispG', values: isolateMatrix('G', lightDispersion), result: 'chG' }));
 
     filter.appendChild(
       el('feDisplacementMap', {
@@ -565,7 +580,7 @@ function buildFilterTree(
         result: 'dispB',
       }),
     );
-    filter.appendChild(el('feColorMatrix', { in: 'dispB', values: ISOLATE.B, result: 'chB' }));
+    filter.appendChild(el('feColorMatrix', { in: 'dispB', values: isolateMatrix('B', lightDispersion), result: 'chB' }));
 
     filter.appendChild(
       el('feComposite', {
@@ -853,7 +868,7 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
   const id = `md3e-glass-${++seq}`;
   const baseScale = g.refraction * (g.refractionScale ?? 1);
   const dispersion = g.dispersion ?? 0;
-  const node = buildFilterTree(id, map, baseScale, dispersion);
+  const node = buildFilterTree(id, map, baseScale, dispersion, !!g.lightDispersion);
   defs.appendChild(node);
   filterRegistry.set(key, { id, node, refs: 1, baseScale, dispersion });
   baseScales.set(id, { scale: baseScale, dispersion });

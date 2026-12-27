@@ -1,0 +1,112 @@
+/**
+ * §51 验收：修「好多组件的折射效果又掉了」
+ * §50 一刀切把全站 ISOLATE alpha 行置 0 → Chromium 把大面色散层当透明丢弃。
+ * 正确做法是按用途分治，本脚本用真 Chrome 纯加载态核验。
+ */
+const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const cp = require('node:child_process');
+const ROOT = path.resolve(__dirname, '..');
+const SITE = '/data/workspace/_site/md3e-try';
+const PORT = 5644, TMP = '/data/workspace/r51/_verify51.png';
+const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  let f = path.join(SITE, u === '/' ? 'index.html' : u);
+  if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  res.end(fs.readFileSync(f));
+});
+const PY = `import sys,json
+from PIL import Image
+import numpy as np
+a=np.asarray(Image.open(sys.argv[1]).convert('RGB')).astype(float)
+rb=a[:,:,0]-a[:,:,2];g=a.mean(2)
+lap=-4*g+np.roll(g,1,0)+np.roll(g,-1,0)+np.roll(g,1,1)+np.roll(g,-1,1)
+print(json.dumps({'chroma':float(np.mean(np.abs(rb))),'high':float(np.sqrt(np.mean(lap**2))),
+                  'center':float(np.mean(g[100:200,100:200]))}))`;
+let pass = 0; const errs = [];
+const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 240) : '')); };
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+(async () => {
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const jsErrors = []; page.on('pageerror', (e) => jsErrors.push(e.message));
+  await page.route(/fontsapi\.zeoseven\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/, (r) =>
+    r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(`http://127.0.0.1:${PORT}/liquid-glass-lab/`, { waitUntil: 'load' });
+  await page.waitForTimeout(2800);
+
+  /* ① 静态：分治落地 */
+  const k = read('scripts/unified-lab/src/glass/liquidGlassKernel.ts');
+  const cb = read('scripts/unified-lab/src/glass/controlBridge.tsx');
+  T(/lightDispersion\?: boolean/.test(k) && /isolateMatrix/.test(k)
+      && /g\.lightDispersion \? 'L' : ''/.test(k),
+    '① kernel 提供 lightDispersion 分治且纳入缓存键');
+  T(/lightDispersion: true/.test(cb) && /dispersion: 0\.02/.test(cb),
+    '② 仅瞬态小水滴标记轻合成；大面/常驻面保持正常色散');
+  T(/0 0 0 0 0/.test(k) && /0 0 0 1 0/.test(k), '③ 两种 alpha 行并存（非一刀切）');
+  T(!/bakeSpecularMap|attachSpecularMap/.test(k), '④ §48 零伪高光架构未回归');
+
+  /* ② 真 Chrome 纯加载：所有常驻折射面 alpha=1 */
+  const rest = await page.evaluate(() => ({
+    filters: [...document.querySelectorAll('filter')].map((f) => ({
+      id: f.id, n: f.children.length,
+      alpha: [...f.querySelectorAll('feColorMatrix')].map((n) => n.getAttribute('values').trim().slice(-9)),
+      scales: [...f.querySelectorAll('feDisplacementMap')].map((n) => +n.getAttribute('scale')),
+    })),
+    urlEls: [...document.querySelectorAll('*')].filter((e) =>
+      /url\(/.test(getComputedStyle(e).backdropFilter || '')).length,
+    text: document.body.innerText.length,
+  }));
+  T(rest.filters.length >= 6, '⑤ 纯加载常驻滤镜齐全', JSON.stringify(rest.filters.map((f) => f.id)));
+  T(rest.filters.every((f) => f.alpha.length === 3 && f.alpha.every((a) => a === '0 0 0 1 0')),
+    '⑥ 所有常驻色散面 alpha 行 = 1（折射不被丢弃）', JSON.stringify(rest.filters.map((f) => [f.id, f.alpha[0]])));
+  T(rest.filters.every((f) => f.n === 9 && f.scales.length === 3),
+    '⑦ 每棵树仍为三通道棱镜色散（9 节点）');
+  T(rest.urlEls >= 5, '⑧ 常驻 url(#) 折射元素 ≥5', JSON.stringify(rest.urlEls));
+  T(rest.text > 5000, '⑨ 页面正常渲染');
+
+  /* ③ 透镜彩边实测：分治后应与 §49 旧态一致（≈8.1），而非 §50 的 6.2 */
+  const clip = await page.evaluate(() => {
+    const e = [...document.querySelectorAll('*')].find((x) =>
+      /md3e-glass-3/.test(getComputedStyle(x).backdropFilter));
+    e.scrollIntoView({ block: 'center' });
+    const r = e.getBoundingClientRect();
+    return { x: Math.max(0, r.x - 60), y: Math.max(0, r.y - 60), width: r.width + 120, height: r.height + 120 };
+  });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: TMP, clip });
+  const m = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
+  T(m.chroma > 7.5, '⑩ 透镜彩边折射已恢复（§50 掉到 6.2，现应 ≈8.1）', JSON.stringify(m));
+  T(m.center > 50 && m.center < 70, '⑪ 透镜亮度未被压暗/泛白', JSON.stringify(m));
+
+  /* ④ 小球按下：alpha=0 轻合成仍生效（不压暗） */
+  await page.evaluate(() => document.querySelector('[role="switch"]').scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(400);
+  const sp = await page.evaluate(() => { const r = document.querySelector('[role="switch"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(650);
+  const press = await page.evaluate(() => {
+    const t = document.querySelector('[data-md3e-transient-drop-id]');
+    const f = document.getElementById(t.dataset.md3eTransientDropId);
+    return { alpha: [...f.querySelectorAll('feColorMatrix')].map((n) => n.getAttribute('values').trim().slice(-9)),
+      scales: [...f.querySelectorAll('feDisplacementMap')].map((n) => +n.getAttribute('scale')),
+      bf: getComputedStyle(t).backdropFilter };
+  });
+  T(press.alpha.length === 3 && press.alpha.every((a) => a === '0 0 0 0 0'),
+    '⑫ 瞬态小水滴仍走 alpha=0 轻合成（不压暗 0.6 倍）', JSON.stringify(press.alpha));
+  T(press.scales.length === 3 && Math.max(...press.scales) <= 20.3,
+    '⑬ 三通道 scale 逐通道不越界（§49 cap 保持）', JSON.stringify(press.scales));
+  await page.mouse.up(); await page.waitForTimeout(700);
+  T(jsErrors.length === 0, '⑭ 零 JS 错误', jsErrors.join(';'));
+  console.log(`§51 折射回归修复（分治 alpha）验收：${pass} 通过 / ${errs.length} 失败`);
+  errs.forEach((e) => console.log('  ❌ ' + e));
+  await browser.close(); await new Promise((r) => server.close(r));
+  process.exit(errs.length ? 1 : 0);
+})().catch((e) => { console.error('FATAL', e.message); process.exit(1); });

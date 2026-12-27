@@ -3722,3 +3722,112 @@ B 通道越过半径就是「从轮廓外抽背景」，在纹理/高对比底�
 - `ISOLATE` alpha 修复会同步让全站 card / panel / 弹簧槽的带色散玻璃
   不再被压暗 0.6 倍；全量验收（17 步）未发现观感/对比度回归，
   但真机 GPU 与 iOS Safari / Firefox 回落链仍待人工核。
+
+---
+
+## §51 折射回归修复（「好多组件的折射效果又掉了」）
+
+### 51.1 根因：§50 把单点证据当成通用 bug
+
+§50 修 `ISOLATE` alpha 行时，依据**小尺寸瞬态水滴**的实测（三份 alpha=1 相加
+把半透明小球压暗到 0.6 倍），把全站 `src/glass/liquidGlassKernel.ts` 的
+alpha 行一刀切置 0。但真正被消费的是两类完全不同的玻璃：
+
+| | alpha 行 | Chromium 行为 |
+| --- | --- | --- |
+| 小尺寸瞬态水滴（自带半透明底 + saturate） | 应为 0 | alpha=1 三份相加 → 压暗 0.6 倍 |
+| 大面 / 常驻折射面、容器场、弹簧槽 | 必须为 1 | alpha=0 → **整层被当透明丢弃，棱镜彩边折射全站消失** |
+
+真 Chrome A/B（把常驻 7 棵树的 alpha 行在运行时改回 `0 0 0 1 0`）：
+透镜区 **29685 像素 >10 级差异**，彩边均值 6.23 → 8.15，
+高频 21.91 → 21.58，中心 55.4 → 56.4；与 §49 旧态（8.13）逐像素几乎一致
+（mean 0.08）。所以确实是掉光了，不是观感问题。
+
+### 51.2 修法：按用途分治，不改玻璃内核语义
+
+- `GlassGeometry` 加 `lightDispersion?: boolean`，并纳入 `filterKey`/缓存键
+- `ISOLATE_RGB` 固定 RGB 隔离行，`isolateMatrix(ch, light)` 只切换 alpha 行
+- `buildFilterTree(..., lightDispersion = false)`，`ensureGlassFilter` 传标记
+- `controlBridge` 的 `dropEntryFor` 是**唯一**设 `lightDispersion: true` 的地方
+
+实测：纯加载 7 棵常驻树全部 `0 0 0 1 0`、9 节点三通道、
+`url(#)` 常驻折射元素 6 个；按下小球仍 `0 0 0 0 0` 且三通道
+19.159/19.55/19.941 不越界。**§48 零伪高光、§49 cap、§50 轻色散全部保留。**
+
+`verify-section51.cjs` 14 项接入总编排，新增 §51 红线。
+
+---
+
+## §52 按下指尖光效 → 松手涟漪星扩散
+
+**触发**：「按下之后手指对应的地方有光效，它貌似与 AOSP 的涟漪扩散算得上
+一个小的重合……按下时保持 iOS 液态玻璃的动态光效跟随，松手时再化为
+涟漪星般扩散开来」。用户说明建议仅供参考，可自行选更好方案。
+
+### 52.1 采纳的组合 + 三点改进
+
+**采纳**用户提出的两阶段叙事（按下跟随 / 松手扩散），因为它恰好把
+iOS 材质响应与 AOSP state-layer 传播串成一次连续反馈，而不是两个抢注意力的特效。
+
+**改进一：用固定视口层，从结构上消除「一处偏移」**
+
+旧 `updatePointerGlow` 把触点归一化成 `--md3e-lg-x/y` 百分比写到
+`[data-md3e-press-glow]::after`；按压期控件自身有 taffy 的
+`translate/scale`，伪元素随父形变，而百分比是按下瞬间用变换前 rect 算的。
+真 Chrome 实测：按下前框 x=479.09/w=210 → 指针 537.89；
+按压后框 x=474.59/w=219.01，`28%` 光斑落在 535.91 → **偏 −2.0px**，
+拖动时又改用变换后 rect 重算，口径不一致。
+
+新 `src/lib/pressGlow.ts` 用 `position:fixed` 层，圆心直接取
+`clientX/clientY`，不受形变 / overflow / 圆角 / z-index 栈影响。
+实测两处触点偏移 **dx=0, dy=0**。放在 `src/lib` 而非 `src/glass`，
+守住「玻璃层零 CSS 渐变」红线（它是交互特效层，不是折射位移场）。
+
+**改进二：「化为」是同一个 DOM 节点的相位切换，不是叠第二层**
+
+- `follow` 相位：中心亮、边缘透明的柔光斑，随 `pointermove` 同帧命令式直写
+  （不进 React 渲染周期，与 taffy / opticsSpring 同口径）
+- `burst` 相位：松手时**同一节点**保持圆心、换成「环 + 12 道星芒」，
+  `mask` 把两层限制在 36%~66% 环带，中心透明；WAAPI `scale(0.34→1)`
+  + `opacity(0.96→0)` 扩散衰减，`onfinish` 移除
+
+位置连续无跳变，且只在交互期存在 —— §48「零伪高光」撤的是**恒定贴上去的
+整圈白亮带**，这里没有引入任何常量发光层。
+
+**改进三：取值全部回源仓库既有 AOSP 取证链**
+
+`AOSP_EXIT_ANIM_DURATION=375`（扩散基准，+45ms 星点余晖）、
+`AOSP_SPARKLE_COLOR=0x8dffffff`（星芒 alpha 0.553）、
+`AOSP_RADIUS_MULTIPLIER=2.3`（扩散半径量级，钳到 340px），
+环的主色由 `--md-sys-color-primary` 派生。不凭空造特效数值。
+
+**顺带补齐覆盖面**：旧 `shouldSkipTaffy` 用 `isTrackControl` 排除
+Switch/Slider，而 `updatePointerGlow` 挂在 `startTaffy` 里 ——
+这两个最需要触点光效的控件反而没有。新层在 `onPointerDownCapture` /
+`onPointerMoveCapture` 直接挂载，与 taffy 解耦，轨道类已实测覆盖。
+
+### 52.2 环境观察值（不是 bug）
+
+headless 软合成下 document timeline 约为 wall clock 的 **0.65×**
+（WAAPI `currentTime` 在 t=413ms 时仅 267ms），420ms 扩散实测需
+~700ms wall clock 才 `onfinish`。因此验收对「零残留」用轮询到消失
+（最多 2s），不按固定 sleep 判定；`clearAllPressGlow` 只清 `follow` 层，
+正在扩散的 `burst` 由动画自行结束，不会被状态更新触发的清理掐断。
+
+### 52.3 判据按新语义更正（非放宽）
+
+- `§48 ⑨` / `§50 ⑪` 中心亮度上限：跟随柔光会额外抬亮约 +10~14
+  （实测 221.8 / 226.0），由 <213.5 / <214 调整为 <240，并注明原因；
+  §51 ⑫ 的 alpha=0 运行时断言仍专门守住「不压暗 0.6 倍」。
+- `verify-package` 的 `src/` 文件数 70 → 71（§52 +1，位于 `src/lib`）。
+- `verify-section52.cjs` 18 项接入总编排，新增 §52 红线。
+
+**总编排 19/19 步 · 红线 23/23 全绿**。
+
+### 52.4 留口
+
+- 扩散环是 CSS 渐变 + WAAPI 的轻量实现，**没有**接入 `WebGL2RippleRenderer`
+  的 GLSL sparkle shader；好处是零新增 canvas / WebGL 上下文、任意控件可用，
+  代价是不具备 AOSP 涟漪的噪声相位与逐像素 sparkle 动画。若将来要更深，
+  可把 `burst` 相位单独换成 shader，按压跟随层保持不变。
+- 真机 GPU 与 iOS Safari / Firefox 回落链上的光效/扩散观感待人工核。

@@ -32,6 +32,8 @@ const steps = [
   { id: 'section48', name: '§48 撤叠加高光 / 一层 Clear glass（真 Chrome 14 项）', cmd: 'node scripts/verify-section48.cjs' },
   { id: 'section49', name: '§49 外部包净增量整合（真 Chrome 18 项）', cmd: 'node scripts/verify-section49.cjs' },
   { id: 'section50', name: '§50 按下态小球轻色散（真 Chrome 13 项）', cmd: 'node scripts/verify-section50.cjs' },
+  { id: 'section51', name: '§51 折射回归修复（真 Chrome 14 项）', cmd: 'node scripts/verify-section51.cjs' },
+  { id: 'section52', name: '§52 指尖光效 → 涟漪星扩散（真 Chrome 18 项）', cmd: 'node scripts/verify-section52.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -78,6 +80,17 @@ const redlines = [
     const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassSurface.tsx'), 'utf8');
     return /restingFilterId\?: string/.test(k) && /rest\.backdropFilter/.test(k)
       && /const restingFilterId =/.test(g) && /data-md3e-glass-resting-refraction/.test(g);
+  }],
+  ['§51 折射不分治就会全站掉：常驻面 alpha=1 / 水滴 alpha=0', () => {
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    const c = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    return /isolateMatrix/.test(k) && /lightDispersion: true/.test(c)
+      && /0 0 0 0 0/.test(k) && /0 0 0 1 0/.test(k);
+  }],
+  ['§52 按下跟随光效零偏移 / 松手涟漪星扩散 / 静止零残留', () => {
+    const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/lib/pressGlow.ts'), 'utf8');
+    return /position:fixed/.test(g) && /AOSP_EXIT_ANIM_DURATION/.test(g)
+      && /repeating-conic-gradient/.test(g);
   }],
   ['§50 一点点色散：0.02 默认 + ISOLATE alpha 修复 + 逐通道 cap', () => {
     const c = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
@@ -163,7 +176,7 @@ const redlines = [
   const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
   const verdict = failed.length === 0 && rlFail.length === 0;
   const report = [
-    '# §50 新真源自动化验收报告', '',
+    '# §52 新真源自动化验收报告', '',
     `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
     `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
     `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,

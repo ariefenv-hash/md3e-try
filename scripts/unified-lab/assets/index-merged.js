@@ -17681,6 +17681,7 @@ void main() {
       // 避免换口味、明暗、雾霜或色散后复用旧位图；LRU 64 上限不变。
       g.appearanceKey ?? "",
       g.dispersion ?? 0,
+      g.lightDispersion ? "L" : "",
       g.refractionScale ?? 1,
       g.frostScale ?? 1,
       fieldFingerprint(g.field)
@@ -17842,11 +17843,14 @@ void main() {
   var rootSvg = null;
   var seq = 0;
   var SVG_NS = "http://www.w3.org/2000/svg";
-  var ISOLATE = {
-    R: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
-    G: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 0",
-    B: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 0"
+  var ISOLATE_RGB = {
+    R: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
+    G: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0",
+    B: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0"
   };
+  function isolateMatrix(ch, light) {
+    return `${ISOLATE_RGB[ch]}  ${light ? "0 0 0 0 0" : "0 0 0 1 0"}`;
+  }
   function registryRoot() {
     if (typeof document === "undefined") return null;
     if (rootSvg && rootSvg.isConnected) return rootSvg;
@@ -17885,7 +17889,7 @@ void main() {
       map.cssHeight
     ].join("|");
   }
-  function buildFilterTree(id, map, baseScale, dispersion) {
+  function buildFilterTree(id, map, baseScale, dispersion, lightDispersion = false) {
     const filter = el("filter", {
       id,
       x: 0,
@@ -17917,7 +17921,7 @@ void main() {
           result: "dispR"
         })
       );
-      filter.appendChild(el("feColorMatrix", { in: "dispR", values: ISOLATE.R, result: "chR" }));
+      filter.appendChild(el("feColorMatrix", { in: "dispR", values: isolateMatrix("R", lightDispersion), result: "chR" }));
       filter.appendChild(
         el("feDisplacementMap", {
           in: "SourceGraphic",
@@ -17929,7 +17933,7 @@ void main() {
           result: "dispG"
         })
       );
-      filter.appendChild(el("feColorMatrix", { in: "dispG", values: ISOLATE.G, result: "chG" }));
+      filter.appendChild(el("feColorMatrix", { in: "dispG", values: isolateMatrix("G", lightDispersion), result: "chG" }));
       filter.appendChild(
         el("feDisplacementMap", {
           in: "SourceGraphic",
@@ -17941,7 +17945,7 @@ void main() {
           result: "dispB"
         })
       );
-      filter.appendChild(el("feColorMatrix", { in: "dispB", values: ISOLATE.B, result: "chB" }));
+      filter.appendChild(el("feColorMatrix", { in: "dispB", values: isolateMatrix("B", lightDispersion), result: "chB" }));
       filter.appendChild(
         el("feComposite", {
           in: "chR",
@@ -18174,7 +18178,7 @@ void main() {
     const id = `md3e-glass-${++seq}`;
     const baseScale = g.refraction * (g.refractionScale ?? 1);
     const dispersion = g.dispersion ?? 0;
-    const node = buildFilterTree(id, map, baseScale, dispersion);
+    const node = buildFilterTree(id, map, baseScale, dispersion, !!g.lightDispersion);
     defs.appendChild(node);
     filterRegistry.set(key, { id, node, refs: 1, baseScale, dispersion });
     baseScales.set(id, { scale: baseScale, dispersion });
@@ -18347,16 +18351,16 @@ void main() {
       rest.backdropFilter = `${preBlur}url(#${restingFilterId})`;
       rest.WebkitBackdropFilter = rest.backdropFilter;
     }
-    const active = {};
+    const active2 = {};
     if (filterId && look.mode !== "matte" && supportsBackdropRefraction) {
       const preBlur = Number(blurPx) > 0.05 ? `blur(${blurPx}px) saturate(1.28) ` : "saturate(1.22) ";
-      active.backdropFilter = `${preBlur}url(#${filterId})`;
-      active.WebkitBackdropFilter = active.backdropFilter;
+      active2.backdropFilter = `${preBlur}url(#${filterId})`;
+      active2.WebkitBackdropFilter = active2.backdropFilter;
     } else if (look.mode !== "matte") {
-      active.backdropFilter = `blur(${Math.max(4, Number(blurPx) * 2).toFixed(1)}px) saturate(1.28)`;
-      active.WebkitBackdropFilter = active.backdropFilter;
+      active2.backdropFilter = `blur(${Math.max(4, Number(blurPx) * 2).toFixed(1)}px) saturate(1.28)`;
+      active2.WebkitBackdropFilter = active2.backdropFilter;
     }
-    return { host, layer: { rest, active }, filterId };
+    return { host, layer: { rest, active: active2 }, filterId };
   }
   var WARP_BRIDGE_LIMITS = Object.freeze({
     speedRef: 1.6,
@@ -18486,11 +18490,11 @@ void main() {
       movement: R.movement
     };
   }
-  function flexBehavior(size, active) {
+  function flexBehavior(size, active2) {
     const spec = flexSpecification(size);
     const b = FLEX_SPEC.regular.behavior;
     const t = spec.behaviorT;
-    return active ? { response: by(b.trackingResponse, t), damping: by(b.trackingDamping, t) } : { response: by(b.releaseResponse, t), damping: by(b.releaseDamping, t) };
+    return active2 ? { response: by(b.trackingResponse, t), damping: by(b.trackingDamping, t) } : { response: by(b.releaseResponse, t), damping: by(b.releaseDamping, t) };
   }
   function flexPressScale(size) {
     const spec = flexSpecification(size);
@@ -18757,6 +18761,615 @@ void main() {
         }
       }
     };
+  }
+
+  // src/aosp/RippleEngine.ts
+  var AOSP_ENTER_ANIM_DURATION = 450;
+  var AOSP_EXIT_ANIM_DURATION = 375;
+  var AOSP_NOISE_ANIMATION_DURATION = 7e3;
+  var AOSP_MAX_NOISE_PHASE = Math.floor(AOSP_NOISE_ANIMATION_DURATION / 214);
+  var AOSP_RIPPLE_VIEW_DURATION = 1750;
+  var AOSP_MEDIA_TOUCH_RIPPLE_DURATION = 1500;
+  var AOSP_AUTH_RIPPLE_DURATION = 800;
+  var AOSP_SYSTEMUI_DURATION = AOSP_RIPPLE_VIEW_DURATION;
+  var AOSP_MAX_RIPPLES = 10;
+  var AOSP_RADIUS_MULTIPLIER = 2.3;
+  var AOSP_SPARKLE_COLOR = 2382364671;
+  var PI_ROTATE_RIGHT = Math.PI * 78125e-7;
+  var PI_ROTATE_LEFT = Math.PI * -78125e-7;
+  var TURBULENCE_SCALE = 1.5;
+  function subProgress(start, end, progress) {
+    if (start === end) {
+      return progress > start ? 1 : 0;
+    }
+    const min = Math.min(start, end);
+    const max = Math.max(start, end);
+    const sub = Math.min(Math.max(progress, min), max);
+    return (sub - start) / (end - start);
+  }
+  function getSystemUiFade(fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd, rawProgress) {
+    const fadeIn = subProgress(fadeInStart, fadeInEnd, rawProgress);
+    const fadeOut = 1 - subProgress(fadeOutStart, fadeOutEnd, rawProgress);
+    return Math.min(fadeIn, fadeOut);
+  }
+  var RippleSession = class {
+    constructor(id, config, nowMs) {
+      this.releaseTimeMs = null;
+      this.isHolding = true;
+      this.finished = false;
+      this.accumulatedElapsedMs = 0;
+      this.accumulatedAtReleaseMs = null;
+      this.id = id;
+      this.config = { ...config };
+      this.startTimeMs = nowMs;
+      this.lastTickMs = nowMs;
+      this.startPhaseSeed = nowMs % 1e4;
+    }
+    release(nowMs) {
+      if (this.releaseTimeMs === null) {
+        this.advanceClock(nowMs);
+        this.releaseTimeMs = nowMs;
+        this.accumulatedAtReleaseMs = this.accumulatedElapsedMs;
+        this.isHolding = false;
+      }
+    }
+    updateConfig(patch) {
+      this.config = { ...this.config, ...patch };
+    }
+    advanceClock(nowMs) {
+      const dt = Math.max(0, nowMs - this.lastTickMs);
+      this.lastTickMs = nowMs;
+      const speed = Math.max(0.05, this.config.speedMultiplier);
+      this.accumulatedElapsedMs += dt * speed;
+      return this.accumulatedElapsedMs;
+    }
+    computeState(nowMs) {
+      const elapsedMs = this.advanceClock(nowMs);
+      if (this.config.mode === "systemui") {
+        const duration = this.config.durationMs ?? AOSP_SYSTEMUI_DURATION;
+        const rawProgress = Math.min(1, Math.max(0, elapsedMs / duration));
+        const progress2 = STANDARD_INTERPOLATOR(rawProgress);
+        if (rawProgress >= 1) {
+          this.finished = true;
+        }
+        return {
+          progress: progress2,
+          rawProgress,
+          noisePhase: elapsedMs,
+          elapsedMs,
+          stage: rawProgress >= 1 ? "DONE" : rawProgress < 0.35 ? "ENTER" : "EXIT"
+        };
+      }
+      const enterT = Math.min(1, Math.max(0, elapsedMs / AOSP_ENTER_ANIM_DURATION));
+      const enterProgress = 0.5 * FAST_OUT_SLOW_IN(enterT);
+      const noiseT = Math.min(1, elapsedMs / AOSP_NOISE_ANIMATION_DURATION);
+      const noisePhase = this.startPhaseSeed + AOSP_MAX_NOISE_PHASE * noiseT;
+      if (this.accumulatedAtReleaseMs === null) {
+        return {
+          progress: enterProgress,
+          rawProgress: enterT * 0.5,
+          noisePhase,
+          elapsedMs,
+          stage: enterT < 1 ? "ENTER" : "HOLD"
+        };
+      }
+      const timePassedAtRelease = this.accumulatedAtReleaseMs;
+      const exitDelayMs = Math.max(AOSP_ENTER_ANIM_DURATION - timePassedAtRelease, 0);
+      const exitStartScaled = timePassedAtRelease + exitDelayMs;
+      if (elapsedMs < exitStartScaled) {
+        return {
+          progress: enterProgress,
+          rawProgress: enterT * 0.5,
+          noisePhase,
+          elapsedMs,
+          stage: "ENTER"
+        };
+      }
+      const exitElapsed = elapsedMs - exitStartScaled;
+      const exitT = Math.min(1, Math.max(0, exitElapsed / AOSP_EXIT_ANIM_DURATION));
+      const progress = 0.5 + 0.5 * LINEAR_INTERPOLATOR(exitT);
+      if (exitT >= 1) {
+        this.finished = true;
+      }
+      return {
+        progress,
+        rawProgress: 0.5 + 0.5 * exitT,
+        noisePhase,
+        elapsedMs,
+        stage: exitT >= 1 ? "DONE" : "EXIT"
+      };
+    }
+    getTelemetry(nowMs) {
+      const { progress, rawProgress, noisePhase, elapsedMs, stage } = this.computeState(nowMs);
+      const dpr = this.config.dpr;
+      const w = this.config.width * dpr;
+      const h = this.config.height * dpr;
+      const autoRadius = Math.hypot(w * 0.5, h * 0.5);
+      const baseRadius = this.config.maxRadiusOverride && this.config.maxRadiusOverride > 0 ? this.config.maxRadiusOverride * dpr : autoRadius;
+      const maxRadius = this.config.mode === "systemui" ? this.config.maxRadiusOverride && this.config.maxRadiusOverride > 0 ? this.config.maxRadiusOverride * dpr : Math.max(w, h) : baseRadius * AOSP_RADIUS_MULTIPLIER;
+      const isSystemUi = this.config.mode === "systemui";
+      const fadeIn = isSystemUi ? subProgress(0, 0.1, rawProgress) : subProgress(0, 0.13, progress);
+      const scaleIn = isSystemUi ? progress : subProgress(0, 1, progress);
+      const fadeOutNoise = isSystemUi ? subProgress(0.4, 1, rawProgress) : subProgress(0.4, 0.5, progress);
+      const fadeOutRipple = isSystemUi ? subProgress(0.3, 1, rawProgress) : subProgress(0.4, 1, progress);
+      const mixAmt = isSystemUi ? 0 : Math.max(0, Math.min(1, progress * 2));
+      const centerX = this.config.touchX + (this.config.originX - this.config.touchX) * mixAmt;
+      const centerY = this.config.touchY + (this.config.originY - this.config.touchY) * mixAmt;
+      return {
+        mode: this.config.mode,
+        progress,
+        rawProgress,
+        noisePhase,
+        turbulencePhase: noisePhase,
+        inNoisePhase: noisePhase * 1e-3,
+        maxRadius,
+        fadeIn,
+        scaleIn,
+        fadeOutNoise,
+        fadeOutRipple,
+        centerX,
+        centerY,
+        tCircle1: [
+          TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.cos(TURBULENCE_SCALE * 0.55),
+          TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.sin(TURBULENCE_SCALE * 0.55)
+        ],
+        tCircle2: [
+          TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.45),
+          TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.45)
+        ],
+        tCircle3: [
+          TURBULENCE_SCALE + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.35),
+          TURBULENCE_SCALE + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.35)
+        ],
+        stage,
+        elapsedMs
+      };
+    }
+  };
+  function compileShader(gl, type, source) {
+    const shader = gl.createShader(type);
+    if (!shader) throw new Error("Failed to create WebGL shader");
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const info = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error(`Shader compile error: ${info}`);
+    }
+    return shader;
+  }
+  function createProgram(gl, vertexSrc, fragmentSrc, uniformNames) {
+    const vs = compileShader(gl, gl.VERTEX_SHADER, vertexSrc);
+    const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSrc);
+    const program = gl.createProgram();
+    if (!program) throw new Error("Failed to create WebGL program");
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      const info = gl.getProgramInfoLog(program);
+      gl.deleteProgram(program);
+      throw new Error(`Program link error: ${info}`);
+    }
+    const uniforms = {};
+    for (const name of uniformNames) {
+      uniforms[name] = gl.getUniformLocation(program, name);
+    }
+    return { program, uniforms };
+  }
+  var FRAMEWORK_UNIFORM_NAMES = [
+    "in_origin",
+    "in_touch",
+    "in_progress",
+    "in_maxRadius",
+    "in_resolutionScale",
+    "in_noiseScale",
+    "in_hasMask",
+    "in_noisePhase",
+    "in_turbulencePhase",
+    "in_tCircle1",
+    "in_tCircle2",
+    "in_tCircle3",
+    "in_tRotation1",
+    "in_tRotation2",
+    "in_tRotation3",
+    "in_color",
+    "in_sparkleColor",
+    "u_resolution",
+    "u_maskRadii"
+  ];
+  var SYSTEMUI_UNIFORM_NAMES = [
+    "in_center",
+    "in_size",
+    "in_cornerRadius",
+    "in_thickness",
+    "in_time",
+    "in_distort_radial",
+    "in_distort_xy",
+    "in_fadeSparkle",
+    "in_fadeFill",
+    "in_fadeRing",
+    "in_blur",
+    "in_pixelDensity",
+    "in_color",
+    "in_sparkle_strength",
+    "u_resolution",
+    "u_shape",
+    "u_hasMask",
+    "u_maskRadii"
+  ];
+  var DWELL_UNIFORM_NAMES = [
+    "in_origin",
+    "in_time",
+    "in_radius",
+    "in_blur",
+    "in_color",
+    "in_phase1",
+    "in_phase2",
+    "in_distortion_strength",
+    "u_resolution"
+  ];
+  var WebGL2RippleRenderer = class {
+    constructor(canvas) {
+      this.frameworkProgram = null;
+      this.systemUiProgram = null;
+      /** DwellRippleShader.kt 程序（Pixel UDFPS 停留波纹，第 32 轮补录） */
+      this.dwellProgram = null;
+      this.quadVao = null;
+      this.quadVbo = null;
+      this.canvas = canvas ?? document.createElement("canvas");
+      const gl = this.canvas.getContext("webgl2", {
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        preserveDrawingBuffer: false
+      });
+      this.gl = gl;
+      if (!gl) return;
+      this.frameworkProgram = createProgram(
+        gl,
+        VERTEX_SHADER_GLSL,
+        FRAMEWORK_FRAGMENT_SHADER_GLSL,
+        FRAMEWORK_UNIFORM_NAMES
+      );
+      this.systemUiProgram = createProgram(
+        gl,
+        VERTEX_SHADER_GLSL,
+        SYSTEMUI_FRAGMENT_SHADER_GLSL,
+        SYSTEMUI_UNIFORM_NAMES
+      );
+      this.dwellProgram = createProgram(
+        gl,
+        VERTEX_SHADER_GLSL,
+        DWELL_FRAGMENT_SHADER_GLSL,
+        DWELL_UNIFORM_NAMES
+      );
+      const vao = gl.createVertexArray();
+      const vbo = gl.createBuffer();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW
+      );
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      gl.bindVertexArray(null);
+      this.quadVao = vao;
+      this.quadVbo = vbo;
+    }
+    isSupported() {
+      return this.gl !== null;
+    }
+    renderSessions(sessions, widthCss, heightCss, dpr, nowMs) {
+      const gl = this.gl;
+      if (!gl || !this.frameworkProgram || !this.systemUiProgram || !this.quadVao) {
+        return;
+      }
+      const pw = Math.max(1, Math.round(widthCss * dpr));
+      const ph = Math.max(1, Math.round(heightCss * dpr));
+      if (this.canvas.width !== pw || this.canvas.height !== ph) {
+        this.canvas.width = pw;
+        this.canvas.height = ph;
+      }
+      gl.viewport(0, 0, pw, ph);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      if (sessions.length === 0) return;
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(this.quadVao);
+      for (const session of sessions) {
+        const { progress, rawProgress, noisePhase, elapsedMs } = session.computeState(nowMs);
+        if (session.finished) continue;
+        const cfg = session.config;
+        const effDpr = cfg.dpr;
+        const w = Math.max(1, cfg.width * effDpr);
+        const h = Math.max(1, cfg.height * effDpr);
+        if (cfg.mode === "framework") {
+          const { program, uniforms: u } = this.frameworkProgram;
+          gl.useProgram(program);
+          const autoRadius = Math.hypot(w * 0.5, h * 0.5);
+          const radius = cfg.maxRadiusOverride && cfg.maxRadiusOverride > 0 ? cfg.maxRadiusOverride * effDpr : autoRadius;
+          gl.uniform1f(u.in_maxRadius, radius * AOSP_RADIUS_MULTIPLIER);
+          gl.uniform2f(u.in_origin, cfg.originX * effDpr, cfg.originY * effDpr);
+          gl.uniform2f(u.in_touch, cfg.touchX * effDpr, cfg.touchY * effDpr);
+          gl.uniform1f(u.in_progress, progress);
+          gl.uniform2f(u.in_resolutionScale, 1 / w, 1 / h);
+          gl.uniform2f(u.in_noiseScale, cfg.densityScale / w, cfg.densityScale / h);
+          gl.uniform1f(u.in_noisePhase, noisePhase * 1e-3);
+          gl.uniform1f(u.in_turbulencePhase, noisePhase);
+          gl.uniform2f(
+            u.in_tCircle1,
+            TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.cos(TURBULENCE_SCALE * 0.55),
+            TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.sin(TURBULENCE_SCALE * 0.55)
+          );
+          gl.uniform2f(
+            u.in_tCircle2,
+            TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.45),
+            TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.45)
+          );
+          gl.uniform2f(
+            u.in_tCircle3,
+            TURBULENCE_SCALE + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.35),
+            TURBULENCE_SCALE + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.35)
+          );
+          const rotation1 = noisePhase * PI_ROTATE_RIGHT + 1.7 * Math.PI;
+          const rotation2 = noisePhase * PI_ROTATE_LEFT + 2 * Math.PI;
+          const rotation3 = noisePhase * PI_ROTATE_RIGHT + 2.75 * Math.PI;
+          gl.uniform2f(u.in_tRotation1, Math.cos(rotation1), Math.sin(rotation1));
+          gl.uniform2f(u.in_tRotation2, Math.cos(rotation2), Math.sin(rotation2));
+          gl.uniform2f(u.in_tRotation3, Math.cos(rotation3), Math.sin(rotation3));
+          gl.uniform4f(u.in_color, cfg.color.r, cfg.color.g, cfg.color.b, cfg.color.a);
+          gl.uniform4f(
+            u.in_sparkleColor,
+            cfg.sparkleColor.r,
+            cfg.sparkleColor.g,
+            cfg.sparkleColor.b,
+            cfg.sparkleColor.a
+          );
+          const radii = cfg.maskRadii ?? [
+            cfg.maskRadius,
+            cfg.maskRadius,
+            cfg.maskRadius,
+            cfg.maskRadius
+          ];
+          gl.uniform1f(u.in_hasMask, cfg.hasMask ? 1 : 0);
+          gl.uniform2f(u.u_resolution, w, h);
+          gl.uniform4f(
+            u.u_maskRadii,
+            radii[0] * effDpr,
+            radii[1] * effDpr,
+            radii[2] * effDpr,
+            radii[3] * effDpr
+          );
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        } else {
+          const { program, uniforms: u } = this.systemUiProgram;
+          gl.useProgram(program);
+          const shape = cfg.systemUiShape;
+          let maxSizeW;
+          let maxSizeH;
+          if (cfg.maxRadiusOverride && cfg.maxRadiusOverride > 0) {
+            maxSizeW = cfg.maxRadiusOverride * 2 * effDpr;
+            maxSizeH = shape === "rounded_box" ? maxSizeW * (h / Math.max(w, 1)) : maxSizeW;
+          } else if (shape === "circle") {
+            maxSizeW = Math.max(w, h) * 2;
+            maxSizeH = maxSizeW;
+          } else {
+            maxSizeW = w;
+            maxSizeH = h;
+          }
+          const curW = maxSizeW * progress;
+          const curH = maxSizeH * progress;
+          gl.uniform2f(u.in_center, cfg.touchX * effDpr, cfg.touchY * effDpr);
+          gl.uniform2f(u.in_size, curW, curH);
+          gl.uniform1f(u.in_thickness, curH * 0.5);
+          gl.uniform1f(u.in_cornerRadius, Math.min(curW, curH));
+          gl.uniform1f(u.in_time, elapsedMs);
+          const dist = (1 - rawProgress) * cfg.distortionStrength;
+          gl.uniform1f(u.in_distort_radial, 75 * rawProgress * dist);
+          gl.uniform1f(u.in_distort_xy, 75 * dist);
+          gl.uniform1f(u.in_fadeSparkle, getSystemUiFade(0, 0.1, 0.4, 1, rawProgress));
+          gl.uniform1f(u.in_fadeRing, getSystemUiFade(0, 0.1, 0.3, 1, rawProgress));
+          gl.uniform1f(u.in_fadeFill, getSystemUiFade(0, 0, 0, 0.6, rawProgress));
+          gl.uniform1f(u.in_blur, 1.25 + (0.5 - 1.25) * progress);
+          gl.uniform1f(u.in_pixelDensity, cfg.dpr);
+          gl.uniform4f(u.in_color, cfg.color.r, cfg.color.g, cfg.color.b, cfg.color.a);
+          gl.uniform1f(u.in_sparkle_strength, cfg.sparkleStrength);
+          gl.uniform2f(u.u_resolution, w, h);
+          const shapeInt = cfg.systemUiShape === "circle" ? 0 : cfg.systemUiShape === "rounded_box" ? 1 : 2;
+          gl.uniform1i(u.u_shape, shapeInt);
+          const radii = cfg.maskRadii ?? [
+            cfg.maskRadius,
+            cfg.maskRadius,
+            cfg.maskRadius,
+            cfg.maskRadius
+          ];
+          gl.uniform1f(u.u_hasMask, cfg.hasMask ? 1 : 0);
+          gl.uniform4f(
+            u.u_maskRadii,
+            radii[0] * effDpr,
+            radii[1] * effDpr,
+            radii[2] * effDpr,
+            radii[3] * effDpr
+          );
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        }
+      }
+      gl.bindVertexArray(null);
+    }
+    /**
+     * DwellRippleShader.kt 停留波纹渲染（Pixel UDFPS 指纹识别停留提示 + 充电阻底波）。
+     * 第 32 轮自上游包原样并入，适配本仓库 ProgramHandle 抽象；算式逐字一致：
+     *   radius = (1-(1-p)^3) × maxRadius（DwellRippleShader.kt 三次方缓入半径）
+     *   blur = 1→0.7 随进度收敛；phase1 = t×3.0+0.367；phase2 = t×7.2×1.531
+     */
+    renderDwell(params) {
+      const gl = this.gl;
+      if (!gl || !this.dwellProgram || !this.quadVao) return;
+      const wInt = Math.max(1, Math.round(params.widthPx));
+      const hInt = Math.max(1, Math.round(params.heightPx));
+      if (this.canvas.width !== wInt || this.canvas.height !== hInt) {
+        this.canvas.width = wInt;
+        this.canvas.height = hInt;
+      }
+      gl.viewport(0, 0, wInt, hInt);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(this.quadVao);
+      const { program, uniforms: u } = this.dwellProgram;
+      gl.useProgram(program);
+      const p = Math.max(0, Math.min(1, params.progress));
+      const invP = 1 - p;
+      const inRadius = (1 - invP * invP * invP) * params.maxRadius;
+      const inBlur = 1 + (0.7 - 1) * p;
+      const timeSec = params.elapsedMs * 1e-3;
+      gl.uniform2f(u.in_origin, params.originX, params.originY);
+      gl.uniform1f(u.in_time, timeSec);
+      gl.uniform1f(u.in_radius, inRadius);
+      gl.uniform1f(u.in_blur, inBlur);
+      gl.uniform4f(u.in_color, params.color.r, params.color.g, params.color.b, params.color.a);
+      gl.uniform1f(u.in_phase1, timeSec * 3 + 0.367);
+      gl.uniform1f(u.in_phase2, timeSec * 7.2 * 1.531);
+      gl.uniform1f(u.in_distortion_strength, params.distortionStrength);
+      gl.uniform2f(u.u_resolution, wInt, hInt);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.bindVertexArray(null);
+    }
+    dispose() {
+      const gl = this.gl;
+      if (!gl) return;
+      if (this.frameworkProgram) gl.deleteProgram(this.frameworkProgram.program);
+      if (this.systemUiProgram) gl.deleteProgram(this.systemUiProgram.program);
+      if (this.dwellProgram) gl.deleteProgram(this.dwellProgram.program);
+      if (this.quadVbo) gl.deleteBuffer(this.quadVbo);
+      if (this.quadVao) gl.deleteVertexArray(this.quadVao);
+    }
+  };
+  var sharedOffscreenRenderer = null;
+  function getSharedRippleRenderer() {
+    if (!sharedOffscreenRenderer) {
+      sharedOffscreenRenderer = new WebGL2RippleRenderer();
+    }
+    return sharedOffscreenRenderer;
+  }
+  function effectiveRasterDpr(cap) {
+    const vv = typeof window !== "undefined" && window.visualViewport ? window.visualViewport.scale : 1;
+    return Math.min((window.devicePixelRatio || 1) * (vv || 1), cap);
+  }
+
+  // src/lib/pressGlow.ts
+  var PRESS_GLOW_LAYER_ATTR = "data-md3e-press-glow-layer";
+  var PRESS_GLOW_PHASE_ATTR = "data-md3e-press-glow-phase";
+  var BURST_MS = AOSP_EXIT_ANIM_DURATION + 45;
+  var SPARKLE_ALPHA = (AOSP_SPARKLE_COLOR >>> 24 & 255) / 255;
+  var active = /* @__PURE__ */ new Map();
+  function clamp2(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+  }
+  function themeRipple(el2, alpha) {
+    const cs = getComputedStyle(el2);
+    const raw = (cs.getPropertyValue("--md-sys-color-primary") || "").trim();
+    const m = raw.match(/^#([0-9a-f]{6})$/i);
+    if (m) {
+      const n = parseInt(m[1], 16);
+      return `rgba(${n >> 16 & 255}, ${n >> 8 & 255}, ${n & 255}, ${alpha})`;
+    }
+    return `rgba(255, 255, 255, ${alpha})`;
+  }
+  function makeLayer(x, y, diameter) {
+    const d = document.createElement("div");
+    d.setAttribute(PRESS_GLOW_LAYER_ATTR, "1");
+    d.setAttribute(PRESS_GLOW_PHASE_ATTR, "follow");
+    d.style.cssText = [
+      "position:fixed",
+      `left:${x}px`,
+      `top:${y}px`,
+      `width:${diameter}px`,
+      `height:${diameter}px`,
+      "border-radius:50%",
+      "pointer-events:none",
+      "z-index:9999",
+      "transform:translate(-50%,-50%)",
+      "will-change:transform,opacity",
+      "contain:layout style paint"
+    ].join(";");
+    document.body.appendChild(d);
+    return d;
+  }
+  function updatePressGlow(el2, clientX, clientY) {
+    if (!el2 || typeof document === "undefined" || prefersReducedMotion()) return;
+    const r = el2.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    const short = Math.min(r.width, r.height);
+    const diameter = clamp2(short * 2.6, 88, 168);
+    let rec = active.get(el2);
+    if (!rec) {
+      rec = { layer: makeLayer(clientX, clientY, diameter), x: clientX, y: clientY, diameter };
+      active.set(el2, rec);
+    }
+    rec.x = clientX;
+    rec.y = clientY;
+    const d = rec.layer;
+    d.style.left = `${clientX}px`;
+    d.style.top = `${clientY}px`;
+    d.style.width = `${diameter}px`;
+    d.style.height = `${diameter}px`;
+    if (d.getAttribute(PRESS_GLOW_PHASE_ATTR) !== "follow") return;
+    d.style.maskImage = "none";
+    d.style.webkitMaskImage = "none";
+    d.style.opacity = "1";
+    d.style.background = [
+      `radial-gradient(circle, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.13) 32%, rgba(255,255,255,0) 66%)`
+    ].join(",");
+  }
+  function releasePressGlow(el2) {
+    if (!el2 || typeof document === "undefined") return;
+    const rec = active.get(el2);
+    if (!rec) return;
+    active.delete(el2);
+    const d = rec.layer;
+    const r = el2.getBoundingClientRect();
+    const target = clamp2(Math.hypot(Math.max(1, r.width), Math.max(1, r.height)) * AOSP_RADIUS_MULTIPLIER, 160, 340);
+    d.setAttribute(PRESS_GLOW_PHASE_ATTR, "burst");
+    d.style.width = `${target}px`;
+    d.style.height = `${target}px`;
+    d.style.opacity = "1";
+    const ring = themeRipple(el2, 0.3);
+    d.style.background = [
+      `radial-gradient(circle, transparent 0 38%, ${ring} 45%, rgba(255,255,255,0.18) 52%, transparent 62%)`,
+      `repeating-conic-gradient(from 0deg, rgba(255,255,255,${SPARKLE_ALPHA.toFixed(3)}) 0deg 1.4deg, transparent 1.4deg 30deg)`
+    ].join(",");
+    d.style.maskImage = "radial-gradient(circle, transparent 0 36%, #000 43% 62%, transparent 66%)";
+    d.style.webkitMaskImage = d.style.maskImage;
+    if (typeof d.animate !== "function" || prefersReducedMotion()) {
+      d.remove();
+      return;
+    }
+    const anim = d.animate(
+      [
+        { transform: "translate(-50%,-50%) scale(0.34)", opacity: 0.96, offset: 0 },
+        { transform: "translate(-50%,-50%) scale(1)", opacity: 0, offset: 1 }
+      ],
+      { duration: BURST_MS, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "forwards" }
+    );
+    anim.onfinish = () => d.remove();
+    anim.oncancel = () => d.remove();
+  }
+  function clearAllPressGlow() {
+    for (const rec of active.values()) {
+      if (rec.layer.getAttribute(PRESS_GLOW_PHASE_ATTR) !== "burst") rec.layer.remove();
+    }
+    active.clear();
+    if (typeof document !== "undefined") {
+      document.querySelectorAll(`[${PRESS_GLOW_LAYER_ATTR}][${PRESS_GLOW_PHASE_ATTR}="follow"]`).forEach((n) => n.remove());
+    }
   }
 
   // src/glass/controlBridge.tsx
@@ -19060,6 +19673,8 @@ void main() {
              B 通道仍 < 本地半径 20.29（§40 不越界红线）；
              更高值会让 B 越过半径并在纯色底上显出颗粒/彩边噪点。 */
           dispersion: 0.02,
+          /* §51：仅瞬态小水滴走 alpha=0 轻合成，大面/常驻面必须保持正常色散 */
+          lightDispersion: true,
           refractionScale: appearance?.refractionScale ?? opts.thickness,
           frostScale: 0.15,
           appearanceKey: appearance?.cacheKey ?? "liquid"
@@ -19359,16 +19974,6 @@ void main() {
       };
       st.raf = requestAnimationFrame(tick);
     }, []);
-    const updatePointerGlow = (0, import_react2.useCallback)((el2, clientX, clientY) => {
-      const r = el2.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1) return;
-      const px = Math.max(0, Math.min(100, (clientX - r.left) / r.width * 100));
-      const py = Math.max(0, Math.min(100, (clientY - r.top) / r.height * 100));
-      el2.setAttribute("data-md3e-press-glow", "1");
-      el2.setAttribute("data-md3e-pressed", "1");
-      el2.style.setProperty("--md3e-lg-x", `${px.toFixed(1)}%`);
-      el2.style.setProperty("--md3e-lg-y", `${py.toFixed(1)}%`);
-    }, []);
     const startTaffy = (0, import_react2.useCallback)(
       (el2, clientX, clientY, pointerId, pointerType, target) => {
         if (!el2 || mode === "matte" || prefersReducedMotion() || shouldSkipTaffy(el2, target)) {
@@ -19423,10 +20028,9 @@ void main() {
         st.tx.target = 0;
         st.ty.target = 0;
         activeDragRef.current = { el: el2, pointerId };
-        updatePointerGlow(el2, clientX, clientY);
         kickTaffy(st);
       },
-      [mode, kickTaffy, updatePointerGlow]
+      [mode, kickTaffy]
     );
     const moveTaffy = (0, import_react2.useCallback)(
       (clientX, clientY) => {
@@ -19446,10 +20050,9 @@ void main() {
         st.sy.target = taffy.sy;
         st.tx.target = taffy.tx;
         st.ty.target = taffy.ty;
-        updatePointerGlow(drag.el, clientX, clientY);
         kickTaffy(st);
       },
-      [kickTaffy, updatePointerGlow]
+      [kickTaffy]
     );
     const releaseTaffy = (0, import_react2.useCallback)(
       (el2) => {
@@ -19488,14 +20091,17 @@ void main() {
           releasePress(el2);
           deactivateIfIdle(el2);
           releaseTaffy(el2);
+          releasePressGlow(el2);
           return;
         }
         if (lastDownEl.current) {
           releasePress(lastDownEl.current);
+          releasePressGlow(lastDownEl.current);
           lastDownEl.current = null;
         }
         for (const p of Array.from(pressed.current.values())) {
           releasePress(p.el);
+          releasePressGlow(p.el);
         }
       };
       window.addEventListener("pointermove", onMove, { passive: true });
@@ -19507,8 +20113,10 @@ void main() {
         window.removeEventListener("pointercancel", onEnd);
       };
     }, [moveTaffy, releasePress, deactivateIfIdle, releaseTaffy]);
+    (0, import_react2.useEffect)(() => () => clearAllPressGlow(), []);
     (0, import_react2.useEffect)(() => {
       if (mode !== "matte") return;
+      clearAllPressGlow();
       for (const [token, rec] of activeEls.current.entries()) {
         clearLens(rec.el);
         activeControlLenses.delete(token);
@@ -19642,10 +20250,12 @@ void main() {
           lastDownEl.current = el2;
           activate(el2);
           press(el2);
+          updatePressGlow(el2, e.clientX, e.clientY);
           if (el2) startTaffy(el2, e.clientX, e.clientY, e.pointerId, e.pointerType, e.target);
         },
         onPointerMoveCapture: (e) => {
           if (!e.buttons) return;
+          updatePressGlow(activeDragRef.current?.el ?? lastDownEl.current ?? findControl(e.target), e.clientX, e.clientY);
           if (activeDragRef.current) moveTaffy(e.clientX, e.clientY);
         },
         onPointerUpCapture: (e) => {
@@ -19654,6 +20264,7 @@ void main() {
           releasePress(el2);
           deactivateIfIdle(el2);
           releaseTaffy(el2);
+          releasePressGlow(el2);
         },
         onPointerCancelCapture: (e) => {
           const el2 = findControl(e.target) ?? lastDownEl.current;
@@ -19917,7 +20528,7 @@ void main() {
       const slotIdRef = (0, import_react4.useRef)("");
       const releaseTimerRef = (0, import_react4.useRef)(null);
       const [ready, setReady] = (0, import_react4.useState)(false);
-      const [active, setActive] = (0, import_react4.useState)(false);
+      const [active2, setActive] = (0, import_react4.useState)(false);
       const [inViewport, setInViewport] = (0, import_react4.useState)(true);
       const [slotId, setSlotId] = (0, import_react4.useState)("");
       const [bakedMap, setBakedMap] = (0, import_react4.useState)(null);
@@ -20093,7 +20704,7 @@ void main() {
         else triggerRelease();
       }, [externalPressed, triggerPress, triggerRelease]);
       const currentFilterId = slotId || filterRef.current;
-      const isRefracting = mode !== "matte" && refraction !== "never" && active && Boolean(currentFilterId);
+      const isRefracting = mode !== "matte" && refraction !== "never" && active2 && Boolean(currentFilterId);
       const restingFilterId = refraction === "always" && ready && inViewport && !isRefracting && !isNested ? filterRef.current : "";
       const surfaceStyle = glassSurfaceStyle(
         spec,
@@ -21135,506 +21746,6 @@ void main() {
 
   // src/components/InteractiveLab.tsx
   var import_react9 = __toESM(require_react(), 1);
-
-  // src/aosp/RippleEngine.ts
-  var AOSP_ENTER_ANIM_DURATION = 450;
-  var AOSP_EXIT_ANIM_DURATION = 375;
-  var AOSP_NOISE_ANIMATION_DURATION = 7e3;
-  var AOSP_MAX_NOISE_PHASE = Math.floor(AOSP_NOISE_ANIMATION_DURATION / 214);
-  var AOSP_RIPPLE_VIEW_DURATION = 1750;
-  var AOSP_MEDIA_TOUCH_RIPPLE_DURATION = 1500;
-  var AOSP_AUTH_RIPPLE_DURATION = 800;
-  var AOSP_SYSTEMUI_DURATION = AOSP_RIPPLE_VIEW_DURATION;
-  var AOSP_MAX_RIPPLES = 10;
-  var AOSP_RADIUS_MULTIPLIER = 2.3;
-  var PI_ROTATE_RIGHT = Math.PI * 78125e-7;
-  var PI_ROTATE_LEFT = Math.PI * -78125e-7;
-  var TURBULENCE_SCALE = 1.5;
-  function subProgress(start, end, progress) {
-    if (start === end) {
-      return progress > start ? 1 : 0;
-    }
-    const min = Math.min(start, end);
-    const max = Math.max(start, end);
-    const sub = Math.min(Math.max(progress, min), max);
-    return (sub - start) / (end - start);
-  }
-  function getSystemUiFade(fadeInStart, fadeInEnd, fadeOutStart, fadeOutEnd, rawProgress) {
-    const fadeIn = subProgress(fadeInStart, fadeInEnd, rawProgress);
-    const fadeOut = 1 - subProgress(fadeOutStart, fadeOutEnd, rawProgress);
-    return Math.min(fadeIn, fadeOut);
-  }
-  var RippleSession = class {
-    constructor(id, config, nowMs) {
-      this.releaseTimeMs = null;
-      this.isHolding = true;
-      this.finished = false;
-      this.accumulatedElapsedMs = 0;
-      this.accumulatedAtReleaseMs = null;
-      this.id = id;
-      this.config = { ...config };
-      this.startTimeMs = nowMs;
-      this.lastTickMs = nowMs;
-      this.startPhaseSeed = nowMs % 1e4;
-    }
-    release(nowMs) {
-      if (this.releaseTimeMs === null) {
-        this.advanceClock(nowMs);
-        this.releaseTimeMs = nowMs;
-        this.accumulatedAtReleaseMs = this.accumulatedElapsedMs;
-        this.isHolding = false;
-      }
-    }
-    updateConfig(patch) {
-      this.config = { ...this.config, ...patch };
-    }
-    advanceClock(nowMs) {
-      const dt = Math.max(0, nowMs - this.lastTickMs);
-      this.lastTickMs = nowMs;
-      const speed = Math.max(0.05, this.config.speedMultiplier);
-      this.accumulatedElapsedMs += dt * speed;
-      return this.accumulatedElapsedMs;
-    }
-    computeState(nowMs) {
-      const elapsedMs = this.advanceClock(nowMs);
-      if (this.config.mode === "systemui") {
-        const duration = this.config.durationMs ?? AOSP_SYSTEMUI_DURATION;
-        const rawProgress = Math.min(1, Math.max(0, elapsedMs / duration));
-        const progress2 = STANDARD_INTERPOLATOR(rawProgress);
-        if (rawProgress >= 1) {
-          this.finished = true;
-        }
-        return {
-          progress: progress2,
-          rawProgress,
-          noisePhase: elapsedMs,
-          elapsedMs,
-          stage: rawProgress >= 1 ? "DONE" : rawProgress < 0.35 ? "ENTER" : "EXIT"
-        };
-      }
-      const enterT = Math.min(1, Math.max(0, elapsedMs / AOSP_ENTER_ANIM_DURATION));
-      const enterProgress = 0.5 * FAST_OUT_SLOW_IN(enterT);
-      const noiseT = Math.min(1, elapsedMs / AOSP_NOISE_ANIMATION_DURATION);
-      const noisePhase = this.startPhaseSeed + AOSP_MAX_NOISE_PHASE * noiseT;
-      if (this.accumulatedAtReleaseMs === null) {
-        return {
-          progress: enterProgress,
-          rawProgress: enterT * 0.5,
-          noisePhase,
-          elapsedMs,
-          stage: enterT < 1 ? "ENTER" : "HOLD"
-        };
-      }
-      const timePassedAtRelease = this.accumulatedAtReleaseMs;
-      const exitDelayMs = Math.max(AOSP_ENTER_ANIM_DURATION - timePassedAtRelease, 0);
-      const exitStartScaled = timePassedAtRelease + exitDelayMs;
-      if (elapsedMs < exitStartScaled) {
-        return {
-          progress: enterProgress,
-          rawProgress: enterT * 0.5,
-          noisePhase,
-          elapsedMs,
-          stage: "ENTER"
-        };
-      }
-      const exitElapsed = elapsedMs - exitStartScaled;
-      const exitT = Math.min(1, Math.max(0, exitElapsed / AOSP_EXIT_ANIM_DURATION));
-      const progress = 0.5 + 0.5 * LINEAR_INTERPOLATOR(exitT);
-      if (exitT >= 1) {
-        this.finished = true;
-      }
-      return {
-        progress,
-        rawProgress: 0.5 + 0.5 * exitT,
-        noisePhase,
-        elapsedMs,
-        stage: exitT >= 1 ? "DONE" : "EXIT"
-      };
-    }
-    getTelemetry(nowMs) {
-      const { progress, rawProgress, noisePhase, elapsedMs, stage } = this.computeState(nowMs);
-      const dpr = this.config.dpr;
-      const w = this.config.width * dpr;
-      const h = this.config.height * dpr;
-      const autoRadius = Math.hypot(w * 0.5, h * 0.5);
-      const baseRadius = this.config.maxRadiusOverride && this.config.maxRadiusOverride > 0 ? this.config.maxRadiusOverride * dpr : autoRadius;
-      const maxRadius = this.config.mode === "systemui" ? this.config.maxRadiusOverride && this.config.maxRadiusOverride > 0 ? this.config.maxRadiusOverride * dpr : Math.max(w, h) : baseRadius * AOSP_RADIUS_MULTIPLIER;
-      const isSystemUi = this.config.mode === "systemui";
-      const fadeIn = isSystemUi ? subProgress(0, 0.1, rawProgress) : subProgress(0, 0.13, progress);
-      const scaleIn = isSystemUi ? progress : subProgress(0, 1, progress);
-      const fadeOutNoise = isSystemUi ? subProgress(0.4, 1, rawProgress) : subProgress(0.4, 0.5, progress);
-      const fadeOutRipple = isSystemUi ? subProgress(0.3, 1, rawProgress) : subProgress(0.4, 1, progress);
-      const mixAmt = isSystemUi ? 0 : Math.max(0, Math.min(1, progress * 2));
-      const centerX = this.config.touchX + (this.config.originX - this.config.touchX) * mixAmt;
-      const centerY = this.config.touchY + (this.config.originY - this.config.touchY) * mixAmt;
-      return {
-        mode: this.config.mode,
-        progress,
-        rawProgress,
-        noisePhase,
-        turbulencePhase: noisePhase,
-        inNoisePhase: noisePhase * 1e-3,
-        maxRadius,
-        fadeIn,
-        scaleIn,
-        fadeOutNoise,
-        fadeOutRipple,
-        centerX,
-        centerY,
-        tCircle1: [
-          TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.cos(TURBULENCE_SCALE * 0.55),
-          TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.sin(TURBULENCE_SCALE * 0.55)
-        ],
-        tCircle2: [
-          TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.45),
-          TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.45)
-        ],
-        tCircle3: [
-          TURBULENCE_SCALE + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.35),
-          TURBULENCE_SCALE + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.35)
-        ],
-        stage,
-        elapsedMs
-      };
-    }
-  };
-  function compileShader(gl, type, source) {
-    const shader = gl.createShader(type);
-    if (!shader) throw new Error("Failed to create WebGL shader");
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      const info = gl.getShaderInfoLog(shader);
-      gl.deleteShader(shader);
-      throw new Error(`Shader compile error: ${info}`);
-    }
-    return shader;
-  }
-  function createProgram(gl, vertexSrc, fragmentSrc, uniformNames) {
-    const vs = compileShader(gl, gl.VERTEX_SHADER, vertexSrc);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSrc);
-    const program = gl.createProgram();
-    if (!program) throw new Error("Failed to create WebGL program");
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      const info = gl.getProgramInfoLog(program);
-      gl.deleteProgram(program);
-      throw new Error(`Program link error: ${info}`);
-    }
-    const uniforms = {};
-    for (const name of uniformNames) {
-      uniforms[name] = gl.getUniformLocation(program, name);
-    }
-    return { program, uniforms };
-  }
-  var FRAMEWORK_UNIFORM_NAMES = [
-    "in_origin",
-    "in_touch",
-    "in_progress",
-    "in_maxRadius",
-    "in_resolutionScale",
-    "in_noiseScale",
-    "in_hasMask",
-    "in_noisePhase",
-    "in_turbulencePhase",
-    "in_tCircle1",
-    "in_tCircle2",
-    "in_tCircle3",
-    "in_tRotation1",
-    "in_tRotation2",
-    "in_tRotation3",
-    "in_color",
-    "in_sparkleColor",
-    "u_resolution",
-    "u_maskRadii"
-  ];
-  var SYSTEMUI_UNIFORM_NAMES = [
-    "in_center",
-    "in_size",
-    "in_cornerRadius",
-    "in_thickness",
-    "in_time",
-    "in_distort_radial",
-    "in_distort_xy",
-    "in_fadeSparkle",
-    "in_fadeFill",
-    "in_fadeRing",
-    "in_blur",
-    "in_pixelDensity",
-    "in_color",
-    "in_sparkle_strength",
-    "u_resolution",
-    "u_shape",
-    "u_hasMask",
-    "u_maskRadii"
-  ];
-  var DWELL_UNIFORM_NAMES = [
-    "in_origin",
-    "in_time",
-    "in_radius",
-    "in_blur",
-    "in_color",
-    "in_phase1",
-    "in_phase2",
-    "in_distortion_strength",
-    "u_resolution"
-  ];
-  var WebGL2RippleRenderer = class {
-    constructor(canvas) {
-      this.frameworkProgram = null;
-      this.systemUiProgram = null;
-      /** DwellRippleShader.kt 程序（Pixel UDFPS 停留波纹，第 32 轮补录） */
-      this.dwellProgram = null;
-      this.quadVao = null;
-      this.quadVbo = null;
-      this.canvas = canvas ?? document.createElement("canvas");
-      const gl = this.canvas.getContext("webgl2", {
-        alpha: true,
-        premultipliedAlpha: true,
-        antialias: false,
-        preserveDrawingBuffer: false
-      });
-      this.gl = gl;
-      if (!gl) return;
-      this.frameworkProgram = createProgram(
-        gl,
-        VERTEX_SHADER_GLSL,
-        FRAMEWORK_FRAGMENT_SHADER_GLSL,
-        FRAMEWORK_UNIFORM_NAMES
-      );
-      this.systemUiProgram = createProgram(
-        gl,
-        VERTEX_SHADER_GLSL,
-        SYSTEMUI_FRAGMENT_SHADER_GLSL,
-        SYSTEMUI_UNIFORM_NAMES
-      );
-      this.dwellProgram = createProgram(
-        gl,
-        VERTEX_SHADER_GLSL,
-        DWELL_FRAGMENT_SHADER_GLSL,
-        DWELL_UNIFORM_NAMES
-      );
-      const vao = gl.createVertexArray();
-      const vbo = gl.createBuffer();
-      gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
-        gl.STATIC_DRAW
-      );
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      gl.bindVertexArray(null);
-      this.quadVao = vao;
-      this.quadVbo = vbo;
-    }
-    isSupported() {
-      return this.gl !== null;
-    }
-    renderSessions(sessions, widthCss, heightCss, dpr, nowMs) {
-      const gl = this.gl;
-      if (!gl || !this.frameworkProgram || !this.systemUiProgram || !this.quadVao) {
-        return;
-      }
-      const pw = Math.max(1, Math.round(widthCss * dpr));
-      const ph = Math.max(1, Math.round(heightCss * dpr));
-      if (this.canvas.width !== pw || this.canvas.height !== ph) {
-        this.canvas.width = pw;
-        this.canvas.height = ph;
-      }
-      gl.viewport(0, 0, pw, ph);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      if (sessions.length === 0) return;
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindVertexArray(this.quadVao);
-      for (const session of sessions) {
-        const { progress, rawProgress, noisePhase, elapsedMs } = session.computeState(nowMs);
-        if (session.finished) continue;
-        const cfg = session.config;
-        const effDpr = cfg.dpr;
-        const w = Math.max(1, cfg.width * effDpr);
-        const h = Math.max(1, cfg.height * effDpr);
-        if (cfg.mode === "framework") {
-          const { program, uniforms: u } = this.frameworkProgram;
-          gl.useProgram(program);
-          const autoRadius = Math.hypot(w * 0.5, h * 0.5);
-          const radius = cfg.maxRadiusOverride && cfg.maxRadiusOverride > 0 ? cfg.maxRadiusOverride * effDpr : autoRadius;
-          gl.uniform1f(u.in_maxRadius, radius * AOSP_RADIUS_MULTIPLIER);
-          gl.uniform2f(u.in_origin, cfg.originX * effDpr, cfg.originY * effDpr);
-          gl.uniform2f(u.in_touch, cfg.touchX * effDpr, cfg.touchY * effDpr);
-          gl.uniform1f(u.in_progress, progress);
-          gl.uniform2f(u.in_resolutionScale, 1 / w, 1 / h);
-          gl.uniform2f(u.in_noiseScale, cfg.densityScale / w, cfg.densityScale / h);
-          gl.uniform1f(u.in_noisePhase, noisePhase * 1e-3);
-          gl.uniform1f(u.in_turbulencePhase, noisePhase);
-          gl.uniform2f(
-            u.in_tCircle1,
-            TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.cos(TURBULENCE_SCALE * 0.55),
-            TURBULENCE_SCALE * 0.5 + noisePhase * 0.01 * Math.sin(TURBULENCE_SCALE * 0.55)
-          );
-          gl.uniform2f(
-            u.in_tCircle2,
-            TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.45),
-            TURBULENCE_SCALE * 0.2 + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.45)
-          );
-          gl.uniform2f(
-            u.in_tCircle3,
-            TURBULENCE_SCALE + noisePhase * -66e-4 * Math.cos(TURBULENCE_SCALE * 0.35),
-            TURBULENCE_SCALE + noisePhase * -66e-4 * Math.sin(TURBULENCE_SCALE * 0.35)
-          );
-          const rotation1 = noisePhase * PI_ROTATE_RIGHT + 1.7 * Math.PI;
-          const rotation2 = noisePhase * PI_ROTATE_LEFT + 2 * Math.PI;
-          const rotation3 = noisePhase * PI_ROTATE_RIGHT + 2.75 * Math.PI;
-          gl.uniform2f(u.in_tRotation1, Math.cos(rotation1), Math.sin(rotation1));
-          gl.uniform2f(u.in_tRotation2, Math.cos(rotation2), Math.sin(rotation2));
-          gl.uniform2f(u.in_tRotation3, Math.cos(rotation3), Math.sin(rotation3));
-          gl.uniform4f(u.in_color, cfg.color.r, cfg.color.g, cfg.color.b, cfg.color.a);
-          gl.uniform4f(
-            u.in_sparkleColor,
-            cfg.sparkleColor.r,
-            cfg.sparkleColor.g,
-            cfg.sparkleColor.b,
-            cfg.sparkleColor.a
-          );
-          const radii = cfg.maskRadii ?? [
-            cfg.maskRadius,
-            cfg.maskRadius,
-            cfg.maskRadius,
-            cfg.maskRadius
-          ];
-          gl.uniform1f(u.in_hasMask, cfg.hasMask ? 1 : 0);
-          gl.uniform2f(u.u_resolution, w, h);
-          gl.uniform4f(
-            u.u_maskRadii,
-            radii[0] * effDpr,
-            radii[1] * effDpr,
-            radii[2] * effDpr,
-            radii[3] * effDpr
-          );
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
-        } else {
-          const { program, uniforms: u } = this.systemUiProgram;
-          gl.useProgram(program);
-          const shape = cfg.systemUiShape;
-          let maxSizeW;
-          let maxSizeH;
-          if (cfg.maxRadiusOverride && cfg.maxRadiusOverride > 0) {
-            maxSizeW = cfg.maxRadiusOverride * 2 * effDpr;
-            maxSizeH = shape === "rounded_box" ? maxSizeW * (h / Math.max(w, 1)) : maxSizeW;
-          } else if (shape === "circle") {
-            maxSizeW = Math.max(w, h) * 2;
-            maxSizeH = maxSizeW;
-          } else {
-            maxSizeW = w;
-            maxSizeH = h;
-          }
-          const curW = maxSizeW * progress;
-          const curH = maxSizeH * progress;
-          gl.uniform2f(u.in_center, cfg.touchX * effDpr, cfg.touchY * effDpr);
-          gl.uniform2f(u.in_size, curW, curH);
-          gl.uniform1f(u.in_thickness, curH * 0.5);
-          gl.uniform1f(u.in_cornerRadius, Math.min(curW, curH));
-          gl.uniform1f(u.in_time, elapsedMs);
-          const dist = (1 - rawProgress) * cfg.distortionStrength;
-          gl.uniform1f(u.in_distort_radial, 75 * rawProgress * dist);
-          gl.uniform1f(u.in_distort_xy, 75 * dist);
-          gl.uniform1f(u.in_fadeSparkle, getSystemUiFade(0, 0.1, 0.4, 1, rawProgress));
-          gl.uniform1f(u.in_fadeRing, getSystemUiFade(0, 0.1, 0.3, 1, rawProgress));
-          gl.uniform1f(u.in_fadeFill, getSystemUiFade(0, 0, 0, 0.6, rawProgress));
-          gl.uniform1f(u.in_blur, 1.25 + (0.5 - 1.25) * progress);
-          gl.uniform1f(u.in_pixelDensity, cfg.dpr);
-          gl.uniform4f(u.in_color, cfg.color.r, cfg.color.g, cfg.color.b, cfg.color.a);
-          gl.uniform1f(u.in_sparkle_strength, cfg.sparkleStrength);
-          gl.uniform2f(u.u_resolution, w, h);
-          const shapeInt = cfg.systemUiShape === "circle" ? 0 : cfg.systemUiShape === "rounded_box" ? 1 : 2;
-          gl.uniform1i(u.u_shape, shapeInt);
-          const radii = cfg.maskRadii ?? [
-            cfg.maskRadius,
-            cfg.maskRadius,
-            cfg.maskRadius,
-            cfg.maskRadius
-          ];
-          gl.uniform1f(u.u_hasMask, cfg.hasMask ? 1 : 0);
-          gl.uniform4f(
-            u.u_maskRadii,
-            radii[0] * effDpr,
-            radii[1] * effDpr,
-            radii[2] * effDpr,
-            radii[3] * effDpr
-          );
-          gl.drawArrays(gl.TRIANGLES, 0, 6);
-        }
-      }
-      gl.bindVertexArray(null);
-    }
-    /**
-     * DwellRippleShader.kt 停留波纹渲染（Pixel UDFPS 指纹识别停留提示 + 充电阻底波）。
-     * 第 32 轮自上游包原样并入，适配本仓库 ProgramHandle 抽象；算式逐字一致：
-     *   radius = (1-(1-p)^3) × maxRadius（DwellRippleShader.kt 三次方缓入半径）
-     *   blur = 1→0.7 随进度收敛；phase1 = t×3.0+0.367；phase2 = t×7.2×1.531
-     */
-    renderDwell(params) {
-      const gl = this.gl;
-      if (!gl || !this.dwellProgram || !this.quadVao) return;
-      const wInt = Math.max(1, Math.round(params.widthPx));
-      const hInt = Math.max(1, Math.round(params.heightPx));
-      if (this.canvas.width !== wInt || this.canvas.height !== hInt) {
-        this.canvas.width = wInt;
-        this.canvas.height = hInt;
-      }
-      gl.viewport(0, 0, wInt, hInt);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindVertexArray(this.quadVao);
-      const { program, uniforms: u } = this.dwellProgram;
-      gl.useProgram(program);
-      const p = Math.max(0, Math.min(1, params.progress));
-      const invP = 1 - p;
-      const inRadius = (1 - invP * invP * invP) * params.maxRadius;
-      const inBlur = 1 + (0.7 - 1) * p;
-      const timeSec = params.elapsedMs * 1e-3;
-      gl.uniform2f(u.in_origin, params.originX, params.originY);
-      gl.uniform1f(u.in_time, timeSec);
-      gl.uniform1f(u.in_radius, inRadius);
-      gl.uniform1f(u.in_blur, inBlur);
-      gl.uniform4f(u.in_color, params.color.r, params.color.g, params.color.b, params.color.a);
-      gl.uniform1f(u.in_phase1, timeSec * 3 + 0.367);
-      gl.uniform1f(u.in_phase2, timeSec * 7.2 * 1.531);
-      gl.uniform1f(u.in_distortion_strength, params.distortionStrength);
-      gl.uniform2f(u.u_resolution, wInt, hInt);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-      gl.bindVertexArray(null);
-    }
-    dispose() {
-      const gl = this.gl;
-      if (!gl) return;
-      if (this.frameworkProgram) gl.deleteProgram(this.frameworkProgram.program);
-      if (this.systemUiProgram) gl.deleteProgram(this.systemUiProgram.program);
-      if (this.dwellProgram) gl.deleteProgram(this.dwellProgram.program);
-      if (this.quadVbo) gl.deleteBuffer(this.quadVbo);
-      if (this.quadVao) gl.deleteVertexArray(this.quadVao);
-    }
-  };
-  var sharedOffscreenRenderer = null;
-  function getSharedRippleRenderer() {
-    if (!sharedOffscreenRenderer) {
-      sharedOffscreenRenderer = new WebGL2RippleRenderer();
-    }
-    return sharedOffscreenRenderer;
-  }
-  function effectiveRasterDpr(cap) {
-    const vv = typeof window !== "undefined" && window.visualViewport ? window.visualViewport.scale : 1;
-    return Math.min((window.devicePixelRatio || 1) * (vv || 1), cap);
-  }
 
   // src/components/m3/M3Primitives.tsx
   var import_react8 = __toESM(require_react(), 1);
@@ -24073,7 +24184,7 @@ void main() {
                   ] }),
                   /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
                     candidates.map((c) => {
-                      const active = selectedHex?.toUpperCase() === c.hex.toUpperCase();
+                      const active2 = selectedHex?.toUpperCase() === c.hex.toUpperCase();
                       return /* @__PURE__ */ (0, import_jsx_runtime11.jsxs)(
                         "button",
                         {
@@ -24086,9 +24197,9 @@ void main() {
                           })),
                           title: c.desc,
                           style: {
-                            backgroundColor: active ? theme.primaryContainer : theme.surfaceContainerLowest,
-                            color: active ? theme.onPrimaryContainer : theme.onSurface,
-                            borderColor: active ? theme.primary : theme.outlineVariant
+                            backgroundColor: active2 ? theme.primaryContainer : theme.surfaceContainerLowest,
+                            color: active2 ? theme.onPrimaryContainer : theme.onSurface,
+                            borderColor: active2 ? theme.primary : theme.outlineVariant
                           },
                           className: "inline-flex items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
                           children: [
@@ -24122,7 +24233,7 @@ void main() {
                       }
                     ),
                     COLOR_PRESETS.map((p) => {
-                      const active = config.presetId === p.id;
+                      const active2 = config.presetId === p.id;
                       return /* @__PURE__ */ (0, import_jsx_runtime11.jsx)(
                         "button",
                         {
@@ -24131,8 +24242,8 @@ void main() {
                           title: `${p.label} (${p.hex})${p.isMonochrome ? " \xB7 \u5355\u8272" : ""}`,
                           className: "relative flex h-7 w-7 items-center justify-center rounded-full border transition-transform hover:scale-105",
                           style: {
-                            backgroundColor: active ? theme.primary : "transparent",
-                            borderColor: active ? theme.primary : theme.outlineVariant
+                            backgroundColor: active2 ? theme.primary : "transparent",
+                            borderColor: active2 ? theme.primary : theme.outlineVariant
                           },
                           children: /* @__PURE__ */ (0, import_jsx_runtime11.jsx)("span", { className: "h-5 w-5 rounded-full", style: { backgroundColor: p.hex } })
                         },
@@ -24629,9 +24740,9 @@ void main() {
           const now = performance.now();
           const dt = Math.max(0, now - thumbLastStampRef.current) / 1e3;
           thumbLastStampRef.current = now;
-          const active = stepSpring(springStateRef.current, dt, M3_SPRING_EXPRESSIVE_FAST, 0.02);
+          const active2 = stepSpring(springStateRef.current, dt, M3_SPRING_EXPRESSIVE_FAST, 0.02);
           writeThumbPosition(springStateRef.current.value, checkedRef.current);
-          if (active) {
+          if (active2) {
             thumbRafRef.current = requestAnimationFrame(tick);
           } else {
             thumbRafRef.current = null;
@@ -28787,7 +28898,7 @@ void main() {
   // src/components/M3StructuralComponentsGallery.tsx
   var import_react19 = __toESM(require_react(), 1);
   var import_jsx_runtime20 = __toESM(require_jsx_runtime(), 1);
-  var clamp2 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  var clamp3 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   function TopAppBarDemo({ theme }) {
     const glass = useGlassControlStyle(theme);
     const [scrolled, setScrolled] = (0, import_react19.useState)(false);
@@ -28848,7 +28959,7 @@ void main() {
             boxShadow: SHADOW.level2
           },
           children: /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "flex", style: { height: 64 }, children: items.map((it, i) => {
-            const active = i === sel;
+            const active2 = i === sel;
             return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
               "button",
               {
@@ -28867,9 +28978,9 @@ void main() {
                           width: 56,
                           height: 32,
                           /* ✓ vertical indicator 56×32 */
-                          ...glass.isGlass && active ? glass.surfaceTint(theme.secondaryContainer, 0.72, 0.52) : { backgroundColor: theme.secondaryContainer },
-                          opacity: active ? 1 : 0,
-                          transform: `translate(-50%, -50%) scale(${active ? 1 : 0.7})`
+                          ...glass.isGlass && active2 ? glass.surfaceTint(theme.secondaryContainer, 0.72, 0.52) : { backgroundColor: theme.secondaryContainer },
+                          opacity: active2 ? 1 : 0,
+                          transform: `translate(-50%, -50%) scale(${active2 ? 1 : 0.7})`
                         }
                       }
                     ),
@@ -28880,7 +28991,7 @@ void main() {
                         style: { width: 56, height: 32, transform: "translate(-50%, -50%)", backgroundColor: hexWithAlpha(theme.onSecondaryContainer, STATE_LAYER.hover) }
                       }
                     ),
-                    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(it.icon, { className: "relative block", style: { width: 24, height: 24, color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
+                    /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(it.icon, { className: "relative block", style: { width: 24, height: 24, color: active2 ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
                     it.badge && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                       "span",
                       {
@@ -28890,7 +29001,7 @@ void main() {
                       }
                     )
                   ] }),
-                  /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "relative", style: { ...TYPE.labelMedium, color: active ? theme.secondary : theme.onSurfaceVariant }, children: it.label })
+                  /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "relative", style: { ...TYPE.labelMedium, color: active2 ? theme.secondary : theme.onSurfaceVariant }, children: it.label })
                 ]
               },
               it.label
@@ -28952,7 +29063,7 @@ void main() {
                   ),
                   /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { style: { height: 24 } }),
                   items.map((it, i) => {
-                    const active = i === sel;
+                    const active2 = i === sel;
                     return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                       "button",
                       {
@@ -28971,12 +29082,12 @@ void main() {
                               height: 56,
                               borderRadius: SHAPE.full,
                               paddingInline: 16,
-                              ...active ? glass.isGlass ? glass.surfaceTint(theme.secondaryContainer, 0.7, 0.5) : { backgroundColor: theme.secondaryContainer } : { backgroundColor: "transparent" }
+                              ...active2 ? glass.isGlass ? glass.surfaceTint(theme.secondaryContainer, 0.7, 0.5) : { backgroundColor: theme.secondaryContainer } : { backgroundColor: "transparent" }
                             },
                             children: [
                               hover === i && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "absolute inset-0 rounded-full", style: { backgroundColor: hexWithAlpha(theme.onSecondaryContainer, STATE_LAYER.hover) } }),
                               /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "relative flex shrink-0 items-center justify-center", style: { width: 24, height: 24 }, children: [
-                                /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(it.icon, { className: "block", style: { width: 24, height: 24, color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
+                                /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(it.icon, { className: "block", style: { width: 24, height: 24, color: active2 ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
                                 it.badge && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                                   "span",
                                   {
@@ -28986,7 +29097,7 @@ void main() {
                                   }
                                 )
                               ] }),
-                              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "relative", style: { ...TYPE.labelLarge, color: active ? theme.secondary : theme.onSurfaceVariant }, children: it.label })
+                              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "relative", style: { ...TYPE.labelLarge, color: active2 ? theme.secondary : theme.onSurfaceVariant }, children: it.label })
                             ]
                           }
                         ) : /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(import_jsx_runtime20.Fragment, { children: [
@@ -28998,14 +29109,14 @@ void main() {
                                 style: {
                                   width: 56,
                                   height: 32,
-                                  ...glass.isGlass && active ? glass.surfaceTint(theme.secondaryContainer, 0.7, 0.5) : { backgroundColor: theme.secondaryContainer },
-                                  opacity: active ? 1 : 0,
-                                  transform: `translate(-50%, -50%) scale(${active ? 1 : 0.7})`
+                                  ...glass.isGlass && active2 ? glass.surfaceTint(theme.secondaryContainer, 0.7, 0.5) : { backgroundColor: theme.secondaryContainer },
+                                  opacity: active2 ? 1 : 0,
+                                  transform: `translate(-50%, -50%) scale(${active2 ? 1 : 0.7})`
                                 }
                               }
                             ),
                             hover === i && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "absolute left-1/2 top-1/2 rounded-full", style: { width: 56, height: 32, transform: "translate(-50%, -50%)", backgroundColor: hexWithAlpha(theme.onSecondaryContainer, STATE_LAYER.hover) } }),
-                            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(it.icon, { className: "relative block", style: { width: 24, height: 24, color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
+                            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(it.icon, { className: "relative block", style: { width: 24, height: 24, color: active2 ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
                             it.badge && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                               "span",
                               {
@@ -29015,7 +29126,7 @@ void main() {
                               }
                             )
                           ] }),
-                          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { style: { ...TYPE.labelMedium, color: active ? theme.secondary : theme.onSurfaceVariant }, children: it.label })
+                          /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { style: { ...TYPE.labelMedium, color: active2 ? theme.secondary : theme.onSurfaceVariant }, children: it.label })
                         ] })
                       },
                       it.label
@@ -29069,7 +29180,7 @@ void main() {
       { icon: Bell, label: "\u63D0\u9192" }
     ];
     const itemBtn = (Icon, label, i, badge) => {
-      const active = i === sel;
+      const active2 = i === sel;
       return /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)(
         "button",
         {
@@ -29079,10 +29190,10 @@ void main() {
             setModal(false);
           },
           onMouseEnter: (e) => {
-            e.currentTarget.style.backgroundColor = hexWithAlpha(active ? theme.onSecondaryContainer : theme.onSurface, STATE_LAYER.hover);
+            e.currentTarget.style.backgroundColor = hexWithAlpha(active2 ? theme.onSecondaryContainer : theme.onSurface, STATE_LAYER.hover);
           },
           onMouseLeave: (e) => {
-            e.currentTarget.style.backgroundColor = active ? glass.isGlass ? hexWithAlpha(theme.secondaryContainer, 0.72) : theme.secondaryContainer : "transparent";
+            e.currentTarget.style.backgroundColor = active2 ? glass.isGlass ? hexWithAlpha(theme.secondaryContainer, 0.72) : theme.secondaryContainer : "transparent";
           },
           className: "relative flex cursor-pointer items-center",
           style: {
@@ -29093,14 +29204,14 @@ void main() {
             /* ✓ m3_navigation_item_shape_inset_start/end */
             paddingInline: 16,
             gap: 12,
-            ...active ? glass.isGlass ? glass.surfaceTint(theme.secondaryContainer, 0.72, 0.5) : { backgroundColor: theme.secondaryContainer } : { backgroundColor: "transparent" }
+            ...active2 ? glass.isGlass ? glass.surfaceTint(theme.secondaryContainer, 0.72, 0.5) : { backgroundColor: theme.secondaryContainer } : { backgroundColor: "transparent" }
           },
           children: [
             /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("span", { className: "relative flex shrink-0 items-center justify-center", style: { width: 24, height: 24 }, children: [
-              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Icon, { size: 24, strokeWidth: 2, className: "block", style: { width: 24, height: 24, color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
+              /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(Icon, { size: 24, strokeWidth: 2, className: "block", style: { width: 24, height: 24, color: active2 ? theme.onSecondaryContainer : theme.onSurfaceVariant } }),
               badge && /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { className: "absolute flex items-center justify-center rounded-full", style: { minWidth: 16, height: 16, top: -4, right: -8, backgroundColor: err.error, color: err.onError, fontSize: 11, lineHeight: "12px", fontWeight: 500, paddingInline: 4 }, children: badge })
             ] }),
-            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { style: { ...TYPE.labelLarge, color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant }, children: label })
+            /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("span", { style: { ...TYPE.labelLarge, color: active2 ? theme.onSecondaryContainer : theme.onSurfaceVariant }, children: label })
           ]
         },
         label
@@ -29208,7 +29319,7 @@ void main() {
         const dt = (now - last) / 1e3;
         last = now;
         const alive = stepSpring(springRef.current, dt, M3_SPRING_EXPRESSIVE_FAST);
-        springRef.current.value = clamp2(springRef.current.value, 0.18, 1);
+        springRef.current.value = clamp3(springRef.current.value, 0.18, 1);
         setFraction(springRef.current.value);
         if (alive) rafRef.current = requestAnimationFrame(tick);
         else rafRef.current = null;
@@ -29227,7 +29338,7 @@ void main() {
     const onPointerMove = (e) => {
       const d = dragRef.current;
       if (!d) return;
-      const f = clamp2(d.startF - (e.clientY - d.startY) / stageHRef.current, 0.18, 1);
+      const f = clamp3(d.startF - (e.clientY - d.startY) / stageHRef.current, 0.18, 1);
       springRef.current.value = f;
       setFraction(f);
       const now = performance.now();
@@ -29576,7 +29687,7 @@ void main() {
     const dragRef = (0, import_react19.useRef)(null);
     const [dragging, setDragging] = (0, import_react19.useState)(false);
     const animateTo = (0, import_react19.useCallback)((target, velocity = 0) => {
-      springRef.current.target = clamp2(target, 0, N - 1);
+      springRef.current.target = clamp3(target, 0, N - 1);
       springRef.current.velocity = velocity;
       if (rafRef.current !== null) return;
       let last = performance.now();
@@ -29604,7 +29715,7 @@ void main() {
       const stage = stageRef.current;
       if (!d || !stage) return;
       const focal2 = stage.clientWidth * 0.58;
-      const c = clamp2(d.startC - (e.clientX - d.startX) / focal2, 0, N - 1);
+      const c = clamp3(d.startC - (e.clientX - d.startX) / focal2, 0, N - 1);
       springRef.current.value = c;
       setCenter(c);
       const now = performance.now();
@@ -29630,7 +29741,7 @@ void main() {
     }, []);
     const GAP3 = 4;
     const focal = stageW * 0.58;
-    const small = clamp2(stageW * 0.16, 40, 56);
+    const small = clamp3(stageW * 0.16, 40, 56);
     const widths = Array.from({ length: N }, (_, i) => {
       const d = Math.abs(i - center);
       if (d < 0.5) return focal;
@@ -29644,7 +29755,7 @@ void main() {
       pos[i] = acc;
       acc += widths[i] + GAP3;
     }
-    const i0 = Math.floor(clamp2(center, 0, N - 1.0001));
+    const i0 = Math.floor(clamp3(center, 0, N - 1.0001));
     const frac = center - i0;
     const c0 = pos[i0] + widths[i0] / 2;
     const c1 = i0 + 1 < N ? pos[i0 + 1] + widths[i0 + 1] / 2 : c0;
@@ -29768,7 +29879,7 @@ void main() {
               })
             ] })
           ] }) : /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "max-h-[240px] overflow-y-auto px-4 pb-4", children: years.map((y) => {
-            const active = y === ym.y;
+            const active2 = y === ym.y;
             return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
               "button",
               {
@@ -29781,9 +29892,9 @@ void main() {
                 style: {
                   height: 40,
                   borderRadius: SHAPE.full,
-                  ...active ? glass.isGlass ? glass.surfaceTint(theme.primary, 0.78, 0.55) : { backgroundColor: theme.primary } : { backgroundColor: "transparent" },
+                  ...active2 ? glass.isGlass ? glass.surfaceTint(theme.primary, 0.78, 0.55) : { backgroundColor: theme.primary } : { backgroundColor: "transparent" },
                   ...TYPE.bodyLarge,
-                  color: active ? theme.onPrimary : theme.onSurfaceVariant
+                  color: active2 ? theme.onPrimary : theme.onSurfaceVariant
                 },
                 children: y
               },
@@ -29836,7 +29947,7 @@ void main() {
           /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { style: { ...TYPE.labelMedium, color: theme.onSurfaceVariant }, children: "\u9009\u62E9\u65F6\u95F4" }),
           /* @__PURE__ */ (0, import_jsx_runtime20.jsxs)("div", { className: "mt-2 flex items-center gap-2", children: [
             [{ v: hour, label: "\u65F6", mode: "hour" }, { v: minute, label: "\u5206", mode: "minute" }].map((f) => {
-              const active = mode === f.mode && inputMode === "clock";
+              const active2 = mode === f.mode && inputMode === "clock";
               return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                 "button",
                 {
@@ -29847,11 +29958,11 @@ void main() {
                     minWidth: 64,
                     height: 56,
                     borderRadius: SHAPE.small,
-                    ...glass.isGlass ? glass.surfaceTint(active ? theme.primaryContainer : theme.surfaceContainerHighest, active ? 0.68 : 0.44, 0.45) : { backgroundColor: active ? theme.primaryContainer : theme.surfaceContainerHighest },
+                    ...glass.isGlass ? glass.surfaceTint(active2 ? theme.primaryContainer : theme.surfaceContainerHighest, active2 ? 0.68 : 0.44, 0.45) : { backgroundColor: active2 ? theme.primaryContainer : theme.surfaceContainerHighest },
                     ...TYPE.headlineLarge,
                     fontSize: 36,
                     lineHeight: "44px",
-                    color: active ? theme.onPrimaryContainer : theme.onSurface
+                    color: active2 ? theme.onPrimaryContainer : theme.onSurface
                   },
                   children: pad(f.v)
                 },
@@ -29880,7 +29991,7 @@ void main() {
                   values.map((v, i) => {
                     const a = HOUR_ANGLES[i] * Math.PI / 180;
                     const R = 76;
-                    const active = mode === "hour" ? v === hour : v === minute;
+                    const active2 = mode === "hour" ? v === hour : v === minute;
                     return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                       "button",
                       {
@@ -29892,10 +30003,10 @@ void main() {
                           height: 32,
                           left: `calc(50% + ${Math.cos(a) * R}px - 16px)`,
                           top: `calc(50% + ${Math.sin(a) * R}px - 16px)`,
-                          ...active ? glass.isGlass ? glass.surfaceTint(theme.primary, 0.78, 0.55) : { backgroundColor: theme.primary } : { backgroundColor: "transparent" },
+                          ...active2 ? glass.isGlass ? glass.surfaceTint(theme.primary, 0.78, 0.55) : { backgroundColor: theme.primary } : { backgroundColor: "transparent" },
                           ...TYPE.bodyLarge,
                           fontSize: 14,
-                          color: active ? theme.onPrimary : theme.onSurface
+                          color: active2 ? theme.onPrimary : theme.onSurface
                         },
                         children: mode === "hour" ? v : pad(v)
                       },
@@ -29906,7 +30017,7 @@ void main() {
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "flex flex-col gap-2", children: ["AM", "PM"].map((p) => {
-              const active = period === p;
+              const active2 = period === p;
               return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                 "button",
                 {
@@ -29917,10 +30028,10 @@ void main() {
                     width: 52,
                     height: 40,
                     borderRadius: SHAPE.small,
-                    ...glass.isGlass ? glass.surfaceTint(active ? theme.tertiaryContainer : theme.surfaceContainerHighest, active ? 0.68 : 0.36, 0.45) : { backgroundColor: active ? theme.tertiaryContainer : theme.surfaceContainerHighest },
-                    border: active ? void 0 : `1px solid ${theme.outline}`,
+                    ...glass.isGlass ? glass.surfaceTint(active2 ? theme.tertiaryContainer : theme.surfaceContainerHighest, active2 ? 0.68 : 0.36, 0.45) : { backgroundColor: active2 ? theme.tertiaryContainer : theme.surfaceContainerHighest },
+                    border: active2 ? void 0 : `1px solid ${theme.outline}`,
                     ...TYPE.titleMedium,
-                    color: active ? theme.onTertiaryContainer : theme.onSurfaceVariant
+                    color: active2 ? theme.onTertiaryContainer : theme.onSurfaceVariant
                   },
                   children: p
                 },
@@ -29978,7 +30089,7 @@ void main() {
               }
             ),
             /* @__PURE__ */ (0, import_jsx_runtime20.jsx)("div", { className: "flex flex-col gap-1.5", children: ["AM", "PM"].map((p) => {
-              const active = period === p;
+              const active2 = period === p;
               return /* @__PURE__ */ (0, import_jsx_runtime20.jsx)(
                 "button",
                 {
@@ -29989,10 +30100,10 @@ void main() {
                     width: 48,
                     height: 33,
                     borderRadius: SHAPE.small,
-                    ...glass.isGlass ? glass.surfaceTint(active ? theme.tertiaryContainer : theme.surfaceContainerHighest, active ? 0.68 : 0.36, 0.45) : { backgroundColor: active ? theme.tertiaryContainer : theme.surfaceContainerHighest },
-                    border: active ? void 0 : `1px solid ${theme.outline}`,
+                    ...glass.isGlass ? glass.surfaceTint(active2 ? theme.tertiaryContainer : theme.surfaceContainerHighest, active2 ? 0.68 : 0.36, 0.45) : { backgroundColor: active2 ? theme.tertiaryContainer : theme.surfaceContainerHighest },
+                    border: active2 ? void 0 : `1px solid ${theme.outline}`,
                     ...TYPE.labelLarge,
-                    color: active ? theme.onTertiaryContainer : theme.onSurfaceVariant
+                    color: active2 ? theme.onTertiaryContainer : theme.onSurfaceVariant
                   },
                   children: p
                 },
@@ -30313,14 +30424,14 @@ void main() {
       (now, last) => {
         const st = states.current;
         const dt = Math.min((now - last) / 1e3, 0.032);
-        let active = false;
+        let active2 = false;
         for (let i = 0; i < st.length; i++) {
           const running = stepSpring(st[i].spring, dt, M3_SPRING_STANDARD_FAST, 0.02);
-          if (running) active = true;
+          if (running) active2 = true;
           applySqueeze(i, Math.trunc(st[i].spring.value));
         }
         writeFrame();
-        if (active) {
+        if (active2) {
           rafRef.current = requestAnimationFrame((t) => tick(t, now));
         } else {
           rafRef.current = null;
@@ -30621,13 +30732,13 @@ void main() {
     const tick = (0, import_react20.useCallback)(
       (now, last) => {
         const dt = Math.min((now - last) / 1e3, 0.032);
-        let active = false;
+        let active2 = false;
         for (const s of springs.current) {
-          if (stepSpring(s.outer, dt, M3_SPRING_STANDARD_FAST, 0.05)) active = true;
-          if (stepSpring(s.inner, dt, M3_SPRING_STANDARD_FAST, 0.05)) active = true;
+          if (stepSpring(s.outer, dt, M3_SPRING_STANDARD_FAST, 0.05)) active2 = true;
+          if (stepSpring(s.inner, dt, M3_SPRING_STANDARD_FAST, 0.05)) active2 = true;
         }
         writeCorners();
-        if (active) rafRef.current = requestAnimationFrame((t) => tick(t, now));
+        if (active2) rafRef.current = requestAnimationFrame((t) => tick(t, now));
         else {
           rafRef.current = null;
           writeCorners();
@@ -32583,7 +32694,7 @@ void main() {
         className: "flex h-[224px] w-full flex-col items-center justify-center gap-5 select-none",
         children: [
           /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("div", { className: "flex items-center gap-2", children: ITEMS.map((it, i) => {
-            const active = i === selected;
+            const active2 = i === selected;
             return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
               "button",
               {
@@ -32592,16 +32703,16 @@ void main() {
                 },
                 type: "button",
                 role: "radio",
-                "aria-checked": active,
+                "aria-checked": active2,
                 onClick: () => setSelected(i),
                 className: "z-10 inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold cursor-pointer",
                 style: {
-                  backgroundColor: isGlass ? "transparent" : active ? theme.primaryContainer : theme.surfaceContainerHigh,
+                  backgroundColor: isGlass ? "transparent" : active2 ? theme.primaryContainer : theme.surfaceContainerHigh,
                   color: isGlass ? theme.isDark ? "#ffffff" : "#0f172a" : theme.onSurface,
                   border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`
                 },
                 children: [
-                  active ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Check, { size: 15, "aria-hidden": "true" }) : it.icon,
+                  active2 ? /* @__PURE__ */ (0, import_jsx_runtime25.jsx)(Check, { size: 15, "aria-hidden": "true" }) : it.icon,
                   /* @__PURE__ */ (0, import_jsx_runtime25.jsx)("span", { children: it.label })
                 ]
               },
@@ -34660,7 +34771,7 @@ void main() {
           );
         }),
         (() => {
-          const active = caffeineStep >= 0;
+          const active2 = caffeineStep >= 0;
           const isBouncing = bouncedIdx === 3;
           const isNeighborSqueezed = bouncedIdx === 2;
           return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)(
@@ -34670,9 +34781,9 @@ void main() {
               onClick: cycleCaffeine,
               style: {
                 height: QS_TILE_AOSP17.TILE_HEIGHT_DP,
-                borderRadius: active ? QS_TILE_AOSP17.ACTIVE_TILE_CORNER_RADIUS_DP : QS_TILE_AOSP17.INACTIVE_TILE_CORNER_RADIUS_DP,
-                backgroundColor: active ? theme.tertiaryContainer : theme.surfaceContainerHighest,
-                color: active ? theme.onTertiaryContainer : theme.onSurface,
+                borderRadius: active2 ? QS_TILE_AOSP17.ACTIVE_TILE_CORNER_RADIUS_DP : QS_TILE_AOSP17.INACTIVE_TILE_CORNER_RADIUS_DP,
+                backgroundColor: active2 ? theme.tertiaryContainer : theme.surfaceContainerHighest,
+                color: active2 ? theme.onTertiaryContainer : theme.onSurface,
                 transform: `scaleX(${isBouncing ? 1 + bounceScaleX : isNeighborSqueezed ? 1 - bounceScaleX : 1})`,
                 transition: `border-radius 280ms cubic-bezier(0.2,0,0,1), transform ${QS_TILE_AOSP17.BOUNCE_DURATION_MS}ms cubic-bezier(0.05,0,0,1)`
               },
@@ -34683,9 +34794,9 @@ void main() {
                   {
                     className: "flex h-10 w-10 shrink-0 items-center justify-center",
                     style: {
-                      borderRadius: active ? QS_TILE_AOSP17.ACTIVE_ICON_CORNER_RADIUS_DP : QS_TILE_AOSP17.INACTIVE_ICON_CORNER_RADIUS_DP,
-                      backgroundColor: active ? theme.tertiary : theme.surfaceContainerLow,
-                      color: active ? theme.onTertiary : theme.onSurface,
+                      borderRadius: active2 ? QS_TILE_AOSP17.ACTIVE_ICON_CORNER_RADIUS_DP : QS_TILE_AOSP17.INACTIVE_ICON_CORNER_RADIUS_DP,
+                      backgroundColor: active2 ? theme.tertiary : theme.surfaceContainerLow,
+                      color: active2 ? theme.onTertiary : theme.onSurface,
                       transform: isBouncing ? `scale(${QS_TILE_AOSP17.ICON_BOUNCE_SCALE})` : "scale(1)",
                       transition: `transform ${QS_TILE_AOSP17.BOUNCE_DURATION_MS / 2}ms cubic-bezier(0.05,0,0,1)`
                     },
@@ -34702,7 +34813,7 @@ void main() {
                     },
                     children: [
                       /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "block text-sm font-semibold truncate", children: "Caffeine (Lineage)" }),
-                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "block font-mono text-xs opacity-85 tabular-nums truncate", children: active ? formatCaffeineLabel(caffeineRemaining) : "\u70B9\u51FB\u5FAA\u73AF 5m/10m/30m/\u221E" })
+                      /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("span", { className: "block font-mono text-xs opacity-85 tabular-nums truncate", children: active2 ? formatCaffeineLabel(caffeineRemaining) : "\u70B9\u51FB\u5FAA\u73AF 5m/10m/30m/\u221E" })
                     ]
                   }
                 )
@@ -34927,9 +35038,9 @@ void main() {
       startE.size = heightCss;
       endE.size = heightCss;
       const backing = paintListToBacking(widthCss, heightCss, dpr);
-      const active = startE.distance > 0 ? startE : endE;
+      const active2 = startE.distance > 0 ? startE : endE;
       const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const stretchVec = reduced ? 0 : active.stretchVec;
+      const stretchVec = reduced ? 0 : active2.stretchVec;
       if (!glRendererRef.current) {
         glRendererRef.current = new WebGL2StretchRenderer();
       }
@@ -34945,7 +35056,7 @@ void main() {
         }
       }
       setReadout({
-        distance: active.distance,
+        distance: active2.distance,
         vec: stretchVec,
         scrollY: scrollYRef.current,
         velocity: scrollerRef.current.isFinished ? 0 : scrollerRef.current.currVelocity,
@@ -36370,8 +36481,8 @@ Animatable.animateTo(target, spring(
         h.bottom.tick(now);
       }
       applyTransforms();
-      const active = !vScrollerRef.current.isFinished || !hScrollerRef.current.isFinished || v.top.active || v.bottom.active || h.top.active || h.bottom.active;
-      rafRef.current = active ? requestAnimationFrame(() => tickRef.current?.()) : null;
+      const active2 = !vScrollerRef.current.isFinished || !hScrollerRef.current.isFinished || v.top.active || v.bottom.active || h.top.active || h.bottom.active;
+      rafRef.current = active2 ? requestAnimationFrame(() => tickRef.current?.()) : null;
     }, [applyTransforms]);
     (0, import_react30.useEffect)(() => {
       tickRef.current = tick;
@@ -37968,12 +38079,12 @@ Animatable.animateTo(target, spring(
         ] }),
         /* @__PURE__ */ (0, import_jsx_runtime33.jsxs)("div", { className: "flex flex-wrap items-center gap-2", children: [
           MIXED_PRESETS.map((p) => {
-            const active = p.en === enId && p.cn === cnId && p.wght === wght && JSON.stringify(p.enAxes) === JSON.stringify(enAxes[enId]) && (!p.cnAxes || JSON.stringify(p.cnAxes) === JSON.stringify(cnAxes));
+            const active2 = p.en === enId && p.cn === cnId && p.wght === wght && JSON.stringify(p.enAxes) === JSON.stringify(enAxes[enId]) && (!p.cnAxes || JSON.stringify(p.cnAxes) === JSON.stringify(cnAxes));
             return /* @__PURE__ */ (0, import_jsx_runtime33.jsx)(
               M3FilterChip,
               {
                 theme,
-                selected: active,
+                selected: active2,
                 label: p.label,
                 onClick: () => {
                   setEnId(p.en);
@@ -38087,7 +38198,7 @@ Animatable.animateTo(target, spring(
   var EASE_STANDARD2 = makeCubicBezierSolver(0.2, 0, 0, 1);
   var EASE_EMPH_ACCEL = makeCubicBezierSolver(0.3, 0, 0.8, 0.15);
   var EASE_EMPH_DECEL = makeCubicBezierSolver(0.05, 0.7, 0.1, 1);
-  function clamp3(v, lo, hi) {
+  function clamp4(v, lo, hi) {
     return Math.min(hi, Math.max(lo, v));
   }
   function amplitudeTarget(p) {
@@ -38125,7 +38236,7 @@ Animatable.animateTo(target, spring(
   }
   function arcToT(lut, i, arcFromSegStart) {
     const acc = lut.segCum[i];
-    const target = clamp3(arcFromSegStart, 0, acc[acc.length - 1]);
+    const target = clamp4(arcFromSegStart, 0, acc[acc.length - 1]);
     let lo = 0;
     let hi = FLOWER_SUBSAMPLES;
     while (lo < hi - 1) {
@@ -38135,7 +38246,7 @@ Animatable.animateTo(target, spring(
     }
     const span = acc[hi] - acc[lo];
     const f = span > 1e-9 ? (target - acc[lo]) / span : 0;
-    return clamp3((lo + f) / FLOWER_SUBSAMPLES, 0, 1);
+    return clamp4((lo + f) / FLOWER_SUBSAMPLES, 0, 1);
   }
   function locateCubic(lut, dist) {
     const total = lut.total;
@@ -38148,16 +38259,16 @@ Animatable.animateTo(target, spring(
       else hi = mid;
     }
     const i = Math.min(lut.cubics.length - 1, lo);
-    const arcIn = clamp3(d - lut.cum[i], 0, lut.cum[i + 1] - lut.cum[i]);
+    const arcIn = clamp4(d - lut.cum[i], 0, lut.cum[i + 1] - lut.cum[i]);
     return { i, t: arcToT(lut, i, arcIn), arcIn };
   }
   function sliceCubic(c, t0, t1) {
-    const a = clamp3(t0, 0, 1);
-    const b = clamp3(t1, 0, 1);
+    const a = clamp4(t0, 0, 1);
+    const b = clamp4(t1, 0, 1);
     if (b <= a + 1e-6) return null;
     const tail = c.split(a)[1];
     const denom = 1 - a;
-    const local = denom > 1e-6 ? clamp3((b - a) / denom, 0, 1) : 1;
+    const local = denom > 1e-6 ? clamp4((b - a) / denom, 0, 1) : 1;
     return tail.split(local)[0];
   }
   var fmt = (v) => v.toFixed(6);
@@ -38193,7 +38304,7 @@ Animatable.animateTo(target, spring(
     return cmds.length > 1 ? cmds.join(" ") : null;
   }
   function WavyCircular({ theme, progress, indeterminate, scale = 1 }) {
-    const p = clamp3(progress, 0, 1);
+    const p = clamp4(progress, 0, 1);
     const pRef = (0, import_react33.useRef)(p);
     pRef.current = p;
     const ampRef = (0, import_react33.useRef)(0);
@@ -38239,10 +38350,10 @@ Animatable.animateTo(target, spring(
       mq.addEventListener("change", onChange);
       let raf = 0;
       const render = (dtMs) => {
-        const pNow = clamp3(pRef.current, 0, 1);
+        const pNow = clamp4(pRef.current, 0, 1);
         const tween = tweenRef.current;
         if (tween) {
-          const k = reducedMotionRef.current ? 1 : clamp3((performance.now() - tween.start) / AMPLITUDE_MS, 0, 1);
+          const k = reducedMotionRef.current ? 1 : clamp4((performance.now() - tween.start) / AMPLITUDE_MS, 0, 1);
           ampRef.current = tween.from + (tween.to - tween.from) * tween.easing(k);
           if (k >= 1) tweenRef.current = null;
         }
@@ -38338,7 +38449,7 @@ Animatable.animateTo(target, spring(
         const globalRot = 1080 * t / RETREAT_MS;
         let addRot = 0;
         for (const delay of SPIN_DELAYS) {
-          addRot += 90 * EASE_EMPH_DECEL(clamp3((t - delay) / SPIN_MS, 0, 1));
+          addRot += 90 * EASE_EMPH_DECEL(clamp4((t - delay) / SPIN_MS, 0, 1));
         }
         const deg = (globalRot + addRot) % 360;
         spinGRef.current?.setAttribute("transform", `rotate(${deg.toFixed(3)})`);
@@ -38439,7 +38550,7 @@ Animatable.animateTo(target, spring(
     const [indeterminate, setIndeterminate] = (0, import_react33.useState)(false);
     const [progress, setProgress] = (0, import_react33.useState)(0.55);
     const waveColor = hexToRgbaWave(theme.primary, 1);
-    const ampTarget = amplitudeTarget(clamp3(progress, 0, 1));
+    const ampTarget = amplitudeTarget(clamp4(progress, 0, 1));
     return /* @__PURE__ */ (0, import_jsx_runtime34.jsxs)(
       GlassSurface,
       {
@@ -38582,7 +38693,7 @@ Animatable.animateTo(target, spring(
   }
   var EASE_STANDARD3 = makeCubicBezierSolver2(0.2, 0, 0, 1);
   var EASE_EMPH_ACCEL2 = makeCubicBezierSolver2(0.3, 0, 0.8, 0.15);
-  function clamp4(v, lo, hi) {
+  function clamp5(v, lo, hi) {
     return Math.min(hi, Math.max(lo, v));
   }
   function buildWaveLut(width, lambda) {
@@ -38625,7 +38736,7 @@ Animatable.animateTo(target, spring(
     return { xs, ys, cum, total, scale: total / boundsW };
   }
   function lutPointAt(lut, dist) {
-    const d = clamp4(dist, 0, lut.total);
+    const d = clamp5(dist, 0, lut.total);
     let lo = 0;
     let hi = lut.cum.length - 1;
     while (lo < hi - 1) {
@@ -38680,7 +38791,7 @@ Animatable.animateTo(target, spring(
     const waveRef = (0, import_react34.useRef)(null);
     const trackRef = (0, import_react34.useRef)(null);
     const stopRef = (0, import_react34.useRef)(null);
-    const p = clamp4(progress, 0, 1);
+    const p = clamp5(progress, 0, 1);
     const target = amplitudeTarget2(p);
     (0, import_react34.useEffect)(() => {
       if (firstRunRef.current) {
@@ -38706,10 +38817,10 @@ Animatable.animateTo(target, spring(
       const trackColor = theme.secondaryContainer;
       let raf = 0;
       const render = (dtMs) => {
-        const pNow = clamp4(pRef.current, 0, 1);
+        const pNow = clamp5(pRef.current, 0, 1);
         const tween = tweenRef.current;
         if (tween) {
-          const k = reducedMotionRef.current ? 1 : clamp4((performance.now() - tween.start) / AMPLITUDE_MS2, 0, 1);
+          const k = reducedMotionRef.current ? 1 : clamp5((performance.now() - tween.start) / AMPLITUDE_MS2, 0, 1);
           ampRef.current = tween.from + (tween.to - tween.from) * tween.easing(k);
           if (k >= 1) tweenRef.current = null;
         }
@@ -38720,8 +38831,8 @@ Animatable.animateTo(target, spring(
         const shift = amp > 0 ? offsetRef.current * LAMBDA_DET : 0;
         const barHeadRaw = pNow * W;
         const barTailRaw = 0;
-        const adjHead = clamp4(barHeadRaw, capW, W - capW);
-        const adjTail = clamp4(barTailRaw, capW, W - capW);
+        const adjHead = clamp5(barHeadRaw, capW, W - capW);
+        const adjTail = clamp5(barTailRaw, capW, W - capW);
         const d = waveSegmentD(lut, adjTail, adjHead, shift, amp);
         const wave = waveRef.current;
         if (wave) {
@@ -38838,10 +38949,10 @@ Animatable.animateTo(target, spring(
         }
         const shift = offsetRef.current * LAMBDA_IND;
         const t = playtime;
-        const head1 = EASE_EMPH_ACCEL2(clamp4((t - HEAD1.delay) / HEAD1.dur, 0, 1));
-        const tail1 = EASE_EMPH_ACCEL2(clamp4((t - TAIL1.delay) / TAIL1.dur, 0, 1));
-        const head2 = EASE_EMPH_ACCEL2(clamp4((t - HEAD2.delay) / HEAD2.dur, 0, 1));
-        const tail2 = EASE_EMPH_ACCEL2(clamp4((t - TAIL2.delay) / TAIL2.dur, 0, 1));
+        const head1 = EASE_EMPH_ACCEL2(clamp5((t - HEAD1.delay) / HEAD1.dur, 0, 1));
+        const tail1 = EASE_EMPH_ACCEL2(clamp5((t - TAIL1.delay) / TAIL1.dur, 0, 1));
+        const head2 = EASE_EMPH_ACCEL2(clamp5((t - HEAD2.delay) / HEAD2.dur, 0, 1));
+        const tail2 = EASE_EMPH_ACCEL2(clamp5((t - TAIL2.delay) / TAIL2.dur, 0, 1));
         const amp = 1;
         const segs = [
           [tail1 * W, head1 * W],
@@ -38856,8 +38967,8 @@ Animatable.animateTo(target, spring(
         const waveEls = [wave1Ref.current, wave2Ref.current];
         for (let i = 0; i < 2; i++) {
           const [barTail, barHead] = segs[i];
-          const adjHead = clamp4(barHead, capW, W - capW);
-          const adjTail = clamp4(barTail, capW, W - capW);
+          const adjHead = clamp5(barHead, capW, W - capW);
+          const adjTail = clamp5(barTail, capW, W - capW);
           const d = waveSegmentD(lut, adjTail, adjHead, shift, amp);
           const el2 = waveEls[i];
           if (el2) {
@@ -38937,7 +39048,7 @@ Animatable.animateTo(target, spring(
       return () => ro.disconnect();
     }, []);
     const waveColor = hexToRgbaWave(theme.primary, 1);
-    const ampTarget = amplitudeTarget2(clamp4(progress, 0, 1));
+    const ampTarget = amplitudeTarget2(clamp5(progress, 0, 1));
     return /* @__PURE__ */ (0, import_jsx_runtime35.jsxs)(
       GlassSurface,
       {

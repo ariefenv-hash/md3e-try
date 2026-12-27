@@ -61,8 +61,8 @@ function parseRgb(s) {
 
 (async () => {
   /* ---------------- ① 静态红线 ---------------- */
-  // §35 +5（engineCapabilities/nativeBackdrop/gaussianField/unionPulse/fieldProfiler），§37 +1（interactionSpring）
-  T(srcFiles.length === 70, '① 新真源 src/ 70 文件齐备（§35 +5 / §37 +1）', srcFiles.length);
+  // §35 +5、§37 +1、§52 +1（pressGlow，位于 src/lib 而非玻璃光学内核）
+  T(srcFiles.length === 71, '① 新真源 src/ 71 文件齐备（§35 +5 / §37 +1 / §52 +1）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');
@@ -85,6 +85,8 @@ function parseRgb(s) {
     'engineCapabilities.ts', 'nativeBackdrop.ts', 'gaussianField.ts', 'unionPulse.ts', 'fieldProfiler.ts',
     'interactionSpring.ts'])
     T(fs.existsSync(path.join(UL, 'src/glass', f)), '① 物理/场核心模块齐备：' + f);
+  T(fs.existsSync(path.join(UL, 'src/lib/pressGlow.ts')),
+    '① §52 触点光效层在 src/lib（不污染玻璃内核的零渐变红线）');
 
   const html = read(path.join(UL, 'index.html'));
   const css = read(path.join(UL, 'assets/index-merged.css'));

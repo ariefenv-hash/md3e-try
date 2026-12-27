@@ -49,6 +49,7 @@ import {
 } from './liquidGlassKernel';
 import { CONTROL_THUMB_GLASS_SCALE } from './motionTransitions';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
+import { clearAllPressGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
 
 export const CONTROL_GLASS_ATTR = '--md3e-control-glass';
 export const CONTROL_GLASS_ACTIVE_VAR = '--md3e-control-glass-active';
@@ -467,6 +468,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
            B 通道仍 < 本地半径 20.29（§40 不越界红线）；
            更高值会让 B 越过半径并在纯色底上显出颗粒/彩边噪点。 */
         dispersion: 0.02,
+        /* §51：仅瞬态小水滴走 alpha=0 轻合成，大面/常驻面必须保持正常色散 */
+        lightDispersion: true,
         refractionScale: appearance?.refractionScale ?? opts.thickness,
         frostScale: 0.15,
         appearanceKey: appearance?.cacheKey ?? 'liquid',
@@ -815,16 +818,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     st.raf = requestAnimationFrame(tick);
   }, []);
 
-  const updatePointerGlow = useCallback((el: HTMLElement, clientX: number, clientY: number) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return;
-    const px = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
-    const py = Math.max(0, Math.min(100, ((clientY - r.top) / r.height) * 100));
-    el.setAttribute('data-md3e-press-glow', '1');
-    el.setAttribute('data-md3e-pressed', '1');
-    el.style.setProperty('--md3e-lg-x', `${px.toFixed(1)}%`);
-    el.style.setProperty('--md3e-lg-y', `${py.toFixed(1)}%`);
-  }, []);
+  /* §52：旧 updatePointerGlow 把触点归一化成伪元素百分比，按压期控件自身
+     有 taffy translate/scale，伪元素随父形变而百分比用变换前 rect 算出，
+     真 Chrome 实测光斑中心偏 -2.0px。统一改由 pressGlow 的固定视口层承担，
+     覆盖全部控件（含 isTrackControl 的 Switch/Slider），结构上零偏移。 */
 
   const startTaffy = useCallback(
     (
@@ -892,10 +889,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       st.ty.target = 0;
 
       activeDragRef.current = { el, pointerId };
-      updatePointerGlow(el, clientX, clientY);
       kickTaffy(st);
     },
-    [mode, kickTaffy, updatePointerGlow],
+    [mode, kickTaffy],
   );
 
   const moveTaffy = useCallback(
@@ -918,10 +914,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       st.tx.target = taffy.tx;
       st.ty.target = taffy.ty;
 
-      updatePointerGlow(drag.el, clientX, clientY);
       kickTaffy(st);
     },
-    [kickTaffy, updatePointerGlow],
+    [kickTaffy],
   );
 
   const releaseTaffy = useCallback(
@@ -963,14 +958,17 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         releasePress(el);
         deactivateIfIdle(el); // §38：仍在 hover/focus 时保留折射
         releaseTaffy(el);
+        releasePressGlow(el);
         return;
       }
       if (lastDownEl.current) {
         releasePress(lastDownEl.current);
+        releasePressGlow(lastDownEl.current);
         lastDownEl.current = null;
       }
       for (const p of Array.from(pressed.current.values())) {
         releasePress(p.el);
+        releasePressGlow(p.el);
       }
     };
     window.addEventListener('pointermove', onMove, { passive: true });
@@ -983,8 +981,15 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     };
   }, [moveTaffy, releasePress, deactivateIfIdle, releaseTaffy]);
 
+  /* §52：仅在真正卸载时清层。放在上面的指针监听 effect 的 cleanup 里，
+     松手后状态更新一旦重建 useCallback 就会触发 cleanup，把正在扩散的
+     burst 层提前删掉（真 Chrome 实测 250ms 时 null）。 */
+  useEffect(() => () => clearAllPressGlow(), []);
+
   useEffect(() => {
     if (mode !== 'matte') return;
+    /* §52：切到 matte 不该留下任何跟随/扩散层 */
+    clearAllPressGlow();
     for (const [token, rec] of activeEls.current.entries()) {
       clearLens(rec.el);
       activeControlLenses.delete(token);
@@ -1125,10 +1130,14 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           lastDownEl.current = el;
           activate(el);
           press(el);
+          /* §52：按下即启动 iOS 指尖跟随光效（所有控件，含轨道类） */
+          updatePressGlow(el, e.clientX, e.clientY);
           if (el) startTaffy(el, e.clientX, e.clientY, e.pointerId, e.pointerType, e.target);
         }}
         onPointerMoveCapture={(e) => {
           if (!e.buttons) return;
+          /* §52：光效跟随与 taffy 解耦，轨道类控件也能跟手 */
+          updatePressGlow(activeDragRef.current?.el ?? lastDownEl.current ?? findControl(e.target), e.clientX, e.clientY);
           if (activeDragRef.current) moveTaffy(e.clientX, e.clientY);
         }}
         onPointerUpCapture={(e) => {
@@ -1137,6 +1146,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           releasePress(el);
           deactivateIfIdle(el); // §38：松手后仍在 hover/focus → 保留折射
           releaseTaffy(el);
+          /* §52：同一层从柔光斑化为涟漪星扩散，圆心即最后触点 */
+          releasePressGlow(el);
         }}
         onPointerCancelCapture={(e) => {
           const el = findControl(e.target) ?? lastDownEl.current;

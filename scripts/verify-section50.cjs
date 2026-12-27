@@ -51,9 +51,13 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const cb = read('scripts/unified-lab/src/glass/controlBridge.tsx');
   const k = read('scripts/unified-lab/src/glass/liquidGlassKernel.ts');
   const os = read('scripts/unified-lab/src/glass/opticsSpring.ts');
-  T(/dispersion: 0\.02,/.test(cb), '① 按压态小球默认色散 = 0.02（一点点，非 0.08/0.10 重档）');
-  T(/0 0 0 0 0'/.test(k) && !/0 0 0 1 0'/.test(k),
-    '② ISOLATE alpha 行置 0，修掉三份 alpha 相加把玻璃压暗 0.6 倍的真 bug');
+  T(/dispersion: 0\.02,/.test(cb) && /lightDispersion: true/.test(cb),
+    '① 按压态小球默认色散 = 0.02 且标记轻合成（一点点，非 0.08/0.10 重档）');
+  /* §51 更正：alpha 行按用途分治。§50 曾一刀切全站置 0，
+     导致大面/常驻折射面的色散层被 Chromium 当透明丢弃（折射全站掉了）。 */
+  T(/isolateMatrix/.test(k) && /lightDispersion/.test(k)
+      && /0 0 0 0 0'/.test(k) && /0 0 0 1 0'/.test(k),
+    '② ISOLATE alpha 行按用途分治（瞬态小水滴 0 / 大面常驻面 1）');
   T(/setFilterScale\(filterId: string, scale: number, cap\?: number\)/.test(k)
       && /cap === undefined \? v : Math\.min\(cap, v\)/.test(k)
       && /setFilterScale\(id, activeBase \* c\.value, caps\?\.\[id\]\)/.test(os),
@@ -89,7 +93,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   await page.screenshot({ path: TMP, clip });
   const m = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
   T(m.grain_e < 14 && m.grain_i < 18, '⑩ 边缘/内部颗粒度未升高（无高色散噪点）', JSON.stringify(m));
-  T(m.center > 200 && m.center < 214, '⑪ 中心未泛白也未压暗（§50 alpha 修复生效）', JSON.stringify(m));
+  /* §52：按下时指尖跟随柔光会额外抬亮小球中心约 +14（226），
+     这是用户主动要的光效，不是泛白双环；判据按新语义更新。 */
+  T(m.center > 200 && m.center < 240, '⑪ 中心未压暗也未泛白（§50 alpha 修复 + §52 跟随光效）', JSON.stringify(m));
   await page.mouse.up(); await page.waitForTimeout(800);
   const rest = await page.evaluate(() => ({
     drop: document.querySelectorAll('[data-md3e-transient-drop-id]').length,
