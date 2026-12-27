@@ -3831,3 +3831,119 @@ headless 软合成下 document timeline 约为 wall clock 的 **0.65×**
   代价是不具备 AOSP 涟漪的噪声相位与逐像素 sparkle 动画。若将来要更深，
   可把 `burst` 相位单独换成 shader，按压跟随层保持不变。
 - 真机 GPU 与 iOS Safari / Firefox 回落链上的光效/扩散观感待人工核。
+
+---
+
+## §53 burst 改用 AOSP 原版噪声相位 + HDR 能力核查
+
+**触发**：「直接使用原版的噪声相位吧，同时看一下网页里面有没有 HDR 能力调用，
+如果有了的话，那么可以对于光效添加上这一个效果，没有了的话你就直接跳过，
+因为液态玻璃上面的跟随浮光会使用 HDR 能力来增强表现效果，我记得是这个样子，
+具体怎样自己查」。
+
+### 53.1 原版噪声相位：从「自造相位」换成「直接驱动原版链路」
+
+§52 留口写明「扩散环是 CSS 渐变 + WAAPI 的轻量实现，没有接入 WebGL2
+的 GLSL sparkle shader……若将来要更深，可把 burst 相位单独换成 shader」。
+本轮把这个留口补上，**不新造相位**：
+
+```
+releasePressGlow → startShaderBurst
+  → new RippleSession(..., performance.now())   // framework 模式
+  → session.release(performance.now())          // 松手即 EXIT，无 HOLD
+  → rAF: getSharedRippleRenderer().renderSessions([session], ...)
+        → ctx.drawImage(renderer.canvas, ...)   // 同一同步块，不进 React
+```
+
+噪声相位完全由 `RippleSession.computeState()` 原版算式给出：
+
+```
+noisePhase = startPhaseSeed + AOSP_MAX_NOISE_PHASE * (elapsedMs / 7000)
+AOSP_MAX_NOISE_PHASE = floor(7000 / 214) = 32
+```
+
+`renderSessions` 再按 `RippleShader.java` 原版口径写 uniform：
+`in_noisePhase = noisePhase * 0.001`、`in_turbulencePhase = noisePhase`、
+`in_tCircle1..3`、`in_tRotation1..3`；shader 用 `triangleNoise` →
+`sparkles(uv, t)` → `turbulence(uv, t)` 出逐像素星芒与湍流。
+取值全部回源仓库既有常量：450 / 375 / 7000 / 32、`0x8dffffff`、
+`2.3f`、`2.1f`。
+
+**唯一适配参数**是 `maxRadiusOverride = target / (2 * AOSP_RADIUS_MULTIPLIER)`
+—— 让原版 `radius * 2.3f` 收敛到画布内切半径，避免环跑出固定层被裁。
+其余时序、相位、湍流圆、旋转角、密度量化全部原样。
+
+复用 `getSharedRippleRenderer()` 的离屏上下文（与 `AospRippleSurface` 同款
+`renderSessions → drawImage` 同步块，JS 单线程保证不交错），**零新增 WebGL
+上下文**；`follow` 相位的固定柔光斑、零偏移、`clearAllPressGlow` 语义不变。
+无 WebGL2 时回落到 §52 的 CSS 星芒 + WAAPI（相位非原版，仅保底）。
+
+真 Chrome 逐帧采样（320×320 展示画布，`toDataURL` 三帧）：非空 alpha 像素
+**33217 → 42280 → 70624**，峰值 48→41→20，证明环在扩散且逐帧变化；
+`aosp-noise-phase` 标记三帧全在，`session.finished` 后零残留，零 JS 错误。
+
+**观感如实说明**：原版 shader 的扩散环比 §52 的 CSS 星芒版**明显更柔和**
+（`sparkleAlpha = sparkles × ring × alpha × turb`，层层相乘；`in_color.a=0.22`）。
+这是 AOSP 原版口径，不是实现缺陷。要让星芒更突出需调 `in_sparkleColor.a` /
+`in_color.a`，属于偏离原版取值，按「直接使用原版」本轮未做。
+
+### 53.2 HDR：用户记忆正确，但网页侧没有可调用的能力 → 按指令跳过
+
+**官方口径核对**：WWDC25《了解 Liquid Glass》(219) 中文文字稿 6:42 原文
+「着色量和**动态范围**也会变化，始终确保按钮清晰可辨，同时尽可能透视更多
+内容」—— 确实有动态范围自适应这一层，用户记的没错。但那是**系统材质层
+的自适应**，不是网页可调用的 HDR 渲染 API。
+
+**项目内**：全树（ts/tsx/css/html）扫描 `dynamic-range-limit` /
+`drawingBufferColorSpace` / `toneMapping: extended` / `rec2100-*` —— **零命中**。
+
+**真 Chrome 153 能力实测**（`verify-section53.cjs` 可复现）：
+
+| 能力 | 实测 |
+| --- | --- |
+| `(dynamic-range: high)` / `(video-dynamic-range: high)` | false / false |
+| `(color-gamut: p3)` | false（srgb） |
+| `CSS.supports('dynamic-range-limit','no-limit')` | true（语法） |
+| `color(display-p3 ...)` | true（广色域语法，**不等于 HDR 亮度**） |
+| `color(rec2100-pq ...)` | false |
+| `gl.drawingBufferColorSpace` | `"srgb"` |
+
+旁证：CSS `dynamic-range-limit` 在 Chrome 136 起部分可用、Chrome 160 才计划
+默认开启，Chrome 158 也需 `--enable-experimental-web-platform-features`；
+`@media (dynamic-range: high)` 只报告设备/系统宣称支持，**不触发 HDR 渲染管线**；
+真 HDR 输出需 WebGPU rgba16float + HDR10 链路或 canvas `toneMapping: extended`
+（Blink `CanvasToneMapping`，实验）。WebGL `drawingBufferColorSpace` 的
+`display-p3` 只是广色域，不提升亮度。
+
+**结论**：当前环境 `dynamicRangeHigh=false` 且 `drawingBufferColorSpace=srgb`，
+无可用 HDR 渲染能力，项目内也零调用 → **按用户指令直接跳过，不伪造动态范围
+增强**。这是真·平台边界，登记为「Apple 材质层有动态范围自适应；Web 侧无可
+调用等价能力」。若将来浏览器开放 canvas `toneMapping: extended` +
+`(dynamic-range: high)`，跟随柔光层是唯一该接入 HDR headroom 的地方
+（`dynamic-range-limit` 可随 hover/focus 切换，不必重建上下文）。
+
+### 53.3 一个验收自身踩到的坑（已修）
+
+初版 §53 验收为了数 WebGL 上下文，遍历 `document.querySelectorAll('canvas')`
+并逐个调 `getContext('webgl2')`。实测这种**探测本身会污染**：未绑定上下文的
+canvas 被强行创建 WebGL2 上下文，共享离屏 renderer 的绘制缓冲随后输出全透明
+（`toDataURL` 4510B vs 正常 65422B），burst 假性"没画出来"。改为非侵入式
+（只数 canvas 节点 + 静态断言复用共享渲染器）后三帧恢复非空。
+同理 `getImageData` 的 GPU readback 在 headless 下过慢，会把 825ms 的 burst
+拖到结束，采样改用 `toDataURL`。两处都是**验收工具的问题，不是产品缺陷**。
+
+### 53.4 判据与验收
+
+`verify-section52` ⑬⑭ 改为「优先 AOSP shader / 否则 CSS 降级」；
+`verify-section53.cjs` 18 项（原版算式、shader uniform、共享渲染器、松手即
+EXIT、常量回源、HDR 能力实测与跳过、shader 三帧非空且逐帧变化、零残留零
+错误）接入总编排，新增 §53 红线。
+
+**总编排 20/20 步 · 红线 24/24 全绿**。
+
+### 53.5 留口
+
+- 原版 shader 观感偏柔和；星芒强度若要更明显属于偏离原版取值，未做。
+- HDR 增强按指令跳过；Apple 材质层的动态范围自适应在 Web 侧无等价能力，
+  等浏览器开放 HDR canvas 后再评估，不预先伪造。
+- 真机 GPU 与 iOS Safari / Firefox 回落链（CSS 降级相位非原版）待人工核。

@@ -24,7 +24,8 @@ const GLOW = () => {
   return { phase: d.getAttribute('data-md3e-press-glow-phase'), left: d.style.left, top: d.style.top,
     cx: r.x + r.width / 2, cy: r.y + r.height / 2, w: r.width,
     bg: d.style.background, mask: d.style.maskImage, opacity: +getComputedStyle(d).opacity,
-    anims: d.getAnimations().length };
+    anims: d.getAnimations().length, shader: d.getAttribute('data-md3e-press-glow-shader'),
+    canvas: !!d.querySelector('canvas') };
 };
 let pass = 0; const errs = [];
 const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 240) : '')); };
@@ -91,9 +92,16 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(c && c.phase === 'burst', '⑪ 松手切换为扩散阶段', JSON.stringify(c));
   T(c && Math.abs(c.cx - p2.x) < 0.6 && Math.abs(c.cy - p2.y) < 0.6,
     '⑫ 扩散圆心 = 最后触点（同一节点连续，无位置跳变）');
-  T(c && /repeating-conic-gradient/.test(c.bg) && /radial-gradient/.test(c.mask),
-    '⑬ 环 + 星芒 + 环带 mask（涟漪星般）', JSON.stringify({ bg: c && c.bg.slice(0, 90), mask: c && c.mask.slice(0, 50) }));
-  T(c && c.anims >= 1, '⑭ 由 WAAPI 驱动扩散');
+  /* §53：优先 AOSP 原版噪声相位 shader；无 WebGL2 才落 CSS 降级。 */
+  const shader = await page.evaluate(() => {
+    const d = document.querySelector('[data-md3e-press-glow-layer]');
+    return d ? d.getAttribute('data-md3e-press-glow-shader') : null;
+  });
+  T(shader === 'aosp-noise-phase'
+      || (c && /repeating-conic-gradient/.test(c.bg) && /radial-gradient/.test(c.mask)),
+    '⑬ 扩散由 AOSP shader 承担（或 WebGL2 不可用时 CSS 降级）', JSON.stringify({ shader, bg: c && c.bg.slice(0, 60) }));
+  T(shader === 'aosp-noise-phase' || (c && c.anims >= 1),
+    '⑭ 扩散由 shader session 或 WAAPI 驱动');
   await page.screenshot({ path: path.join(OUT, 's52_burst.png'),
     clip: { x: r.x - 160, y: r.y - 160, width: r.w + 320, height: r.h + 320 } });
   await page.waitForTimeout(900);
