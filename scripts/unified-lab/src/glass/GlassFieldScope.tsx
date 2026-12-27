@@ -17,6 +17,7 @@ import {
   ensureFieldMaskSync,
   bakeMemberDisplacementMap,
   rebindFieldMembers,
+  rebindFieldNecks,
   restoreFieldBitmap,
   rebindGlassFilter,
   releaseGlassFilter,
@@ -151,6 +152,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   const filterRef = useRef('');
   const liveRafRef = useRef(0);
   const fastCapableRef = useRef(false);
+  const settleSeq = useRef(0);
+  const settleRafRef = useRef(0);
   fastCapableRef.current = live && syncMaskDuringDrag;
   const [state, setState] = useState<GlassFieldState>({
     filterId: '',
@@ -232,8 +235,12 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
             s.radius, (spec.profile ?? 'squircle') as GlassComponentSpec['profile'], spec.bezel,
           ));
         const necks = buildNeckPlan(field);
-        ensureFieldMaskSync(box.width, box.height, shapes,
-          necks.map((n) => ({ ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius })));
+        const neckSpecs = necks.map((n) => ({
+          ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius,
+        }));
+        ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs);
+        /* §45：颈部也拿同场折射（官方：合并场梯度把颈部照亮成连续 rim） */
+        rebindFieldNecks(id, neckSpecs, dpr);
         const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
         if (layer) {
           layer.style.maskImage = `url(#${FIELD_SYNC_MASK_ID})`;
@@ -335,6 +342,14 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         scheduleRef.current(interactive);
       },
       syncNow(interactive = false, onCommit, predicted) {
+        /* §45：任何新的交互帧都作废旧 settle 的收尾计划，避免旧位置覆盖新位置 */
+        if (interactive) {
+          settleSeq.current += 1;
+          if (settleRafRef.current) {
+            cancelAnimationFrame(settleRafRef.current);
+            settleRafRef.current = 0;
+          }
+        }
         buildRef.current(interactive ? 'interactive' : 'final', onCommit, predicted);
       },
       settle() {
@@ -344,11 +359,46 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
           cancelAnimationFrame(liveRafRef.current);
           liveRafRef.current = 0;
         }
-        /* §44：松手瞬间绝不做整场烘焙（200ms 级长任务 = 用户说的「卡一下」）。
-           先用成员级组合把最终位置同步落地，完整位图收尾丢到 idle。 */
+        /* §44/§45：松手瞬间绝不做整场烘焙（200ms 级长任务 = 「卡一下」）。
+           先用成员级组合把最终位置同步落地，完整位图收尾丢到 idle。
+           §45：CSS transition 可能比 JS pump 晚结束（用户「动画没放完被截断」），
+           所以连续若干帧持续轻量同步，直到成员几何稳定才做 idle 收尾；
+           用 settleSeq 作版本保护，期间任何新交互都会作废旧收尾。 */
         if (fastCapableRef.current && filterRef.current) {
-          buildRef.current('interactive');
-          schedulePrewarm(() => buildRef.current('final'));
+          const seq = ++settleSeq.current;
+          let last = '';
+          let stable = 0;
+          let frames = 0;
+          const tick = () => {
+            if (seq !== settleSeq.current) return; // 新交互接管
+            buildRef.current('interactive');
+            const f = document.querySelector('filter[data-md3e-field-members="1"]');
+            const key = f
+              ? [...f.querySelectorAll('feImage[data-md3e-field-member]')]
+                  .map((n) => `${n.getAttribute('x')},${n.getAttribute('y')},${n.getAttribute('width')},${n.getAttribute('height')}`)
+                  .join('|')
+              : '';
+            stable = key && key === last ? stable + 1 : 0;
+            last = key;
+            frames += 1;
+            if (stable < 3 && frames < 12) {
+              settleRafRef.current = requestAnimationFrame(tick);
+            } else {
+              settleRafRef.current = 0;
+              /* §45：requestIdleCallback 在持续动画/探针页面上可能永不触发，
+                 导致静止态一直停在交互组合（mask=sync、颈部 feImage 常驻）。
+                 加 180ms 短延时兜底，两条路用 done 去重，只烘焙一次。 */
+              let done = false;
+              const finishFinal = () => {
+                if (done || seq !== settleSeq.current) return;
+                done = true;
+                buildRef.current('final');
+              };
+              schedulePrewarm(finishFinal);
+              setTimeout(finishFinal, 180);
+            }
+          };
+          tick();
           return;
         }
         buildRef.current('final');
@@ -367,6 +417,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       if (liveRafRef.current) {
         cancelAnimationFrame(liveRafRef.current);
         liveRafRef.current = 0;
+      }
+      if (settleRafRef.current) {
+        cancelAnimationFrame(settleRafRef.current);
+        settleRafRef.current = 0;
       }
       if (filterRef.current) {
         releaseGlassFilter(filterRef.current);

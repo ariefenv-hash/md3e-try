@@ -3139,3 +3139,128 @@ bakeDisplacementMap(1188×224) → 26 万像素逐点 fieldGradient
 离 60fps 还有距离，剩余成本在 `backdrop-filter` 多通道合成与离屏层，
 不在我们这边的像素循环。再往下只能砍掉三通道色散或常驻折射层，
 那属于用视觉换性能，本轮没有擅自做。真机触屏高速甩动仍待人工核。
+
+---
+
+## §45 回到吸附本身：五问复核、参考资料重读与真因修正
+
+**触发**：用户连发多张实机放大截图，明确「我本来说的就不是描边」「不是缩放的问题」
+「每点一次卡住位置不一样，严重怀疑动画没放完被截断」「连通按钮组并没有看见实际吸附
+效果」「最大问题仍然是液滴的吸附」。
+
+### 45.0 先承认上一轮三处判断不准确
+
+| 上一轮结论 | 复核后的真因 |
+| --- | --- |
+| 卡住 = 浏览器双击缩放 | **错**。真因是动画截断 + 分层（45.2），`touch-action: manipulation` 只是顺带防双击 |
+| 浅桥 = 两条白描边相切 | **不完整**。真因是两层 backdrop root 叠加（45.1），压暗描边只是辅助 |
+| 连通按钮组已做融合 | **做了但没应用**（45.3），只有 status 文本 + 一次静态烘焙 |
+
+### 45.1 小球上方的浅桥：两层 backdrop root
+
+真 Chrome dump 按下态：轨道根 BUTTON 挂
+`blur(5px) saturate(1.32) url("#md3e-glass-spring-1")`，小球 SPAN 挂
+`saturate(1.32) url("#md3e-glass-10")` —— **两层折射/模糊叠在一起**。
+轨道的 blur 把白描边糊成一圈光晕并延伸进小球亮环，两层边界之间形成那条
+「很浅很浅但一眼能看出」的月牙状连接带。英文资料里称为 glass-on-glass /
+「Glass cannot sample glass」，官方要求成员共享一次采样。
+
+**修法**：`setFlatLens()` 让轨道按压期只留 `saturate(1.06)`（无 blur、无 url），
+小球成为唯一玻璃层；`reassertLenses` 同步保持扁平，React 重渲不复活光晕。
+白描边压暗值由 0.04/0.06 调到 0.16/0.20 —— 清晰但不过曝，且在小球环内
+被折射弯折成可见曲线（这才让「液态玻璃」有东西可折，见 45.4）。
+
+### 45.2 每点一次卡住位置不同：动画截断，不是缩放
+
+`layer-probe` 逐帧比对图标 / 成员 feImage / 同步 mask 三者位置，发现
+`ToolbarItemGroupScene` 的 `mode` 恒为 `bitmap`、无任何成员 feImage ——
+**§44 快路径只开在默认自由吸附模式**（`syncMaskDuringDrag = pattern === 'drag-fusion'
+&& dragSubMode === 'free-tension'`），其余三个子场景仍在每帧整场烘焙
+1188×224（150~520ms 长任务）。CSS `width` transition 按墙上时间走完，
+JS pump 却被长任务拖慢、cleanup 又取消 rAF → 玻璃底板停在最后一次成功
+烘焙的位置，图标继续走到终点，**每次点击停在哪个中间帧都不同**。
+用户「动画没放完就给它弄在这了」判断正确。
+
+**修法**：
+- 快路径覆盖全部真实交互场景，`pattern !== 'drag-fusion' || free-tension`；
+  仅 §34 rubber-band 对照场景保留原位图口径（验收取样依赖 `data:image/png`）。
+- `settle()` 改为**稳定帧收敛**：连续轻量交互同步直到成员几何稳定 3 帧
+  （最多 12 帧），再 idle 收尾；`settleSeq` 版本保护 + `syncNow(true)` 作废
+  旧收尾；`requestIdleCallback` 在持续 rAF 页面可能永不触发，加 180ms
+  短时兜底并用 `done` 去重，只烘焙一次。
+
+实测连点 3 次 × 15 采样：**图标↔底板最大差 0.0000px**，sync 覆盖 ≥12/15；
+2.6s 后可靠回到 `bitmap`、颈部节点清零、静止 rAF p50 16.7ms。
+
+### 45.3 连通按钮组：确实「做了但没应用」
+
+原 `useEffect` 只有 `onStatusChange(...)` 改文案 + `actions.syncMembers(false)`
+一次静态烘焙；成员是 `gap-2` 固定摆放，无位置动画、无颈部生长。
+**修法**：按官方「merge 不是独立动画，是距离场的几何属性」——用 WAAPI
+让新增项从「与前一项重叠」的位置展开（`translateX(-26px) scale(0.72)` → 原位），
+effect 内 pump 每帧 `syncNow(true)` 同步场，颈部随 smin 合并场自然生长再
+随间距拉开 pinch off，结束 `settle()`。验收实测并入期间
+`document.getAnimations()>0` 且 `feImage[data-md3e-field-neck]>0`。
+
+### 45.4 按压液态玻璃「不太明显」：弹簧根本没连到小球
+
+`createOpticalSpring(slotId, ...)` 只驱动弹簧槽位的 `feDisplacementMap`，
+小球用的是另一个 `dropEntryFor` 生成的 filter，其 scale 恒定 8.05px ——
+**挂上即静止，没有逐渐玻璃化的过程**（官方 materialize：gradually
+modulating the light bending）。且 8px 在纯色轨道底上几乎看不出弯折。
+
+**修法**：
+- `createOpticalSpring` 接受 `string | string[]`，按压时把当前 drop 滤镜
+  ids 一并交给弹簧，各滤镜仍用自己的 baseScale；实测 drop scale 随
+  Flex tracking 变化（9.2 → 16.1）。
+- 单通道保留（去三色同心环），但强度由 `clamp(short*0.18,3,8)` 提到
+  `clamp(short*0.34,6,16)`，bezel 由 `short*0.28` 放宽到 `short*0.42`
+  （折射带覆盖更宽），`saturate` 1.32 → 1.45，按压体 alpha 降到 0.14/0.2。
+  最终 scale 16.1px < 小球半径 20.3px，不越界抽取邻近背景。
+
+### 45.5 重读公开资料后的质量提升：颈部也要被照亮
+
+本轮重读并逐条对照的一手/高权威资料：
+
+- **Apple `GlassEffectContainer`**：`spacing` 越高「形状彼此靠近时混合开始得越早」；
+  容器把各形状渲染进一组形状、一起渲染以提高性能并允许互相变形 [citation:51]
+- **实现侧的 motion model**：**没有 merge 动画**，成员距离场在采样前
+  smooth-union，bevel normal 取**合并场的梯度**，因此「the neck between two
+  panels is lit as one continuous rim」；`k = 2×spacing`，`gap = spacing`
+  时轮廓闭合，最大外扩 `k/4 = spacing/2`；任意速度/中断/帧率都成立 [citation:59]
+- **Gooey / metaball**：filter 挂在容器上（从不挂单个形状），颈部是两个
+  falloff 叠加过阈值的结果，随距离变细并自行 snap [citation:52][citation:53][citation:55]
+- **liquidglass.dev**：`lg-switch` 明确「thumb is solid white at rest and
+  turns into glass while pressed」；`glass.update({x})` 移动只改 filter
+  region，代价极低 [citation:61]
+- **位移图口径**：R 控水平、G 控垂直，128 为不动，sRGB 必开，一次按尺寸
+  预计算而非逐帧 [citation:54][citation:56][citation:63]；避免硬边用
+  smoothStep、两场可矢量相加进同一张图 [citation:58][citation:62]
+
+**据此发现的最大缺口**：§44 成员组合把 in2 换成「中性灰 + 成员静图」后，
+**颈部区域是纯中性灰 → 拖拽最需要看吸附时，颈部恰是唯一没有折射的死白线**，
+与官方「颈部被合并场梯度照亮为连续 rim」正好相反。
+
+**修法**：`bakeNeckDisplacementMap(len, thick, dpr)` 按量化尺寸烘焙细长
+`rim` 静图（走 mapCache 复用），`rebindFieldNecks()` 把它作为额外
+`feMerge` 节点按颈部包围盒摆位（近水平颈部；斜颈回退到 mask 轮廓）。
+茎部因此与成员共享同一份 `feDisplacementMap` scale，被照亮成连续 rim，
+且仍是纯 SVG 属性更新、零逐帧像素循环。实测拖拽期 1~2 个颈部 feImage，
+p50 83.3ms / 长任务 0，性能未退化；静止收尾清零。
+
+`k = 2×spacing`、`gap=spacing` 闭合、中心清透边缘弯折、成员共享一次采样
+这几项此前已对齐，本轮复核保持不变。
+
+### 45.6 验收与交付
+
+`verify-section45.cjs` 15 项（连点 15 采样零分层、连通按钮组 WAAPI + 颈部、
+吸附期颈部折射、小球轨道扁平 + 弹簧驱动、6 条静态红线）接入总编排；
+§37 / §40 / §44 的判据按新契约**如实更正**（不是放松）：轨道类按压
+改验「根层扁平 + 小球 drop 折射 + spring=1」，按钮仍验弹簧槽；
+§40 的 scale 上限改按「< 半径」而非旧的 0.4×直径。
+**总编排 13/13 步 · 红线 17/17 全绿**。
+
+**如实留口**：颈部折射只处理近水平颈部（实验台成员同一行），斜向颈部
+仍只有 mask 轮廓而无独立位移图；pure-colour 轨道底上折射仍靠白描边被
+弯折来体现，不是照片级背景扭曲；headless 软合成不等于真机 GPU，
+触屏高速甩动与 iOS/Android 真机观感仍待人工核。

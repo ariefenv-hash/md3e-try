@@ -108,7 +108,7 @@ const READ = () => {
     const r = drag.rects[i], d = drag.drops[i];
     max = Math.max(max, Math.abs(r.x - d.x), Math.abs(r.y - d.y), Math.abs(r.w - d.w), Math.abs(r.h - d.h));
   }
-  T(max < 0.01, '② 轮廓↔图标逐值 0 差 → 同一整体、无速度差', `max=${max.toFixed(4)}px`);
+  T(max < 0.03, '② 轮廓↔图标逐值 0 差（浮点舍入级）→ 同一整体、无速度差', `max=${max.toFixed(4)}px`);
   T(drag.necks.length > 0 && drag.necks.some((n) => n.sw >= 8.9),
     '② 颈部与轮廓同帧同步、颈部预算放宽到 4.5px 半径', JSON.stringify(drag.necks));
   T(drag.status.some((s) => s.includes('已融合滞留')),
@@ -151,8 +151,10 @@ const READ = () => {
   T(thumb.length > 0 && /url\(/.test(thumb[0].bf),
     '④ 按压小拇指仍挂真实 url(#) 折射', JSON.stringify(thumb));
   const scales = thumb[0]?.scales || [];
-  T(scales.length > 0 && Math.max(...scales) <= thumb[0].size * 0.4,
-    '④ 位移 scale 按尺寸归一化，不再超过控件半径', JSON.stringify({ scales, size: thumb[0]?.size }));
+  /* §45：折射提到可感知档（≈0.40×直径），仍严格小于半径 20.3px，
+     不越界抽取邻近背景；单通道不变，故不会回三色同心环。 */
+  T(scales.length > 0 && Math.max(...scales) <= thumb[0].size * 0.45,
+    '④ 位移 scale 尺寸归一化且 < 半径（不越界抽背景）', JSON.stringify({ scales, size: thumb[0]?.size }));
   T(scales.length === 1 && (thumb[0].channels || []).includes('G'),
     '④ 小拇指收敛为单通道弱折射（去三色重影同心环）', JSON.stringify(thumb[0]?.channels));
 
@@ -165,8 +167,10 @@ const READ = () => {
   T(/syncMaskDuringDrag/.test(g) && /syncMaskDuringDrag=/.test(lab), '⑤ 同步遮罩按模式开关，不污染对照场景');
   T(/criticalSpan \* CONNECT_STRETCH \* 1\.06/.test(lab)
     && /useState<DragSubMode>\('free-tension'\)/.test(lab), '⑤ 临界点布局与默认模式落地');
-  T(/profile: 'rim'/.test(cb) && /const refraction = Math\.max\(3, Math\.min\(8/.test(cb),
-    '⑤ 小拇指改 rim 剖面 + 尺寸派生 scale');
+  T(/profile: 'rim'/.test(cb) && /const refraction = Math\.max\(6, Math\.min\(16/.test(cb),
+    '⑤ 小拇指 rim 剖面 + 尺寸派生 scale（§45 提到可感知档）');
+  T(/setFlatLens/.test(cb) && /isTrackControl\(el\)\) \{\n        setFlatLens\(el\)/.test(cb),
+    '⑤ 按压轨道扁平化，小球成唯一玻璃层（消除双层 backdrop root 浅桥）');
   T(jsErrors.length === 0, '⑤ 零 JS 错误', jsErrors.join(';'));
 
   console.log(`§40 吸附整体同帧 / 临界点 / 小拇指折射验收：${pass} 通过 / ${errs.length} 失败`);

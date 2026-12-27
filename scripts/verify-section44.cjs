@@ -73,10 +73,15 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
   await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(350);
   const rim = await page.evaluate(() => { const sw = document.querySelector('[role="switch"]');
     return { border: sw.style.borderColor, saved: sw.dataset.md3eTrackRestBorder !== undefined,
-      thumb: [...sw.querySelectorAll('*')].some((e) => e.dataset.md3eTransientDropId) }; });
+      thumb: [...sw.querySelectorAll('*')].some((e) => e.dataset.md3eTransientDropId),
+      trackBf: getComputedStyle(sw).backdropFilter,
+      thumbBf: (() => { const t = sw.querySelector('[data-md3e-transient-drop-id]');
+        return t ? getComputedStyle(t).backdropFilter : ''; })() }; });
   await page.mouse.up(); await page.waitForTimeout(400);
-  T(/0\.0[46]\)/.test(rim.border) && rim.saved && rim.thumb,
-    '⑥ 按压时轨道白边压暗，小球保留独立亮环（去粘连）', JSON.stringify(rim));
+  T(/0\.(16|2)\)/.test(rim.border) && rim.saved && rim.thumb
+      && !/blur\(/.test(rim.trackBf) && !/url\(/.test(rim.trackBf)
+      && /url\(/.test(rim.thumbBf),
+    '⑥ 轨道扁平单层 + 白边压暗，小球持唯一折射亮环（去浅桥）', JSON.stringify(rim));
   const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
   const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassFieldScope.tsx'), 'utf8');
   const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');

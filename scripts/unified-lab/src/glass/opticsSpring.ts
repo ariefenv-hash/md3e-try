@@ -27,8 +27,14 @@ export interface OpticalSpringHandle {
   stop(): void;
 }
 
-export function createOpticalSpring(filterId: string, explicitBase?: number): OpticalSpringHandle {
-  const base = explicitBase || getFilterBaseScale(filterId);
+export function createOpticalSpring(filterId: string | string[], explicitBase?: number): OpticalSpringHandle {
+  /* §45：一个按压可同时驱动「弹簧槽位」与「瞬态小球 drop 滤镜」。
+     旧签名只接 slotId，小球的折射 scale 恒定不变 —— 按压时没有
+     「玻璃化逐渐调制」的过程（官方 materialize：gradually modulating
+     light bending），用户直观感受就是「液态玻璃效果不明显」。
+     各滤镜仍用自己的 baseScale，不串味。 */
+  const ids = Array.isArray(filterId) ? filterId : [filterId];
+  const base = explicitBase || getFilterBaseScale(ids[0]);
   const c: InteractionChannel = makeChannel(1, 0.5, 1);
   retarget(c, 1, flexBehavior(CONTROL_SIZE, false)); // 静止：扁平、释放参数
   let raf = 0;
@@ -41,8 +47,10 @@ export function createOpticalSpring(filterId: string, explicitBase?: number): Op
     last = t;
     // 解析解，无数值积分漂移；dt 上限只防后台恢复后的超大步长
     const running = stepInteractionChannel(c, dt);
-    const activeBase = getFilterBaseScale(filterId) || base;
-    setFilterScale(filterId, activeBase * c.value);
+    for (const id of ids) {
+      const activeBase = getFilterBaseScale(id) || base;
+      setFilterScale(id, activeBase * c.value);
+    }
     const done = !running && !pressed && Math.abs(c.value - 1) < 0.002;
     if (done) {
       raf = 0;

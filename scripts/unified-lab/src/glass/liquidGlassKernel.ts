@@ -686,6 +686,68 @@ export function bakeMemberDisplacementMap(
   return bakeDisplacementMap(w, h, dpr, spec).url;
 }
 
+/**
+ * §45 颈部折射：官方「bevel normal is the gradient of the merged field,
+ * so the neck between two panels is lit as one continuous rim」。
+ * §44 成员组合把 in2 变成中性灰 + 成员静图后，颈部区域是纯中性灰 →
+ * 拖拽最需要看吸附时，颈部恰是唯一没有折射的死白线。
+ * 按量化尺寸烘焙细长 rim 静图（mapCache 复用），作为额外 feMerge 节点
+ * 给颈部同款边缘位移，颈部便被照亮为连续 rim 而非贴上去的线。
+ */
+export function bakeNeckDisplacementMap(len: number, thick: number, dpr: number): string {
+  const w = Math.max(6, Math.round(len));
+  const h = Math.max(3, Math.round(thick));
+  const spec: GlassComponentSpec = {
+    name: 'FieldNeck',
+    tier: 'control',
+    ...GLASS_TIERS.control,
+    profile: 'rim',
+    corner: 'round',
+    radius: h / 2,
+    bezel: Math.max(2, h / 2),
+    dispersion: 0,
+  };
+  return bakeDisplacementMap(w, h, dpr, spec).url;
+}
+
+/** 交互帧：给颈部挂上同场折射（仅近水平颈部，斜颈回退到 mask 轮廓） */
+export function rebindFieldNecks(
+  filterId: string,
+  necks: FieldMaskNeck[],
+  dpr: number,
+): number {
+  const filter = filterId ? document.getElementById(filterId) : null;
+  const merge = filter?.querySelector('feMerge[result="dispmap"]');
+  if (!filter || !merge) return 0;
+  const horiz = necks.filter((n) => n.radius > 0.3 && Math.abs(n.by - n.ay) <= 2).slice(0, 4);
+  let nodes = [...filter.querySelectorAll<SVGElement>('feImage[data-md3e-field-neck]')];
+  while (nodes.length > horiz.length) {
+    const n = nodes.pop()!;
+    merge.querySelector(`feMergeNode[in="${n.getAttribute('result')}"]`)?.remove();
+    n.remove();
+  }
+  for (let i = nodes.length; i < horiz.length; i++) {
+    const n = el('feImage', {
+      'data-md3e-field-neck': String(i), preserveAspectRatio: 'none', result: `field-n${i}`,
+    });
+    filter.insertBefore(n, merge);
+    merge.appendChild(el('feMergeNode', { in: `field-n${i}` }));
+    nodes.push(n);
+  }
+  horiz.forEach((k, i) => {
+    const n = nodes[i];
+    const x = Math.min(k.ax, k.bx), w = Math.abs(k.bx - k.ax);
+    const h = 2 * k.radius;
+    const url = bakeNeckDisplacementMap(w, h, dpr);
+    if (n.getAttribute('href') !== url) n.setAttribute('href', url);
+    n.setAttribute('x', String(x));
+    n.setAttribute('y', String((k.ay + k.by) / 2 - h / 2));
+    n.setAttribute('width', String(w));
+    n.setAttribute('height', String(h));
+  });
+  return horiz.length;
+}
+
 /** 交互帧：把容器 filter 的 in2 组装成「中性灰 + 成员静图」，只更新位置属性 */
 export function rebindFieldMembers(
   filterId: string,
@@ -755,7 +817,7 @@ export function restoreFieldBitmap(filterId: string, map: BakedMap, g: GlassGeom
   const filter = filterId ? document.getElementById(filterId) : null;
   if (!filter || !map.url) return false;
   if (filter.getAttribute('data-md3e-field-members') === '1') {
-    filter.querySelectorAll('feImage[data-md3e-field-member]').forEach((n) => n.remove());
+    filter.querySelectorAll('feImage[data-md3e-field-member],feImage[data-md3e-field-neck]').forEach((n) => n.remove());
     filter.querySelector('feFlood[result="field-neutral"]')?.remove();
     filter.querySelector('feMerge[result="dispmap"]')?.remove();
     const img = el('feImage', {

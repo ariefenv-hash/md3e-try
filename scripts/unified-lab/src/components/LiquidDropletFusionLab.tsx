@@ -1008,6 +1008,22 @@ const ConnectedButtonGroupScene: React.FC<{
     };
   }, [actions, prefix, ITEMS]);
 
+  /* §45：新增项从「与前一项重叠」的位置展开 —— 用 WAAPI 直接驱动几何，
+     getBoundingClientRect() 能逐帧读到中间值，smin 合并场随之自然长颈、
+     再随间距拉开 pinch off（苹果：merge 不是独立动画，是场的几何属性）。 */
+  useEffect(() => {
+    const el = refs.current[ITEMS.length - 1];
+    if (!el || ITEMS.length < 2 || typeof el.animate !== 'function') return;
+    const anim = el.animate(
+      [
+        { transform: 'translateX(-26px) scale(0.72)', marginLeft: '-26px', opacity: 0.4 },
+        { transform: 'none', marginLeft: '0px', opacity: 1 },
+      ],
+      { duration: MOTION_FIELD_MS, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    );
+    return () => anim.cancel();
+  }, [ITEMS.length]);
+
   useEffect(() => {
     const fused = union || spacing >= 12;
     onStatusChange({
@@ -1016,7 +1032,21 @@ const ConnectedButtonGroupScene: React.FC<{
         ? 'glassEffectUnion：相邻项无缝组合成单一连续玻璃胶囊'
         : '低 spacing：各项退化为独立圆角胶囊（调大上方 spacing 滑块体验实时熔合）',
     });
-    actions.syncMembers(false);
+    /* §45：不再只做一次静态烘焙。苹果的 merge 没有独立动画，是距离场的
+       几何属性；让成员位置/尺寸真实过渡，颈部随场自然生长并 pinch off。
+       pump 每帧同步场（§44 成员级组合，零整场重烘焙），稳定后 settle。 */
+    const started = performance.now();
+    let raf = 0;
+    const pump = () => {
+      actions.syncNow(true);
+      if (performance.now() - started < MOTION_FIELD_MS) {
+        raf = requestAnimationFrame(pump);
+      } else {
+        actions.settle();
+      }
+    };
+    raf = requestAnimationFrame(pump);
+    return () => cancelAnimationFrame(raf);
   }, [ITEMS.length, spacing, union, actions, onStatusChange]);
 
   const isGlass = material !== 'matte';
@@ -1270,7 +1300,9 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
         </div>
         <GlassFieldScope
           live
-          syncMaskDuringDrag={pattern === 'drag-fusion' && dragSubMode === 'free-tension'}
+          /* §45：§44 成员级折射组合覆盖全部真实交互场景。
+             仅保留 §34 rubber-band 对照场景走原位图口径（验收取样依赖 data:image/png）。 */
+          syncMaskDuringDrag={pattern !== 'drag-fusion' || dragSubMode === 'free-tension'}
           spacing={spacing}
           union={union}
           restrained={pattern === 'drag-fusion' && dragSubMode === 'rubber-band'}

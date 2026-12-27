@@ -18033,6 +18033,55 @@ void main() {
     };
     return bakeDisplacementMap(w, h, dpr, spec).url;
   }
+  function bakeNeckDisplacementMap(len, thick, dpr) {
+    const w = Math.max(6, Math.round(len));
+    const h = Math.max(3, Math.round(thick));
+    const spec = {
+      name: "FieldNeck",
+      tier: "control",
+      ...GLASS_TIERS.control,
+      profile: "rim",
+      corner: "round",
+      radius: h / 2,
+      bezel: Math.max(2, h / 2),
+      dispersion: 0
+    };
+    return bakeDisplacementMap(w, h, dpr, spec).url;
+  }
+  function rebindFieldNecks(filterId, necks, dpr) {
+    const filter = filterId ? document.getElementById(filterId) : null;
+    const merge = filter?.querySelector('feMerge[result="dispmap"]');
+    if (!filter || !merge) return 0;
+    const horiz = necks.filter((n) => n.radius > 0.3 && Math.abs(n.by - n.ay) <= 2).slice(0, 4);
+    let nodes = [...filter.querySelectorAll("feImage[data-md3e-field-neck]")];
+    while (nodes.length > horiz.length) {
+      const n = nodes.pop();
+      merge.querySelector(`feMergeNode[in="${n.getAttribute("result")}"]`)?.remove();
+      n.remove();
+    }
+    for (let i = nodes.length; i < horiz.length; i++) {
+      const n = el("feImage", {
+        "data-md3e-field-neck": String(i),
+        preserveAspectRatio: "none",
+        result: `field-n${i}`
+      });
+      filter.insertBefore(n, merge);
+      merge.appendChild(el("feMergeNode", { in: `field-n${i}` }));
+      nodes.push(n);
+    }
+    horiz.forEach((k, i) => {
+      const n = nodes[i];
+      const x = Math.min(k.ax, k.bx), w = Math.abs(k.bx - k.ax);
+      const h = 2 * k.radius;
+      const url = bakeNeckDisplacementMap(w, h, dpr);
+      if (n.getAttribute("href") !== url) n.setAttribute("href", url);
+      n.setAttribute("x", String(x));
+      n.setAttribute("y", String((k.ay + k.by) / 2 - h / 2));
+      n.setAttribute("width", String(w));
+      n.setAttribute("height", String(h));
+    });
+    return horiz.length;
+  }
   function rebindFieldMembers(filterId, width, height, shapes, urlFor) {
     const filter = filterId ? document.getElementById(filterId) : null;
     if (!filter || !shapes.length) return false;
@@ -18093,7 +18142,7 @@ void main() {
     const filter = filterId ? document.getElementById(filterId) : null;
     if (!filter || !map.url) return false;
     if (filter.getAttribute("data-md3e-field-members") === "1") {
-      filter.querySelectorAll("feImage[data-md3e-field-member]").forEach((n) => n.remove());
+      filter.querySelectorAll("feImage[data-md3e-field-member],feImage[data-md3e-field-neck]").forEach((n) => n.remove());
       filter.querySelector('feFlood[result="field-neutral"]')?.remove();
       filter.querySelector('feMerge[result="dispmap"]')?.remove();
       const img = el("feImage", {
@@ -18640,7 +18689,8 @@ void main() {
   var CONTROL_SIZE = [48, 48];
   var OPTICAL_PRESS_FACTOR = flexPressScale(CONTROL_SIZE);
   function createOpticalSpring(filterId, explicitBase) {
-    const base = explicitBase || getFilterBaseScale(filterId);
+    const ids = Array.isArray(filterId) ? filterId : [filterId];
+    const base = explicitBase || getFilterBaseScale(ids[0]);
     const c = makeChannel(1, 0.5, 1);
     retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
     let raf = 0;
@@ -18651,8 +18701,10 @@ void main() {
       const dt = last ? Math.min(0.05, (t - last) / 1e3) : 1 / 60;
       last = t;
       const running = stepInteractionChannel(c, dt);
-      const activeBase = getFilterBaseScale(filterId) || base;
-      setFilterScale(filterId, activeBase * c.value);
+      for (const id of ids) {
+        const activeBase = getFilterBaseScale(id) || base;
+        setFilterScale(id, activeBase * c.value);
+      }
       const done = !running && !pressed && Math.abs(c.value - 1) < 2e-3;
       if (done) {
         raf = 0;
@@ -18772,7 +18824,7 @@ void main() {
     if (t.dataset.md3eTransientRestShadow === void 0) {
       t.dataset.md3eTransientRestShadow = t.style.boxShadow;
     }
-    const alpha = mode === "liquid" ? 0.2 : 0.3;
+    const alpha = mode === "liquid" ? 0.14 : 0.2;
     const translucent = toTranslucent(src, alpha);
     if (translucent) t.style.backgroundColor = translucent;
     t.style.border = `1px solid ${isDark ? "rgba(255,255,255,0.34)" : "rgba(255,255,255,0.68)"}`;
@@ -18904,10 +18956,16 @@ void main() {
       },
       [blurPx]
     );
+    const setFlatLens = (0, import_react2.useCallback)((el2) => {
+      const v = "saturate(1.06)";
+      el2.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
+      el2.style.setProperty("backdrop-filter", v);
+      el2.style.setProperty("-webkit-backdrop-filter", v);
+    }, []);
     const setDropLens = (0, import_react2.useCallback)((el2, id) => {
       const old = el2.dataset.md3eTransientDropId;
       if (old && old !== id) releaseGlassFilter(old);
-      const v = `saturate(1.32) url(#${id})`;
+      const v = `saturate(1.45) url(#${id})`;
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
@@ -18977,8 +19035,8 @@ void main() {
         if (w < 6 || h < 6) return null;
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const short = Math.min(w, h);
-        const bezel = Math.max(3, Math.min(10, Math.round(short * 0.28)));
-        const refraction = Math.max(3, Math.min(8, Math.round(short * 0.18)));
+        const bezel = Math.max(3, Math.min(18, Math.round(short * 0.42)));
+        const refraction = Math.max(6, Math.min(16, Math.round(short * 0.34)));
         const rad = Math.round(short / 2);
         const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = dropEntries.current.get(key);
@@ -19014,7 +19072,9 @@ void main() {
         setLens(rec.el, rec.filterId);
       }
       for (const p of pressed.current.values()) {
-        if (!isTransientControl(p.el)) {
+        if (isTrackControl(p.el)) {
+          setFlatLens(p.el);
+        } else if (!isTransientControl(p.el)) {
           setLens(p.el, p.slotId);
         } else {
           const drop = dropEntryFor(p.el);
@@ -19026,7 +19086,7 @@ void main() {
           setTransientBody(t, mode, isDark);
         }
       }
-    }, [dropEntryFor, isDark, mode, setDropLens, setLens]);
+    }, [dropEntryFor, isDark, mode, setDropLens, setFlatLens, setLens]);
     const activate = (0, import_react2.useCallback)(
       (el2) => {
         if (!el2 || mode === "matte" || prefersReducedTransparency()) return;
@@ -19125,18 +19185,21 @@ void main() {
           const d = dropEntryFor(el2);
           if (d) setDropLens(el2, d.id);
           setTransientBody(el2, mode, isDark);
+        } else if (isTrackControl(el2)) {
+          setFlatLens(el2);
         } else {
           setLens(el2, slotId);
         }
         setDebugFilter(slotId);
+        const dropIds = [...document.querySelectorAll("[data-md3e-transient-drop-id]")].map((n) => n.dataset.md3eTransientDropId || "").filter(Boolean);
         const spring = createOpticalSpring(
-          slotId,
+          dropIds.length ? [slotId, ...dropIds] : slotId,
           entry.spec.refraction * (entry.spec.refractionScale ?? 1)
         );
         if (!prefersReducedMotion()) spring.press();
         if (!isTransientControl(el2) && el2.dataset.md3eTrackRestBorder === void 0) {
           el2.dataset.md3eTrackRestBorder = el2.style.borderColor || getComputedStyle(el2).borderColor;
-          el2.style.borderColor = isDark ? "rgba(255,255,255,0.04)" : "rgba(255,255,255,0.06)";
+          el2.style.borderColor = isDark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.20)";
         }
         const extras = transientTargets(el2).filter((t) => t !== el2);
         for (const t of extras) {
@@ -19172,7 +19235,7 @@ void main() {
         pressed.current.set(token, { slotId, spring, el: el2, extras, dropRo });
         syncSpringAttr();
       },
-      [dropEntryFor, entryFor, isDark, mode, setDebugFilter, setDropLens, setLens, syncSpringAttr]
+      [dropEntryFor, entryFor, isDark, mode, setDebugFilter, setDropLens, setFlatLens, setLens, syncSpringAttr]
     );
     pressRef.current = press;
     const releasePress = (0, import_react2.useCallback)(
@@ -31342,6 +31405,8 @@ void main() {
     const filterRef = (0, import_react23.useRef)("");
     const liveRafRef = (0, import_react23.useRef)(0);
     const fastCapableRef = (0, import_react23.useRef)(false);
+    const settleSeq = (0, import_react23.useRef)(0);
+    const settleRafRef = (0, import_react23.useRef)(0);
     fastCapableRef.current = live && syncMaskDuringDrag;
     const [state, setState] = (0, import_react23.useState)({
       filterId: "",
@@ -31414,12 +31479,15 @@ void main() {
             spec.bezel
           ));
           const necks = buildNeckPlan(field);
-          ensureFieldMaskSync(
-            box.width,
-            box.height,
-            shapes,
-            necks.map((n2) => ({ ax: n2.ax, ay: n2.ay, bx: n2.bx, by: n2.by, radius: n2.radius }))
-          );
+          const neckSpecs = necks.map((n2) => ({
+            ax: n2.ax,
+            ay: n2.ay,
+            bx: n2.bx,
+            by: n2.by,
+            radius: n2.radius
+          }));
+          ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs);
+          rebindFieldNecks(id, neckSpecs, dpr);
           const layer3 = host.querySelector('[data-md3e-glass-field-layer="merged"]');
           if (layer3) {
             layer3.style.maskImage = `url(#${FIELD_SYNC_MASK_ID})`;
@@ -31525,6 +31593,13 @@ void main() {
           scheduleRef.current(interactive);
         },
         syncNow(interactive = false, onCommit, predicted) {
+          if (interactive) {
+            settleSeq.current += 1;
+            if (settleRafRef.current) {
+              cancelAnimationFrame(settleRafRef.current);
+              settleRafRef.current = 0;
+            }
+          }
           buildRef.current(interactive ? "interactive" : "final", onCommit, predicted);
         },
         settle() {
@@ -31535,8 +31610,33 @@ void main() {
             liveRafRef.current = 0;
           }
           if (fastCapableRef.current && filterRef.current) {
-            buildRef.current("interactive");
-            schedulePrewarm(() => buildRef.current("final"));
+            const seq2 = ++settleSeq.current;
+            let last = "";
+            let stable = 0;
+            let frames = 0;
+            const tick = () => {
+              if (seq2 !== settleSeq.current) return;
+              buildRef.current("interactive");
+              const f = document.querySelector('filter[data-md3e-field-members="1"]');
+              const key = f ? [...f.querySelectorAll("feImage[data-md3e-field-member]")].map((n) => `${n.getAttribute("x")},${n.getAttribute("y")},${n.getAttribute("width")},${n.getAttribute("height")}`).join("|") : "";
+              stable = key && key === last ? stable + 1 : 0;
+              last = key;
+              frames += 1;
+              if (stable < 3 && frames < 12) {
+                settleRafRef.current = requestAnimationFrame(tick);
+              } else {
+                settleRafRef.current = 0;
+                let done = false;
+                const finishFinal = () => {
+                  if (done || seq2 !== settleSeq.current) return;
+                  done = true;
+                  buildRef.current("final");
+                };
+                schedulePrewarm(finishFinal);
+                setTimeout(finishFinal, 180);
+              }
+            };
+            tick();
             return;
           }
           buildRef.current("final");
@@ -31554,6 +31654,10 @@ void main() {
         if (liveRafRef.current) {
           cancelAnimationFrame(liveRafRef.current);
           liveRafRef.current = 0;
+        }
+        if (settleRafRef.current) {
+          cancelAnimationFrame(settleRafRef.current);
+          settleRafRef.current = 0;
         }
         if (filterRef.current) {
           releaseGlassFilter(filterRef.current);
@@ -32412,12 +32516,35 @@ void main() {
       };
     }, [actions, prefix, ITEMS]);
     (0, import_react24.useEffect)(() => {
+      const el2 = refs.current[ITEMS.length - 1];
+      if (!el2 || ITEMS.length < 2 || typeof el2.animate !== "function") return;
+      const anim = el2.animate(
+        [
+          { transform: "translateX(-26px) scale(0.72)", marginLeft: "-26px", opacity: 0.4 },
+          { transform: "none", marginLeft: "0px", opacity: 1 }
+        ],
+        { duration: MOTION_FIELD_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      );
+      return () => anim.cancel();
+    }, [ITEMS.length]);
+    (0, import_react24.useEffect)(() => {
       const fused = union || spacing >= 12;
       onStatusChange({
         connectedPairs: fused ? ITEMS.length - 1 : 0,
         phase: fused ? "glassEffectUnion\uFF1A\u76F8\u90BB\u9879\u65E0\u7F1D\u7EC4\u5408\u6210\u5355\u4E00\u8FDE\u7EED\u73BB\u7483\u80F6\u56CA" : "\u4F4E spacing\uFF1A\u5404\u9879\u9000\u5316\u4E3A\u72EC\u7ACB\u5706\u89D2\u80F6\u56CA\uFF08\u8C03\u5927\u4E0A\u65B9 spacing \u6ED1\u5757\u4F53\u9A8C\u5B9E\u65F6\u7194\u5408\uFF09"
       });
-      actions.syncMembers(false);
+      const started = performance.now();
+      let raf = 0;
+      const pump = () => {
+        actions.syncNow(true);
+        if (performance.now() - started < MOTION_FIELD_MS) {
+          raf = requestAnimationFrame(pump);
+        } else {
+          actions.settle();
+        }
+      };
+      raf = requestAnimationFrame(pump);
+      return () => cancelAnimationFrame(raf);
     }, [ITEMS.length, spacing, union, actions, onStatusChange]);
     const isGlass = material !== "matte";
     return /* @__PURE__ */ (0, import_jsx_runtime25.jsxs)(
@@ -32643,7 +32770,7 @@ void main() {
               GlassFieldScope,
               {
                 live: true,
-                syncMaskDuringDrag: pattern === "drag-fusion" && dragSubMode === "free-tension",
+                syncMaskDuringDrag: pattern !== "drag-fusion" || dragSubMode === "free-tension",
                 spacing,
                 union,
                 restrained: pattern === "drag-fusion" && dragSubMode === "rubber-band",

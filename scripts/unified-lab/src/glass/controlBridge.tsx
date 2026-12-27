@@ -172,7 +172,7 @@ function setTransientBody(t: HTMLElement, mode: GlassMaterial, isDark: boolean):
     t.dataset.md3eTransientRestShadow = t.style.boxShadow;
   }
   // Liquid 用极低 alpha 让轨道/色彩高通透穿透；Dessert 微保留糖浆色调
-  const alpha = mode === 'liquid' ? 0.2 : 0.3;
+  const alpha = mode === 'liquid' ? 0.14 : 0.2;
   const translucent = toTranslucent(src, alpha);
   if (translucent) t.style.backgroundColor = translucent;
   t.style.border = `1px solid ${isDark ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.68)'}`;
@@ -326,12 +326,24 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     [blurPx],
   );
 
+  /* §45：轨道根在按压期间不得再挂带 blur(5px) 的弹簧折射层。
+     两层 backdrop root（轨道 blur+spring / 小球 drop）叠在一起，
+     轨道白描边被糊成光晕并延伸进小球亮环，两者之间形成一条很浅的
+     「连接式」亮带（用户实机截图上方那条月牙）。压平时只保留极轻饱和，
+     让小球成为唯一一层玻璃，浅桥随即消失。 */
+  const setFlatLens = useCallback((el: HTMLElement) => {
+    const v = 'saturate(1.06)';
+    el.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
+    el.style.setProperty('backdrop-filter', v);
+    el.style.setProperty('-webkit-backdrop-filter', v);
+  }, []);
+
   const setDropLens = useCallback((el: HTMLElement, id: string) => {
     /* §41：放大后重绑新尺寸位移图时，旧的 filter 引用必须同步释放，
        否则每次按压都在 defs 里堆一棵树（filterDefs 红线会被慢慢吃掉）。 */
     const old = el.dataset.md3eTransientDropId;
     if (old && old !== id) releaseGlassFilter(old);
-    const v = `saturate(1.32) url(#${id})`;
+    const v = `saturate(1.45) url(#${id})`;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
     el.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
@@ -413,11 +425,14 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          采样跑出控件之外，把邻近背景「抽」进来，观感即用户说的「很奇怪」。
          convex 剖面在 t→0 处斜率发散，窄环带上又会叠加阶梯/彩边。
          改用 rim 平滑环剖面 + 尺寸派生 scale，中心保持清透。 */
-      const bezel = Math.max(3, Math.min(10, Math.round(short * 0.28)));
+      const bezel = Math.max(3, Math.min(18, Math.round(short * 0.42)));
       /* §41 真 Chrome 对照：三通道色散树（R/G/B 三份背景按 ±3.5% scale 叠加）
          在 41px 小拇指上会显成 3~4 圈同心水波重影，就是「按下放大很怪」的剩余主因。
          单通道 6px 探针里环纹几乎消失。故小尺寸 drop 收敛为单通道弱折射。 */
-      const refraction = Math.max(3, Math.min(8, Math.round(short * 0.18)));
+      /* §45：单通道保留（去三色同心环），但把强度提到可感知档。
+         旧 8.05px 在纯色轨道底上几乎看不出弯折；参考 liquidglass.dev
+         的 refraction 量级与 §44 成员烘焙同口径，按短边比例派生。 */
+      const refraction = Math.max(6, Math.min(16, Math.round(short * 0.34)));
       const rad = Math.round(short / 2);
       const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = dropEntries.current.get(key);
@@ -456,7 +471,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       setLens(rec.el, rec.filterId);
     }
     for (const p of pressed.current.values()) {
-      if (!isTransientControl(p.el)) {
+      if (isTrackControl(p.el)) {
+        setFlatLens(p.el); // §45：React 重渲后仍保持轨道单层扁平，勿复活 blur 光晕
+      } else if (!isTransientControl(p.el)) {
         setLens(p.el, p.slotId);
       } else {
         /* §41：被按下的瞬态控件自身也会因 1.38× 放大改变渲染尺寸，
@@ -471,7 +488,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         setTransientBody(t, mode, isDark);
       }
     }
-  }, [dropEntryFor, isDark, mode, setDropLens, setLens]);
+  }, [dropEntryFor, isDark, mode, setDropLens, setFlatLens, setLens]);
 
   const activate = useCallback(
     (el: HTMLElement | null) => {
@@ -587,13 +604,20 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         const d = dropEntryFor(el);
         if (d) setDropLens(el, d.id);
         setTransientBody(el, mode, isDark);
+      } else if (isTrackControl(el)) {
+        setFlatLens(el);
       } else {
         setLens(el, slotId);
       }
       setDebugFilter(slotId);
 
+      /* §45：把当前按压生成的瞬态 drop 滤镜一起交给光学弹簧，
+         小球折射随 Flex tracking 逐渐增强，而非挂上即静止。 */
+      const dropIds: string[] = [...document.querySelectorAll<HTMLElement>('[data-md3e-transient-drop-id]')]
+        .map((n) => n.dataset.md3eTransientDropId || '')
+        .filter(Boolean);
       const spring = createOpticalSpring(
-        slotId,
+        dropIds.length ? [slotId, ...dropIds] : slotId,
         entry.spec.refraction * (entry.spec.refractionScale ?? 1),
       );
       if (!prefersReducedMotion()) spring.press();
@@ -603,7 +627,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          按压期间把轨道白边压暗到近透明，只让小球保留亮环。 */
       if (!isTransientControl(el) && el.dataset.md3eTrackRestBorder === undefined) {
         el.dataset.md3eTrackRestBorder = el.style.borderColor || getComputedStyle(el).borderColor;
-        el.style.borderColor = isDark ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.06)';
+        el.style.borderColor = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.20)';
       }
       const extras = transientTargets(el).filter((t) => t !== el);
       for (const t of extras) {
@@ -647,7 +671,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       pressed.current.set(token, { slotId, spring, el, extras, dropRo });
       syncSpringAttr();
     },
-    [dropEntryFor, entryFor, isDark, mode, setDebugFilter, setDropLens, setLens, syncSpringAttr],
+    [dropEntryFor, entryFor, isDark, mode, setDebugFilter, setDropLens, setFlatLens, setLens, syncSpringAttr],
   );
 
   pressRef.current = press;

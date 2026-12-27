@@ -187,6 +187,9 @@ const server = http.createServer((req, res) => {
         spring: fld?.getAttribute('data-md3e-control-glass-spring'),
         urlCount: [...document.querySelectorAll('*')].filter((x) => getComputedStyle(x).backdropFilter.includes('url(')).length,
         nativeCanvas: document.querySelectorAll('[data-md3e-native-backdrop]').length,
+        dropCount: document.querySelectorAll('[data-md3e-transient-drop-id]').length,
+        dropBf: (() => { const t = document.querySelector('[data-md3e-transient-drop-id]');
+          return t ? getComputedStyle(t).backdropFilter : ''; })(),
       };
     }, [sel, i]);
 
@@ -211,8 +214,14 @@ const server = http.createServer((req, res) => {
 
       await page.mouse.down(); await page.waitForTimeout(320);
       const down = await snap(sel, i);
-      T(down.active === '1' && down.spring === '1' && /url\(/.test(down.bf) && down.urlCount > rest.urlCount,
-        `③ ${label} 按压切到弹簧槽折射`, JSON.stringify(down));
+      /* §45：轨道类控件按压时根层扁平（无 blur/url），玻璃化交给小球 drop 层；
+         按钮仍走弹簧槽折射。两类都是「按压才玻璃化」，但不共用同一条断言。 */
+      const isTrack = /switch|slider|轨道/i.test(label);
+      T(down.active === '1' && down.spring === '1' && (isTrack
+          ? down.dropCount > 0 && /url\(/.test(down.dropBf)
+            && !/blur\(/.test(down.bf) && !/url\(/.test(down.bf)
+          : /url\(/.test(down.bf) && down.urlCount > rest.urlCount),
+        `③ ${label} 按压玻璃化（轨道扁平单层 / 按钮弹簧槽折射）`, JSON.stringify(down));
       await page.mouse.move(pt.x + 18, pt.y + 6); await page.waitForTimeout(180);
       const drag = await snap(sel, i);
       T(drag.active === '1' && drag.spring === '1', `③ ${label} 拖拽保持玻璃态`, JSON.stringify(drag));
