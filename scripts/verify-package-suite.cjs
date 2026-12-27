@@ -25,6 +25,7 @@ const steps = [
   { id: 'interaction', name: '§37/§38 准确交互逻辑 + 回归红线（参考仓逐值对照 + 真 Chrome 全组件多态实测）', cmd: 'node scripts/verify-interaction.cjs' },
   { id: 'section40', name: '§40 吸附整体同帧 / 临界点预设 / 小拇指折射归一化（真 Chrome 18 项）', cmd: 'node scripts/verify-section40.cjs' },
   { id: 'section41', name: '§41 降采样彻底移除 / 小球放大位移图匹配（真 Chrome 11 项）', cmd: 'node scripts/verify-section41.cjs' },
+  { id: 'section43', name: '§43 拖拽/松手全链路图标与底板整体同帧（真 Chrome 16 帧）', cmd: 'node scripts/verify-section43.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -72,6 +73,12 @@ const redlines = [
     return /restingFilterId\?: string/.test(k) && /rest\.backdropFilter/.test(k)
       && /const restingFilterId =/.test(g) && /data-md3e-glass-resting-refraction/.test(g);
   }],
+  ['§43 预测几何 + 帧末统一提交（图标与底板同帧）', () => {
+    const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassFieldScope.tsx'), 'utf8');
+    const lab = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/LiquidDropletFusionLab.tsx'), 'utf8');
+    return /predicted\?: FieldShape\[\]/.test(g) && /onCommit\?\.\(\)/.test(g)
+      && /actions\.syncNow\(true, \(\) => \{/.test(lab);
+  }],
   ['§41 面积阈值降采样移除 / 放大后位移图重绑', () => {
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
@@ -116,7 +123,7 @@ const redlines = [
   const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
   const verdict = failed.length === 0 && rlFail.length === 0;
   const report = [
-    '# §41 新真源自动化验收报告', '',
+    '# §43 新真源自动化验收报告', '',
     `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
     `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
     `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,

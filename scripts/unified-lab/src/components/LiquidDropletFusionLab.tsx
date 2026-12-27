@@ -284,7 +284,8 @@ const FreeTensionDroplets: React.FC<{
         const rsx = stepSpring(sp.sx, dt, M3_SPRING_EXPRESSIVE_FAST, 0.002);
         const rsy = stepSpring(sp.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 0.002);
         if (rsx || rsy) moving = true;
-        applyNodeStyle(d);
+        /* §43：不再此处写图标 DOM。图标位置与场滤镜 href / 遮罩一起，
+           在 syncNow 的 onCommit 中于同一 JS 任务末尾提交，杜绝分层时差。 */
         maxResidual = Math.max(
           maxResidual,
           Math.abs(sp.x.value - sp.x.target) + Math.abs(sp.x.velocity),
@@ -295,7 +296,18 @@ const FreeTensionDroplets: React.FC<{
       }
 
       evaluateTension(true);
-      actions.syncNow(true);
+      /* §43 整体同帧：位移图按「即将提交」的预测几何烘焙，
+         href / 同步遮罩写完后，同一 JS 任务末尾再写图标 DOM。
+         拖拽与松手全过程都走这一条链，图标与底板始终一体。 */
+      const predicted = FREE_DROPLETS.map((d) => {
+        const sp = springsRef.current[d.id];
+        const w = 2 * d.radius * sp.sx.value;
+        const h = 2 * d.radius * sp.sy.value;
+        return { x: sp.x.value - w / 2, y: sp.y.value - h / 2, w, h, radius: Math.min(w, h) / 2 };
+      });
+      actions.syncNow(true, () => {
+        for (const d of FREE_DROPLETS) applyNodeStyle(d);
+      }, predicted);
 
       stillRef.current = !dragRef.current && maxResidual < 0.2 ? stillRef.current + 1 : 0;
       if (stillRef.current >= 8) {

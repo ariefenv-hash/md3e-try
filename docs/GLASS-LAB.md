@@ -2999,3 +2999,73 @@ B 统一 scale → 稍减；C 单通道 6px → 环几乎消失；D 无折射 �
 
 截图 `r41-shots/`：纯加载全页、临界点吸附区（零模拟）、
 小球静止 / 按下放大（交互态对照，已标明）。
+
+---
+
+## §43 拖拽与松手全过程「图标与底板一体」
+
+**触发**：用户明确「无论是拖拽还是松手，带吸附的组件自始至终图标与底板是一体的，
+没有因为速度过快出现底板跟不上图标，然而当前却还是有」。
+
+### 43.1 先否定一条走不通的路（如实留痕）
+
+曾尝试把 `<feImage href>` 从「每帧新 data URI」改为引用 defs 内同步 `<g>`
+（内含静态成员位移图 `<image>` + 中性灰底），想彻底去掉位图解码。
+最小实验证明 Chrome 153 支持 `feImage href="#片段"`，但**在本项目的
+`backdrop-filter` 场滤镜里该片段不驱动位移**：强信号探针把 `<g>` 中性底改成
+纯红（R=255/G=0，本应产生半幅巨大位移），截图逐像素零差异；删掉 `<g>` 内
+所有成员 `<image>` 同样零差异。即该路径会把折射架空，**已整段回退**，
+不留在交付物中。§42 编号作废。
+
+### 43.2 真正造成「底板跟不上」的时序
+
+`FreeTensionDroplets.stepAll` 旧顺序：
+
+```
+for 每个成员: stepSpring → applyNodeStyle(d)   ← 图标先写
+evaluateTension()
+actions.syncNow(true)
+  → build() 内 getBoundingClientRect() 读成员 DOM
+  → bakeDisplacementMap 生成新 data URI
+  → rebindGlassFilter 写 feImage href（异步解码）
+```
+
+问题不在"慢"，在**烘焙读的是哪一帧的位置**与**图标何时提交**没有统一契约：
+图标样式先写、其后夹着强制 layout 与整场像素烘焙（毫秒级），
+href 在任务末尾才换且需解码 → 图标这一帧动、底板下一帧才动。
+高速拖拽时这个一帧差被放大成肉眼可见的分层。
+
+### 43.3 修法：预测几何 + 帧末统一提交
+
+| 文件 | 改动 |
+| --- | --- |
+| `GlassFieldScope.tsx` | `build(quality, onCommit?, predicted?)`；`syncNow(interactive, onCommit, predicted)`；预测几何优先于 `getBoundingClientRect()`；href / 同步遮罩写完后 `onCommit?.()` |
+| `LiquidDropletFusionLab.tsx` | `stepAll` 不再在弹簧循环里写 DOM；由 `sp.x/y/sx/sy` 生成**预测几何**传给 `syncNow`，`onCommit` 里统一 `applyNodeStyle` |
+
+于是同一 JS 任务、同一帧内：位移图按「即将提交的位置」烘焙 → 写 href →
+写同步遮罩 → 最后写图标 DOM。拖拽与松手（spring 未停时 `stepAll` 持续
+`syncNow(true)`）走的是同一条链，`settle()` 才回静态位图。
+
+§34 的 rubber-band 对照场景仍调 `syncNow(true)` 不传预测几何，行为不变。
+
+### 43.4 实测
+
+快速拖拽 8 帧 + 松手 8 帧逐帧比对（真 Chrome，dpr=2）：
+
+```
+轮廓↔图标最大差 0.016px（预测几何与 DOM 写值的小数舍入级）
+feImage href 全程为真实烘焙位图，折射未被架空
+同步轮廓覆盖 ≥12/16 帧（含松手过程）
+零 JS 错误
+```
+
+视觉对照：去掉 `url(#)` 折射仅留 blur，差异区域精确落在液滴包围盒
+(463,70)–(717,154)，证明位移图确实驱动折射（平均差 0.43~0.52，
+强度偏弱属另一话题，本轮不扩）。
+
+`verify-section43.cjs` 6 项接入总编排；§40 / §41 / §34 / §37 全部回归通过。
+**总编排 11/11 步 · 红线 15/15 全绿**。
+
+**留口**：位图解码本身仍是浏览器内部异步过程，本轮修的是「几何读取与提交时序」
+这一可观测的结构性滞后；`feImage` 解码到光栅化仍可能有浏览器内部一帧延迟，
+真机 GPU / 触屏高速甩动待人工核。

@@ -29,7 +29,9 @@ export interface GlassFieldActions {
   registerMember(id: string, el: HTMLElement): void;
   unregisterMember(id: string): void;
   syncMembers(interactive?: boolean): void;
-  syncNow(interactive?: boolean): void;
+  /** §43：onCommit 在场滤镜 href / 遮罩写完后的同一 JS 任务末尾执行，
+   * 用于提交图标 DOM 位置，杜绝「图标先写、底板后写」的分层时差 */
+  syncNow(interactive?: boolean, onCommit?: () => void, predicted?: FieldShape[]): void;
   settle(): void;
 }
 
@@ -152,15 +154,21 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     union,
   });
 
-  const build = useCallback((quality: BakeQuality = 'final') => {
+  const build = useCallback((quality: BakeQuality = 'final', onCommit?: () => void, predicted?: FieldShape[]) => {
     const host = hostRef.current;
     if (!host || !members.current.size) return;
     const box = host.getBoundingClientRect();
     if (box.width < 2 || box.height < 2) return;
     const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-    const shapes: FieldShape[] = [];
+    /* §43：预测几何优先。调用方可在同一帧给出「即将提交」的成员位置，
+       避免 build 读到尚未更新的旧 DOM 而烘焙出滞后一帧的位移图。 */
+    let shapes: FieldShape[] = [];
     let n = 0;
+    if (predicted?.length) {
+      shapes = predicted.slice(0, FIELD_MEMBER_CAP);
+    }
     for (const el of members.current.values()) {
+      if (predicted?.length) break;
       if (n++ >= FIELD_MEMBER_CAP) break;
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
@@ -215,12 +223,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         let mode = 'bitmap';
         if (syncMaskDuringDrag) {
           const necks = buildNeckPlan(field);
-          const maskId = ensureFieldMaskSync(
-            box.width,
-            box.height,
-            shapes,
-            necks.map((n) => ({ ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius })),
-          );
+          const neckSpecs = necks.map((n) => ({
+            ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius,
+          }));
+          const maskId = ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs);
           if (maskId) {
             u = `url(#${maskId})`;
             mode = 'sync';
@@ -237,6 +243,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       }
       host.setAttribute('data-md3e-glass-field-filter', id);
       host.setAttribute('data-md3e-glass-field-members', String(shapes.length));
+      /* §43：href / mask 都已写完，此刻才提交图标位置 → 同一 JS 任务、同一帧 */
+      onCommit?.();
       return;
     }
 
@@ -253,6 +261,7 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       layer.dataset.md3eGlassFieldMask = 'bitmap';
     }
     setState({ filterId: id, map, field, spacing, union });
+    onCommit?.();
   }, [spacing, union, restrained, gaussian, neckWindow, neckRadius, neckJoinK, tier, bezel,
     refractionStrength, dispersion, appearanceKey, refractionScale, syncMaskDuringDrag]);
 
@@ -290,8 +299,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       syncMembers(interactive = false) {
         scheduleRef.current(interactive);
       },
-      syncNow(interactive = false) {
-        buildRef.current(interactive ? 'interactive' : 'final');
+      syncNow(interactive = false, onCommit, predicted) {
+        buildRef.current(interactive ? 'interactive' : 'final', onCommit, predicted);
       },
       settle() {
         const host = hostRef.current;
