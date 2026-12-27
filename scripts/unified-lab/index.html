@@ -4,7 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- §44：连续点按按钮时禁用双击缩放（保留 pinch 缩放，不损害可访问性） -->
-    <style>button,[role="radio"],[role="switch"],[role="slider"],[style*="--md3e-control-glass"]{touch-action:manipulation}</style>
+    <style>button,[role="radio"],[role="switch"]{touch-action:manipulation}</style>
+    <!-- §56：上面这条 §44 规则原先把 [role="slider"] 与所有桥接节点也强制成
+         manipulation，覆盖了组件自身的 `touch-action:none`（.touch-none / 内联）。
+         真 Chrome 移动端实测：长按约 840ms 浏览器抢走 pointer → pointercancel →
+         lostpointercapture → 拖拽被判松手，手指仍在屏幕上也不再跟手。
+         现在只让依赖 click 的按钮类保留 manipulation（继续禁双击缩放），
+         纯 Pointer Events 自管拖动的宿主由自身 touch-action:none 接管；
+         配合 lib/longDragGuard.ts 的 touchstart 守卫做双保险。 -->
     <title>MD3e × Liquid Glass Lab</title>
     <meta
       name="description"

@@ -63,8 +63,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     !/querySelectorAll<HTMLElement>\('\[data-md3e-transient-drop-id\]'\)/.test(cb),
     '② press 只交本次按压自身生成的 dropIds（不再误绑全局其他控件）');
   T(/caps\?: Record<string, number>/.test(os) && /ownDropCaps/.test(cb)
-      && /cap === undefined \? v : Math\.min\(cap, v\)/.test(read('scripts/unified-lab/src/glass/liquidGlassKernel.ts')),
-    '③b 瞬态水滴 press 抬升逐色散通道受本地半径硬上限约束（§50 不越界红线）');
+      && /cap \/ Math\.max\(1, 1 \+ disp\)/.test(read('scripts/unified-lab/src/glass/liquidGlassKernel.ts')),
+    '③b 瞬态水滴 press 抬升受本地半径硬上限且保三通道比例（§56 口径）');
   T(/Rim Lens/.test(app) && /rubberClamp2/.test(app) && !/Convex Lens|rubberBand2/.test(app),
     '③ 契约表文案按当前真实实现更正（rim 透镜 / rubberClamp2）');
 

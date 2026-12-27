@@ -49,6 +49,7 @@ import {
 } from './liquidGlassKernel';
 import { CONTROL_THUMB_GLASS_SCALE } from './motionTransitions';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
+import { installLongDragGuard } from '../lib/longDragGuard';
 import { clearAllPressGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
 
 export const CONTROL_GLASS_ATTR = '--md3e-control-glass';
@@ -985,6 +986,11 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
      松手后状态更新一旦重建 useCallback 就会触发 cleanup，把正在扩散的
      burst 层提前删掉（真 Chrome 实测 250ms 时 null）。 */
   useEffect(() => () => clearAllPressGlow(), []);
+
+  /* §56：真·长按拖拽守卫。Chrome Android 约 500–900ms 的长按默认手势会
+     抢走 pointer → pointercancel → lostpointercapture → 拖拽被判松手；
+     只有 touchstart preventDefault 能阻止，且必须排除依赖 click 的控件。 */
+  useEffect(() => installLongDragGuard(), []);
 
   useEffect(() => {
     if (mode !== 'matte') return;

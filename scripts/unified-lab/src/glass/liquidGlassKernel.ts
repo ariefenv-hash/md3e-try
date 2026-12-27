@@ -1023,10 +1023,16 @@ export function setFilterScale(filterId: string, scale: number, cap?: number): b
     const ch = node.getAttribute('data-disp-channel');
     const factor =
       ch === 'R' ? 1 - disp : ch === 'B' ? 1 + disp : 1;
-    /* §50：cap 作用于每个色散通道的最终 scale，否则 B 通道 (1+disp)
-       会越过本地半径，在纹理背景下抽进外部内容产生颗粒感。 */
-    const v = safeScale * factor;
-    node.setAttribute('scale', (cap === undefined ? v : Math.min(cap, v)).toFixed(2));
+    /* §56 色散质量修复：旧写法 `Math.min(cap, safeScale * factor)` 对三通道
+       分别取 cap，按压抬升态（opticsSpring c.value≈1.33）会把 R/G/B 全部
+       钳成同一个 cap —— 色散在「最需要被看见的按压放大态」被完全抹平
+       （§50 实测 0.02/0.05/0.10 三档逐像素相同的真因）。
+       改为把 cap 当作**最外通道预算**：先按 (1+disp) 反推 G 通道可用上限，
+       再乘各通道 factor，通道比例完整保留且 B 恒 ≤ cap（§40 不越界红线）。 */
+    const budget = cap === undefined
+      ? safeScale
+      : Math.min(safeScale, cap / Math.max(1, 1 + disp));
+    node.setAttribute('scale', (budget * factor).toFixed(2));
   });
   return true;
 }

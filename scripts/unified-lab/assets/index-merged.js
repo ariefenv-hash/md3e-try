@@ -18294,8 +18294,8 @@ void main() {
     maps.forEach((node) => {
       const ch = node.getAttribute("data-disp-channel");
       const factor = ch === "R" ? 1 - disp : ch === "B" ? 1 + disp : 1;
-      const v = safeScale * factor;
-      node.setAttribute("scale", (cap === void 0 ? v : Math.min(cap, v)).toFixed(2));
+      const budget = cap === void 0 ? safeScale : Math.min(safeScale, cap / Math.max(1, 1 + disp));
+      node.setAttribute("scale", (budget * factor).toFixed(2));
     });
     return true;
   }
@@ -18817,6 +18817,44 @@ void main() {
         }
       }
     };
+  }
+
+  // src/lib/longDragGuard.ts
+  var CLICK_ROLES = /* @__PURE__ */ new Set([
+    "button",
+    "switch",
+    "radio",
+    "checkbox",
+    "tab",
+    "menuitem",
+    "option"
+  ]);
+  function isLongDragHost(target) {
+    if (!(target instanceof Element)) return false;
+    let node = target;
+    let host = null;
+    while (node) {
+      if (getComputedStyle(node).touchAction === "none") {
+        host = node;
+        break;
+      }
+      node = node.parentElement;
+    }
+    if (!host) return false;
+    const role = host.getAttribute("role");
+    if (CLICK_ROLES.has(host.tagName.toLowerCase()) || role && CLICK_ROLES.has(role)) return false;
+    if (host.closest('[data-md3e-keep-click="1"]')) return false;
+    return true;
+  }
+  function installLongDragGuard() {
+    if (typeof document === "undefined") return () => {
+    };
+    const onTouchStart = (e) => {
+      if (e.defaultPrevented || e.touches.length > 1) return;
+      if (isLongDragHost(e.target)) e.preventDefault();
+    };
+    document.addEventListener("touchstart", onTouchStart, { capture: true, passive: false });
+    return () => document.removeEventListener("touchstart", onTouchStart, { capture: true });
   }
 
   // src/aosp/RippleEngine.ts
@@ -20295,6 +20333,7 @@ void main() {
       };
     }, [moveTaffy, releasePress, deactivateIfIdle, releaseTaffy]);
     (0, import_react2.useEffect)(() => () => clearAllPressGlow(), []);
+    (0, import_react2.useEffect)(() => installLongDragGuard(), []);
     (0, import_react2.useEffect)(() => {
       if (mode !== "matte") return;
       clearAllPressGlow();

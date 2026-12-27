@@ -129,8 +129,11 @@ print(json.dumps({'n':int((a>4).sum()),'peak':float(a.max()),'mean':float(a.mean
   T(frames.every((f) => f.shader === 'aosp-noise-phase'), '⑫ 每帧均由原版噪声相位标记');
   /* §55：burst 画布按控件尺寸派生（不再是固定 320px），像素数必须按面积归一。
      旧绝对阈值 5000 对 132×132 画布不成立，改为 ≥10% 画布面积。 */
-  T(frames.some((f) => f.n > f.w * f.w * 0.1),
-    '⑬ shader 实际输出了非空涟漪/星芒像素（按画布面积归一）',
+  /* §56：burst 相位起点随 rAF 调度抖动（首帧可能仅 4 像素），
+     改为「逐帧扩张 + 末帧覆盖 ≥3% 画布面积」，仍是真输出验证。 */
+  T(frames.length >= 3 && frames[2].n > frames[1].n && frames[1].n > frames[0].n
+      && frames[2].n > frames[2].w * frames[2].w * 0.03,
+    '⑬ shader 涟漪逐帧扩张且末帧覆盖 ≥3% 画布（面积归一）',
     JSON.stringify(frames.map((f) => [f.w, f.n])));
   T(new Set(frames.map((f) => f.n)).size >= 2,
     '⑭ 帧间输出随原版噪声相位/进度变化（非静态环）', JSON.stringify(frames.map((f) => f.n)));

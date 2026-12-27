@@ -4144,3 +4144,124 @@ component / circular shape over part of a component」，仍受组件范围约�
 - 宿主bounds取**按压态** rect（Flex scale/translate 后的真值），与整控件一起变换，
   符合 View transform 语义；与静止 rect 有数 px 差，不是越界。
 - 适用范围白名单按当前组件库角色制定；新增组件类型时需同步 `isRippleHost`。
+
+---
+
+## §56 真·长按拖拽 + 色散质量
+
+**触发**：「短时间的长度还行，但是大概一超过一秒钟它就自动的松手啊，即使我没有
+将我的手指移开屏幕，仍然是在拖动对应的东西，同时提升色散质量」。
+
+### 56.1 长按根因：§44 的一条全局 CSS 把拖动宿主的手势权交回了浏览器
+
+真 Chrome 153 移动端（`isMobile / hasTouch` + CDP `Input.dispatchTouchEvent`
+持续 touchMove 2 秒）复现，事件序列相对 pointerdown：
+
+```
+pointerdown@0 → touchstart@17 → pointercancel@841 → lostpointercapture@844
+```
+
+`aria-valuenow` 卡在 1.05 不再变化，手指仍在移动；`touchend` 直到真正抬手才到。
+即 **Chrome Android 长按默认手势（~500–900ms）抢走 pointer**，随后释放
+pointer capture，`onPointerCancel` / `onLostPointerCapture` 把拖拽判成"松手"。
+用户主观的「超过一秒」与实测 841ms 吻合。
+
+**逐项 A/B 淘汰**（同环境）：
+
+| 做法 | pointercancel | 2s 后 val |
+| --- | --- | --- |
+| 基线 | @841 | 1.05（卡住） |
+| `contextmenu` preventDefault | @914 | 1.05 |
+| `-webkit-touch-callout` + `user-select` | @810 | 1.05 |
+| **`touchstart` preventDefault（capture, 非 passive）** | **无** | **1.20** |
+
+`AospExpressiveSwitch` 第 24 轮只做了 contextmenu + callout，实测挡不住。
+
+**更深一层**：`index.html` 里 §44 为禁双击缩放加的
+
+```css
+button,[role="radio"],[role="switch"],[role="slider"],
+[style*="--md3e-control-glass"]{touch-action:manipulation}
+```
+
+把 `[role="slider"]` 与**所有桥接节点**的 `touch-action` 强制成 `manipulation`，
+覆盖了 `.touch-none` 与组件内联 `touchAction:'none'`（真 Chrome computed 实测
+`manipulation` 而非 `none`）。`manipulation` 允许浏览器 pan/长按手势，正是抢断入口。
+
+**修法（结构性，不是加延时）**：
+- 该规则收窄为 `button,[role="radio"],[role="switch"]` —— 双击缩放仍被禁用，
+  原目的不变；纯 Pointer Events 自管拖动的宿主由自身 `touch-action:none` 接管。
+- 新增 `lib/longDragGuard.ts`：文档级 `touchstart` capture（非 passive）守卫，
+  **只对 computed `touch-action:none` 且非 click 语义角色**的宿主 `preventDefault()`。
+  排除 `button/switch/radio/checkbox/tab/menuitem/option` 与
+  `[data-md3e-keep-click]`，因为 Chrome 在 touchstart preventDefault 后会抑制
+  合成 click，而 `AospExpressiveSwitch` 非拖拽态完全靠 `onClick` 切换。
+  双保险下即使将来新增拖动宿主也自动覆盖。
+
+修后真 Chrome 4 秒连续拖动：事件仅 `pointerdown → touchstart →（真正抬手才）
+pointerup → touchend`，零 pointercancel；`aria-valuenow` 1.1 → 1.2 → 1.3
+持续跟手；`follow` 光效全程存活，未被误判松手而提前进入 burst。
+
+### 56.2 色散质量：cap 把三通道钳平，按压态色散其实从未生效
+
+§50 记录过「0.02 / 0.05 / 0.10 三档逐像素完全相同，连注入高对比细条纹背景
+也一样」，当时归因为「Chromium 对同 filter 内多个 `feDisplacementMap` 的
+scale 差异不敏感」。**这个归因是错的**。
+
+真因在 `setFilterScale`：
+
+```js
+node.setAttribute('scale', (cap === undefined ? v : Math.min(cap, v)).toFixed(2));
+```
+
+§49 给瞬态水滴的 `caps[id] = 本地半径`，而 §37 光学弹簧按压抬升
+`c.value ≈ 1.33` → `safeScale ≈ 26`，三通道 25.5 / 26.0 / 26.5 **全部 ≥ cap 20.29**
+→ 三个通道都被 `Math.min` 钳成同一个 cap。色散在「最需要被看见的按压放大态」
+被结构性地抹平，调 `dispersion` 常量当然毫无变化。
+
+**修法**：cap 改为**最外通道预算**，先按 `(1+disp)` 反推 G 通道可用上限，再乘各
+通道 factor：
+
+```js
+const budget = cap === undefined ? safeScale : Math.min(safeScale, cap / Math.max(1, 1 + disp));
+node.setAttribute('scale', (budget * factor).toFixed(2));
+```
+
+- 通道比例 `R:G:B = (1-disp):1:(1+disp)` 完整保留；
+- B 恒 `≤ cap`，§40「不越界抽取邻近背景」红线不破；
+- cap 有余量（静止态）时完全不干预，原有像素口径零变化；
+- 不新增任何层数、不放大采样 → 不引入用户担心的颗粒感。
+
+真 Chrome 按压态实测：新增的瞬态色散树 `R<G<B` 且比例对称
+（如 19.77 / 20.70 / 21.63；小态 11.53 / 11.76 / 12.00），B ≤ 本地半径量级；
+静止态 7 棵树三通道比例全部不变。
+
+**A/B 淘汰的两条"提升观感"路线**（如实登记，避免下次重走）：
+- `feGaussianBlur` 亚像素平滑位移图：色度 10.65→10.55、彩噪 2.739→2.729，
+  几乎无差（LUT 本就连续）。
+- 通道级 `feOffset` 相位错位：色度 10.68→10.61、彩噪反升到 2.85。
+- `isolateMatrix` alpha 改 1/3 / `feBlend screen`：亮度 143→95/114 整体压暗，
+  与 §51 的「分治」结论冲突。
+这三条都不是质量瓶颈；瓶颈是 cap 把色散整个抹掉。
+
+### 56.3 验收与判据更正
+
+`verify-section56.cjs` 22 项（静态红线 7 + cap 公式单测 3 + 移动端真 Chrome 7 +
+桌面按压态色散树 5）接入总编排，新增 §56 红线。
+**总编排 23/23 步 · 红线 27/27 · 247.6s 全绿**。
+
+同步更正 4 处**判据自身**过时（不是产品缺陷）：`verify-package` 文件数 71→72；
+`verify-section49` ③b 与红线 §50 改为核新 cap 公式；`verify-section53` ⑬
+因 burst 相位起点抖动改为「逐帧扩张 + 末帧 ≥3% 画布面积」；
+`verify-section50` ③ 同步到 §56 口径。
+
+### 56.4 留口
+
+- 长按守卫依赖 computed `touch-action:none` 判定；若将来某个拖动宿主改回
+  `touch-action: pan-y` 之类，守卫不会介入（这是刻意的：允许原生滚动）。
+- 排除集按当前组件库角色制定；新增依赖 click 的自定义角色需同步
+  `CLICK_ROLES` 或打 `data-md3e-keep-click="1"`。
+- 色散 cap 只作用于光学弹簧驱动的瞬态 drop；hover/弹簧槽位由自身
+  baseScale 决定、不受 cap，属既有设计口径。
+- 真机 GPU 与 iOS Safari（`-webkit-touch-callout` 语义不同）待人工核；
+  本侧 A/B 全在 Chrome 153 移动端模拟完成。

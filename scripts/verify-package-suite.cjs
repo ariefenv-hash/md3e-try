@@ -37,6 +37,7 @@ const steps = [
   { id: 'section53', name: '§53 AOSP 原版噪声相位 + HDR 能力核查（真 Chrome）', cmd: 'node scripts/verify-section53.cjs' },
   { id: 'section54', name: '§54 拖动全面修复：内容分离 + 直角模糊（真 Chrome 23 项）', cmd: 'node scripts/verify-section54.cjs' },
   { id: 'section55', name: '§55 涟漪场景框定：范围 + 组件容器遮罩（真 Chrome 31 项）', cmd: 'node scripts/verify-section55.cjs' },
+  { id: 'section56', name: '§56 真长按拖拽 + 色散质量（移动真 Chrome 22 项）', cmd: 'node scripts/verify-section56.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -90,6 +91,13 @@ const redlines = [
     return /isolateMatrix/.test(k) && /lightDispersion: true/.test(c)
       && /0 0 0 0 0/.test(k) && /0 0 0 1 0/.test(k);
   }],
+  ['§56 长按拖拽存活 + 色散 cap 保比例', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/index.html'), 'utf8');
+    const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/lib/longDragGuard.ts'), 'utf8');
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    return !/\[role="slider"\].*touch-action:manipulation/.test(html)
+      && /passive: false/.test(g) && /cap \/ Math\.max\(1, 1 \+ disp\)/.test(k);
+  }],
   ['§55 涟漪重新框定：滑块无扩散 / 裁剪到组件容器', () => {
     const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/lib/pressGlow.ts'), 'utf8');
     return /el\.closest\('\[role="slider"\]'\)/.test(g) && /clip: `inset\(/.test(g)
@@ -111,11 +119,11 @@ const redlines = [
     return /position:fixed/.test(g) && /AOSP_EXIT_ANIM_DURATION/.test(g)
       && /repeating-conic-gradient/.test(g);
   }],
-  ['§50 一点点色散：0.02 默认 + ISOLATE alpha 修复 + 逐通道 cap', () => {
+  ['§50 一点点色散：0.02 默认 + ISOLATE alpha 修复 + cap 保比例（§56）', () => {
     const c = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
     return /dispersion: 0\.02,/.test(c) && /0 0 0 0 0'/.test(k)
-      && /cap === undefined \? v : Math\.min\(cap, v\)/.test(k);
+      && /cap \/ Math\.max\(1, 1 \+ disp\)/.test(k);
   }],
   ['§49 外部包净增量：多滤镜 stop / ownDropIds / 契约文案', () => {
     const o = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/opticsSpring.ts'), 'utf8');
@@ -195,7 +203,7 @@ const redlines = [
   const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
   const verdict = failed.length === 0 && rlFail.length === 0;
   const report = [
-    '# §55 新真源自动化验收报告', '',
+    '# §56 新真源自动化验收报告', '',
     `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
     `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
     `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,

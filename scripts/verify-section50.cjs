@@ -59,9 +59,11 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
       && /0 0 0 0 0'/.test(k) && /0 0 0 1 0'/.test(k),
     '② ISOLATE alpha 行按用途分治（瞬态小水滴 0 / 大面常驻面 1）');
   T(/setFilterScale\(filterId: string, scale: number, cap\?: number\)/.test(k)
-      && /cap === undefined \? v : Math\.min\(cap, v\)/.test(k)
+      && /cap \/ Math\.max\(1, 1 \+ disp\)/.test(k)
       && /setFilterScale\(id, activeBase \* c\.value, caps\?\.\[id\]\)/.test(os),
-    '③ cap 作用于每个色散通道最终 scale（B 通道不越界）');
+    /* §56：旧断言写死「逐通道 Math.min(cap,v)」，那会把按压态三通道钳平，
+       正是 §50 色散三档逐像素相同的根因。改为核「最外通道预算」口径。 */
+    '③ cap 保三通道比例且 B 通道不越界（§56 口径）');
   T(/dispersion > 0\.01/.test(k), '④ 仍沿用项目既有三通道棱镜色散语义（无新叠加层）');
   T(!/bakeSpecularMap|attachSpecularMap/.test(k) && !/ensureDropRim|removeDropRim/.test(cb),
     '⑤ §48 零伪高光架构未回归');
