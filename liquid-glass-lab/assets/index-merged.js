@@ -31248,15 +31248,19 @@ void main() {
       spacing,
       union
     });
-    const build = (0, import_react23.useCallback)((quality = "final") => {
+    const build = (0, import_react23.useCallback)((quality = "final", onCommit, predicted) => {
       const host = hostRef.current;
       if (!host || !members.current.size) return;
       const box = host.getBoundingClientRect();
       if (box.width < 2 || box.height < 2) return;
       const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-      const shapes = [];
+      let shapes = [];
       let n = 0;
+      if (predicted?.length) {
+        shapes = predicted.slice(0, FIELD_MEMBER_CAP);
+      }
       for (const el2 of members.current.values()) {
+        if (predicted?.length) break;
         if (n++ >= FIELD_MEMBER_CAP) break;
         const r = el2.getBoundingClientRect();
         if (r.width < 2 || r.height < 2) continue;
@@ -31304,12 +31308,14 @@ void main() {
           let mode = "bitmap";
           if (syncMaskDuringDrag) {
             const necks = buildNeckPlan(field);
-            const maskId = ensureFieldMaskSync(
-              box.width,
-              box.height,
-              shapes,
-              necks.map((n2) => ({ ax: n2.ax, ay: n2.ay, bx: n2.bx, by: n2.by, radius: n2.radius }))
-            );
+            const neckSpecs = necks.map((n2) => ({
+              ax: n2.ax,
+              ay: n2.ay,
+              bx: n2.bx,
+              by: n2.by,
+              radius: n2.radius
+            }));
+            const maskId = ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs);
             if (maskId) {
               u = `url(#${maskId})`;
               mode = "sync";
@@ -31326,6 +31332,7 @@ void main() {
         }
         host.setAttribute("data-md3e-glass-field-filter", id);
         host.setAttribute("data-md3e-glass-field-members", String(shapes.length));
+        onCommit?.();
         return;
       }
       const layer = host.querySelector('[data-md3e-glass-field-layer="merged"]');
@@ -31338,6 +31345,7 @@ void main() {
         layer.dataset.md3eGlassFieldMask = "bitmap";
       }
       setState({ filterId: id, map, field, spacing, union });
+      onCommit?.();
     }, [
       spacing,
       union,
@@ -31384,8 +31392,8 @@ void main() {
         syncMembers(interactive = false) {
           scheduleRef.current(interactive);
         },
-        syncNow(interactive = false) {
-          buildRef.current(interactive ? "interactive" : "final");
+        syncNow(interactive = false, onCommit, predicted) {
+          buildRef.current(interactive ? "interactive" : "final", onCommit, predicted);
         },
         settle() {
           const host = hostRef.current;
@@ -31643,7 +31651,6 @@ void main() {
           const rsx = stepSpring(sp.sx, dt, M3_SPRING_EXPRESSIVE_FAST, 2e-3);
           const rsy = stepSpring(sp.sy, dt, M3_SPRING_EXPRESSIVE_FAST, 2e-3);
           if (rsx || rsy) moving = true;
-          applyNodeStyle(d);
           maxResidual = Math.max(
             maxResidual,
             Math.abs(sp.x.value - sp.x.target) + Math.abs(sp.x.velocity),
@@ -31653,7 +31660,15 @@ void main() {
           );
         }
         evaluateTension(true);
-        actions.syncNow(true);
+        const predicted = FREE_DROPLETS.map((d) => {
+          const sp = springsRef.current[d.id];
+          const w = 2 * d.radius * sp.sx.value;
+          const h = 2 * d.radius * sp.sy.value;
+          return { x: sp.x.value - w / 2, y: sp.y.value - h / 2, w, h, radius: Math.min(w, h) / 2 };
+        });
+        actions.syncNow(true, () => {
+          for (const d of FREE_DROPLETS) applyNodeStyle(d);
+        }, predicted);
         stillRef.current = !dragRef.current && maxResidual < 0.2 ? stillRef.current + 1 : 0;
         if (stillRef.current >= 8) {
           for (const d of FREE_DROPLETS) {
