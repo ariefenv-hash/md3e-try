@@ -18688,7 +18688,7 @@ void main() {
   // src/glass/opticsSpring.ts
   var CONTROL_SIZE = [48, 48];
   var OPTICAL_PRESS_FACTOR = flexPressScale(CONTROL_SIZE);
-  function createOpticalSpring(filterId, explicitBase) {
+  function createOpticalSpring(filterId, explicitBase, caps) {
     const ids = Array.isArray(filterId) ? filterId : [filterId];
     const base = explicitBase || getFilterBaseScale(ids[0]);
     const c = makeChannel(1, 0.5, 1);
@@ -18703,7 +18703,7 @@ void main() {
       const running = stepInteractionChannel(c, dt);
       for (const id of ids) {
         const activeBase = getFilterBaseScale(id) || base;
-        setFilterScale(id, activeBase * c.value);
+        setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase * c.value));
       }
       const done = !running && !pressed && Math.abs(c.value - 1) < 2e-3;
       if (done) {
@@ -18750,8 +18750,10 @@ void main() {
         c.value = 1;
         c.velocity = 0;
         retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
-        const activeBase = getFilterBaseScale(filterId) || base;
-        setFilterScale(filterId, activeBase);
+        for (const id of ids) {
+          const activeBase = getFilterBaseScale(id) || base;
+          setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase));
+        }
       }
     };
   }
@@ -19181,9 +19183,15 @@ void main() {
           }
           return;
         }
+        const ownDropIds = [];
+        const ownDropCaps = {};
         if (isTransientControl(el2)) {
           const d = dropEntryFor(el2);
-          if (d) setDropLens(el2, d.id);
+          if (d) {
+            setDropLens(el2, d.id);
+            ownDropIds.push(d.id);
+            ownDropCaps[d.id] = Math.max(1, d.spec.radius);
+          }
           setTransientBody(el2, mode, isDark);
         } else if (isTrackControl(el2)) {
           setFlatLens(el2);
@@ -19191,10 +19199,20 @@ void main() {
           setLens(el2, slotId);
         }
         setDebugFilter(slotId);
-        const dropIds = [...document.querySelectorAll("[data-md3e-transient-drop-id]")].map((n) => n.dataset.md3eTransientDropId || "").filter(Boolean);
+        const extras = transientTargets(el2).filter((t) => t !== el2);
+        for (const t of extras) {
+          setTransientBody(t, mode, isDark);
+          const drop = dropEntryFor(t);
+          if (drop) {
+            setDropLens(t, drop.id);
+            ownDropIds.push(drop.id);
+            ownDropCaps[drop.id] = Math.max(1, drop.spec.radius);
+          } else setLens(t, slotId);
+        }
         const spring = createOpticalSpring(
-          dropIds.length ? [slotId, ...dropIds] : slotId,
-          entry.spec.refraction * (entry.spec.refractionScale ?? 1)
+          ownDropIds.length ? [slotId, ...ownDropIds] : slotId,
+          entry.spec.refraction * (entry.spec.refractionScale ?? 1),
+          ownDropCaps
         );
         if (!prefersReducedMotion()) spring.press();
         if (!isTransientControl(el2) && el2.dataset.md3eTrackRestBorder === void 0) {
@@ -19204,13 +19222,6 @@ void main() {
             el2.dataset.md3eTrackRestShadow = el2.style.boxShadow || getComputedStyle(el2).boxShadow;
           }
           el2.style.boxShadow = "0 0 8px rgba(0,0,0,0.06)";
-        }
-        const extras = transientTargets(el2).filter((t) => t !== el2);
-        for (const t of extras) {
-          setTransientBody(t, mode, isDark);
-          const drop = dropEntryFor(t);
-          if (drop) setDropLens(t, drop.id);
-          else setLens(t, slotId);
         }
         const targets = isTransientControl(el2) ? [el2, ...extras] : extras;
         const dropRo = targets.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
@@ -39457,13 +39468,13 @@ Animatable.animateTo(target, spring(
                               ],
                               [
                                 "\u540C\u573A smin \u6DB2\u6EF4\u5438\u9644\u878D\u5408",
-                                "GlassEffectContainer \xB7 IQ smin \xB7 TensionHysteresis \xB7 rubberBand2",
+                                "GlassEffectContainer \xB7 \u514B\u5236\u7EC6\u9888 \xB7 TensionHysteresis \xB7 rubberClamp2",
                                 "\u7EDF\u4E00\u62D6\u62FD\u5438\u9644\u3001\u6EDE\u56DE\u505C\u9A7B\u4E0E\u6A61\u76AE\u7B4B\u677E\u624B\u56DE\u5F39\uFF1B\u4E2D\u6865\u968F\u8DDD\u79BB\u6DE1\u5316\u63A5\u7F1D\u3001FAB \u5B50\u52A8\u4F5C\u4ECE\u6BCD\u4F53\u5185\u90E8\u6E10\u8FDB\u840C\u53D1\u3002"
                               ],
                               [
                                 "\u77AC\u6001\u6E05\u900F\u6ED1\u5757\u4E0E\u5F00\u5173\u6DB2\u6EF4",
-                                "Thumb 4dp \u2192 14px Clear Glass Drop + Convex Lens",
-                                "\u9759\u6B62\u6001\u4FDD\u7559 MD3e \u9510\u5229\u5BF9\u6BD4\uFF0C\u6309\u538B\u77AC\u95F4\u8715\u53D8\u4E3A\u5177 1px \u5149\u5B66\u4EAE\u8FB9\u4E0E\u5B9E\u666F\u6298\u5C04\u7684\u6E05\u900F\u6C34\u6EF4\uFF0C\u4FEE\u590D 2dp \u7EC6\u9488\u4E0D\u53EF\u6298\u5C04\u7F3A\u9677\u3002"
+                                "Thumb 4dp \u2192 14px Clear Glass Drop + Rim Lens",
+                                "\u9759\u6B62\u6001\u4FDD\u7559 MD3e \u9510\u5229\u5BF9\u6BD4\uFF0C\u6309\u538B\u77AC\u95F4\u4EE5\u5355\u901A\u9053 rim \u900F\u955C\u8715\u53D8\u4E3A\u5177 1px \u5149\u5B66\u4EAE\u8FB9\u4E0E\u5B9E\u666F\u6298\u5C04\u7684\u6E05\u900F\u6C34\u6EF4\uFF0C\u4FEE\u590D 2dp \u7EC6\u9488\u4E0D\u53EF\u6298\u5C04\u7F3A\u9677\u3002"
                               ],
                               [
                                 "\u5F39\u7C27\u534F\u540C\u4E0E\u975E\u5BF9\u79F0\u5FAE\u503E",
