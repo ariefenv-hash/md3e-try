@@ -145,8 +145,11 @@ export function resolveGlassControlStyle(
       border: pressed
         ? `1px solid ${opticalRimColor(isDark, 1.25)}`
         : '1px solid transparent',
+      /* §47：按下态投影改无偏移接触影。
+         方向性投影（向下 4px）会让小球轮廓外一圈沿方位明暗不均；
+         参考实现的方向性交给独立 specular 层，投影本身只做接触阴影。 */
       boxShadow: pressed
-        ? `0 4px 12px rgba(0,0,0,${isDark ? 0.38 : 0.18})`
+        ? `0 0 10px 2px rgba(0,0,0,${isDark ? 0.30 : 0.10})`
         : '0 1px 3px rgba(0,0,0,0.16)',
     } as StyleWithVars;
   };

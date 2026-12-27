@@ -18033,6 +18033,69 @@ void main() {
     };
     return bakeDisplacementMap(w, h, dpr, spec).url;
   }
+  var specularCache = /* @__PURE__ */ new Map();
+  function bakeSpecularMap(w, h, dpr, strength = 0.62) {
+    const key = `${w}x${h}@${dpr}|${strength.toFixed(2)}`;
+    const hit = specularCache.get(key);
+    if (hit) return hit;
+    const W = Math.max(2, Math.round(w)), H = Math.max(2, Math.round(h));
+    const scale = Math.min(2, Math.max(1, dpr));
+    const c = document.createElement("canvas");
+    c.width = W * scale;
+    c.height = H * scale;
+    const ctx = c.getContext("2d");
+    if (!ctx) return "";
+    const img = ctx.createImageData(c.width, c.height);
+    const a = img.data, R = Math.min(c.width, c.height) / 2;
+    const cx = c.width / 2, cy = c.height / 2;
+    const s = (v) => {
+      const q = Math.max(0, Math.min(1, v));
+      return q * q * (3 - 2 * q);
+    };
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        const i = (y * c.width + x) * 4;
+        const q = (R - Math.hypot(x + 0.5 - cx, y + 0.5 - cy)) / R;
+        const m = s(q / 0.045) * (1 - s((q - 0.045) / 0.14));
+        a[i] = 255;
+        a[i + 1] = 255;
+        a[i + 2] = 255;
+        a[i + 3] = Math.round(m * 255 * strength);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const url = c.toDataURL("image/png");
+    if (specularCache.size > 32) specularCache.delete(specularCache.keys().next().value);
+    specularCache.set(key, url);
+    return url;
+  }
+  function attachSpecularMap(filterId, url, w, h) {
+    const filter = filterId ? document.getElementById(filterId) : null;
+    if (!filter || !url) return false;
+    filter.querySelectorAll("[data-md3e-specular]").forEach((n) => n.remove());
+    const disp = filter.querySelector("feDisplacementMap");
+    if (!disp) return false;
+    disp.setAttribute("result", "md3e-refracted");
+    const img = el("feImage", {
+      "data-md3e-specular": "map",
+      x: "0",
+      y: "0",
+      width: String(w),
+      height: String(h),
+      preserveAspectRatio: "none",
+      href: url,
+      result: "md3e-specular"
+    });
+    const over = el("feComposite", {
+      "data-md3e-specular": "over",
+      in: "md3e-specular",
+      in2: "md3e-refracted",
+      operator: "over"
+    });
+    filter.appendChild(img);
+    filter.appendChild(over);
+    return true;
+  }
   function bakeNeckDisplacementMap(len, thick, dpr) {
     const w = Math.max(6, Math.round(len));
     const h = Math.max(3, Math.round(thick));
@@ -18828,7 +18891,7 @@ void main() {
     const translucent = toTranslucent(src, alpha);
     if (translucent) t.style.backgroundColor = translucent;
     t.style.border = `1px solid ${isDark ? "rgba(255,255,255,0.34)" : "rgba(255,255,255,0.68)"}`;
-    t.style.boxShadow = isDark ? "0 4px 14px rgba(0,0,0,0.42)" : "0 4px 12px rgba(15,23,42,0.18)";
+    t.style.boxShadow = isDark ? "0 0 10px 2px rgba(0,0,0,0.30)" : "0 0 10px 2px rgba(0,0,0,0.10)";
   }
   function restoreTransientBody(t) {
     if (t.dataset.md3eTransientRestBg !== void 0) {
@@ -18962,39 +19025,6 @@ void main() {
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
     }, []);
-    const dropRimObservers = (0, import_react2.useRef)(/* @__PURE__ */ new WeakMap());
-    const ensureDropRim = (0, import_react2.useCallback)((el2) => {
-      const parent = el2.parentElement;
-      if (!parent) return;
-      if (Math.min(el2.offsetWidth, el2.offsetHeight) < 24) return;
-      let rim = parent.querySelector(`:scope > [data-md3e-glass-drop-rim]`);
-      if (!rim) {
-        rim = document.createElement("span");
-        rim.dataset.md3eGlassDropRim = "1";
-        rim.setAttribute("aria-hidden", "true");
-        rim.style.cssText = "position:absolute;pointer-events:none;z-index:29;border-radius:50%;box-shadow:inset 0 0 0 2px rgba(255,255,255,0.10), inset 0 0 0 4px rgba(255,255,255,0.40), inset 0 0 0 10px rgba(255,255,255,0.07);";
-        parent.insertBefore(rim, el2);
-      }
-      const sync = () => {
-        if (!rim || !rim.isConnected) return;
-        rim.style.left = el2.style.left;
-        rim.style.top = el2.style.top || "50%";
-        rim.style.width = `${el2.offsetWidth}px`;
-        rim.style.height = `${el2.offsetHeight}px`;
-        rim.style.transform = getComputedStyle(el2).transform;
-      };
-      sync();
-      if (!dropRimObservers.current.has(el2) && typeof MutationObserver !== "undefined") {
-        const mo = new MutationObserver(sync);
-        mo.observe(el2, { attributes: true, attributeFilter: ["style"] });
-        dropRimObservers.current.set(el2, mo);
-      }
-    }, []);
-    const removeDropRim = (0, import_react2.useCallback)((el2) => {
-      dropRimObservers.current.get(el2)?.disconnect();
-      dropRimObservers.current.delete(el2);
-      el2.parentElement?.querySelector(":scope > [data-md3e-glass-drop-rim]")?.remove();
-    }, []);
     const setDropLens = (0, import_react2.useCallback)((el2, id) => {
       const old = el2.dataset.md3eTransientDropId;
       if (old && old !== id) releaseGlassFilter(old);
@@ -19003,15 +19033,24 @@ void main() {
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
       el2.dataset.md3eTransientDropId = id;
-      ensureDropRim(el2);
-    }, [ensureDropRim]);
+      const spec = bakeSpecularMap(
+        Math.round(el2.getBoundingClientRect().width),
+        Math.round(el2.getBoundingClientRect().height),
+        Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+      );
+      attachSpecularMap(
+        id,
+        spec,
+        Math.round(el2.getBoundingClientRect().width),
+        Math.round(el2.getBoundingClientRect().height)
+      );
+    }, []);
     const clearLens = (0, import_react2.useCallback)((el2) => {
       const dropId = el2.dataset.md3eTransientDropId;
       if (dropId) releaseGlassFilter(dropId);
       el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
       el2.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
       delete el2.dataset.md3eTransientDropId;
-      removeDropRim(el2);
       if (isTransientControl(el2)) {
         el2.style.setProperty("backdrop-filter", CONTROL_GLASS_TRANSIENT_REST);
         el2.style.setProperty("-webkit-backdrop-filter", CONTROL_GLASS_TRANSIENT_REST);
@@ -19020,7 +19059,7 @@ void main() {
         el2.style.removeProperty("backdrop-filter");
         el2.style.removeProperty("-webkit-backdrop-filter");
       }
-    }, [removeDropRim]);
+    }, []);
     const entryFor = (0, import_react2.useCallback)(
       (el2) => {
         const r = el2.getBoundingClientRect();
@@ -19235,6 +19274,10 @@ void main() {
         if (!isTransientControl(el2) && el2.dataset.md3eTrackRestBorder === void 0) {
           el2.dataset.md3eTrackRestBorder = el2.style.borderColor || getComputedStyle(el2).borderColor;
           el2.style.borderColor = isDark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.20)";
+          if (el2.dataset.md3eTrackRestShadow === void 0) {
+            el2.dataset.md3eTrackRestShadow = el2.style.boxShadow || getComputedStyle(el2).boxShadow;
+          }
+          el2.style.boxShadow = "0 0 8px rgba(0,0,0,0.06)";
         }
         const extras = transientTargets(el2).filter((t) => t !== el2);
         for (const t of extras) {
@@ -19287,6 +19330,12 @@ void main() {
           if (v) el2.style.borderColor = v;
           else el2.style.removeProperty("border-color");
           delete el2.dataset.md3eTrackRestBorder;
+        }
+        if (el2.dataset.md3eTrackRestShadow !== void 0) {
+          const v = el2.dataset.md3eTrackRestShadow;
+          if (v) el2.style.boxShadow = v;
+          else el2.style.removeProperty("box-shadow");
+          delete el2.dataset.md3eTrackRestShadow;
         }
         syncSpringAttr();
         if (p.timer) clearTimeout(p.timer);
@@ -20303,7 +20352,10 @@ void main() {
         WebkitBackdropFilter: CONTROL_GLASS_TRANSIENT_REST,
         backgroundColor: body,
         border: pressed ? `1px solid ${opticalRimColor(isDark, 1.25)}` : "1px solid transparent",
-        boxShadow: pressed ? `0 4px 12px rgba(0,0,0,${isDark ? 0.38 : 0.18})` : "0 1px 3px rgba(0,0,0,0.16)"
+        /* §47：按下态投影改无偏移接触影。
+           方向性投影（向下 4px）会让小球轮廓外一圈沿方位明暗不均；
+           参考实现的方向性交给独立 specular 层，投影本身只做接触阴影。 */
+        boxShadow: pressed ? `0 0 10px 2px rgba(0,0,0,${isDark ? 0.3 : 0.1})` : "0 1px 3px rgba(0,0,0,0.16)"
       };
     };
     return {
