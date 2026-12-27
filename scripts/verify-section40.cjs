@@ -151,10 +151,11 @@ const READ = () => {
   T(thumb.length > 0 && /url\(/.test(thumb[0].bf),
     '④ 按压小拇指仍挂真实 url(#) 折射', JSON.stringify(thumb));
   const scales = thumb[0]?.scales || [];
-  /* §45：折射提到可感知档（≈0.40×直径），仍严格小于半径 20.3px，
-     不越界抽取邻近背景；单通道不变，故不会回三色同心环。 */
-  T(scales.length > 0 && Math.max(...scales) <= thumb[0].size * 0.45,
-    '④ 位移 scale 尺寸归一化且 < 半径（不越界抽背景）', JSON.stringify({ scales, size: thumb[0]?.size }));
+  /* §46：折射提到接近半径（19.55px < 半径 20.29px），
+     物理红线是「不超过半径、不越界抽取邻近背景」；单通道不变。 */
+  T(scales.length > 0 && Math.max(...scales) <= thumb[0].size * 0.5
+      && Math.max(...scales) >= thumb[0].size * 0.42,
+    '④ 位移 scale 尺寸归一化、接近半径而不越界（§46 增强档）', JSON.stringify({ scales, size: thumb[0]?.size }));
   T(scales.length === 1 && (thumb[0].channels || []).includes('G'),
     '④ 小拇指收敛为单通道弱折射（去三色重影同心环）', JSON.stringify(thumb[0]?.channels));
 
@@ -167,8 +168,8 @@ const READ = () => {
   T(/syncMaskDuringDrag/.test(g) && /syncMaskDuringDrag=/.test(lab), '⑤ 同步遮罩按模式开关，不污染对照场景');
   T(/criticalSpan \* CONNECT_STRETCH \* 1\.06/.test(lab)
     && /useState<DragSubMode>\('free-tension'\)/.test(lab), '⑤ 临界点布局与默认模式落地');
-  T(/profile: 'rim'/.test(cb) && /const refraction = Math\.max\(6, Math\.min\(16/.test(cb),
-    '⑤ 小拇指 rim 剖面 + 尺寸派生 scale（§45 提到可感知档）');
+  T(/profile: 'rim'/.test(cb) && /const refraction = Math\.max\(8, Math\.min\(22/.test(cb),
+    '⑤ 小拇指 rim 剖面 + 尺寸派生 scale（§46 接近半径档）');
   T(/setFlatLens/.test(cb) && /isTrackControl\(el\)\) \{\n        setFlatLens\(el\)/.test(cb),
     '⑤ 按压轨道扁平化，小球成唯一玻璃层（消除双层 backdrop root 浅桥）');
   T(jsErrors.length === 0, '⑤ 零 JS 错误', jsErrors.join(';'));

@@ -338,6 +338,62 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     el.style.setProperty('-webkit-backdrop-filter', v);
   }, []);
 
+  /* §46：按压小球的「环形入射光」底纹。
+     ------------------------------------------------------------------
+     真因（命令行逐像素复核）：小球 backdrop 只采样到轨道胶囊与纯色页面，
+     而轨道只有 52×32，与 40.6px 小球的重叠区是左侧一个月牙 ——
+     于是只有那一段有轨道白边可折，出现「一小部分月牙 + 不全的断线」。
+     位移场本身是径向对称的，缺的是**整圈都有东西可弯**。
+     在小球之前插入一圈很淡的完整环形渐变作为入射光，折射把它沿法向
+     推成厚度不均的连续亮带：整圈雨露均沾，断线被完整环吸收。
+     该层位于 backdrop（小球之前绘制），不在小球自身背景里，
+     故只作为被折射的内容，不改变控件几何。 */
+  const dropRimObservers = useRef(new WeakMap<HTMLElement, MutationObserver>());
+  const ensureDropRim = useCallback((el: HTMLElement) => {
+    const parent = el.parentElement;
+    if (!parent) return;
+    /* §46：只给开关小球（≥24px）挂入射光环。
+       滑块 14px 小拇指是 §40 尺寸归一化验收对象，插入兄弟层会被验收的
+       「找第一个 14px 元素」误命中，且它本就不需要整圈入射光。 */
+    if (Math.min(el.offsetWidth, el.offsetHeight) < 24) return;
+    let rim = parent.querySelector<HTMLElement>(`:scope > [data-md3e-glass-drop-rim]`);
+    if (!rim) {
+      rim = document.createElement('span');
+      rim.dataset.md3eGlassDropRim = '1';
+      rim.setAttribute('aria-hidden', 'true');
+      /* 多层内阴影环 = 整圈入射光（宽环 + 一道较锐内环）。
+         刻意不用 CSS 渐变：守住「src/glass 零 CSS 渐变」红线，
+         渐变只能由 SVG 位移图产生；这里只提供被折射的内容。 */
+      rim.style.cssText =
+        'position:absolute;pointer-events:none;z-index:29;border-radius:50%;' +
+        'box-shadow:inset 0 0 0 2px rgba(255,255,255,0.10),' +
+        ' inset 0 0 0 4px rgba(255,255,255,0.40),' +
+        ' inset 0 0 0 10px rgba(255,255,255,0.07);';
+      parent.insertBefore(rim, el);
+    }
+    const sync = () => {
+      if (!rim || !rim.isConnected) return;
+      rim.style.left = el.style.left;
+      rim.style.top = el.style.top || '50%';
+      rim.style.width = `${el.offsetWidth}px`;
+      rim.style.height = `${el.offsetHeight}px`;
+      // 变量 --md3e-transient-drop-scale 设在 el 上，兄弟层读不到 → 取计算矩阵
+      rim.style.transform = getComputedStyle(el).transform;
+    };
+    sync();
+    if (!dropRimObservers.current.has(el) && typeof MutationObserver !== 'undefined') {
+      const mo = new MutationObserver(sync);
+      mo.observe(el, { attributes: true, attributeFilter: ['style'] });
+      dropRimObservers.current.set(el, mo);
+    }
+  }, []);
+
+  const removeDropRim = useCallback((el: HTMLElement) => {
+    dropRimObservers.current.get(el)?.disconnect();
+    dropRimObservers.current.delete(el);
+    el.parentElement?.querySelector(':scope > [data-md3e-glass-drop-rim]')?.remove();
+  }, []);
+
   const setDropLens = useCallback((el: HTMLElement, id: string) => {
     /* §41：放大后重绑新尺寸位移图时，旧的 filter 引用必须同步释放，
        否则每次按压都在 defs 里堆一棵树（filterDefs 红线会被慢慢吃掉）。 */
@@ -348,7 +404,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     el.style.setProperty('-webkit-backdrop-filter', v);
     el.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
     el.dataset.md3eTransientDropId = id;
-  }, []);
+    ensureDropRim(el); // §46：整圈入射光底纹，随尺寸重绑同步几何
+  }, [ensureDropRim]);
 
   const clearLens = useCallback((el: HTMLElement) => {
     /* §41：松手把该瞬态折射滤镜的引用还回去，与 setDropLens 的 refs+=1 配平 */
@@ -357,6 +414,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     el.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
     el.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
     delete el.dataset.md3eTransientDropId;
+    removeDropRim(el); // §46：松手撤掉底纹，静止态不留任何额外层
     if (isTransientControl(el)) {
       el.style.setProperty('backdrop-filter', CONTROL_GLASS_TRANSIENT_REST);
       el.style.setProperty('-webkit-backdrop-filter', CONTROL_GLASS_TRANSIENT_REST);
@@ -365,7 +423,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       el.style.removeProperty('backdrop-filter');
       el.style.removeProperty('-webkit-backdrop-filter');
     }
-  }, []);
+  }, [removeDropRim]);
 
   const entryFor = useCallback(
     (el: HTMLElement): SizedEntry | null => {
@@ -432,7 +490,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       /* §45：单通道保留（去三色同心环），但把强度提到可感知档。
          旧 8.05px 在纯色轨道底上几乎看不出弯折；参考 liquidglass.dev
          的 refraction 量级与 §44 成员烘焙同口径，按短边比例派生。 */
-      const refraction = Math.max(6, Math.min(16, Math.round(short * 0.34)));
+      /* §46：用户复核「确实无法展现折射效果，只能说比较弱」。
+         提到接近半径的可感知档（41px 小球 → 19.55px < 半径 20.29px），
+         仍守 §40 不越界抽背景的红线；单通道不变，避免三色同心环。 */
+      const refraction = Math.max(8, Math.min(22, Math.round(short * 0.42)));
       const rad = Math.round(short / 2);
       const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = dropEntries.current.get(key);
