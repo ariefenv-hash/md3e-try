@@ -1,13 +1,13 @@
 /**
- * §47 验收：回读参考实现后的「折射视觉均匀」架构
- * 一维距离 LUT 沿整圈复用的 Specular map + 对称接触影 + 无硬裁切
+ * §48 验收：撤掉所有叠加轮廓光，回到「一层 Clear glass + 一次真实折射」
+ * 真 Chrome 24 方位环带 CV + 滤镜树结构 + 无硬裁切 + 静止零残留
  */
 const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
 const cp = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..');
 const SITE = '/data/workspace/_site/md3e-try';
-const PORT = 5604, TMP = '/data/workspace/r47/_verify.png';
+const PORT = 5606, TMP = '/data/workspace/r48/_verify.png';
 const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
@@ -23,7 +23,16 @@ from PIL import Image
 import numpy as np
 a=np.asarray(Image.open(sys.argv[1]).convert('RGB')).astype(float).mean(2)
 h,w=a.shape;cx,cy,R=200,140,40.6
-out={}
+prof=[]
+for rr in np.linspace(.30,1.25,48):
+    acc=[]
+    for k in range(36):
+        ang=2*math.pi*k/36;x=int(cx+R*rr*math.cos(ang));y=int(cy+R*rr*math.sin(ang))
+        if 0<=y<h and 0<=x<w:acc.append(a[y,x])
+    prof.append(float(np.mean(acc)))
+center=float(np.mean(prof[5:15]))
+peaks=sum(1 for i in range(1,len(prof)-1) if prof[i]>prof[i-1] and prof[i]>prof[i+1] and prof[i]-center>4)
+out={'peaks':peaks,'center':center}
 for lo,hi in [(.70,.88),(.88,.95),(.95,1.02),(1.02,1.10)]:
     v=[]
     for k in range(24):
@@ -58,51 +67,53 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
     const t = document.querySelector('[data-md3e-transient-drop-id]');
     const f = document.getElementById(t.dataset.md3eTransientDropId);
     const sw = t.parentElement;
-    const nodes = [...f.children];
     return {
-      tree: nodes.map((n) => n.tagName),
-      specMap: nodes.findIndex((n) => n.getAttribute('data-md3e-specular') === 'map'),
-      specOver: nodes.findIndex((n) => n.getAttribute('data-md3e-specular') === 'over'),
-      disp: nodes.findIndex((n) => n.tagName === 'feDisplacementMap'),
-      overIn2: f.querySelector('[data-md3e-specular="over"]')?.getAttribute('in2'),
+      tree: [...f.children].map((n) => n.tagName),
+      spec: f.querySelectorAll('[data-md3e-specular]').length,
+      disp: f.querySelectorAll('feDisplacementMap').length,
       scale: +f.querySelector('feDisplacementMap').getAttribute('scale'),
+      rimLayer: document.querySelectorAll('[data-md3e-glass-drop-rim]').length,
       thumbShadow: getComputedStyle(t).boxShadow,
       swShadow: getComputedStyle(sw).boxShadow,
-      rimLayer: document.querySelectorAll('[data-md3e-glass-drop-rim]').length,
+      thumbBorder: getComputedStyle(t).border,
       swOverflow: getComputedStyle(sw).overflow,
       swClip: getComputedStyle(sw).clipPath,
       children: [...sw.children].length,
     };
   });
-  T(st.specMap > st.disp && st.specOver > st.specMap && st.overIn2 === 'md3e-refracted',
-    '① Specular map 位于折射之后、作为滤镜链最后一跳叠加', JSON.stringify(st));
-  T(st.rimLayer === 0 && st.children === 2,
-    '② 已移除 backdrop 入射光环层（不再与半透明底/轨道叠加）', JSON.stringify(st));
+  T(st.tree.length === 2 && st.tree[0] === 'feImage' && st.tree[1] === 'feDisplacementMap',
+    '① 滤镜树仅 disp → displacement 两跳，无任何轮廓光节点', JSON.stringify(st));
+  T(st.spec === 0 && st.rimLayer === 0 && st.children === 2,
+    '② 撤掉 §46 inset 环与 §47 Specular map，DOM 回到两层', JSON.stringify(st));
+  T(st.disp === 1 && /1px solid/.test(st.thumbBorder),
+    '③ 保留单通道真实折射与一层细描边（Clear glass 轮廓）', JSON.stringify(st));
   T(!/4px/.test(st.thumbShadow) && !/4px/.test(st.swShadow),
-    '③ 按下态改无偏移对称接触影（消除方向性投影的方位不均）', JSON.stringify(st));
+    '④ 按下态无偏移对称接触影', JSON.stringify(st));
   T(st.swOverflow === 'visible' && st.swClip === 'none',
-    '④ 未用 overflow/clip 硬裁切（参考做法：同一轮廓 + mask 羽化）');
+    '⑤ 未用 overflow/clip 硬裁切');
   await page.screenshot({ path: TMP, clip });
   const cv = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
-  T(cv['1.02-1.1'] < 0.045, '⑤ 轮廓外环带 24 方位 CV < 0.045（§46 为 0.060）', JSON.stringify(cv));
-  T(cv['0.95-1.02'] < 0.045 && cv['0.88-0.95'] < 0.075 && cv['0.7-0.88'] < 0.055,
-    '⑥ 轮廓内各环带方位 CV 同步下降', JSON.stringify(cv));
+  T(cv.peaks === 0, '⑥ 径向剖面无显著亮环峰（同心双环消失）', JSON.stringify(cv));
+  T(cv['1.02-1.1'] < 0.032, '⑦ 轮廓外环带 24 方位 CV < 0.032（§46=0.0597 / §47=0.039）', JSON.stringify(cv));
+  T(cv['0.7-0.88'] < 0.05 && cv['0.88-0.95'] < 0.065 && cv['0.95-1.02'] < 0.032,
+    '⑧ 轮廓内各环带方位 CV 同步下降', JSON.stringify(cv));
+  T(cv.center < 212, '⑨ 中心不再泛白（无静态发光层抬亮）', JSON.stringify(cv));
   await page.mouse.up(); await page.waitForTimeout(800);
   const rest = await page.evaluate(() => ({
     spec: document.querySelectorAll('[data-md3e-specular]').length,
     drop: document.querySelectorAll('[data-md3e-transient-drop-id]').length,
   }));
-  T(rest.drop === 0, '⑦ 松手释放 drop 滤镜，静止态无残留', JSON.stringify(rest));
+  T(rest.drop === 0 && rest.spec === 0, '⑩ 松手释放 drop 滤镜，静止态无残留', JSON.stringify(rest));
   const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
   const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
   const gc = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/glassControlStyles.ts'), 'utf8');
-  T(/bakeSpecularMap/.test(k) && /attachSpecularMap/.test(k) && /specularCache/.test(k),
-    '⑧ 一维距离 LUT + Specular map 在 kernel 落地');
-  T(/attachSpecularMap\(/.test(cb) && /md3eTrackRestShadow/.test(cb),
-    '⑨ 轮廓光挂载与轨道投影还原在 controlBridge 落地');
-  T(/0 0 10px 2px/.test(gc), '⑩ 按下态对称接触影在样式源头落地');
-  T(jsErrors.length === 0, '⑪ 零 JS 错误', jsErrors.join(';'));
-  console.log(`§47 折射视觉均匀性 / Specular map 架构验收：${pass} 通过 / ${errs.length} 失败`);
+  T(!/bakeSpecularMap|attachSpecularMap|specularCache/.test(k),
+    '⑪ Specular map 代码整段移除，不留无效复杂度');
+  T(!/ensureDropRim|removeDropRim/.test(cb) && /md3eTrackRestShadow/.test(cb),
+    '⑫ backdrop 入射光环代码移除，轨道投影还原保留');
+  T(/0 0 10px 2px/.test(gc), '⑬ 对称接触影在样式源头落地');
+  T(jsErrors.length === 0, '⑭ 零 JS 错误', jsErrors.join(';'));
+  console.log(`§48 撤叠加高光 / 一层 Clear glass 验收：${pass} 通过 / ${errs.length} 失败`);
   errs.forEach((e) => console.log('  ❌ ' + e));
   await browser.close(); await new Promise((r) => server.close(r));
   process.exit(errs.length ? 1 : 0);

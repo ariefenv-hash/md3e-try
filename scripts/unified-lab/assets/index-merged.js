@@ -18033,69 +18033,6 @@ void main() {
     };
     return bakeDisplacementMap(w, h, dpr, spec).url;
   }
-  var specularCache = /* @__PURE__ */ new Map();
-  function bakeSpecularMap(w, h, dpr, strength = 0.62) {
-    const key = `${w}x${h}@${dpr}|${strength.toFixed(2)}`;
-    const hit = specularCache.get(key);
-    if (hit) return hit;
-    const W = Math.max(2, Math.round(w)), H = Math.max(2, Math.round(h));
-    const scale = Math.min(2, Math.max(1, dpr));
-    const c = document.createElement("canvas");
-    c.width = W * scale;
-    c.height = H * scale;
-    const ctx = c.getContext("2d");
-    if (!ctx) return "";
-    const img = ctx.createImageData(c.width, c.height);
-    const a = img.data, R = Math.min(c.width, c.height) / 2;
-    const cx = c.width / 2, cy = c.height / 2;
-    const s = (v) => {
-      const q = Math.max(0, Math.min(1, v));
-      return q * q * (3 - 2 * q);
-    };
-    for (let y = 0; y < c.height; y++) {
-      for (let x = 0; x < c.width; x++) {
-        const i = (y * c.width + x) * 4;
-        const q = (R - Math.hypot(x + 0.5 - cx, y + 0.5 - cy)) / R;
-        const m = s(q / 0.045) * (1 - s((q - 0.045) / 0.14));
-        a[i] = 255;
-        a[i + 1] = 255;
-        a[i + 2] = 255;
-        a[i + 3] = Math.round(m * 255 * strength);
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-    const url = c.toDataURL("image/png");
-    if (specularCache.size > 32) specularCache.delete(specularCache.keys().next().value);
-    specularCache.set(key, url);
-    return url;
-  }
-  function attachSpecularMap(filterId, url, w, h) {
-    const filter = filterId ? document.getElementById(filterId) : null;
-    if (!filter || !url) return false;
-    filter.querySelectorAll("[data-md3e-specular]").forEach((n) => n.remove());
-    const disp = filter.querySelector("feDisplacementMap");
-    if (!disp) return false;
-    disp.setAttribute("result", "md3e-refracted");
-    const img = el("feImage", {
-      "data-md3e-specular": "map",
-      x: "0",
-      y: "0",
-      width: String(w),
-      height: String(h),
-      preserveAspectRatio: "none",
-      href: url,
-      result: "md3e-specular"
-    });
-    const over = el("feComposite", {
-      "data-md3e-specular": "over",
-      in: "md3e-specular",
-      in2: "md3e-refracted",
-      operator: "over"
-    });
-    filter.appendChild(img);
-    filter.appendChild(over);
-    return true;
-  }
   function bakeNeckDisplacementMap(len, thick, dpr) {
     const w = Math.max(6, Math.round(len));
     const h = Math.max(3, Math.round(thick));
@@ -19033,17 +18970,6 @@ void main() {
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
       el2.dataset.md3eTransientDropId = id;
-      const spec = bakeSpecularMap(
-        Math.round(el2.getBoundingClientRect().width),
-        Math.round(el2.getBoundingClientRect().height),
-        Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-      );
-      attachSpecularMap(
-        id,
-        spec,
-        Math.round(el2.getBoundingClientRect().width),
-        Math.round(el2.getBoundingClientRect().height)
-      );
     }, []);
     const clearLens = (0, import_react2.useCallback)((el2) => {
       const dropId = el2.dataset.md3eTransientDropId;

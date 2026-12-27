@@ -35,9 +35,7 @@ import {
 import { computeTaffyPress, editsText, guardSelection } from './fluidPhysics';
 import {
   acquireSpringSlot,
-  attachSpecularMap,
   bakeDisplacementMap,
-  bakeSpecularMap,
   ensureGlassFilter,
   GLASS_TIERS,
   prefersReducedMotion,
@@ -343,9 +341,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     el.style.setProperty('-webkit-backdrop-filter', v);
   }, []);
 
-  /* §47：入射光不再作为 backdrop 层，改为滤镜链最后一跳的 Specular map。
-     详见 liquidGlassKernel.bakeSpecularMap：一维距离 LUT 沿整圈复用，
-     与 backdrop 内容解耦，整圈严格均匀（回读参考实现后的架构修正）。 */
+  /* §48：撤掉所有「叠加轮廓光」层。
+     §46 的 backdrop inset 环与 §47 的 Specular map 最后一跳，本质都是
+     **在玻璃之上再贴一层发光**，真机放大态呈同心双环（用户："更假了，
+     像是又乱叠了一层高光"）。回到参考实现的 Clear glass：小球只有
+     一层细描边 + 一层半透明底 + 一次真实 feDisplacementMap 折射，
+     不再有任何额外发光/入射光/轮廓光层。 */
   const setDropLens = useCallback((el: HTMLElement, id: string) => {
     /* §41：放大后重绑新尺寸位移图时，旧的 filter 引用必须同步释放，
        否则每次按压都在 defs 里堆一棵树（filterDefs 红线会被慢慢吃掉）。 */
@@ -356,12 +357,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     el.style.setProperty('-webkit-backdrop-filter', v);
     el.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
     el.dataset.md3eTransientDropId = id;
-    /* §47：轮廓光图作为滤镜链最后一跳；尺寸变化时随 drop filter 重绑 */
-    const spec = bakeSpecularMap(Math.round(el.getBoundingClientRect().width),
-      Math.round(el.getBoundingClientRect().height),
-      Math.min(2, Math.max(1, window.devicePixelRatio || 1)));
-    attachSpecularMap(id, spec, Math.round(el.getBoundingClientRect().width),
-      Math.round(el.getBoundingClientRect().height));
+    /* §48：不再追加任何轮廓光节点，滤镜树保持 disp → displacement 两跳 */
   }, []);
 
   const clearLens = useCallback((el: HTMLElement) => {

@@ -1,6 +1,6 @@
 /**
  * §46 验收：小球折射增强（接近半径的 scale + 轨道扁平单层）
- * §47 起轮廓光改由 verify-section47.cjs 的 Specular map 架构验收
+ * §48 起所有叠加轮廓光已撤回，见 verify-section48.cjs
  */
 const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
 const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
@@ -51,7 +51,7 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
   T(/saturate\(1\.45\) url\(/.test(d.thumbBf) && d.thumbZ === '30',
     '① 小球仍挂唯一 url(#) 折射层', JSON.stringify(d));
   T(!d.rimShadow && !d.rimBg,
-    '② 已撤掉 backdrop 入射光环层（§47 改由 Specular map 承担）');
+    '② 已撤掉 backdrop 入射光环层（§48 确认不再有额外发光层）');
   T(d.scale > d.size * 0.42 && d.scale <= d.size * 0.5,
     '③ 折射 scale 接近半径而不越界（16.1 → 19.55px）', JSON.stringify(d));
   T(d.channels === 1, '④ 仍为单通道，未回三色同心水波重影');
