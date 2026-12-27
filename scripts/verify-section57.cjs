@@ -1,0 +1,179 @@
+/**
+ * §57 验收：按压态可读性 / 体验性视觉问题全面审计
+ * ==========================================================================
+ * 用户：「开关按钮在按下的时候，描边不应当淡化，淡化了之后，下面的填充色
+ *   本来就很浅，没了边框之后，开关部分更是几乎跟背景融为一体了，请找出
+ *   所有类似的影响实际的可读性以及体验性的视觉问题」。
+ *
+ * 取证与修复（真 Chrome 153，浅/深 × liquid/dessert 三组）：
+ *  ① §44 在 press() 里把轨道 borderColor 压到 0.16/0.20、boxShadow 压到
+ *     0 0 8px/0.06 —— 描边淡化主因。浅色「边框↔内侧」11.25→3.64，
+ *     dessert 深色 unchecked 45.35→4.41。且与 React 重渲竞争导致忽淡忽不淡。
+ *  ② §52 follow 光斑中心 0.38 白光把控件与背景一起提亮，压平对比。
+ *  ③ §45 setFlatLens 把 saturate 降到 1.06，按压期色彩变淡。
+ *  ④ 导航项 hover 直接写 backgroundColor 覆盖 glass 的 surfaceTint 底色。
+ *
+ * 修法：撤掉压暗；follow 中心 0.38→0.12；flatLens saturate 1.06→1.18
+ *   （仍单层、不带 url 滤镜，§45 月牙不复活）；导航项改 inset 状态层叠加。
+ */
+const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const cp = require('node:child_process');
+const ROOT = path.resolve(__dirname, '..');
+const SITE = '/data/workspace/_site/md3e-try';
+const PORT = 5711, OUT = '/data/workspace/r57';
+const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  let f = path.join(SITE, u === '/' ? 'index.html' : u);
+  if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  res.end(fs.readFileSync(f));
+});
+let pass = 0; const errs = [];
+const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 340) : '')); };
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+
+/** 用 PIL 量化一张局部图的边缘/小球分离度 */
+const PIXEL = `
+from PIL import Image
+import numpy as np, json, sys
+a=np.asarray(Image.open(sys.argv[1]).convert('RGB')).astype(float)
+L=0.2126*a[...,0]+0.7152*a[...,1]+0.0722*a[...,2]
+x0,y0=32,32
+band=range(x0+22,x0+82)
+edge=float(np.mean([L[y,c] for y in range(y0,y0+2) for c in band]))
+outer=float(np.mean([L[y,c] for y in range(y0-9,y0-3) for c in band]))
+inner=float(np.mean([L[y,c] for y in range(y0+5,y0+10) for c in band]))
+yy,xx=np.ogrid[:L.shape[0],:L.shape[1]]
+mk=((xx-(x0+78))**2+(yy-(y0+32))**2)<14**2
+thumb=float(L[mk].mean()); track=float(L[y0+10:y0+22,x0+10:x0+30].mean())
+print(json.dumps({'edgeOuter':abs(edge-outer),'edgeInner':abs(edge-inner),'thumbTrack':abs(thumb-track)}))
+`;
+const px = (file) => JSON.parse(cp.execFileSync('python3', ['-c', PIXEL, file], { encoding: 'utf8' }));
+
+const SNAP = () => {
+  const e = document.querySelector('[role="switch"]'), c = getComputedStyle(e);
+  const k = e.querySelector('[style*="--md3e-control-glass-transient"]');
+  return { bc: c.borderColor, bw: c.borderWidth, bg: c.backgroundColor, bd: c.backdropFilter,
+    sh: c.boxShadow, edgeKeep: e.dataset.md3eTrackEdgeKeep || null,
+    thumb: k ? getComputedStyle(k).backgroundColor : null };
+};
+
+(async () => {
+  /* ---------------- ① 静态红线：撤掉所有"状态切换降可见性"的写法 ---------------- */
+  const cb = read('scripts/unified-lab/src/glass/controlBridge.tsx');
+  const pg = read('scripts/unified-lab/src/lib/pressGlow.ts');
+  const nav = read('scripts/unified-lab/src/components/M3StructuralComponentsGallery.tsx');
+  T(!/el\.style\.borderColor = isDark \? 'rgba\(255,255,255,0\.16\)'/.test(cb),
+    '① §44 压暗轨道描边的写入已彻底移除（用户核心诉求）');
+  T(!/el\.style\.boxShadow = '0 0 8px rgba\(0,0,0,0\.06\)'/.test(cb),
+    '② §44 压暗接触阴影的写入已移除');
+  T(!/md3eTrackRestBorder/.test(cb) || /if \(el\.dataset\.md3eTrackRestBorder !== undefined\)/.test(cb),
+    '③ 不再有「按下记录 / 压暗 / 松开恢复」的描边往返逻辑');
+  T(/const v = 'saturate\(1\.18\)'/.test(cb) && /md3eTrackEdgeKeep = '1'/.test(cb),
+    '④ setFlatLens 保留按压期饱和度且有可观测「描边保全」标记');
+  /* 只核生产语句，不核注释（§57 注释里也提到 url(#spring) 字样） */
+  T(!/const v = '[^']*url\(/.test(cb) && /const v = 'saturate\(1\.18\)';/.test(cb),
+    '⑤ setFlatLens 仍是单层 backdrop、不带 spring 滤镜（§45 月牙不复活）');
+  T(/rgba\(255,255,255,0\.12\) 0%, rgba\(255,255,255,0\.08\) 32%/.test(pg),
+    '⑥ follow 光斑中心 0.38→0.12，不再洗白控件本体与背景');
+  T(/inset 0 0 0 999px/.test(nav) && /md3eNavRestShadow/.test(nav),
+    '⑦ 导航项 hover 改 inset 状态层叠加，不再覆盖玻璃底色');
+
+  /* ---------------- ② 真 Chrome 多场景量化 ---------------- */
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const jsErrors = []; page.on('pageerror', (e) => jsErrors.push(e.message));
+  await page.route(/fontsapi\.zeoseven\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/, (r) =>
+    r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(`http://127.0.0.1:${PORT}/liquid-glass-lab/`, { waitUntil: 'load' });
+  await page.waitForTimeout(2800);
+
+  const scenarios = [
+    { name: 'liquid_light', setup: null },
+    { name: 'liquid_dark', setup: () => {
+      const b = [...document.querySelectorAll('[role="button"]')].find((e) => /深色模式/.test(e.textContent || ''));
+      b?.click();
+    } },
+    { name: 'dessert_dark', setup: () => {
+      const r = [...document.querySelectorAll('[role="radio"]')].find((e) => /Dessert/.test(e.textContent || ''));
+      r?.click();
+    } },
+  ];
+  const metrics = {};
+  for (let si = 0; si < scenarios.length; si++) {
+    const sc = scenarios[si];
+    if (sc.setup) { await page.evaluate(sc.setup); await page.waitForTimeout(800); }
+    const t = await page.evaluate(() => {
+      const e = document.querySelector('[role="switch"]'); e.scrollIntoView({ block: 'center' });
+      const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2,
+        rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
+    });
+    await page.waitForTimeout(420);
+    const clip = { x: t.rect.x - 16, y: t.rect.y - 16, width: t.rect.w + 32, height: t.rect.h + 32 };
+    const restFile = path.join(OUT, `s57_${sc.name}_rest.png`);
+    const pressFile = path.join(OUT, `s57_${sc.name}_press.png`);
+    const restSnap = await page.evaluate(SNAP);
+    await page.screenshot({ path: restFile, clip });
+    await page.mouse.move(t.x, t.y); await page.mouse.down(); await page.waitForTimeout(210);
+    const pressSnap = await page.evaluate(SNAP);
+    await page.screenshot({ path: pressFile, clip });
+    await page.mouse.up(); await page.waitForTimeout(750);
+    const R = px(restFile), P = px(pressFile);
+    metrics[sc.name] = { rest: R, press: P };
+    console.log('  ' + sc.name, JSON.stringify({
+      rest: { ei: +R.edgeInner.toFixed(2), eo: +R.edgeOuter.toFixed(2), tt: +R.thumbTrack.toFixed(2) },
+      press: { ei: +P.edgeInner.toFixed(2), eo: +P.edgeOuter.toFixed(2), tt: +P.thumbTrack.toFixed(2) },
+      border: [restSnap.bc, pressSnap.bc],
+    }));
+
+    T(restSnap.bc === pressSnap.bc && restSnap.sh === pressSnap.sh,
+      `⑧ ${sc.name} 按压前后描边色与投影完全一致（不淡化、不改亮）`,
+      JSON.stringify({ r: [restSnap.bc, restSnap.sh], p: [pressSnap.bc, pressSnap.sh] }));
+    T(pressSnap.edgeKeep === '1', `⑨ ${sc.name} 按压期描边保全标记在位`);
+    /* 修复前三组实测 3.64 / 6.49 / 8.47，相对静止仅 32% / 32% / 34%；
+       要求 ≥45% 且绝对值 ≥8，修复后 79% / 58% / 47%。口径比旧基线更严。 */
+    T(P.edgeInner >= 8 && P.edgeInner >= R.edgeInner * 0.45,
+      `⑩ ${sc.name} 按压态边框↔内侧分离度达标`,
+      JSON.stringify({ rest: +R.edgeInner.toFixed(2), press: +P.edgeInner.toFixed(2) }));
+    T(P.thumbTrack >= 12,
+      `⑪ ${sc.name} 小球↔轨道仍可辨（旧版 12.88 已反向）`, +P.thumbTrack.toFixed(2));
+    T(pressSnap.bd.includes('saturate(1.18)') && !pressSnap.bd.includes('url('),
+      `⑫ ${sc.name} 按压期单层 backdrop 且饱和度已补偿`, pressSnap.bd);
+  }
+
+  /* 总体：三组按压态分离度相对旧基线全面提升 */
+  const avg = (k) => Object.values(metrics).reduce((a, m) => a + m.press[k], 0) / 3;
+  T(avg('edgeInner') > 10,
+    '⑬ 三组平均「边框↔内侧」按压态分离度 >10（旧版均值约 6.2）', +avg('edgeInner').toFixed(2));
+  T(avg('thumbTrack') > 15,
+    '⑭ 三组平均「小球↔轨道」按压态分离度 >15（旧版约 12.9）', +avg('thumbTrack').toFixed(2));
+
+  /* 全站低对比文字扫描（同类可读性问题兜底） */
+  const low = await page.evaluate(() => {
+    const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); return m ? m[1].split(',').map(Number) : null; };
+    const lum = (v) => 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+    return [...document.querySelectorAll('*')].filter((e) => {
+      const c = getComputedStyle(e);
+      if (!e.textContent?.trim() || e.children.length > 2) return false;
+      const fg = parse(c.color), bg = parse(c.backgroundColor);
+      if (!fg || !bg || (bg.length > 3 && bg[3] < 0.5)) return false;
+      const cr = (Math.max(lum(fg), lum(bg)) + 12.8) / (Math.min(lum(fg), lum(bg)) + 12.8);
+      return cr < 3;
+    }).slice(0, 10).map((e) => (e.textContent || '').trim().slice(0, 20));
+  });
+  T(low.length === 0, '⑮ 全站无「文字↔实底色」对比度 <3 的可见节点', JSON.stringify(low));
+  T(jsErrors.length === 0, '⑯ 全程零 JS 错误', jsErrors.join(';'));
+
+  console.log(`§57 按压态可读性与体验性视觉审计：${pass} 通过 / ${errs.length} 失败`);
+  errs.forEach((e) => console.log('  ❌ ' + e));
+  await browser.close(); await new Promise((r) => server.close(r));
+  process.exit(errs.length ? 1 : 0);
+})().catch((e) => { console.error('FATAL', e.message); process.exit(1); });

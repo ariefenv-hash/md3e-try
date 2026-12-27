@@ -38,6 +38,7 @@ const steps = [
   { id: 'section54', name: '§54 拖动全面修复：内容分离 + 直角模糊（真 Chrome 23 项）', cmd: 'node scripts/verify-section54.cjs' },
   { id: 'section55', name: '§55 涟漪场景框定：范围 + 组件容器遮罩（真 Chrome 31 项）', cmd: 'node scripts/verify-section55.cjs' },
   { id: 'section56', name: '§56 真长按拖拽 + 色散质量（移动真 Chrome 22 项）', cmd: 'node scripts/verify-section56.cjs' },
+  { id: 'section57', name: '§57 按压态可读性与体验性视觉审计（三场景 26 项）', cmd: 'node scripts/verify-section57.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -90,6 +91,13 @@ const redlines = [
     const c = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     return /isolateMatrix/.test(k) && /lightDispersion: true/.test(c)
       && /0 0 0 0 0/.test(k) && /0 0 0 1 0/.test(k);
+  }],
+  ['§57 按压态描边不淡化 + 玻璃底色不被覆盖', () => {
+    const c = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/lib/pressGlow.ts'), 'utf8');
+    const n = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/M3StructuralComponentsGallery.tsx'), 'utf8');
+    return !/el\.style\.borderColor = isDark \? 'rgba\(255,255,255,0\.16\)'/.test(c)
+      && /rgba\(255,255,255,0\.12\) 0%/.test(g) && /inset 0 0 0 999px/.test(n);
   }],
   ['§56 长按拖拽存活 + 色散 cap 保比例', () => {
     const html = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/index.html'), 'utf8');
@@ -203,7 +211,7 @@ const redlines = [
   const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
   const verdict = failed.length === 0 && rlFail.length === 0;
   const report = [
-    '# §56 新真源自动化验收报告', '',
+    '# §57 新真源自动化验收报告', '',
     `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
     `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
     `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,

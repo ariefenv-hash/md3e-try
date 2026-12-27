@@ -19458,7 +19458,7 @@ void main() {
     d.style.maskImage = "none";
     d.style.webkitMaskImage = "none";
     d.style.opacity = "1";
-    d.style.background = "radial-gradient(circle, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.13) 32%, rgba(255,255,255,0) 66%)";
+    d.style.background = "radial-gradient(circle, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.08) 32%, rgba(255,255,255,0) 66%)";
   }
   function startShaderBurst(d, el2, size) {
     const renderer = getSharedRippleRenderer();
@@ -19792,7 +19792,8 @@ void main() {
       [blurPx]
     );
     const setFlatLens = (0, import_react2.useCallback)((el2) => {
-      const v = "saturate(1.06)";
+      const v = "saturate(1.18)";
+      el2.dataset.md3eTrackEdgeKeep = "1";
       el2.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
@@ -19811,6 +19812,7 @@ void main() {
       if (dropId) releaseGlassFilter(dropId);
       el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
       el2.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
+      delete el2.dataset.md3eTrackEdgeKeep;
       delete el2.dataset.md3eTransientDropId;
       if (isTransientControl(el2)) {
         el2.style.setProperty("backdrop-filter", CONTROL_GLASS_TRANSIENT_REST);
@@ -20054,14 +20056,6 @@ void main() {
           ownDropCaps
         );
         if (!prefersReducedMotion()) spring.press();
-        if (!isTransientControl(el2) && el2.dataset.md3eTrackRestBorder === void 0) {
-          el2.dataset.md3eTrackRestBorder = el2.style.borderColor || getComputedStyle(el2).borderColor;
-          el2.style.borderColor = isDark ? "rgba(255,255,255,0.16)" : "rgba(255,255,255,0.20)";
-          if (el2.dataset.md3eTrackRestShadow === void 0) {
-            el2.dataset.md3eTrackRestShadow = el2.style.boxShadow || getComputedStyle(el2).boxShadow;
-          }
-          el2.style.boxShadow = "0 0 8px rgba(0,0,0,0.06)";
-        }
         const targets = isTransientControl(el2) ? [el2, ...extras] : extras;
         const dropRo = targets.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
           for (const t of targets) {
@@ -29410,10 +29404,21 @@ void main() {
             setModal(false);
           },
           onMouseEnter: (e) => {
-            e.currentTarget.style.backgroundColor = hexWithAlpha(active2 ? theme.onSecondaryContainer : theme.onSurface, STATE_LAYER.hover);
+            const n = e.currentTarget;
+            if (glass.isGlass && active2) {
+              if (n.dataset.md3eNavRestShadow === void 0) n.dataset.md3eNavRestShadow = n.style.boxShadow;
+              n.style.boxShadow = `${n.style.boxShadow ? `${n.style.boxShadow}, ` : ""}inset 0 0 0 999px ${hexWithAlpha(theme.onSecondaryContainer, STATE_LAYER.hover)}`;
+            } else {
+              n.style.backgroundColor = hexWithAlpha(active2 ? theme.onSecondaryContainer : theme.onSurface, STATE_LAYER.hover);
+            }
           },
           onMouseLeave: (e) => {
-            e.currentTarget.style.backgroundColor = active2 ? glass.isGlass ? hexWithAlpha(theme.secondaryContainer, 0.72) : theme.secondaryContainer : "transparent";
+            const n = e.currentTarget;
+            if (n.dataset.md3eNavRestShadow !== void 0) {
+              n.style.boxShadow = n.dataset.md3eNavRestShadow;
+              delete n.dataset.md3eNavRestShadow;
+            }
+            n.style.backgroundColor = active2 ? glass.isGlass ? hexWithAlpha(theme.secondaryContainer, 0.72) : theme.secondaryContainer : "transparent";
           },
           className: "relative flex cursor-pointer items-center",
           style: {

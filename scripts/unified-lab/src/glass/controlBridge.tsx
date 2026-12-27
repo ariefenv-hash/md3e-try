@@ -337,7 +337,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
      「连接式」亮带（用户实机截图上方那条月牙）。压平时只保留极轻饱和，
      让小球成为唯一一层玻璃，浅桥随即消失。 */
   const setFlatLens = useCallback((el: HTMLElement) => {
-    const v = 'saturate(1.06)';
+    /* §57：saturate 1.06→1.18 补偿按压期色彩变淡；仍是单层 backdrop、
+       不带 url(#spring) 滤镜，§45 的「两层 root 叠出月牙亮带」不复活。
+       严禁在此再写 borderColor / boxShadow —— §44 曾把轨道白边压到 0.20，
+       浅色开关边框↔内侧亮度差 11.25→3.64、深色 unchecked 45.35→4.41。 */
+    const v = 'saturate(1.18)';
+    el.dataset.md3eTrackEdgeKeep = '1';
     el.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
@@ -368,6 +373,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     if (dropId) releaseGlassFilter(dropId);
     el.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
     el.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
+    delete el.dataset.md3eTrackEdgeKeep;
     delete el.dataset.md3eTransientDropId;
     if (isTransientControl(el)) {
       el.style.setProperty('backdrop-filter', CONTROL_GLASS_TRANSIENT_REST);
@@ -655,17 +661,6 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       );
       if (!prefersReducedMotion()) spring.press();
 
-      /* §44：放大后的小球亮环（rim 折射 + 白描边）与轨道自身的白描边
-         在上下缘相切时会连成一条「颈部」，看起来像粘连而不是独立边缘。
-         按压期间把轨道白边压暗到近透明，只让小球保留亮环。 */
-      if (!isTransientControl(el) && el.dataset.md3eTrackRestBorder === undefined) {
-        el.dataset.md3eTrackRestBorder = el.style.borderColor || getComputedStyle(el).borderColor;
-        el.style.borderColor = isDark ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.20)';
-        if (el.dataset.md3eTrackRestShadow === undefined) {
-          el.dataset.md3eTrackRestShadow = el.style.boxShadow || getComputedStyle(el).boxShadow;
-        }
-        el.style.boxShadow = '0 0 8px rgba(0,0,0,0.06)';
-      }
 
       // 拇指 Expressive 形变展开时自动重绑对应尺寸的位移图
       const targets = isTransientControl(el) ? [el, ...extras] : extras;

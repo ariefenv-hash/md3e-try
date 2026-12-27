@@ -80,30 +80,33 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
       ?.getAttribute('data-md3e-glass-field-filter'),
   }));
   T(rest.filter, '⑤ 静止收尾 filter 仍在', JSON.stringify(rest));
-  // 小球按下：轨道白边被压暗（不粘连）
+  /* §57：用户实测「按下描边淡化后，浅填充与背景融为一体」，
+     原 §44 的白边压暗视觉 hack 已撤销。去浅桥改由 setFlatLens 单层
+     backdrop 承担（轨道不带 blur/url，小球持唯一折射亮环），描边保持原值。 */
   await page.evaluate(() => document.querySelector('[role="switch"]').scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(400);
   const sp = await page.evaluate(() => { const r = document.querySelector('[role="switch"]').getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(350);
   const rim = await page.evaluate(() => { const sw = document.querySelector('[role="switch"]');
-    return { border: sw.style.borderColor, saved: sw.dataset.md3eTrackRestBorder !== undefined,
+    return { border: sw.style.borderColor, keep: sw.dataset.md3eTrackEdgeKeep === '1',
+      computed: getComputedStyle(sw).borderColor,
       thumb: [...sw.querySelectorAll('*')].some((e) => e.dataset.md3eTransientDropId),
       trackBf: getComputedStyle(sw).backdropFilter,
       thumbBf: (() => { const t = sw.querySelector('[data-md3e-transient-drop-id]');
         return t ? getComputedStyle(t).backdropFilter : ''; })() }; });
   await page.mouse.up(); await page.waitForTimeout(400);
-  T(/0\.(16|2)\)/.test(rim.border) && rim.saved && rim.thumb
+  T(rim.keep && !/0\.(16|2)\)/.test(rim.computed) && rim.thumb
       && !/blur\(/.test(rim.trackBf) && !/url\(/.test(rim.trackBf)
       && /url\(/.test(rim.thumbBf),
-    '⑥ 轨道扁平单层 + 白边压暗，小球持唯一折射亮环（去浅桥）', JSON.stringify(rim));
+    '⑥ 轨道扁平单层 + 描边不淡化（§57），小球持唯一折射亮环（去浅桥）', JSON.stringify(rim));
   const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
   const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassFieldScope.tsx'), 'utf8');
   const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
   T(/rebindFieldMembers/.test(k) && /restoreFieldBitmap/.test(k), '⑦ 成员组合 / 静止还原在真源');
   T(/fastCapableRef\.current/.test(g) && /schedulePrewarm\(\(\) => buildRef\.current\('final'\)\)/.test(g),
     '⑧ 松手轻量提交 + idle 收尾落地');
-  T(/md3eTrackRestBorder/.test(cb), '⑨ 轨道白边压暗与还原在真源');
+  T(/md3eTrackEdgeKeep/.test(cb), '⑨ 轨道描边保全标记在真源（§57 口径）');
   T(jsErrors.length === 0, '⑩ 零 JS 错误', jsErrors.join(';'));
   console.log(`§44 成员级折射组合 / 去粘连 / 性能验收：${pass} 通过 / ${errs.length} 失败`);
   errs.forEach((e) => console.log('  ❌ ' + e));

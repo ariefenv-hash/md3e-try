@@ -368,8 +368,27 @@ function NavigationDrawerDemo({ theme, err }: { theme: M3ThemeTokens; err: { err
         key={label}
         type="button"
         onClick={() => { setSel(i); setModal(false); }}
-        onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = hexWithAlpha(active ? theme.onSecondaryContainer : theme.onSurface, STATE_LAYER.hover); }}
-        onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = active ? (glass.isGlass ? hexWithAlpha(theme.secondaryContainer, 0.72) : theme.secondaryContainer) : 'transparent'; }}
+        /* §57 可读性：glass + active 项原本被 hover 直接写 backgroundColor 覆盖成
+           0.08 状态层，把 surfaceTint 的玻璃底色、白描边所依托的填充一并抹掉
+           （与开关「描边淡化后跟背景融为一体」同类）。改为 inset 叠加状态层，
+           底色/描边/backdrop 全部保留；非 glass / 非 active 维持原 state layer 口径。 */
+        onMouseEnter={(e) => {
+          const n = e.currentTarget;
+          if (glass.isGlass && active) {
+            if (n.dataset.md3eNavRestShadow === undefined) n.dataset.md3eNavRestShadow = n.style.boxShadow;
+            n.style.boxShadow = `${n.style.boxShadow ? `${n.style.boxShadow}, ` : ''}inset 0 0 0 999px ${hexWithAlpha(theme.onSecondaryContainer, STATE_LAYER.hover)}`;
+          } else {
+            n.style.backgroundColor = hexWithAlpha(active ? theme.onSecondaryContainer : theme.onSurface, STATE_LAYER.hover);
+          }
+        }}
+        onMouseLeave={(e) => {
+          const n = e.currentTarget;
+          if (n.dataset.md3eNavRestShadow !== undefined) {
+            n.style.boxShadow = n.dataset.md3eNavRestShadow;
+            delete n.dataset.md3eNavRestShadow;
+          }
+          n.style.backgroundColor = active ? (glass.isGlass ? hexWithAlpha(theme.secondaryContainer, 0.72) : theme.secondaryContainer) : 'transparent';
+        }}
         className="relative flex cursor-pointer items-center"
         style={{
           height: 56, /* ◇ M3 规范默认（tokens 未含几何） */

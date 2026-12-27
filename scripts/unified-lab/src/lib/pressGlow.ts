@@ -227,9 +227,12 @@ export function updatePressGlow(el: HTMLElement | null, clientX: number, clientY
   d.style.maskImage = 'none';
   d.style.webkitMaskImage = 'none';
   d.style.opacity = '1';
-  /* 玻璃内部被点亮的一小片：中心亮、边缘完全透明，无轮廓、无高光环 */
+  /* §57 可读性：中心从 0.38 降到 0.12。旧值把控件本体与其外侧背景
+     一起提亮，实测浅色开关「边框↔外侧背景」亮度差 15.95→9.02、
+     「小球↔轨道」24.11→12.86，正是用户说的「跟背景融为一体」。
+     中心仍亮、外圈柔光仍在（§52 指尖跟随光语义不变），只是不再压平对比。 */
   d.style.background =
-    'radial-gradient(circle, rgba(255,255,255,0.38) 0%, rgba(255,255,255,0.13) 32%, rgba(255,255,255,0) 66%)';
+    'radial-gradient(circle, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.08) 32%, rgba(255,255,255,0) 66%)';
 }
 
 /**
