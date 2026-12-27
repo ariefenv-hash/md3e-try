@@ -54,8 +54,9 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
     '② 已撤掉 backdrop 入射光环层（§48 确认不再有额外发光层）');
   T(d.scale > d.size * 0.42 && d.scale <= d.size * 0.5,
     '③ 折射 scale 接近半径而不越界（16.1 → 19.55px）', JSON.stringify(d));
-  /* §50：轻色散三通道（dispersion=0.02），仍不是 §41 否决的强色散重影 */
-  T(d.channels === 3, '④ §50 轻色散三通道（非 §41 强色散同心水波重影）', JSON.stringify(d));
+  /* §58：瞬态小水滴改为单通道真实位移（§50/§51 的 alpha=0 轻色散三通道
+     会把滤镜输出抹成透明，小球/滑块根本没有折射）。 */
+  T(d.channels === 1, '④ §58 单通道真实位移（非 §41 强色散同心水波重影）', JSON.stringify(d));
   T(!/blur\(/.test(d.track) && !/url\(/.test(d.track), '⑤ 轨道保持扁平单层，无双层 backdrop 浅桥');
   await page.mouse.up(); await page.waitForTimeout(700);
   const rest = await page.evaluate(() => ({

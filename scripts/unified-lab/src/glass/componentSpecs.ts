@@ -30,6 +30,7 @@ export const GLASS_COMPONENT_SPECS: GlassComponentSpec[] = [
   spec('StretchOverscrollDemo', 'card'),
   spec('VariableFontPlayground', 'card'),
   spec('WavyCircularDemo', 'card'),
+  spec('WavyPlaybackBar', 'control', { radius: 999, bezel: 10, refraction: 16 }),
   spec('WavyProgressDemo', 'card'),
   spec('Cell', 'card', { radius: 20 }),
   spec('ComponentGallery', 'panel'),

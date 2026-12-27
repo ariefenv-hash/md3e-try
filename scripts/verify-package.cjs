@@ -61,8 +61,8 @@ function parseRgb(s) {
 
 (async () => {
   /* ---------------- ① 静态红线 ---------------- */
-  // §35 +5、§37 +1、§52 +1（pressGlow）、§56 +1（longDragGuard），位于 src/lib
-  T(srcFiles.length === 72, '① 新真源 src/ 72 文件齐备（§35 +5 / §37 +1 / §52 +1 / §56 +1）', srcFiles.length);
+  // §35 +5、§37 +1、§52 +1（pressGlow）、§56 +1（longDragGuard）、§58 +1（WavyPlaybackBar）
+  T(srcFiles.length === 73, '① 新真源 src/ 73 文件齐备（§35 +5 / §37 +1 / §52 +1 / §56 +1 / §58 +1）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');

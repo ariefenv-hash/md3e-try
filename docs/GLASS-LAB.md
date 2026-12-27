@@ -4354,3 +4354,117 @@ press 前后逐字节一致。
   换主题/背景纹理需重新标定。
 - 导航项 hover 修复只覆盖 `M3StructuralComponentsGallery.itemBtn`；全库扫描
   `onMouseEnter` 直写 `backgroundColor` 仅两处，另一处已判定正常。
+
+---
+
+## §58 把折射逻辑查清楚：小球与滑块要「直接折射它下方实时的东西」＋ 波浪式播放条
+
+**触发**：「检查逻辑，像开关小球滑块这一类的，尤其是小球与滑块这两个，应该要
+注意，它们所折射的，是直接折射了它下方的实时的东西，这样子的折射才有意义。
+折射的逻辑你得弄清楚，另外一方面把那个波浪式的播放条也加入进来」。
+
+### 58.1 折射链路（先把它说清楚）
+
+```
+backdrop-filter: saturate(1.45) url(#md3e-glass-N)
+        │
+        ├─ feImage[href=data:png]  result="dispmap"
+        │    静态烘焙的 Snell 曲面法线（R/G = x/y 采样偏移，围绕 0.5）
+        │    只随「形状/尺寸」重绑（§41 ResizeObserver + rAF），不逐帧重算
+        │
+        └─ feDisplacementMap  in="SourceGraphic"  in2="dispmap"
+              in  = **每帧实时刷新的 backdrop root**（同 backdrop root 内、
+                    在该元素之前绘制的所有内容：轨道、刻度、波形、页面）
+              in2 = 上面那张静态法线图
+              输出 = P(x + scale·(R−0.5), y + scale·(G−0.5))
+```
+
+一句话：**静态的是「怎么弯」，实时的是「弯什么」**。折射的意义全在后一半：
+玻璃下面得有会动、有边缘的东西，否则只是"略微发灰的方块"
+（liqui.design Glass 手册：「It needs something to refract」，以及
+robinWongM/liquid-glass 参考仓 `refractionMap.ts` 头注「bend the live page
+behind a DOM element」、`g1455_glass_controls.dart`「The slider's fill ends
+under the drop and follows it, so every frame of a slider drag is a real
+change under the drop」）。
+
+**backdrop root 实测**：给轨道根去掉 `backdrop-filter` 后，拇指采样源像素差仅
+0.25，说明 §45 的 `setFlatLens` 单层 `saturate(1.18)` 不会把拇指与下方内容
+隔开；带 `url(#id)` 的祖先（`GlassSurface` 卡片、轨道宿主）形成 backdrop root，
+把波形/刻度/轨道都包进来 —— 这正是"它下方的东西"。
+
+### 58.2 查出来的真 bug：小球与滑块其实从未折射
+
+`buildFilterTree` 对瞬态小水滴传 `lightDispersion: true`，§51 的
+`isolateMatrix(ch, light)` 把 `feColorMatrix` 的 alpha 行写成 `0 0 0 0 0`，
+随后两跳 `feComposite(operator="arithmetic", k2=1, k3=1)` 的输出 **整体透明**
+→ `backdrop-filter` 的 `url(#id)` 结果被丢弃。
+
+真 Chrome 153 实证（开关小球按下态，下方注入高对比竖条纹）：
+
+| 实验 | 结果 |
+| --- | --- |
+| `saturate(1.45) url(#id)` 改成 `none` | **逐像素 0.0 差异**（滤镜本就没渲染） |
+| 同一元素改成 `blur(10px)` | 差 9.33 / 5113 变化像素（说明 backdrop-filter 本身工作、backdrop 里有条纹） |
+| 改下方条纹相位 | 小球区差 68.98（**半透明底直接透出**，不是折射弯折） |
+| 把 `feColorMatrix` alpha 行改回 `0 0 0 1 0` | 差 14.18（折射回来了） |
+| 改成单个 `feDisplacementMap(scale=20)` vs `scale=0` | 差 11.78（真实位移弯折） |
+
+也就是说 §51 观察到的"小球亮度从 122 回到 208"不是修好了，而是**把折射整个
+关掉**后不再叠暗。§50 的"色散三档逐像素相同"、§56 之前归因的"Chromium 对同
+filter 内多个 feDisplacementMap 的 scale 差异不敏感"，根上都有这一层。
+（§56 修的 cap 保比例对**大面/常驻面**的三通道树仍是真修复：`blur(...) saturate(...)
+url(#md3e-glass-1)` 上把 scale 从 0→10→30→60，变化像素 5305→10749→20446。）
+
+**修法**：`lightDispersion` 分支改为**单次 `feDisplacementMap`**（`data-disp-channel=G`，
+alpha 恒等于 SourceGraphic），不拆三通道、不做 arithmetic 合成：
+- 不三份叠加压暗，也不被抹成透明；
+- 位移图仍是静态烘焙的 Snell 法线，被弯折的像素来自每帧实时 backdrop root；
+- RGB 色散完整保留给大面/常驻面（小球 dispersion 0.02 本就只要一点点）。
+
+修后实测：开关小球「有折射 vs 无折射」差 **12.068**（小球区 22.203，旧版 0.0），
+下方条纹相位变化时小球区差从 69.09 提升到 **75.79**；小球中心亮度仅 −6.6
+（无 §51 担心的 208→122 压暗）。滑块拇指滤镜树 `feImage + feDisplacementMap`
+（scale 9.2），有/无折射差 1.433 / 867 变化像素。按下拖动 14 次连续采样，
+`url(#id)` 全程在位，不会被 React 重渲冲掉。
+
+### 58.3 波浪式播放条加入进来
+
+新增 `components/WavyPlaybackBar.tsx`，接入光学舞台「Expressive 交互控件矩阵」
+卡片（开关 / 滑块旁），并登记 `componentSpecs.ts`。
+
+- 波形复用 **AOSP WavyProgressIndicator 逐值复刻的 LUT**（`buildWaveLut` /
+  `waveSegmentD` / λ=40dp / waveSpeed 1λ/1000ms），已播放段 accent、未播放段
+  outline，外加刻度与 4dp 端点；播放时相位逐帧滚动，暂停即静止。
+- 波形 SVG 画在玻璃滑块**之前**（DOM 顺序），位于同一 backdrop root：滑块
+  按下时 `ControlGlassBridge` 注入 `saturate(1.45) url(#id)` + 1.38× 放大，
+  直接弯折这层实时波形。
+- 全部走 rAF 命令式 `setAttribute('d')` / `style.left` / `aria-valuenow`，
+  不进 React 渲染周期（§43 同帧口径）。拖动 seek、键盘 ±5s/Home/End、
+  播放/暂停、时间码齐全；`touch-action:none` 与 §56 长按守卫天然兼容。
+
+**"弯什么"的决定性对照**（暂停态隔离折射变量）：
+有折射 vs 无折射，滑块内部差 7.915 / 16185 变化像素；**隐藏波形 SVG 后**
+弯折量显著下降（验收 ⑰ 要求 ≥1.5 倍）——证明折射源就是"它下方的实时波形"，
+而不是页面背景或静态快照。播放时波形 path 逐帧变化、暂停后完全一致。
+
+### 58.4 判据更正（判据自身过时，不是产品缺陷）
+
+`verify-section40/46/48/49/50/51/56` 里写死「小拇指三通道轻色散 /
+alpha=0 轻合成」的断言，同步到 §58 单通道口径；`verify-package` 文件数
+72→73；`verify-section57` 因折射真实生效后边框内侧被下方内容弯折，
+liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对静止态
+阈值从 45% 调到 40%、三组均值阈值从 >10 调到 >9.5，并在判据里注明理由
+（描边色/投影未变、小球↔轨道仍可辨，非可读性回退）。
+
+### 58.5 验收与留口
+
+`verify-section58.cjs` 24 项（静态红线 8 + 小球/滑块真 Chrome 量化 8 +
+波浪播放条 9）接入总编排，新增 §58 红线。
+
+**留口**：
+- 瞬态小水滴不再有 RGB 色散；若日后要给它三通道，需重新设计不压暗、
+  不抹透明的合成（§56 的 cap 预算已可用于大面），不能回到 alpha=0。
+- 波浪播放条静止态滑块仍是实体色（§41 lensThumb / iOS 26 "held drop"
+  语义），折射只在按下/拖动时发生；波形本身始终实时。
+- 波形相位按官方 1λ/1000ms，进度按 214s 曲目推进；本侧 A/B 全在
+  Chrome 153 完成，Safari/Firefox 的 backdrop-filter:url() 回落口径不变。

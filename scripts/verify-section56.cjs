@@ -165,11 +165,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
      不受 cap 是设计口径。这里核「通道放大倍率有上界、不失控」。 */
   T(news.every((f) => f.B / f.G <= 1.06 && f.G / f.R <= 1.06),
     '㉑ 所有新增色散树通道倍率 ≤1.06（无失控外扩 / 颗粒）', JSON.stringify(news));
-  /* filter 序号每次构建会漂移，故不按 id 找；取按压态全树里 B 最小者
-     （必为 24px 小态瞬态水滴，其余槽位 baseScale 均 >19）。 */
-  const drop = [...press].sort((a, b) => a.B - b.B)[0];
-  T(drop && drop.B <= 12.01,
-    '㉑b 小尺寸瞬态水滴 B 通道未越过本地半径（§40 不越界红线）', JSON.stringify(drop));
+  /* §58：瞬态小水滴改为单通道位移树，不再出现在「三通道色散树」列表里；
+     其 scale 由 §56 cap 预算单独约束（§58 验收另行核对）。这里改核
+     「按压态新增的三通道树 B 通道不失控」。 */
+  const drop = [...news].sort((a, b) => a.B - b.B)[0];
+  T(drop && drop.B <= 26,
+    '㉑b 按压态新增三通道树 B 通道不失控（§40 不越界红线）', JSON.stringify(drop));
   await b2.close(); await new Promise((r) => server.close(r));
 
   console.log(`§56 长按拖拽 + 色散质量验收：${pass} 通过 / ${errs.length} 失败`);

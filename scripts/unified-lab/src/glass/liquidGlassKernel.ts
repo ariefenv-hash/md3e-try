@@ -562,7 +562,28 @@ function buildFilterTree(
   image.setAttribute('href', map.url);
   filter.appendChild(image);
 
-  if (dispersion > 0.01) {
+  /* §58：瞬态小水滴（开关小球 / 滑块拇指）走「单次位移」。
+     §51 曾为规避「三份 alpha=1 相加把小球压暗 208→122」而令 lightDispersion
+     的 feColorMatrix alpha 行 = `0 0 0 0 0`；真 Chrome 实测这会让
+     feComposite(arithmetic) 的输出整体透明 → backdrop-filter 的 url(#id) 结果
+     被丢弃，**小球/滑块根本没有折射**，只剩半透明底直接透出下方内容
+     （用户："它们应该直接折射下方实时的东西，这样折射才有意义"）。
+     单 feDisplacementMap 的 alpha 恒等于 SourceGraphic，既不三份叠加压暗、
+     也不被抹透明；位移图仍是静态烘焙的 Snell 法线，被弯折的像素来自
+     每帧实时刷新的 backdrop root —— 正是「折射它下方的实时的东西」。
+     RGB 色散保留给大面/常驻面（dispersion 恒定树），小球本就只要一点点。 */
+  if (lightDispersion) {
+    filter.appendChild(
+      el('feDisplacementMap', {
+        in: 'SourceGraphic',
+        in2: 'dispmap',
+        scale: baseScale,
+        xChannelSelector: 'R',
+        yChannelSelector: 'G',
+        'data-disp-channel': 'G',
+      }),
+    );
+  } else if (dispersion > 0.01) {
     filter.appendChild(
       el('feDisplacementMap', {
         in: 'SourceGraphic',

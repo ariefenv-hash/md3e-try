@@ -84,13 +84,15 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
       children: [...sw.children].length,
     };
   });
+  /* §58：单 feDisplacementMap，无 feColorMatrix/feComposite；
+     §50/§51 的 alpha=0 三通道树会把折射输出抹成透明，已退役。 */
   T(st.tree[0] === 'feImage' && !st.tree.includes('feGaussianBlur')
-      && st.spec === 0 && st.tree.filter((x) => x === 'feComposite').length === 2,
-    '① §50 滤镜树仅位移图 + 轻色散三通道合成，无任何轮廓光/高光节点', JSON.stringify(st));
+      && st.spec === 0 && st.tree.length === 2 && st.tree[1] === 'feDisplacementMap',
+    '① §58 滤镜树仅位移图 + 单次位移，无任何轮廓光/高光/色散合成节点', JSON.stringify(st));
   T(st.spec === 0 && st.rimLayer === 0 && st.children === 2,
     '② 撤掉 §46 inset 环与 §47 Specular map，DOM 回到两层', JSON.stringify(st));
-  T(st.disp === 3 && /1px solid/.test(st.thumbBorder),
-    '③ 保留真实折射（§50 轻色散三通道）与一层细描边（Clear glass 轮廓）', JSON.stringify(st));
+  T(st.disp === 1 && /1px solid/.test(st.thumbBorder),
+    '③ 保留真实折射（§58 单通道位移）与一层细描边（Clear glass 轮廓）', JSON.stringify(st));
   T(!/4px/.test(st.thumbShadow) && !/4px/.test(st.swShadow),
     '④ 按下态无偏移对称接触影', JSON.stringify(st));
   T(st.swOverflow === 'visible' && st.swClip === 'none',

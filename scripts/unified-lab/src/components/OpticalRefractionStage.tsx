@@ -40,6 +40,7 @@ import {
 } from '../icons';
 import { withBasePath } from '../lib/publicPath';
 import { WALLPAPER_PRESETS } from './AmbientBackdrop';
+import { WavyPlaybackBar } from './WavyPlaybackBar';
 import { AospExpressiveSlider } from './AospExpressiveSlider';
 import { AospExpressiveSwitch } from './AospExpressiveSwitch';
 import { AospRippleSurface } from './AospRippleSurface';
@@ -796,6 +797,16 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
                 sparkleColor={sparkle}
                 onChange={setDemoSlider}
               />
+
+              {/* §58 波浪式播放条：波形逐帧滚动，玻璃滑块按下时直接折射它下方的
+                  实时波形（backdrop root 内先绘制的内容），而不是静态快照。 */}
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: theme.onSurfaceVariant }}>
+                  <span className="font-semibold">波浪式播放条 · 实时折射源</span>
+                  <span className="font-mono">λ=40dp · 1λ/1000ms</span>
+                </div>
+                <WavyPlaybackBar theme={theme} embedded />
+              </div>
             </div>
           </GlassSurface>
 

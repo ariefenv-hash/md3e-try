@@ -84,10 +84,14 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
       matrices: [...f.querySelectorAll('feColorMatrix')].map((n) => n.getAttribute('values')),
       bf: getComputedStyle(t).backdropFilter };
   });
-  T(st.channels.join(',') === 'R,G,B' && st.tree.filter((x) => x === 'feComposite').length === 2,
-    '⑥ 运行时确为三通道轻色散树', JSON.stringify(st.channels));
-  T(st.matrices.length === 3 && st.matrices.every((v) => /0 0 0 0 0$/.test(v.trim())),
-    '⑦ 三份通道图 alpha 均为 0（不叠暗玻璃）');
+  /* §58：小球/滑块的瞬态滤镜改为单通道位移。§50/§51 的 alpha=0
+     三通道轻色散会让 feComposite 输出整体透明 → 折射被丢弃（真 Chrome
+     实证：有/无 backdrop-filter 逐像素 0 差异）。 */
+  T(st.channels.join(',') === 'G' && st.tree.length === 2
+      && !st.tree.includes('feComposite'),
+    '⑥ 运行时为 §58 单通道真实位移树（不再是被抹透明的轻色散树）', JSON.stringify(st.channels));
+  T(st.matrices.length === 0,
+    '⑦ 无 feColorMatrix：alpha 不被置 0，折射输出不透明（直接折射下方实时内容）');
   const cap = st.size / 2; // 本地半径（CSS px），与 drop.spec.radius 同口径
   T(Math.max(...st.scales) <= cap + 0.6,
     '⑧ 逐通道 scale 不越过本地半径（§40 不越界抽背景）', JSON.stringify({ scales: st.scales, cap }));

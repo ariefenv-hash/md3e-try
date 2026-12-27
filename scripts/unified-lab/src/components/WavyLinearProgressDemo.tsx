@@ -65,18 +65,18 @@ import { useGlassControlStyle } from '../glass/glassControlStyles';
 import { SHAPE } from './m3GalleryShared';
 
 /* ---------- 官方令牌（LinearProgressIndicatorTokens.kt / ProgressIndicator.kt / MotionTokens.kt） ---------- */
-const WAVE_HEIGHT = 10; // WaveHeight 10dp（容器高）
-const STROKE = 4; // ActiveThickness = TrackThickness 4dp
-const CY = WAVE_HEIGHT / 2; // 中心线 y=5
+export const WAVE_HEIGHT = 10; // WaveHeight 10dp（容器高）
+export const STROKE = 4; // ActiveThickness = TrackThickness 4dp
+export const CY = WAVE_HEIGHT / 2; // 中心线 y=5
 const GAP = 4; // TrackActiveSpace 4dp
 const STOP_SIZE = 4; // StopSize 4dp
-const LAMBDA_DET = 40; // ActiveWaveWavelength 40dp
+export const LAMBDA_DET = 40; // ActiveWaveWavelength 40dp
 const LAMBDA_IND = 20; // IndeterminateActiveWaveWavelength 20dp
 const AMPLITUDE_MS = 500; // MotionTokens.DurationLong2 = 500（振幅 tween）
-const WAVE_SPEED_MS_PER_LAMBDA = 1000; // waveSpeed 默认 = λ → 每 1000ms 滚动 1 个波长
+export const WAVE_SPEED_MS_PER_LAMBDA = 1000; // waveSpeed 默认 = λ → 每 1000ms 滚动 1 个波长
 
 // 官方 indicatorAmplitude（WavyProgressIndicator.kt L490-497）：≤10% / ≥95% → 0
-function amplitudeTarget(p: number): number {
+export function amplitudeTarget(p: number): number {
   return p <= 0.1 || p >= 0.95 ? 0 : 1;
 }
 
@@ -124,7 +124,7 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 /* ---------- 波形查找表（Compose LinearProgressDrawingCache.updateFullPaths 同构） ---------- */
-interface WaveLut {
+export interface WaveLut {
   xs: number[];
   ys: number[];
   cum: number[]; // 累计弧长
@@ -136,7 +136,7 @@ interface WaveLut {
  * 全幅波形路径采样（控制点纵距 ±(容器高−描边宽)=±6，二次曲线峰值恰为 ±3dp）。
  * 路径延伸至 宽度 + 2λ（官方 L951 widthWithExtraPhase），锚点 y=CY（translate 后坐标）。
  */
-function buildWaveLut(width: number, lambda: number): WaveLut {
+export function buildWaveLut(width: number, lambda: number): WaveLut {
   const half = lambda / 2;
   const controlY = WAVE_HEIGHT - STROKE; // 6
   const widthWithExtra = width + lambda * 2;
@@ -177,7 +177,7 @@ function buildWaveLut(width: number, lambda: number): WaveLut {
 }
 
 /** 弧长 → 点（二分 + 线性插值，PathMeasure.getPosTan 同语义） */
-function lutPointAt(lut: WaveLut, dist: number): [number, number] {
+export function lutPointAt(lut: WaveLut, dist: number): [number, number] {
   const d = clamp(dist, 0, lut.total);
   let lo = 0;
   let hi = lut.cum.length - 1;
@@ -196,7 +196,7 @@ function lutPointAt(lut: WaveLut, dist: number): [number, number] {
  *  d = [tail, head] 在 (+waveShift 后) 波形上的弧长段；translate(-shift)；
  *  y' = y·amplitude + (1−amplitude)·CY（塌向中心线）。返回 SVG path d（第 41 轮起为平滑三次贝塞尔，原 L 折线已退役）。
  */
-function waveSegmentD(
+export function waveSegmentD(
   lut: WaveLut,
   tailPx: number,
   headPx: number,

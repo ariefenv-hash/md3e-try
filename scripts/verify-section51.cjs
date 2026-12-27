@@ -86,7 +86,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(m.chroma > 7.5, '⑩ 透镜彩边折射已恢复（§50 掉到 6.2，现应 ≈8.1）', JSON.stringify(m));
   T(m.center > 50 && m.center < 70, '⑪ 透镜亮度未被压暗/泛白', JSON.stringify(m));
 
-  /* ④ 小球按下：alpha=0 轻合成仍生效（不压暗） */
+  /* ④ 小球按下：§58 单通道位移（alpha 恒 1，既不压暗也不被抹透明） */
   await page.evaluate(() => document.querySelector('[role="switch"]').scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(400);
   const sp = await page.evaluate(() => { const r = document.querySelector('[role="switch"]').getBoundingClientRect();
@@ -99,10 +99,10 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
       scales: [...f.querySelectorAll('feDisplacementMap')].map((n) => +n.getAttribute('scale')),
       bf: getComputedStyle(t).backdropFilter };
   });
-  T(press.alpha.length === 3 && press.alpha.every((a) => a === '0 0 0 0 0'),
-    '⑫ 瞬态小水滴仍走 alpha=0 轻合成（不压暗 0.6 倍）', JSON.stringify(press.alpha));
-  T(press.scales.length === 3 && Math.max(...press.scales) <= 20.3,
-    '⑬ 三通道 scale 逐通道不越界（§49 cap 保持）', JSON.stringify(press.scales));
+  T(press.alpha.length === 0 && press.scales.length === 1,
+    '⑫ 瞬态小水滴走 §58 单通道位移，无 alpha=0 合成（不压暗也不抹透明）', JSON.stringify(press));
+  T(Math.max(...press.scales) <= 20.3,
+    '⑬ 单通道 scale 不越界（§49 cap 保持）', JSON.stringify(press.scales));
   await page.mouse.up(); await page.waitForTimeout(700);
   T(jsErrors.length === 0, '⑭ 零 JS 错误', jsErrors.join(';'));
   console.log(`§51 折射回归修复（分治 alpha）验收：${pass} 通过 / ${errs.length} 失败`);
