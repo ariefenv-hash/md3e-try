@@ -144,8 +144,9 @@ const dif = (a, b) => { let m = 0; for (let i = 0; i < Math.min(a.length, b.leng
     '⑤ 颈部折射在 kernel 落地');
   T(/el\.animate\(/.test(lab) && /actions\.syncNow\(true\)/.test(lab),
     '⑤ 连通按钮组 WAAPI 并入 + 每帧同步场');
-  T(/string \| string\[\]/.test(os) && /dropIds\.length \? \[slotId, \.\.\.dropIds\]/.test(cb),
-    '⑤ 光学弹簧同时驱动弹簧槽与小球 drop 滤镜');
+  T(/string \| string\[\]/.test(os) && /ownDropIds\.length \? \[slotId, \.\.\.ownDropIds\]/.test(cb)
+      && /for \(const id of ids\)/.test(os),
+    '⑤ 光学弹簧只驱动本次按压的弹簧槽 + 自身 drop 滤镜（§49 修复全局误绑）');
   T(jsErrors.length === 0, '⑤ 零 JS 错误', jsErrors.join(';'));
   console.log(`§45 全场景吸附质量 / 动画收敛 / 小球浅桥验收：${pass} 通过 / ${errs.length} 失败`);
   errs.forEach((e) => console.log('  ❌ ' + e));

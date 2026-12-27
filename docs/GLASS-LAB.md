@@ -3526,3 +3526,100 @@ B 比 §47 **更均匀**（0.039→0.0253）且**更不白**，因为那层高�
 （真 Chrome 径向峰数、24 方位环带 CV、滤镜树两跳、无硬裁切、对称接触影、
 中心不泛白、静止零残留、4 条静态红线）；§46 验收措辞按新架构更正；
 总编排红线同步。**总编排 15/15 步 · 红线 19/19 全绿**。
+
+---
+
+## §49 外部包 `md3e-liquid-glass-lab-package.tar.gz` 核验与净增量整合
+
+**触发**：用户上传 17MB（解压 28,467,200 B / 122 条目）的包，附
+`CHANGELOG_SYNC_SUMMARY.md`，要求「自己看一下，没大问题的话请整合修改」。
+
+### 49.1 包身份（先看清是什么）
+
+真实 gzip（只是被加了 `.txt` 后缀），内含完整 Vite 项目：`src/` 65 文件、
+`public/` 离线字体/图标/壁纸、`dist/` 生产产物、`package.json` / `vite.config.ts` /
+`bun.lock` 与考证摘要。**不是我们 `2e6477d` 的副本**：摘要写明它是另一条上下文
+从 `5fd8399` 起始、按 iOS 26 HIG 三层架构自行重构，之后「二次同步」了远端
+§34–§48 的部分特性。
+
+与本仓 `scripts/unified-lab/src` 逐文件 sha256 对比：
+
+```
+相同 52 · 内容不同 13 · 包独有 0 · 当前独有 5
+当前独有 = §35 五模块（engineCapabilities / nativeBackdrop / gaussianField /
+          unionPulse / fieldProfiler）
+```
+
+### 49.2 结论：整体顶替 = 大幅回退，不采纳
+
+13 个差异文件里，绝大多数是**比当前 `2e6477d` 更旧/不同分支的路线**：
+
+| 包内做法 | 当前已推进到 | 性质 |
+| --- | --- | --- |
+| `containerField` 全局 IQ `smin`（k=2×spacing） | §34 克制细颈通道（restrained / buildNeckPlan），已实证全局 smin 必然周边凸起 | 回退 |
+| `w*h > 160_000 → 0.5` 面积降采样 | §41 彻底移除，恒 CSS px 1:1 | 回退 |
+| `syncNow(interactive)` 无 onCommit/预测 | §40/§43 同帧 SVG mask + onCommit + predicted | 回退 |
+| `stepSpring` 数值积分（controlBridge） | §37 解析弹簧 + tracking/release 双套 | 回退 |
+| 无 §35 五模块、无 `resolveEngine` | §35/§36 已落地并裁定 153 基线 | 回退 |
+| `M3Primitives` / `glassControlStyles` 去掉 `surfaceTintForeground` | §33 WCAG AA 可读性护栏 | 回退（白字浅底风险） |
+| `setDropLens` 用 `saturate(1.28)`、bezel/refraction 系数 0.44/0.46 | §46 增强档 19.55px | 回退 |
+
+按「确保一切所说的取舍是因为真的到达了网页端极限」与新纪律「对被改动板块
+直接全量核查」，**没有整体顶替**，只吸收真正的净增量。
+
+### 49.3 吸收的四项（含一处由修复引出的新发现）
+
+1. **`opticsSpring.stop()` 遍历 `ids`**：旧实现把 `string[]` 直接传给单位滤镜
+   API（`getFilterBaseScale(filterId)` / `setFilterScale(filterId, ...)`），
+   在 `[slotId, ...dropIds]` 多滤镜下 stop 无法还原全部 scale。摘要 5.1 亦点名此 bug。
+2. **`ownDropIds`**：旧 `press()` 在 setDropLens **之前**用全局
+   `querySelectorAll('[data-md3e-transient-drop-id]')` 收集，既会误绑同页其他控件的
+   瞬态滤镜，又漏掉本次按压刚生成的那个 —— 也就是说 **§45「弹簧同时驱动弹簧槽与
+   小球 drop 滤镜」此前从未真正生效**。改为在按压内显式收集 `ownDropIds`
+   （含 `el` 自身与 `extras`），再交给 `createOpticalSpring`。
+3. **契约表文案事实性更正**：`App.tsx` 仍写 `Convex Lens` / `rubberBand2`，
+   而当前实现是 `profile: 'rim'` 单通道（§40/§41 已证伪 convex）与 `rubberClamp2`
+   （§34 已替换）。改为 `Rim Lens` / `rubberClamp2` / 克制细颈。
+4. **§40 不越界红线的新 cap（本轮自行发现）**：② 让弹簧真正驱动 drop 后，
+   真 Chrome 时间线实测 24px 小态 press 抬升到 **13.81px > 半径 12px**，
+   违反「不越界抽取邻近背景」。故 `createOpticalSpring` 增 `caps` 参数，
+   `controlBridge` 按 `drop.spec.radius` 给出 per-id 上限，
+   `setFilterScale(id, Math.min(cap, activeBase * c.value))`。
+   修复后 24px 态钳在 12.0、41px 放大态保持 19.55 < 半径 20.29，
+   §46 增强档未削弱。
+
+### 49.4 A/B 淘汰（如实记录）
+
+| 候选 | 结果 |
+| --- | --- |
+| 包版 `dropEntryFor` 改 `offsetWidth/offsetHeight`（声称的「月牙主因」修复） | 真 Chrome A/B 两态视觉几乎无差（内部方位 CV 0.0496 vs 0.0495、环带 CV 与 12 方位折射差均持平），却把 §46 的 19.55px 降为 13.8px → **无收益且回退增强档，不吸收**。当前 §48 撤掉叠加高光后，坐标错位已不构成可见伪像 |
+| 包版 bezel/refraction 系数 0.44/0.46 + clamp(10,18) | 同上，回退 §46 取证档 |
+| 包版 `AospExpressiveSwitch` 按压态用 `onPrimaryHex`（近白勾） | 浅色清透水滴底上反而降对比；当前保留 `accentHex` |
+| 包版删 `surfaceTintForeground` | 回退 §33 护栏，实测 dessert 白字浅底风险 |
+| 包版 `GlassFieldScope` / `containerField` / `liquidGlassKernel` 整段重写 | 回退 §34/§40/§41/§43/§45 |
+
+### 49.5 验收修复（两处判据本身依赖了旧 bug）
+
+- `verify-section45.cjs` 原静态断言字面匹配 `dropIds.length ? [slotId,...dropIds]`，
+  改为 `ownDropIds` 新语义并加 `for (const id of ids)` 检查。
+- `verify-section40.cjs` ④ 曾因「弹簧没驱动 drop、scale 保持静态 11.5」而假通过；
+  ② 修好后暴露出 13.81px 越界。加 cap 后复测 19 项全绿，**判据未放宽**。
+- `verify-package.cjs` 对比度采样旧等 220ms，短于 180/280/380ms 视图过渡，
+  headless 软合成下 seg 在 1.59~6.47 假抖动。改为等 460ms + 两帧稳态，
+  **阈值 ≥4.0 不变**；连跑两次均 6.47 稳定。
+
+`verify-section49.cjs` 18 项（3 项净增量 + 1 项 cap + 8 项「不整体顶替」静态红线
++ 真 Chrome 运行时/均匀度/零残留）接入总编排，新增 §49 红线。
+
+**总编排 16/16 步 · 红线 20/20 全绿**：
+`verify-package` 64、`verify-section40` 19、`verify-section45` 15、
+`verify-section48` 14、`verify-section49` 18 等全部通过。
+
+### 49.6 留口
+
+- 包的 `dist/index.html` 用根绝对路径 `/assets/...`，与本仓线上子路径
+  `/md3e-try/liquid-glass-lab/` 不兼容；且它自带 Vite 构建链与
+  `@google/genai` 等被拦依赖，**未引入**其构建产物或依赖，只取源码净增量。
+- 包的 5.2 节五重「月牙」根因中，第 1 条（坐标错位）在本仓 §48 架构下
+  已不可见；第 2–5 条（RGB 三通道、轨道双重模糊、方向性投影、零伪高光）
+  本仓已分别在 §41/§44–§45/§47/§48 独立解决。故不存在「漏修」。

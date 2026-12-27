@@ -487,13 +487,13 @@ export default function App() {
                       ],
                       [
                         '同场 smin 液滴吸附融合',
-                        'GlassEffectContainer · IQ smin · TensionHysteresis · rubberBand2',
+                        'GlassEffectContainer · 克制细颈 · TensionHysteresis · rubberClamp2',
                         '统一拖拽吸附、滞回停驻与橡皮筋松手回弹；中桥随距离淡化接缝、FAB 子动作从母体内部渐进萌发。',
                       ],
                       [
                         '瞬态清透滑块与开关液滴',
-                        'Thumb 4dp → 14px Clear Glass Drop + Convex Lens',
-                        '静止态保留 MD3e 锐利对比，按压瞬间蜕变为具 1px 光学亮边与实景折射的清透水滴，修复 2dp 细针不可折射缺陷。',
+                        'Thumb 4dp → 14px Clear Glass Drop + Rim Lens',
+                        '静止态保留 MD3e 锐利对比，按压瞬间以单通道 rim 透镜蜕变为具 1px 光学亮边与实景折射的清透水滴，修复 2dp 细针不可折射缺陷。',
                       ],
                       [
                         '弹簧协同与非对称微倾',

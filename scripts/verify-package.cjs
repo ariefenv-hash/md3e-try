@@ -204,7 +204,11 @@ function parseRgb(s) {
     }
     for (const m of ['Matte', 'Liquid', 'Dessert']) {
       T(await clickRadio(m), `④ 三态切换 ${dark ? 'dark' : 'light'}/${m} 可用`);
-      await page.waitForTimeout(220);
+      /* §49：三态切换有 180/280/380ms 视图过渡与 180ms 底色 transition。
+         旧 220ms 会采样到过渡中间帧，headless 软合成下 seg 对比度在
+         1.59~6.47 之间假抖动。等过最长过渡 + 两帧稳态再取，不改判据阈值。 */
+      await page.waitForTimeout(460);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const a = await fgAudit();
       // 半透明底按 theme.surface 近似合成后算对比度；这里用不透明近似（护栏取严格下界）
       const cr = (x) => x && x.fg && x.bg ? ratio(x.fg.hex, x.bg.hex) : 99;

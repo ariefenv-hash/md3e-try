@@ -27,7 +27,16 @@ export interface OpticalSpringHandle {
   stop(): void;
 }
 
-export function createOpticalSpring(filterId: string | string[], explicitBase?: number): OpticalSpringHandle {
+/**
+ * §49：caps 为按滤镜 id 给出的「位移 scale 硬上限」（通常取玻璃本地半径）。
+ * 按压抬升 c.value>1 时，小尺寸瞬态水滴的 scale 会被推过自己的半径，
+ * 违反 §40「不越界抽取邻近背景」物理红线。cap 只钳抬升态，不改变 baseScale。
+ */
+export function createOpticalSpring(
+  filterId: string | string[],
+  explicitBase?: number,
+  caps?: Record<string, number>,
+): OpticalSpringHandle {
   /* §45：一个按压可同时驱动「弹簧槽位」与「瞬态小球 drop 滤镜」。
      旧签名只接 slotId，小球的折射 scale 恒定不变 —— 按压时没有
      「玻璃化逐渐调制」的过程（官方 materialize：gradually modulating
@@ -49,7 +58,7 @@ export function createOpticalSpring(filterId: string | string[], explicitBase?: 
     const running = stepInteractionChannel(c, dt);
     for (const id of ids) {
       const activeBase = getFilterBaseScale(id) || base;
-      setFilterScale(id, activeBase * c.value);
+      setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase * c.value));
     }
     const done = !running && !pressed && Math.abs(c.value - 1) < 0.002;
     if (done) {
@@ -100,8 +109,12 @@ export function createOpticalSpring(filterId: string | string[], explicitBase?: 
       c.value = 1;
       c.velocity = 0;
       retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
-      const activeBase = getFilterBaseScale(filterId) || base;
-      setFilterScale(filterId, activeBase);
+      /* §49：stop() 必须遍历所有 ids。旧实现把数组直接传给单位滤镜 API，
+         在 [slotId, ...dropIds] 多滤镜场景下只有第一个（或根本无效）被还原。 */
+      for (const id of ids) {
+        const activeBase = getFilterBaseScale(id) || base;
+        setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase));
+      }
     },
   };
 }

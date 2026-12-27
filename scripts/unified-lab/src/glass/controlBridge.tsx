@@ -613,9 +613,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         return;
       }
 
+      /* §49：只收集本次按压自身生成的瞬态 drop 滤镜（含 el 自身与 extras）。 */
+      const ownDropIds: string[] = [];
+      /* §49：每个瞬态水滴的位移 scale 上限 = 自身本地半径（§40 不越界红线） */
+      const ownDropCaps: Record<string, number> = {};
       if (isTransientControl(el)) {
         const d = dropEntryFor(el);
-        if (d) setDropLens(el, d.id);
+        if (d) { setDropLens(el, d.id); ownDropIds.push(d.id); ownDropCaps[d.id] = Math.max(1, d.spec.radius); }
         setTransientBody(el, mode, isDark);
       } else if (isTrackControl(el)) {
         setFlatLens(el);
@@ -624,14 +628,22 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       }
       setDebugFilter(slotId);
 
-      /* §45：把当前按压生成的瞬态 drop 滤镜一起交给光学弹簧，
-         小球折射随 Flex tracking 逐渐增强，而非挂上即静止。 */
-      const dropIds: string[] = [...document.querySelectorAll<HTMLElement>('[data-md3e-transient-drop-id]')]
-        .map((n) => n.dataset.md3eTransientDropId || '')
-        .filter(Boolean);
+      const extras = transientTargets(el).filter((t) => t !== el);
+      for (const t of extras) {
+        setTransientBody(t, mode, isDark);
+        const drop = dropEntryFor(t);
+        if (drop) { setDropLens(t, drop.id); ownDropIds.push(drop.id); ownDropCaps[drop.id] = Math.max(1, drop.spec.radius); }
+        else setLens(t, slotId);
+      }
+
+      /* §49：只把本次按压自身生成的 drop 滤镜交给光学弹簧。
+         旧实现全局 querySelectorAll('[data-md3e-transient-drop-id]') 会把
+         同页其他控件仍在使用的瞬态滤镜一起绑进来，press/release 误改它们的 scale。
+         §45 的「小球折射随 Flex tracking 逐渐增强」语义不变。 */
       const spring = createOpticalSpring(
-        dropIds.length ? [slotId, ...dropIds] : slotId,
+        ownDropIds.length ? [slotId, ...ownDropIds] : slotId,
         entry.spec.refraction * (entry.spec.refractionScale ?? 1),
+        ownDropCaps,
       );
       if (!prefersReducedMotion()) spring.press();
 
@@ -645,13 +657,6 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           el.dataset.md3eTrackRestShadow = el.style.boxShadow || getComputedStyle(el).boxShadow;
         }
         el.style.boxShadow = '0 0 8px rgba(0,0,0,0.06)';
-      }
-      const extras = transientTargets(el).filter((t) => t !== el);
-      for (const t of extras) {
-        setTransientBody(t, mode, isDark);
-        const drop = dropEntryFor(t);
-        if (drop) setDropLens(t, drop.id);
-        else setLens(t, slotId);
       }
 
       // 拇指 Expressive 形变展开时自动重绑对应尺寸的位移图

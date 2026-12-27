@@ -30,6 +30,7 @@ const steps = [
   { id: 'section45', name: '§45 全场景吸附质量 / 动画收敛 / 小球浅桥（真 Chrome 13 项）', cmd: 'node scripts/verify-section45.cjs' },
   { id: 'section46', name: '§46 小球整圈折射增强（真 Chrome 8 项）', cmd: 'node scripts/verify-section46.cjs' },
   { id: 'section48', name: '§48 撤叠加高光 / 一层 Clear glass（真 Chrome 14 项）', cmd: 'node scripts/verify-section48.cjs' },
+  { id: 'section49', name: '§49 外部包净增量整合（真 Chrome 18 项）', cmd: 'node scripts/verify-section49.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -76,6 +77,11 @@ const redlines = [
     const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassSurface.tsx'), 'utf8');
     return /restingFilterId\?: string/.test(k) && /rest\.backdropFilter/.test(k)
       && /const restingFilterId =/.test(g) && /data-md3e-glass-resting-refraction/.test(g);
+  }],
+  ['§49 外部包净增量：多滤镜 stop / ownDropIds / 契约文案', () => {
+    const o = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/opticsSpring.ts'), 'utf8');
+    const c = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    return /for \(const id of ids\)/.test(o) && /ownDropIds/.test(c) && /caps\?: Record<string, number>/.test(o);
   }],
   ['§48 撤叠加高光 → 一层 Clear glass + 一次真实折射', () => {
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
@@ -150,7 +156,7 @@ const redlines = [
   const secs = ((Date.now() - started.getTime()) / 1000).toFixed(1);
   const verdict = failed.length === 0 && rlFail.length === 0;
   const report = [
-    '# §48 新真源自动化验收报告', '',
+    '# §49 新真源自动化验收报告', '',
     `- 分支：\`glass-lab @ ${head()}\`（真源：\`md3e-liquid-glass-lab-package\` / 基线 \`5fd8399\`）`,
     `- 编排：\`node scripts/verify-package-suite.cjs\` · ${secs}s`,
     `- 结果：**${steps.length - failed.length}/${steps.length} 步 · 红线 ${redlines.length - rlFail.length}/${redlines.length}**`,
