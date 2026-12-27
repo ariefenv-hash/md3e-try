@@ -448,10 +448,15 @@ let rootSvg: SVGSVGElement | null = null;
 let seq = 0;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/* §50：alpha 行置 0。旧写法 `0 0 0 1 0` 让三份通道图各带 alpha=1，
+   再经 feComposite arithmetic (k2=k3=1) 相加得 alpha=3，Chromium 在
+   premultiplied 合成下把整块玻璃压暗到约 0.6 倍（真 Chrome 实测小球中心
+   208 → 122），正是 §41 记录的「三通道色散 == 同心水波重影 + 发灰」主因。
+   三份 alpha=0 后 RGB 正常相加，中心回到 208~212，色散才可轻量启用。 */
 const ISOLATE = {
-  R: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0',
-  G: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0',
-  B: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0',
+  R: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0 0',
+  G: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 0 0',
+  B: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 0 0',
 };
 
 function registryRoot(): SVGSVGElement | null {
@@ -968,7 +973,7 @@ export function getFilterBaseScale(filterId: string): number {
   return baseScales.get(filterId)?.scale ?? 0;
 }
 
-export function setFilterScale(filterId: string, scale: number): boolean {
+export function setFilterScale(filterId: string, scale: number, cap?: number): boolean {
   if (!filterId || typeof document === 'undefined') return false;
   const filter = document.getElementById(filterId);
   if (!filter) return false;
@@ -981,7 +986,10 @@ export function setFilterScale(filterId: string, scale: number): boolean {
     const ch = node.getAttribute('data-disp-channel');
     const factor =
       ch === 'R' ? 1 - disp : ch === 'B' ? 1 + disp : 1;
-    node.setAttribute('scale', (safeScale * factor).toFixed(2));
+    /* §50：cap 作用于每个色散通道的最终 scale，否则 B 通道 (1+disp)
+       会越过本地半径，在纹理背景下抽进外部内容产生颗粒感。 */
+    const v = safeScale * factor;
+    node.setAttribute('scale', (cap === undefined ? v : Math.min(cap, v)).toFixed(2));
   });
   return true;
 }

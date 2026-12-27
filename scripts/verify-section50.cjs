@@ -1,0 +1,104 @@
+/**
+ * §50 验收：按下态小球「一点点色散」
+ * 默认配置极轻、逐通道不越界、无颗粒感/同心双环回归
+ */
+const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const cp = require('node:child_process');
+const ROOT = path.resolve(__dirname, '..');
+const SITE = '/data/workspace/_site/md3e-try';
+const PORT = 5625, TMP = '/data/workspace/r50/_verify.png';
+const MIME = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const server = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  let f = path.join(SITE, u === '/' ? 'index.html' : u);
+  if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+  if (!fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+  res.end(fs.readFileSync(f));
+});
+const PY = `import sys,json,math
+from PIL import Image
+import numpy as np
+a=np.asarray(Image.open(sys.argv[1]).convert('RGB')).astype(float)
+g=a.mean(2);h,w=g.shape;cx,cy,R=200,140,40.6
+yy,xx=np.mgrid[:h,:w];rr=np.hypot(xx+.5-cx,yy+.5-cy)/R
+lap=-4*g+np.roll(g,1,0)+np.roll(g,-1,0)+np.roll(g,1,1)+np.roll(g,-1,1)
+e=(rr>=.85)&(rr<1.02);i=(rr>=.30)&(rr<.85)
+out={'grain_e':float(np.sqrt(np.mean(lap[e]**2))),'grain_i':float(np.sqrt(np.mean(lap[i]**2))),
+     'center':float(np.mean(g[130:150,190:210])),
+     'chroma':float(np.mean(np.abs((a[:,:,0]-a[:,:,2])[e])))}
+print(json.dumps(out))`;
+let pass = 0; const errs = [];
+const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + String(x).slice(0, 240) : '')); };
+const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+(async () => {
+  await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
+  const browser = await pw.chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  const jsErrors = []; page.on('pageerror', (e) => jsErrors.push(e.message));
+  await page.route(/fontsapi\.zeoseven\.com|fonts\.googleapis\.com|fonts\.gstatic\.com/, (r) =>
+    r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await page.goto(`http://127.0.0.1:${PORT}/liquid-glass-lab/`, { waitUntil: 'load' });
+  await page.waitForTimeout(2600);
+  await page.evaluate(() => document.querySelector('[role="switch"]').scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(400);
+
+  /* ① 静态：默认值极轻、alpha bug 已修、逐通道 cap */
+  const cb = read('scripts/unified-lab/src/glass/controlBridge.tsx');
+  const k = read('scripts/unified-lab/src/glass/liquidGlassKernel.ts');
+  const os = read('scripts/unified-lab/src/glass/opticsSpring.ts');
+  T(/dispersion: 0\.02,/.test(cb), '① 按压态小球默认色散 = 0.02（一点点，非 0.08/0.10 重档）');
+  T(/0 0 0 0 0'/.test(k) && !/0 0 0 1 0'/.test(k),
+    '② ISOLATE alpha 行置 0，修掉三份 alpha 相加把玻璃压暗 0.6 倍的真 bug');
+  T(/setFilterScale\(filterId: string, scale: number, cap\?: number\)/.test(k)
+      && /cap === undefined \? v : Math\.min\(cap, v\)/.test(k)
+      && /setFilterScale\(id, activeBase \* c\.value, caps\?\.\[id\]\)/.test(os),
+    '③ cap 作用于每个色散通道最终 scale（B 通道不越界）');
+  T(/dispersion > 0\.01/.test(k), '④ 仍沿用项目既有三通道棱镜色散语义（无新叠加层）');
+  T(!/bakeSpecularMap|attachSpecularMap/.test(k) && !/ensureDropRim|removeDropRim/.test(cb),
+    '⑤ §48 零伪高光架构未回归');
+
+  /* ② 真 Chrome 运行时 */
+  const sp = await page.evaluate(() => { const r = document.querySelector('[role="switch"]').getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const clip = { x: sp.x - 100, y: sp.y - 70, width: 200, height: 140 };
+  await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(650);
+  const st = await page.evaluate(() => {
+    const t = document.querySelector('[data-md3e-transient-drop-id]');
+    const f = document.getElementById(t.dataset.md3eTransientDropId);
+    const maps = [...f.querySelectorAll('feDisplacementMap')];
+    return { tree: [...f.children].map((n) => n.tagName),
+      channels: maps.map((n) => n.getAttribute('data-disp-channel')),
+      scales: maps.map((n) => +n.getAttribute('scale')),
+      size: t.getBoundingClientRect().width,
+      matrices: [...f.querySelectorAll('feColorMatrix')].map((n) => n.getAttribute('values')),
+      bf: getComputedStyle(t).backdropFilter };
+  });
+  T(st.channels.join(',') === 'R,G,B' && st.tree.filter((x) => x === 'feComposite').length === 2,
+    '⑥ 运行时确为三通道轻色散树', JSON.stringify(st.channels));
+  T(st.matrices.length === 3 && st.matrices.every((v) => /0 0 0 0 0$/.test(v.trim())),
+    '⑦ 三份通道图 alpha 均为 0（不叠暗玻璃）');
+  const cap = st.size / 2; // 本地半径（CSS px），与 drop.spec.radius 同口径
+  T(Math.max(...st.scales) <= cap + 0.6,
+    '⑧ 逐通道 scale 不越过本地半径（§40 不越界抽背景）', JSON.stringify({ scales: st.scales, cap }));
+  T(/saturate\(1\.45\) url\(/.test(st.bf), '⑨ 小球仍挂真实 url(#) 折射');
+  await page.screenshot({ path: TMP, clip });
+  const m = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
+  T(m.grain_e < 14 && m.grain_i < 18, '⑩ 边缘/内部颗粒度未升高（无高色散噪点）', JSON.stringify(m));
+  T(m.center > 200 && m.center < 214, '⑪ 中心未泛白也未压暗（§50 alpha 修复生效）', JSON.stringify(m));
+  await page.mouse.up(); await page.waitForTimeout(800);
+  const rest = await page.evaluate(() => ({
+    drop: document.querySelectorAll('[data-md3e-transient-drop-id]').length,
+    spec: document.querySelectorAll('[data-md3e-specular]').length,
+  }));
+  T(rest.drop === 0 && rest.spec === 0, '⑫ 松手零残留');
+  T(jsErrors.length === 0, '⑬ 零 JS 错误', jsErrors.join(';'));
+  console.log(`§50 按下态小球轻色散验收：${pass} 通过 / ${errs.length} 失败`);
+  errs.forEach((e) => console.log('  ❌ ' + e));
+  await browser.close(); await new Promise((r) => server.close(r));
+  process.exit(errs.length ? 1 : 0);
+})().catch((e) => { console.error('FATAL', e.message); process.exit(1); });

@@ -58,7 +58,7 @@ export function createOpticalSpring(
     const running = stepInteractionChannel(c, dt);
     for (const id of ids) {
       const activeBase = getFilterBaseScale(id) || base;
-      setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase * c.value));
+      setFilterScale(id, activeBase * c.value, caps?.[id]);
     }
     const done = !running && !pressed && Math.abs(c.value - 1) < 0.002;
     if (done) {
@@ -113,7 +113,7 @@ export function createOpticalSpring(
          在 [slotId, ...dropIds] 多滤镜场景下只有第一个（或根本无效）被还原。 */
       for (const id of ids) {
         const activeBase = getFilterBaseScale(id) || base;
-        setFilterScale(id, Math.min(caps?.[id] ?? Infinity, activeBase));
+        setFilterScale(id, activeBase, caps?.[id]);
       }
     },
   };

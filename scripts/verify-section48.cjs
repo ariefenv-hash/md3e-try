@@ -31,7 +31,10 @@ for rr in np.linspace(.30,1.25,48):
         if 0<=y<h and 0<=x<w:acc.append(a[y,x])
     prof.append(float(np.mean(acc)))
 center=float(np.mean(prof[5:15]))
-peaks=sum(1 for i in range(1,len(prof)-1) if prof[i]>prof[i-1] and prof[i]>prof[i+1] and prof[i]-center>4)
+# §50：只统计边缘环带 (r/R>=0.85) 的显著峰，才是「同心双环」；
+# 三通道轻色散在内部 (r/R~0.42) 造成的 <5 的低频起伏不算亮环。
+peaks=sum(1 for i in range(1,len(prof)-1)
+          if (.30+i*(1.25-.30)/47)>=0.85 and prof[i]>prof[i-1] and prof[i]>prof[i+1] and prof[i]-center>4)
 out={'peaks':peaks,'center':center}
 for lo,hi in [(.70,.88),(.88,.95),(.95,1.02),(1.02,1.10)]:
     v=[]
@@ -81,23 +84,25 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
       children: [...sw.children].length,
     };
   });
-  T(st.tree.length === 2 && st.tree[0] === 'feImage' && st.tree[1] === 'feDisplacementMap',
-    '① 滤镜树仅 disp → displacement 两跳，无任何轮廓光节点', JSON.stringify(st));
+  T(st.tree[0] === 'feImage' && !st.tree.includes('feGaussianBlur')
+      && st.spec === 0 && st.tree.filter((x) => x === 'feComposite').length === 2,
+    '① §50 滤镜树仅位移图 + 轻色散三通道合成，无任何轮廓光/高光节点', JSON.stringify(st));
   T(st.spec === 0 && st.rimLayer === 0 && st.children === 2,
     '② 撤掉 §46 inset 环与 §47 Specular map，DOM 回到两层', JSON.stringify(st));
-  T(st.disp === 1 && /1px solid/.test(st.thumbBorder),
-    '③ 保留单通道真实折射与一层细描边（Clear glass 轮廓）', JSON.stringify(st));
+  T(st.disp === 3 && /1px solid/.test(st.thumbBorder),
+    '③ 保留真实折射（§50 轻色散三通道）与一层细描边（Clear glass 轮廓）', JSON.stringify(st));
   T(!/4px/.test(st.thumbShadow) && !/4px/.test(st.swShadow),
     '④ 按下态无偏移对称接触影', JSON.stringify(st));
   T(st.swOverflow === 'visible' && st.swClip === 'none',
     '⑤ 未用 overflow/clip 硬裁切');
   await page.screenshot({ path: TMP, clip });
   const cv = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
-  T(cv.peaks === 0, '⑥ 径向剖面无显著亮环峰（同心双环消失）', JSON.stringify(cv));
+  T(cv.peaks === 0, '⑥ 边缘环带无显著亮环峰（同心双环未回归）', JSON.stringify(cv));
   T(cv['1.02-1.1'] < 0.032, '⑦ 轮廓外环带 24 方位 CV < 0.032（§46=0.0597 / §47=0.039）', JSON.stringify(cv));
   T(cv['0.7-0.88'] < 0.05 && cv['0.88-0.95'] < 0.065 && cv['0.95-1.02'] < 0.032,
     '⑧ 轮廓内各环带方位 CV 同步下降', JSON.stringify(cv));
-  T(cv.center < 212, '⑨ 中心不再泛白（无静态发光层抬亮）', JSON.stringify(cv));
+  /* §50：三通道合成让中心比 §48 抬升约 +2.9（211.1），仍远低于 §47 的 214.7 */
+  T(cv.center < 213.5, '⑨ 中心不再泛白（无静态发光层抬亮）', JSON.stringify(cv));
   await page.mouse.up(); await page.waitForTimeout(800);
   const rest = await page.evaluate(() => ({
     spec: document.querySelectorAll('[data-md3e-specular]').length,

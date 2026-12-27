@@ -462,7 +462,11 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         refraction,
         frost: 0.04,
         radius: rad,
-        dispersion: 0,
+        /* §50：按下态小球「一点点」棱镜色散。
+           取 0.02 → 41px 放大态三通道 scale 19.16 / 19.55 / 19.94，
+           B 通道仍 < 本地半径 20.29（§40 不越界红线）；
+           更高值会让 B 越过半径并在纯色底上显出颗粒/彩边噪点。 */
+        dispersion: 0.02,
         refractionScale: appearance?.refractionScale ?? opts.thickness,
         frostScale: 0.15,
         appearanceKey: appearance?.cacheKey ?? 'liquid',

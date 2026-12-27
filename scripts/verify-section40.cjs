@@ -156,8 +156,11 @@ const READ = () => {
   T(scales.length > 0 && Math.max(...scales) <= thumb[0].size * 0.5
       && Math.max(...scales) >= thumb[0].size * 0.42,
     '④ 位移 scale 尺寸归一化、接近半径而不越界（§46 增强档）', JSON.stringify({ scales, size: thumb[0]?.size }));
-  T(scales.length === 1 && (thumb[0].channels || []).includes('G'),
-    '④ 小拇指收敛为单通道弱折射（去三色重影同心环）', JSON.stringify(thumb[0]?.channels));
+  /* §50：用户要求「加一点点色散」。三通道 R/G/B 但位移差极小，
+     B 通道仍不得超过本地半径（§40 不越界抽背景红线）。 */
+  T(scales.length === 3 && ['R','G','B'].every((c) => (thumb[0].channels || []).includes(c))
+      && Math.max(...scales) <= thumb[0].size * 0.5,
+    '④ 小拇指轻色散三通道且不越界（§50 一点点，去三色重影同心环）', JSON.stringify(thumb[0]));
 
   /* 静态红线 */
   const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');

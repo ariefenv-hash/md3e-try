@@ -63,8 +63,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     !/querySelectorAll<HTMLElement>\('\[data-md3e-transient-drop-id\]'\)/.test(cb),
     '② press 只交本次按压自身生成的 dropIds（不再误绑全局其他控件）');
   T(/caps\?: Record<string, number>/.test(os) && /ownDropCaps/.test(cb)
-      && /Math\.min\(caps\?\.\[id\] \?\? Infinity, activeBase \* c\.value\)/.test(os),
-    '③b 瞬态水滴 press 抬升受本地半径硬上限约束（§40 不越界红线）');
+      && /cap === undefined \? v : Math\.min\(cap, v\)/.test(read('scripts/unified-lab/src/glass/liquidGlassKernel.ts')),
+    '③b 瞬态水滴 press 抬升逐色散通道受本地半径硬上限约束（§50 不越界红线）');
   T(/Rim Lens/.test(app) && /rubberClamp2/.test(app) && !/Convex Lens|rubberBand2/.test(app),
     '③ 契约表文案按当前真实实现更正（rim 透镜 / rubberClamp2）');
 
@@ -101,14 +101,16 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     const t = document.querySelector('[data-md3e-transient-drop-id]');
     const f = document.getElementById(t.dataset.md3eTransientDropId);
     return { dropId: t.dataset.md3eTransientDropId,
-      scale: +f.querySelector('feDisplacementMap').getAttribute('scale'),
+      scales: [...f.querySelectorAll('feDisplacementMap')].map((n) => +n.getAttribute('scale')),
       tree: [...f.children].map((n) => n.tagName),
       thumbBf: getComputedStyle(t).backdropFilter };
   });
-  T(st.tree.length === 2 && st.tree[1] === 'feDisplacementMap',
-    '⑫ 真实运行时滤镜树仍为 disp → displacement 两跳', JSON.stringify(st));
-  T(st.scale <= 20.3 && st.scale >= 17,
-    '⑬b 放大态 scale 仍接近半径而不越界（§46 增强档保持）', JSON.stringify(st));
+  T(st.tree.includes('feDisplacementMap') && !st.tree.includes('feGaussianBlur')
+      && st.tree.filter((x) => x === 'feComposite').length === 2,
+    '⑫ 真实运行时滤镜树为 §50 轻色散结构，无高光节点', JSON.stringify(st));
+  T(st.scales.length === 3 && Math.max(...st.scales) <= 20.3
+      && Math.max(...st.scales) >= 17,
+    '⑬b 三通道 scale 仍接近半径且逐通道不越界（§46 增强档 + §50 cap）', JSON.stringify(st));
   T(/saturate\(1\.45\) url\(/.test(st.thumbBf),
     '⑬ 小球仍挂单通道真实折射', JSON.stringify(st));
   await page.screenshot({ path: TMP, clip });
