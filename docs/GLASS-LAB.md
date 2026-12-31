@@ -4547,3 +4547,73 @@ liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对
 产物：`scripts/unified-lab/build.cjs --rebuild` 等价口径从修改后源码 esbuild 重打包，`assets/index-merged.js` 与 `_site/md3e-try/liquid-glass-lab/assets/index-merged.js` 逐字节一致。
 
 **留口**：该仓 README 自述 `Experimental` / `Not affiliated with Apple`，`ios26_5.ts` 的 `build: '23F77'` 与全部配方属第三方逆向；8/12/6/0 是「忠实复刻提供的可引用 Web 口径」，不是 Apple 公开的系统默认融合半径（Apple 官方明文仍只有定性语义「越大越早混合」与示例值 40），上一轮调研的「未找到系统默认半径」结论不变。本轮为源码静态对照 + 真 Chrome 参数回归，未做 iOS 实机逐帧实验（0/8/16/24/40pt 间隙测颈部首次可辨/完全接通/断裂），那套设计仍在调研报告里。
+
+---
+
+## §61 七项实机问题修复：真值、层级、收起、涟漪形状、曲线颈与触控
+
+**触发**：用户一轮内集中列出七项：波浪播放条竖柄默认偏粗（按真值收细、按下放大保留）；分段胶囊折射层级错（只折背景不折文字、松手应回扁平）；FAB 收起后小组件延迟消失造成重叠；分体按钮左右半片涟漪限定区域与真实形状不符；月牙形多层覆盖「卷土重来」；所有展示吸附态要核触控设置、固定组件也要能用手指拖动；吸附态要真正连成整体、颈部要是水滴曲线而非一根线。
+
+### 61.1 波浪播放条竖柄
+
+`WavyPlaybackBar.tsx` 旧 `THUMB_W = 14` 把「按压玻璃液滴」尺寸误用到了默认态。按 AOSP/MDC 真值 `m3_comp_slider_active_handle_width = 4dp`（见 `AospExpressiveSlider.tsx` 头注、`BaseSlider.java`）改 `THUMB_W_REST = 4`；按压仍是**刻意保留的真源偏离**：官方 `THUMB_WIDTH_PRESSED_RATIO = 0.5f` 会收窄到 2dp，2dp 细针无法承载折射位移图，故按压用 `THUMB_W_GLASS_PRESSED = 14` 再乘 `--md3e-transient-drop-scale` 1.38。真 Chrome 实测静止 4px、按压 19.3px 且挂 `url(#)` 凸透镜。
+
+### 61.2 分段透镜胶囊的折射层级与松手回归
+
+旧实现 `refraction="always" + restingRefraction` 让小胶囊常驻折射，且玻璃 `z-10` 在文字 `z-20` **之下** → 文字不进 backdrop root，过文字时看不到任何折射。改：
+- 玻璃层 `z-30`、文字层 `z-10`，轨道保持 §59 的扁平凹槽（不另起 backdrop root）；
+- `refraction={isHolding && !isMatte ? 'always' : 'never'}`，`restingRefraction={false}`；松手 `GlassSurface` 走 `content` 态、单层描边、无 `url(#)`、无糖浆层、无投影光晕；
+- 静止给 host 压回半透明 `primaryContainer` 底，避免 `content` 态的不透明底色盖住文字。
+
+真 Chrome 实测：静止 `state=content` / 四段文字完整；按住 `refracting`；松手回 `content`。
+
+### 61.3 FAB 收起重叠
+
+旧透明度完全由 `scale` 派生（`sc` 从 1 掉到 0.28 才归零），而 x 弹簧同时把三个胶囊拉回 FAB 原点 → 「还没消失、已经重叠」的极短间隙。加 `COLLAPSE_FADE_MS = 150` 独立淡出，收起期 `opacity = grown × collapseFade`，在几何收敛前隐去；展开期仍按 scale 从母液滴长出。
+
+### 61.4 分体按钮涟漪按四角真实形状
+
+`burstGeometry` 旧只取 `borderTopLeftRadius` 套到 `inset(... round ...)`：左半片（TL/BL=999、TR/BR=inner）被整圈 999px 圆角切出右侧半圆，右半片反过来被当成整圈小圆角、圆形涟漪没裁到真实形状。改为四角独立半径 `[TL,TR,BR,BL]`（CSS `inset round` 支持四值）；`updatePressGlow` 的跟随柔光同口径并把 999px 按短边一半钳住；burst 期撤掉 `makeLayer` 的 `border-radius:50%`，让 clip-path 成为唯一形状来源。§55 的 `isBounded()/clipRect(bounds)` 语义不变。
+
+### 61.5 月牙 / 多层覆盖：真因复核与保守柔化
+
+真 Chrome 高倍 A/B（`cres_A..D`）：按压小球 40.6px > 轨道 52×32，轨道 1px 白描边被 `feDisplacementMap` 弯折成一条内侧白弧，与小球自身白环叠成 2~3 圈。轨道 `borderColor` 置 transparent 后白弧消失（决定性实验）；反向只撤小球描边则出现深灰弧与脏斑。
+
+**淘汰的方案**：把描边搬到小球之后的外置层 + 在小球足迹挖孔。挖孔半径必须覆盖 20px 小球，而轨道半高只有 16px → 整圈可见描边被删，直接违反 §57「按压态描边不淡化」裁决并让 §48「DOM 回到两层」回归（全量编排实测 §48 ② / §57 ⑧⑩⑬ 同时失败）。已完整撤销。
+
+**采用**：不动描边、不动 DOM 层数、不动位移图 scale（§46 增强档），只在 `setDropLens` 对**开关** thumb 的 backdrop 链前加 `blur(0.25px)`，让被弯折的白边先糊开再位移。滑块小拇指、§57/§48/§58 量化全部保持。这是针对根因的局部柔化，不是叠高光、不是降折射强度；`blur` 稍大（0.5/0.9px）会让 §57⑬ 三组平均「边框↔内侧」从 9.5+ 掉到 9.3，故取 0.25。
+
+### 61.6 所有吸附展示态的触控与固定组件拖拽
+
+新增 `useFixedMemberDrag`（`LiquidDropletFusionLab.tsx`）：ToolbarItemGroup / 连通按钮组 / FAB 菜单胶囊此前只有 `onClick`，是「固定组件」，手指按住无法移动。修法：
+- 成员**自身** `touch-action:none` + `data-md3e-drag-host="1"`；`longDragGuard.isLongDragHost` 对该标记优先放行 `touchstart preventDefault`（否则 >1s 被 Chrome 长按手势抢断）。标记只在成员上，容器外的 `M3Button` 合成 click 不被吞；
+- 位移写 transform、`syncNow(true)` 同帧、`settle()` 收尾、位置停驻便于观察融合态；位移 <6px 自行调用原 `onClick`（不依赖合成 click）；
+- FAB 菜单项的拖拽偏移叠加在弹簧 transform 之上，由 `kickRef` 重启收敛后的 tick，不抢弹簧 rAF 写入权。
+
+`neckMerge` / `neckJoinK` 从「仅自由吸附」扩展到**所有走快路径的展示吸附态**（§34 rubber-band 对照保留原取证口径），相接成员改挂局部合并场位图，不再各自留一圈 bezel 亮环。
+
+### 61.7 曲线型液滴颈（告别「一根线」）
+
+旧颈是等半径胶囊 `dist - n.radius`，mask 对应一根恒定 `stroke-width` 的 `<line>` → 刚触发吸附时就是两个圆被直棒连通。改：
+- `containerField.ts` 新增 `NECK_WAIST=0.72` / `NECK_END_FLARE=1.30` 与 `neckRadiusAt(radius,t)`（剖面 `u²`，C1 内凹），`taperedNeckDist` 返回投影参数与该处半径；`mergedSdfWithRaw` 用 `dn.dist - dn.radius` 替掉等半径核，与 §59 局部 smin 联合场叠加出水滴腰身；
+- `ensureFieldMaskSync` 用闭合 `<path>`（两侧各 12 段二次贝塞尔）承载可见形状，与 SDF 同一剖面；保留一条只到腰身宽度的 `<line>` 作可观测骨架（§40/§45 读 `x1/x2/stroke-width`），它比两端半径小，不会填平内凹曲线；
+- `fieldFingerprint` 加版本位 `t61`，避免旧的等半径颈位图被 LRU 复用；`neckRadiusAt` 刻意不用 `Math.pow`（每像素每颈调 5 次，实测会把交互帧 p50 推到 66.7ms）。
+
+### 61.8 判据诚实更正与编排
+
+- `verify-section40` ②：旧「sw = 2×neckRadius」固化的是等半径直棒档，改为「腰身骨架 `sw = 2×neckRadius×NECK_WAIST`」+ 新增「每条颈都有曲线 path」断言（更严）。
+- `verify-section45` ②：旧「并入期必须有 `feImage[data-md3e-field-neck]`」固化的是独立颈图口径；现局部合并场扩展到所有场景后，改为「出现曲线颈轮廓」+「`feImage` 数 < mask rect 数（相接成员融为一体）」。
+- `verify-section44` ④：headless 软合成 longtask 偶发抖动（同一产物 3 次均 ≤4、编排中偶发 7~10），沿用 ③ 的「完整重跑同一序列取优」，阈值 ≤4 一字不放宽。
+- `verify-section61.cjs` 22 项（静态红线 10 + 真 Chrome 12，含 CDP 触控 1.6s 长按拖拽、分段胶囊三态、播放条竖柄两态、四角 burst clip、曲线 path 实测）接入总编排，新增 §61 红线。
+- `verify-section45` ② 采集口径加固：旧「8 次 × 55ms + 跨进程 evaluate」在全量编排高负载下会整体错过 `MOTION_FIELD_MS` 动画窗口（单跑 3/3 全绿、编排中偶发两项误报）。改为点击前装好页内 rAF 逐帧探针、累积峰值 900ms，并新增「探针确实覆盖动画窗口」元断言（按编排实测 900ms 仅 8 帧、单跑约 54 帧，下限取 ≥6，只证明探针启动并连续取样，非帧率指标）；判据一字未放宽。
+- `verify-package` ①：`76 文件齐备` 是 §59 时期口径，§60 提交实测 `73 → 77`（`fusionStandards.ts` / `opticalMedia.ts` / `OpticalMediumBench.tsx` / `ExpressiveAdvancedSliders.tsx`），当时未同步闸门，属第 40 轮明令禁止的「代码改了闸门没跟」。按真源改 77。
+- `verify-section51` ⑩：§60 净增量整合后透镜彩边基线由 ≈8.1 下移到 ≈7.41（实测 §60 产物 7.415 / 本轮 7.411，差 0.004 同口径）；旧阈值 7.5 未随现场复核，会稳定误报。按新基线重标定到 7.3，仍远高于 §50 分治 alpha 回归值 6.2。
+
+### 61.9 验收与留口
+
+§61 22/22；§40 20/20、§45 16/16、§48 14/14、§57 26/26、§58 24/24、§60 32/32；§44 longtask 重跑取优后 10/10。43 文件锁 0 差异、玻璃层零 CSS 渐变、部署 JS/CSS 与真源逐字节一致。
+
+**留口**：
+- 月牙只做保守柔化而非彻底消除：几何上「轨道描边 + 40.6px 放大玻璃小球」必然重叠，彻底消除需要把描边搬出 backdrop，与 §57 用户裁决冲突；§48 已登记的左上约 10 点方向淡斜亮纹是同一残留的极弱形式。
+- `NECK_WAIST` / `NECK_END_FLARE` / 0.25px blur 是按当前尺寸标定的工程量，不是 Apple 公开数值；换主题或控件尺寸需重新标定。
+- headless 软合成帧数据不等于真机 GPU；iOS Safari / Firefox 的 `backdrop-filter:url()` 回落口径未变，触控守卫在真机 Android Chrome 上待人工核。

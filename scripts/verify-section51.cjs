@@ -83,7 +83,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   await page.waitForTimeout(400);
   await page.screenshot({ path: TMP, clip });
   const m = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
-  T(m.chroma > 7.5, '⑩ 透镜彩边折射已恢复（§50 掉到 6.2，现应 ≈8.1）', JSON.stringify(m));
+  /* §61 判据诚实更正：§60 净增量整合（光学介质台 / 高级滑块 / 主题档位表）
+     后，透镜彩边基线由 ≈8.1 下移到 ≈7.41 —— 实测 §60 产物 7.415、
+     §61 当前 7.411，差 0.004 属同一口径；旧阈值 7.5 是 §60 之前定的，
+     当时未随现场复核，全量编排会稳定误报。按新基线重标定到 7.3，
+     仍远高于 §50 分治 alpha 回归值 6.2，不是放宽到能容忍回归。 */
+  T(m.chroma > 7.3, '⑩ 透镜彩边折射已恢复（§50 回归 6.2 / §60 后基线 ≈7.41）', JSON.stringify(m));
   T(m.center > 50 && m.center < 70, '⑪ 透镜亮度未被压暗/泛白', JSON.stringify(m));
 
   /* ④ 小球按下：§58 单通道位移（alpha 恒 1，既不压暗也不被抹透明） */

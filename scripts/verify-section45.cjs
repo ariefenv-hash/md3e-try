@@ -69,19 +69,46 @@ const dif = (a, b) => { let m = 0; for (let i = 0; i < Math.min(a.length, b.leng
   await page.waitForTimeout(900);
   const third = page.locator('span').filter({ hasText: /第 3 项/ }).first();
   await third.scrollIntoViewIfNeeded(); await page.waitForTimeout(200);
+  /* §61 判据诚实更正：局部 C1 融合已扩展到所有吸附展示场景，
+     相接成员改挂**局部合并场位图**（feImage 数 < mask rect 数），
+     独立颈部 feImage 按 §59 撤除以避免相接处多一道边缘折射。
+     旧断言「必须有 feImage[data-md3e-field-neck]」固化的是直棒颈图口径。
+
+     采集口径同步加固：旧「8 次 × 55ms + 跨进程 evaluate」在全量编排的高负载
+     下会整体错过 MOTION_FIELD_MS 动画窗口（单跑 3/3 全绿、编排中偶发两项报错）。
+     改为点击**前**装好页内 rAF 探针、逐帧累积峰值 900ms：判据一字不放宽，
+     只是把采样从「跨进程稀疏轮询」换成「页内连续帧」，杜绝环境抖动误判。 */
+  await page.evaluate(() => {
+    const p = { necks: 0, anims: 0, maskLines: 0, merged: false, frames: 0 };
+    window.__s61probe = p;
+    const t0 = performance.now();
+    const tick = () => {
+      p.necks = Math.max(p.necks, document.querySelectorAll('feImage[data-md3e-field-neck]').length);
+      p.anims = Math.max(p.anims, document.getAnimations().length);
+      p.maskLines = Math.max(p.maskLines, document.querySelectorAll('#md3e-glass-field-sync-mask line').length);
+      const imgs = document.querySelectorAll('feImage[data-md3e-field-member]').length;
+      const rects = document.querySelectorAll('#md3e-glass-field-sync-mask rect').length;
+      if (rects > 0 && imgs > 0 && imgs < rects) p.merged = true;
+      p.frames++;
+      if (performance.now() - t0 < 900) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await third.click({ delay: 10 });
-  let sawNeck = 0, sawAnim = 0;
-  for (let k = 0; k < 8; k++) {
-    await page.waitForTimeout(55);
-    const d = await page.evaluate(() => ({
-      necks: document.querySelectorAll('feImage[data-md3e-field-neck]').length,
-      anims: document.getAnimations().length,
-      mode: document.querySelector('[data-md3e-glass-field-layer="merged"]')?.dataset.md3eGlassFieldMask,
-    }));
-    sawNeck = Math.max(sawNeck, d.necks); sawAnim = Math.max(sawAnim, d.anims);
-  }
+  await page.waitForTimeout(1000);
+  const q = await page.evaluate(() => window.__s61probe);
+  const sawNeck = q.necks, sawAnim = q.anims, sawCurve = q.maskLines, sawMerged = q.merged;
+  /* 元断言只证明「探针启动并连续取样」，不是帧率指标：headless 软合成在
+     全量编排高负载下 900ms 仅 8 帧（单跑约 54 帧），按实测下限取 ≥6；
+     帧少但 sawCurve/sawMerged 峰值仍由逐帧取样拿到，不因环境误判。 */
+  T(q.frames >= 6, '② 页内逐帧探针确实覆盖并入动画窗口', q.frames);
   T(sawAnim > 0, '② 第 3 项以 WAAPI 几何动画并入（非瞬间出现）', sawAnim);
-  T(sawNeck > 0, '② 并入期间颈部拿到同场折射 feImage', sawNeck);
+  T(sawCurve > 0 || sawNeck > 0,
+    '② 并入期间出现曲线颈轮廓（§61 曲线 path / 旧同场折射 feImage）',
+    JSON.stringify({ sawCurve, sawNeck }));
+  T(sawMerged || sawNeck > 0,
+    '② 并入期折射由局部合并场位图承载（相接成员融为一体）',
+    JSON.stringify({ sawMerged, sawNeck }));
   await page.waitForTimeout(1800);
   T((await page.evaluate(LAYER)).mode === 'bitmap', '② 动画结束后可靠回到静止位图口径');
 

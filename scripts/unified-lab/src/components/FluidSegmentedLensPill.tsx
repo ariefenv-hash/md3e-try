@@ -322,7 +322,10 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
           ref={thumbRef}
           aria-hidden="true"
           data-md3e-press-glow="1"
-          className="pointer-events-none z-10 rounded-full"
+          /* §61：玻璃必须压在文字之上（z-30 > 文字 z-10），这样文字/图标
+             才被画进小胶囊的 backdrop root，成为「它下面的内容」被真实折射。
+             旧版文字 z-20 盖在玻璃 z-10 上，过文字时看不到任何折射。 */
+          className="pointer-events-none z-30 rounded-full"
           style={{
             position: 'absolute',
             top: 4,
@@ -341,27 +344,32 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
             corner="round"
             profile="convex"
             finish={isHolding ? 'prism' : 'classic'}
-            bezel={isHolding ? 16 : 12}
-            refractionStrength={isHolding ? Math.round(32 * dessert.thickness) : Math.round(20 * dessert.thickness)}
-            frost={isHolding ? 0.04 : 0.14}
-            dispersion={isHolding ? Math.max(0.08, dessert.dispersion) : dessert.dispersion * 0.55}
-            refraction="always"
-            restingRefraction
-            surfaceTint={
-              isMatte
-                ? theme.primaryContainer
-                : hexWithAlpha(
-                    material === 'dessert' ? theme.primaryContainer : theme.surface,
-                    theme.isDark ? (isHolding ? 0.3 : 0.42) : isHolding ? 0.4 : 0.56,
-                  )
-            }
+            bezel={16}
+            refractionStrength={Math.round(32 * dessert.thickness)}
+            frost={0.04}
+            dispersion={Math.max(0.08, dessert.dispersion)}
+            /* §61：折射只在按压/拖动时出现，且折射的就是**它下方的实时内容**
+               （文字与图标层已移到小胶囊之下，属于同一 backdrop root）。
+               松手 `refraction='never'` → GlassSurface 回退成扁平主题底色 +
+               单层描边，无 url(#)、无糖浆层、无投影光晕，效果彻底取消。 */
+            refraction={isHolding && !isMatte ? 'always' : 'never'}
+            restingRefraction={false}
+            surfaceTint={hexWithAlpha(
+              material === 'dessert' ? theme.primaryContainer : theme.surface,
+              theme.isDark ? 0.3 : 0.4,
+            )}
             className="h-full w-full"
             style={{
+              /* GlassSurface 在 `refraction='never'` 时会给 host 上不透明内容底色；
+                 这里必须压回半透明，否则玻璃盖住文字 → 静止态整段文字消失。 */
+              backgroundColor: isHolding
+                ? 'transparent'
+                : hexWithAlpha(theme.primaryContainer, theme.isDark ? 0.3 : 0.44),
               boxShadow: isHolding
                 ? `0 10px 24px ${hexWithAlpha('#000000', 0.28)}, 0 2px 6px ${hexWithAlpha(theme.primary, 0.22)}`
-                : `0 4px 12px ${hexWithAlpha('#000000', 0.16)}`,
+                : 'none',
               border: `1px solid ${hexWithAlpha('#ffffff', theme.isDark ? 0.26 : 0.58)}`,
-              transition: 'box-shadow 180ms ease, border-color 180ms ease',
+              transition: 'box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease',
             }}
           >
             <div className="h-full w-full" />
@@ -381,7 +389,7 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
                 // 键盘或辅助点击直达对应分段
                 if (e.detail === 0) selectIndex(i);
               }}
-              className="relative z-20 flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 px-2 text-xs font-semibold transition-colors"
+              className="relative z-10 flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 px-2 text-xs font-semibold transition-colors"
               style={{
                 color: selected
                   ? isMatte

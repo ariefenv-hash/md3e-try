@@ -41,6 +41,11 @@ export function isLongDragHost(target: EventTarget | null): boolean {
     node = node.parentElement;
   }
   if (!host) return false;
+  /* §61：显式标记为「纯 Pointer Events 自管拖拽」的宿主优先放行。
+     展示吸附态的固定小组件多为 <button>，但它们的点击语义由 pointerup
+     的位移阈值自行判定（不依赖合成 click），故即使 tagName=button 也要
+     能吃 touchstart preventDefault，否则超过 1 秒必被长按手势抢断。 */
+  if (host.hasAttribute('data-md3e-drag-host')) return true;
   /* 依赖合成 click 的控件不在此列（防止吞掉切换/选中语义） */
   const role = host.getAttribute('role');
   if (CLICK_ROLES.has(host.tagName.toLowerCase()) || (role && CLICK_ROLES.has(role))) return false;

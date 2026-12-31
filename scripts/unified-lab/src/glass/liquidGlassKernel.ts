@@ -13,7 +13,7 @@
  *  7. P4 零伪高光：不再烘焙法线高光 PNG 双图，也不叠加 inset 亮边。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
-import { buildNeckPlan, fieldFingerprint, fieldGradient, smoothstep } from './containerField';
+import { buildNeckPlan, fieldFingerprint, fieldGradient, NECK_WAIST, neckRadiusAt, smoothstep } from './containerField';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim' | 'dome' | 'fluted';
@@ -737,12 +737,44 @@ export function ensureFieldMaskSync(
       rx: s.radius, ry: s.radius, fill: '#fff',
     }));
   }
+  /* §61 曲线型液滴颈轮廓：不再用恒定 stroke-width 的直 <line> 画一根棒，
+     而是沿连线按 `neckRadiusAt` 的腰身剖面生成闭合 <path>（与 SDF 同一剖面）。
+     保留一条仅到腰身宽度的 <line> 作为可观测骨架（§40/§45 验收读 x1/x2/
+     stroke-width），它比两端半径小，不会把内凹曲线填平。 */
+  const smooth = (pts: number[][]): string => {
+    const f = (v: number) => v.toFixed(2);
+    let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
+    for (let k = 1; k < pts.length - 1; k++) {
+      const mx = (pts[k][0] + pts[k + 1][0]) / 2;
+      const my = (pts[k][1] + pts[k + 1][1]) / 2;
+      d += ` Q ${f(pts[k][0])} ${f(pts[k][1])} ${f(mx)} ${f(my)}`;
+    }
+    const last = pts[pts.length - 1];
+    return d + ` L ${f(last[0])} ${f(last[1])}`;
+  };
+  const NECK_PATH_STEPS = 12;
   for (const n of necks) {
     if (n.radius <= 0) continue;
     mask.appendChild(el('line', {
       x1: n.ax, y1: n.ay, x2: n.bx, y2: n.by,
-      stroke: '#fff', 'stroke-width': 2 * n.radius, 'stroke-linecap': 'round',
+      stroke: '#fff', 'stroke-width': 2 * n.radius * NECK_WAIST, 'stroke-linecap': 'round',
     }));
+    const vx = n.bx - n.ax, vy = n.by - n.ay;
+    const L = Math.hypot(vx, vy);
+    if (L < 0.5) continue;
+    const ux = vx / L, uy = vy / L;
+    const nx = -uy, ny = ux;
+    const top: number[][] = [], bot: number[][] = [];
+    for (let k = 0; k <= NECK_PATH_STEPS; k++) {
+      const t = k / NECK_PATH_STEPS;
+      const r = neckRadiusAt(n.radius, t);
+      const cx = n.ax + vx * t, cy = n.ay + vy * t;
+      top.push([cx + nx * r, cy + ny * r]);
+      bot.push([cx - nx * r, cy - ny * r]);
+    }
+    bot.reverse();
+    const d = `${smooth(top)} ${smooth(bot).replace(/^M/, 'L')} Z`;
+    mask.appendChild(el('path', { d, fill: '#fff' }));
   }
   return FIELD_SYNC_MASK_ID;
 }

@@ -41,6 +41,7 @@ const steps = [
   { id: 'section57', name: '§57 按压态可读性与体验性视觉审计（三场景 26 项）', cmd: 'node scripts/verify-section57.cjs' },
   { id: 'section58', name: '§58 折射实时性核查 + 波浪式播放条（真 Chrome 24 项）', cmd: 'node scripts/verify-section58.cjs' },
   { id: 'section60', name: '§60 吸附态真源档位纠正 + 展示精简（静态+计算+真 Chrome 32 项）', cmd: 'node scripts/verify-section60.cjs' },
+  { id: 'section61', name: '§61 七项实机修复（竖柄真值 / 胶囊层级 / FAB 收起 / 四角涟漪 / 曲线颈 / 触控拖拽）', cmd: 'node scripts/verify-section61.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -102,6 +103,17 @@ const redlines = [
     return /defaultSpacing: 8/.test(std) && /spacing = FUSION_STANDARD\.defaultSpacing/.test(sc)
       && !/spacing = 40/.test(sc) && /Math\.max\(1, captureRange\)/.test(ph)
       && !/spacing \* 1\.65/.test(lb) && !/smin k=/.test(lb);
+  }],
+  ['§61 曲线颈 + 固定成员触控拖拽 + 竖柄真值在真源', () => {
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const lb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/LiquidDropletFusionLab.tsx'), 'utf8');
+    const gd = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/lib/longDragGuard.ts'), 'utf8');
+    const bar = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/WavyPlaybackBar.tsx'), 'utf8');
+    const pg = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/lib/pressGlow.ts'), 'utf8');
+    return /taperedNeckDist/.test(cf) && /neckRadiusAt/.test(cf)
+      && /useFixedMemberDrag/.test(lb) && /neckMerge=\{!isRubber\}/.test(lb)
+      && /data-md3e-drag-host/.test(gd) && /THUMB_W_REST = 4/.test(bar)
+      && /borderBottomRightRadius, cs\.borderBottomLeftRadius/.test(pg);
   }],
   ['§58 折射直接作用于下方实时内容 + 波浪式播放条', () => {
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');

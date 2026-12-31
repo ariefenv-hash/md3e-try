@@ -359,7 +359,16 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
        否则每次按压都在 defs 里堆一棵树（filterDefs 红线会被慢慢吃掉）。 */
     const old = el.dataset.md3eTransientDropId;
     if (old && old !== id) releaseGlassFilter(old);
-    const v = `saturate(1.45) url(#${id})`;
+    /* §61 月牙/多层覆盖：真 Chrome 高倍 A/B 定位到根因是「轨道 1px 白描边
+       被小球 feDisplacementMap 弯折成清晰第二圈弧」（轨道 borderColor 置
+       transparent 后白弧消失；反撤小球描边则出现深灰弧）。曾试把描边搬到
+       小球之后的外置层并挖孔，但小球 20px 半径 > 轨道 16px 半高，挖孔会
+       删掉整圈可见描边，违反 §57「按压态描边不淡化」裁决并让 §48「DOM
+       回到两层」回归，已撤销。这里只对**开关** thumb 在位移前加极轻 blur，
+       让白边先糊开再弯折；滑块小拇指、描边、DOM 层数、位移图 scale
+       （§46 增强档）全部不动。 */
+    const soft = el.closest('[role="switch"]') ? 'blur(0.25px) ' : '';
+    const v = `${soft}saturate(1.45) url(#${id})`;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
     el.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));

@@ -17471,12 +17471,18 @@ void main() {
     const qy = Math.abs(py - (s.y + hy)) - (hy - r);
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   }
-  function distToSegment(px, py, ax, ay, bx, by2) {
-    const vx = bx - ax, vy = by2 - ay;
-    const wx = px - ax, wy = py - ay;
+  var NECK_WAIST = 0.72;
+  var NECK_END_FLARE = 1.3;
+  function neckRadiusAt(radius, t) {
+    const u = Math.abs(2 * Math.max(0, Math.min(1, t)) - 1);
+    return radius * (NECK_WAIST + (NECK_END_FLARE - NECK_WAIST) * u * u);
+  }
+  function taperedNeckDist(px, py, n) {
+    const vx = n.bx - n.ax, vy = n.by - n.ay;
     const len2 = vx * vx + vy * vy;
-    const t = len2 > 0 ? Math.max(0, Math.min(1, (wx * vx + wy * vy) / len2)) : 0;
-    return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
+    const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2)) : 0;
+    const dist = Math.hypot(px - (n.ax + t * vx), py - (n.ay + t * vy));
+    return { dist, t, radius: neckRadiusAt(n.radius, t) };
   }
   function boundaryAlong(shape, cx, cy, ux, uy, L, STEPS) {
     let lo = 0, hi = -1;
@@ -17548,8 +17554,9 @@ void main() {
     let d = raw;
     for (const n of segments) {
       if (n.radius <= 0) continue;
-      const dist = distToSegment(px, py, n.ax, n.ay, n.bx, n.by);
-      const neck = dist - n.radius;
+      const dn = taperedNeckDist(px, py, n);
+      const dist = dn.dist;
+      const neck = dn.dist - dn.radius;
       d = smin(d, neck, n.joinK);
       const a = field.members[n.i], b = field.members[n.j];
       if (!a || !b || !field.restrained?.merge) continue;
@@ -17579,6 +17586,8 @@ void main() {
     if (!field || !field.members.length) return "";
     const q = (n) => n.toFixed(1);
     return [
+      /* §61 曲线颈剖面版本位：保证旧的等半径颈位图不会被 LRU 复用 */
+      "t61",
       field.members.length,
       field.spacing.toFixed(1),
       field.union ? "u" : "s",
@@ -18073,6 +18082,18 @@ void main() {
         fill: "#fff"
       }));
     }
+    const smooth = (pts) => {
+      const f = (v) => v.toFixed(2);
+      let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
+      for (let k = 1; k < pts.length - 1; k++) {
+        const mx = (pts[k][0] + pts[k + 1][0]) / 2;
+        const my = (pts[k][1] + pts[k + 1][1]) / 2;
+        d += ` Q ${f(pts[k][0])} ${f(pts[k][1])} ${f(mx)} ${f(my)}`;
+      }
+      const last = pts[pts.length - 1];
+      return d + ` L ${f(last[0])} ${f(last[1])}`;
+    };
+    const NECK_PATH_STEPS = 12;
     for (const n of necks) {
       if (n.radius <= 0) continue;
       mask.appendChild(el("line", {
@@ -18081,9 +18102,25 @@ void main() {
         x2: n.bx,
         y2: n.by,
         stroke: "#fff",
-        "stroke-width": 2 * n.radius,
+        "stroke-width": 2 * n.radius * NECK_WAIST,
         "stroke-linecap": "round"
       }));
+      const vx = n.bx - n.ax, vy = n.by - n.ay;
+      const L = Math.hypot(vx, vy);
+      if (L < 0.5) continue;
+      const ux = vx / L, uy = vy / L;
+      const nx = -uy, ny = ux;
+      const top = [], bot = [];
+      for (let k = 0; k <= NECK_PATH_STEPS; k++) {
+        const t = k / NECK_PATH_STEPS;
+        const r = neckRadiusAt(n.radius, t);
+        const cx = n.ax + vx * t, cy = n.ay + vy * t;
+        top.push([cx + nx * r, cy + ny * r]);
+        bot.push([cx - nx * r, cy - ny * r]);
+      }
+      bot.reverse();
+      const d = `${smooth(top)} ${smooth(bot).replace(/^M/, "L")} Z`;
+      mask.appendChild(el("path", { d, fill: "#fff" }));
     }
     return FIELD_SYNC_MASK_ID;
   }
@@ -18953,6 +18990,7 @@ void main() {
       node = node.parentElement;
     }
     if (!host) return false;
+    if (host.hasAttribute("data-md3e-drag-host")) return true;
     const role = host.getAttribute("role");
     if (CLICK_ROLES.has(host.tagName.toLowerCase()) || role && CLICK_ROLES.has(role)) return false;
     if (host.closest('[data-md3e-keep-click="1"]')) return false;
@@ -19499,7 +19537,12 @@ void main() {
     const r = el2.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return null;
     const cs = getComputedStyle(el2);
-    const radius = cs.borderTopLeftRadius || "0px";
+    const radius = [
+      cs.borderTopLeftRadius,
+      cs.borderTopRightRadius,
+      cs.borderBottomRightRadius,
+      cs.borderBottomLeftRadius
+    ].map((v) => v || "0px").join(" ");
     const far = Math.max(
       Math.hypot(cx - r.left, cy - r.top),
       Math.hypot(r.right - cx, cy - r.top),
@@ -19580,8 +19623,14 @@ void main() {
     const left = Math.max(0, boundLeft - visLeft);
     const right = Math.max(0, visRight - boundRight);
     const bottom = Math.max(0, visBottom - boundBottom);
-    const rawRadius = parseFloat(getComputedStyle(el2).borderTopLeftRadius || "0") || 0;
-    const radius = `${Math.min(rawRadius, Math.min(r.width, r.height) / 2).toFixed(2)}px`;
+    const cs = getComputedStyle(el2);
+    const cap = Math.min(r.width, r.height) / 2;
+    const radius = [
+      "borderTopLeftRadius",
+      "borderTopRightRadius",
+      "borderBottomRightRadius",
+      "borderBottomLeftRadius"
+    ].map((k) => `${Math.min(parseFloat(cs[k] || "0") || 0, cap).toFixed(2)}px`).join(" ");
     const clip = `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px round ${radius})`;
     d.style.clipPath = clip;
     d.style.webkitClipPath = clip;
@@ -19722,6 +19771,7 @@ void main() {
     d.style.width = `${geo.size}px`;
     d.style.height = `${geo.size}px`;
     d.style.opacity = "1";
+    d.style.borderRadius = "0px";
     d.style.clipPath = geo.clip;
     d.style.webkitClipPath = geo.clip;
     if (!startShaderBurst(d, el2, geo.size)) startCssBurst(d, el2, geo.size);
@@ -19947,7 +19997,8 @@ void main() {
     const setDropLens = (0, import_react2.useCallback)((el2, id) => {
       const old = el2.dataset.md3eTransientDropId;
       if (old && old !== id) releaseGlassFilter(old);
-      const v = `saturate(1.45) url(#${id})`;
+      const soft = el2.closest('[role="switch"]') ? "blur(0.25px) " : "";
+      const v = `${soft}saturate(1.45) url(#${id})`;
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
@@ -32779,7 +32830,8 @@ void main() {
   var STOP_SIZE2 = 4;
   var CAP_W = STROKE / 2;
   var BAR_H = 34;
-  var THUMB_W = 14;
+  var THUMB_W_REST = 4;
+  var THUMB_W_GLASS_PRESSED = 14;
   var THUMB_H = 26;
   var clamp5 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   var timecode = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -32947,8 +32999,9 @@ void main() {
     };
     const thumbStyle = {
       ...glass.isGlass ? glass.lensThumb(theme.primary, { pressed, isChecked: true }) : { backgroundColor: theme.primary },
-      width: THUMB_W,
+      width: pressed && glass.isGlass ? THUMB_W_GLASS_PRESSED : THUMB_W_REST,
       height: THUMB_H,
+      transition: "width 150ms cubic-bezier(0.22, 1, 0.36, 1)",
       left: `${37 / DURATION * 100}%`,
       scale: "var(--md3e-transient-drop-scale, 1)",
       zIndex: 3
@@ -33320,7 +33373,7 @@ void main() {
                 ref: thumbRef,
                 "aria-hidden": "true",
                 "data-md3e-press-glow": "1",
-                className: "pointer-events-none z-10 rounded-full",
+                className: "pointer-events-none z-30 rounded-full",
                 style: {
                   position: "absolute",
                   top: 4,
@@ -33340,21 +33393,24 @@ void main() {
                     corner: "round",
                     profile: "convex",
                     finish: isHolding ? "prism" : "classic",
-                    bezel: isHolding ? 16 : 12,
-                    refractionStrength: isHolding ? Math.round(32 * dessert.thickness) : Math.round(20 * dessert.thickness),
-                    frost: isHolding ? 0.04 : 0.14,
-                    dispersion: isHolding ? Math.max(0.08, dessert.dispersion) : dessert.dispersion * 0.55,
-                    refraction: "always",
-                    restingRefraction: true,
-                    surfaceTint: isMatte ? theme.primaryContainer : hexWithAlpha(
+                    bezel: 16,
+                    refractionStrength: Math.round(32 * dessert.thickness),
+                    frost: 0.04,
+                    dispersion: Math.max(0.08, dessert.dispersion),
+                    refraction: isHolding && !isMatte ? "always" : "never",
+                    restingRefraction: false,
+                    surfaceTint: hexWithAlpha(
                       material === "dessert" ? theme.primaryContainer : theme.surface,
-                      theme.isDark ? isHolding ? 0.3 : 0.42 : isHolding ? 0.4 : 0.56
+                      theme.isDark ? 0.3 : 0.4
                     ),
                     className: "h-full w-full",
                     style: {
-                      boxShadow: isHolding ? `0 10px 24px ${hexWithAlpha("#000000", 0.28)}, 0 2px 6px ${hexWithAlpha(theme.primary, 0.22)}` : `0 4px 12px ${hexWithAlpha("#000000", 0.16)}`,
+                      /* GlassSurface 在 `refraction='never'` 时会给 host 上不透明内容底色；
+                         这里必须压回半透明，否则玻璃盖住文字 → 静止态整段文字消失。 */
+                      backgroundColor: isHolding ? "transparent" : hexWithAlpha(theme.primaryContainer, theme.isDark ? 0.3 : 0.44),
+                      boxShadow: isHolding ? `0 10px 24px ${hexWithAlpha("#000000", 0.28)}, 0 2px 6px ${hexWithAlpha(theme.primary, 0.22)}` : "none",
                       border: `1px solid ${hexWithAlpha("#ffffff", theme.isDark ? 0.26 : 0.58)}`,
-                      transition: "box-shadow 180ms ease, border-color 180ms ease"
+                      transition: "box-shadow 180ms ease, border-color 180ms ease, background-color 180ms ease"
                     },
                     children: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)("div", { className: "h-full w-full" })
                   }
@@ -33372,7 +33428,7 @@ void main() {
                   onClick: (e) => {
                     if (e.detail === 0) selectIndex(i);
                   },
-                  className: "relative z-20 flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 px-2 text-xs font-semibold transition-colors",
+                  className: "relative z-10 flex flex-1 items-center justify-center gap-1.5 rounded-full py-2.5 px-2 text-xs font-semibold transition-colors",
                   style: {
                     color: selected ? isMatte ? theme.onPrimaryContainer : theme.onSurface : theme.onSurfaceVariant,
                     opacity: selected ? 1 : 0.78
@@ -33906,6 +33962,64 @@ void main() {
     { value: "free-tension", label: "\u81EA\u7531\u8868\u9762\u5F20\u529B\uFF08\u6EDE\u56DE\u505C\u9A7B\uFF09" },
     { value: "rubber-band", label: "\u6A61\u76AE\u64E6 \u2194 \u94C5\u7B14\uFF08\u677E\u624B\u56DE\u5F39\uFF09" }
   ];
+  function useFixedMemberDrag(actions) {
+    const st = (0, import_react27.useRef)(null);
+    return (0, import_react27.useCallback)((onTap) => {
+      const end = (e, cancel) => {
+        const s = st.current;
+        if (!s || s.pointerId !== e.pointerId) return;
+        st.current = null;
+        if (s.raf) cancelAnimationFrame(s.raf);
+        s.el.dataset.md3eDragX = String(s.dx);
+        s.el.dataset.md3eDragY = String(s.dy);
+        s.el.style.transform = `translate3d(${s.dx.toFixed(2)}px, ${s.dy.toFixed(2)}px, 0)`;
+        actions.syncNow(true);
+        actions.settle();
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+        }
+        if (!cancel && s.moved < 6) onTap?.();
+      };
+      return {
+        "data-md3e-drag-host": "1",
+        onPointerDown: (e) => {
+          const el2 = e.currentTarget;
+          st.current = {
+            el: el2,
+            pointerId: e.pointerId,
+            x0: e.clientX,
+            y0: e.clientY,
+            bx: Number(el2.dataset.md3eDragX || 0),
+            by: Number(el2.dataset.md3eDragY || 0),
+            dx: 0,
+            dy: 0,
+            moved: 0,
+            raf: 0
+          };
+          try {
+            el2.setPointerCapture(e.pointerId);
+          } catch {
+          }
+        },
+        onPointerMove: (e) => {
+          const s = st.current;
+          if (!s || s.pointerId !== e.pointerId) return;
+          s.dx = e.clientX - s.x0 + s.bx;
+          s.dy = e.clientY - s.y0 + s.by;
+          s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.x0, e.clientY - s.y0));
+          if (s.raf) return;
+          s.raf = requestAnimationFrame(() => {
+            s.raf = 0;
+            s.el.style.transform = `translate3d(${s.dx.toFixed(2)}px, ${s.dy.toFixed(2)}px, 0)`;
+            actions.syncNow(true);
+          });
+        },
+        onPointerUp: (e) => end(e, false),
+        onPointerCancel: (e) => end(e, true)
+      };
+    }, [actions]);
+  }
   var FREE_DROPLETS = [
     { id: "drop-a", label: "A", sublabel: "\u6A61\u76AE\u64E6", icon: "eraser", radius: 42, initX: 140, initY: 112 },
     { id: "drop-b", label: "B", sublabel: "\u94C5\u7B14", icon: "pencil", radius: 40, initX: 256, initY: 112 },
@@ -34484,6 +34598,10 @@ void main() {
     const xSprings = (0, import_react27.useRef)(MENU_ITEMS.map(() => ({ value: 0, velocity: 0, target: 0 })));
     const sSprings = (0, import_react27.useRef)(MENU_ITEMS.map(() => ({ value: 0.25, velocity: 0, target: 0.25 })));
     const rafRef = (0, import_react27.useRef)(0);
+    const dragOffsets = (0, import_react27.useRef)(MENU_ITEMS.map(() => [0, 0]));
+    const dragRef = (0, import_react27.useRef)(null);
+    const kickRef = (0, import_react27.useRef)(() => {
+    });
     (0, import_react27.useEffect)(() => {
       const fab = fabRef.current;
       if (fab) actions.registerMember(`${prefix}-fab`, fab);
@@ -34507,35 +34625,90 @@ void main() {
         phase: expanded ? "glassEffectID \u840C\u53D1\u5B8C\u6210 \xB7 \u83DC\u5355\u80F6\u56CA\u4ECE FAB \u6DB2\u6EF4\u5206\u8616\u800C\u51FA" : "\u5355\u4E00 FAB \u5F85\u547D \xB7 \u70B9\u51FB\u5C55\u5F00\u770B\u52A8\u4F5C\u4ECE\u6C14\u6CE1\u5185\u90E8\u6D41\u51FA"
       });
       let last = 0;
+      const COLLAPSE_FADE_MS = 150;
+      const collapseStart = expanded ? 0 : performance.now();
       const tick = (now) => {
         const dt = last ? Math.min(0.032, (now - last) / 1e3) : 1 / 60;
         last = now;
+        const collapseFade = expanded ? 1 : clamp(1 - (now - collapseStart) / COLLAPSE_FADE_MS, 0, 1);
         let moving = false;
         MENU_ITEMS.forEach((_, i) => {
           const rx = stepSpring(xSprings.current[i], dt, M3_SPRING_EXPRESSIVE_FAST, 0.25);
           const rs = stepSpring(sSprings.current[i], dt, M3_SPRING_EXPRESSIVE_FAST, 5e-3);
-          if (rx || rs) moving = true;
+          if (rx || rs || collapseFade > 0) moving = true;
           const el2 = itemRefs.current[i];
           if (el2) {
             const x = xSprings.current[i].value;
+            const off = dragOffsets.current[i] ?? [0, 0];
             const sc = clamp(sSprings.current[i].value, 0.25, 1.12);
-            el2.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) scale(${sc.toFixed(3)})`;
-            el2.style.opacity = clamp((sc - 0.28) / 0.65, 0, 1).toFixed(2);
+            el2.style.transform = `translate3d(${(x + off[0]).toFixed(2)}px, ${off[1].toFixed(2)}px, 0) scale(${sc.toFixed(3)})`;
+            const grown = clamp((sc - 0.28) / 0.65, 0, 1);
+            el2.style.opacity = (grown * collapseFade).toFixed(2);
             el2.style.pointerEvents = expanded && sc > 0.65 ? "auto" : "none";
           }
         });
         actions.syncNow(true);
-        if (moving) {
+        if (moving || dragRef.current) {
           rafRef.current = requestAnimationFrame(tick);
         } else {
           rafRef.current = 0;
           actions.settle();
         }
       };
+      kickRef.current = () => {
+        if (!rafRef.current) rafRef.current = requestAnimationFrame(tick);
+      };
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(tick);
     }, [expanded, actions, MENU_ITEMS, onStatusChange]);
     const isGlass = material !== "matte";
+    const dragHandlers = (i) => {
+      const end = (e, cancel) => {
+        const s = dragRef.current;
+        if (!s || s.i !== i || s.pointerId !== e.pointerId) return;
+        dragRef.current = null;
+        dragOffsets.current[i] = [s.dx, s.dy];
+        kickRef.current();
+        actions.settle();
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+        }
+        if (!cancel && s.moved < 6) setExpanded(false);
+      };
+      return {
+        "data-md3e-drag-host": "1",
+        onPointerDown: (e) => {
+          const off = dragOffsets.current[i] ?? [0, 0];
+          dragRef.current = {
+            i,
+            pointerId: e.pointerId,
+            x0: e.clientX,
+            y0: e.clientY,
+            bx: off[0],
+            by: off[1],
+            dx: off[0],
+            dy: off[1],
+            moved: 0
+          };
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+          }
+        },
+        onPointerMove: (e) => {
+          const s = dragRef.current;
+          if (!s || s.i !== i || s.pointerId !== e.pointerId) return;
+          s.dx = e.clientX - s.x0 + s.bx;
+          s.dy = e.clientY - s.y0 + s.by;
+          s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.x0, e.clientY - s.y0));
+          dragOffsets.current[i] = [s.dx, s.dy];
+          kickRef.current();
+        },
+        onPointerUp: (e) => end(e, false),
+        onPointerCancel: (e) => end(e, true)
+      };
+    };
     return /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(
       "div",
       {
@@ -34550,14 +34723,15 @@ void main() {
               },
               type: "button",
               tabIndex: expanded ? 0 : -1,
-              onClick: () => setExpanded(false),
-              className: "absolute left-3 top-2 z-10 inline-flex h-10 w-[72px] items-center justify-center gap-1 rounded-full text-xs font-semibold cursor-pointer",
+              ...dragHandlers(i),
+              className: "absolute left-3 top-2 z-10 inline-flex h-10 w-[72px] items-center justify-center gap-1 rounded-full text-xs font-semibold cursor-grab active:cursor-grabbing",
               style: {
                 backgroundColor: isGlass ? "transparent" : theme.secondaryContainer,
                 color: isGlass ? theme.isDark ? "#ffffff" : "#0f172a" : theme.onSecondaryContainer,
                 border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`,
                 transformOrigin: "center",
-                opacity: 0
+                opacity: 0,
+                touchAction: "none"
               },
               children: [
                 it.icon,
@@ -34599,6 +34773,7 @@ void main() {
   };
   var ToolbarGroupScene = ({ theme, material, spacing, union, onStatusChange }) => {
     const actions = useGlassFieldActions();
+    const bindDrag = useFixedMemberDrag(actions);
     const prefix = (0, import_react27.useId)();
     const refs = (0, import_react27.useRef)([]);
     const [compactGap, setCompactGap] = (0, import_react27.useState)(false);
@@ -34667,12 +34842,13 @@ void main() {
                 },
                 type: "button",
                 "aria-label": t.label,
-                onClick: () => setCompactGap((v) => !v),
-                className: `z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-pointer ${i === 0 || i === 2 ? "" : "ml-1.5"}`,
+                ...bindDrag(() => setCompactGap((v) => !v)),
+                className: `z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-grab active:cursor-grabbing ${i === 0 || i === 2 ? "" : "ml-1.5"}`,
                 style: {
                   backgroundColor: isGlass ? "transparent" : theme.secondaryContainer,
                   color: isGlass ? theme.isDark ? "#ffffff" : "#0f172a" : theme.onSecondaryContainer,
-                  border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`
+                  border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`,
+                  touchAction: "none"
                 },
                 children: t.icon
               }
@@ -34694,6 +34870,7 @@ void main() {
   };
   var ConnectedButtonGroupScene = ({ theme, material, spacing, union, onStatusChange }) => {
     const actions = useGlassFieldActions();
+    const bindDrag = useFixedMemberDrag(actions);
     const prefix = (0, import_react27.useId)();
     const refs = (0, import_react27.useRef)([]);
     const [selected, setSelected] = (0, import_react27.useState)(0);
@@ -34765,12 +34942,13 @@ void main() {
                 type: "button",
                 role: "radio",
                 "aria-checked": active2,
-                onClick: () => setSelected(i),
-                className: "z-10 inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold cursor-pointer",
+                ...bindDrag(() => setSelected(i)),
+                className: "z-10 inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold cursor-grab active:cursor-grabbing",
                 style: {
                   backgroundColor: isGlass ? "transparent" : active2 ? theme.primaryContainer : theme.surfaceContainerHigh,
                   color: isGlass ? theme.isDark ? "#ffffff" : "#0f172a" : theme.onSurface,
-                  border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`
+                  border: isGlass ? "0px solid transparent" : `1px solid ${theme.outlineVariant}`,
+                  touchAction: "none"
                 },
                 children: [
                   active2 ? /* @__PURE__ */ (0, import_jsx_runtime28.jsx)(Check, { size: 15, "aria-hidden": "true" }) : it.icon,
@@ -34991,8 +35169,8 @@ void main() {
                 restrained: pattern === "drag-fusion" && dragSubMode === "rubber-band",
                 neckWindow: isRubber ? 12 : fusion.neckWindow,
                 neckRadius: isRubber ? 2.5 : fusion.neckRadius,
-                neckJoinK: isFreeTension ? fusion.neckJoinK : 0,
-                neckMerge: isFreeTension,
+                neckJoinK: isRubber ? 0 : fusion.neckJoinK,
+                neckMerge: !isRubber,
                 tier: "control",
                 bezel: 18,
                 refractionStrength: Math.round(28 * dessert.thickness),

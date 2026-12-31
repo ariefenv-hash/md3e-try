@@ -75,6 +75,83 @@ const DRAG_SUBMODE_OPTIONS: M3SegmentOption<DragSubMode>[] = [
 ];
 
 /* ---------------------------------------------------------------------------
+ * §61 固定展示组件的手指拖拽桥
+ * ============================================================================
+ * 用户诉求：「在所有的展示吸附态的，请查看一下他们的对于触控的设置，
+ * 以保证对于那些固定的组件，手指拖拽也能够对对应的小组件进行移动，
+ * 以查看吸附效果」。
+ *
+ * ToolbarItemGroup / 连通按钮组 / FAB 萌发的成员此前只有 onClick，
+ * 是「固定组件」，手指按住无法移动，自然也看不到颈部随间距生长的吸附。
+ * 这里给它们补一套纯 Pointer Events 自管拖拽：
+ *  - 成员自身 `touch-action:none` + `data-md3e-drag-host="1"`，
+ *    让 longDragGuard 对 touchstart preventDefault 放行（否则 >1s 被 Chrome
+ *    长按手势抢断），且**只在成员上**生效，容器外的 M3Button 合成 click 不被吞；
+ *  - 位移写 transform（getBoundingClientRect 逐帧反映），再 syncNow(true)
+ *    让玻璃场与成员同帧，松手 settle 收尾、位置停驻便于观察融合态；
+ *  - 位移 <6px 视为点击，自行调用原 onClick（不依赖合成 click）。
+ * ------------------------------------------------------------------------- */
+interface FixedDragState {
+  el: HTMLButtonElement;
+  pointerId: number;
+  x0: number;
+  y0: number;
+  bx: number;
+  by: number;
+  dx: number;
+  dy: number;
+  moved: number;
+  raf: number;
+}
+
+function useFixedMemberDrag(actions: ReturnType<typeof useGlassFieldActions>) {
+  const st = useRef<FixedDragState | null>(null);
+  return useCallback((onTap?: () => void) => {
+    const end = (e: React.PointerEvent<HTMLButtonElement>, cancel: boolean) => {
+      const s = st.current;
+      if (!s || s.pointerId !== e.pointerId) return;
+      st.current = null;
+      if (s.raf) cancelAnimationFrame(s.raf);
+      s.el.dataset.md3eDragX = String(s.dx);
+      s.el.dataset.md3eDragY = String(s.dy);
+      s.el.style.transform = `translate3d(${s.dx.toFixed(2)}px, ${s.dy.toFixed(2)}px, 0)`;
+      actions.syncNow(true);
+      actions.settle();
+      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (!cancel && s.moved < 6) onTap?.();
+    };
+    return {
+      'data-md3e-drag-host': '1',
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+        const el = e.currentTarget;
+        st.current = {
+          el, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY,
+          bx: Number(el.dataset.md3eDragX || 0),
+          by: Number(el.dataset.md3eDragY || 0),
+          dx: 0, dy: 0, moved: 0, raf: 0,
+        };
+        try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+        const s = st.current;
+        if (!s || s.pointerId !== e.pointerId) return;
+        s.dx = e.clientX - s.x0 + s.bx;
+        s.dy = e.clientY - s.y0 + s.by;
+        s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.x0, e.clientY - s.y0));
+        if (s.raf) return;
+        s.raf = requestAnimationFrame(() => {
+          s.raf = 0;
+          s.el.style.transform = `translate3d(${s.dx.toFixed(2)}px, ${s.dy.toFixed(2)}px, 0)`;
+          actions.syncNow(true);
+        });
+      },
+      onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => end(e, false),
+      onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => end(e, true),
+    };
+  }, [actions]);
+}
+
+/* ---------------------------------------------------------------------------
  * 子场景 A1：自由表面张力液滴吸附（Eraser / Pencil / Sliders）
  * ------------------------------------------------------------------------- */
 interface DropletDef {
@@ -781,6 +858,14 @@ const FabMorphScene: React.FC<{
   const xSprings = useRef<SpringState[]>(MENU_ITEMS.map(() => ({ value: 0, velocity: 0, target: 0 })));
   const sSprings = useRef<SpringState[]>(MENU_ITEMS.map(() => ({ value: 0.25, velocity: 0, target: 0.25 })));
   const rafRef = useRef(0);
+  /* §61：菜单胶囊的拖拽偏移叠加在弹簧 transform 之上（不抢 rAF 写入权），
+     让固定组件也能用手指推近/拉远看颈部生长；由 kickRef 重启收敛后的 tick。 */
+  const dragOffsets = useRef<number[][]>(MENU_ITEMS.map(() => [0, 0]));
+  const dragRef = useRef<{
+    i: number; pointerId: number; x0: number; y0: number;
+    bx: number; by: number; dx: number; dy: number; moved: number;
+  } | null>(null);
+  const kickRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const fab = fabRef.current;
@@ -809,36 +894,86 @@ const FabMorphScene: React.FC<{
     });
 
     let last = 0;
+    /* §61：收起时旧的透明度完全由 scale 派生（sc 从 1 掉到 0.28 才归零），
+       而 x 弹簧同时把三个胶囊拉回 FAB 原点 → 在「还没消失、已经重叠」的
+       极短间隙里能看见三个小组件互相叠压。改为收起期加一段更快的独立淡出，
+       在几何收敛之前就把它们隐去；展开期仍按 scale 从母液滴里长出来。 */
+    const COLLAPSE_FADE_MS = 150;
+    const collapseStart = expanded ? 0 : performance.now();
     const tick = (now: number) => {
       const dt = last ? Math.min(0.032, (now - last) / 1000) : 1 / 60;
       last = now;
+      const collapseFade = expanded
+        ? 1
+        : clamp(1 - (now - collapseStart) / COLLAPSE_FADE_MS, 0, 1);
       let moving = false;
       MENU_ITEMS.forEach((_, i) => {
         const rx = stepSpring(xSprings.current[i], dt, M3_SPRING_EXPRESSIVE_FAST, 0.25);
         const rs = stepSpring(sSprings.current[i], dt, M3_SPRING_EXPRESSIVE_FAST, 0.005);
-        if (rx || rs) moving = true;
+        if (rx || rs || collapseFade > 0) moving = true;
         const el = itemRefs.current[i];
         if (el) {
           const x = xSprings.current[i].value;
+          const off = dragOffsets.current[i] ?? [0, 0];
           const sc = clamp(sSprings.current[i].value, 0.25, 1.12);
-          el.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0) scale(${sc.toFixed(3)})`;
-          el.style.opacity = clamp((sc - 0.28) / 0.65, 0, 1).toFixed(2);
+          el.style.transform = `translate3d(${(x + off[0]).toFixed(2)}px, ${off[1].toFixed(2)}px, 0) scale(${sc.toFixed(3)})`;
+          const grown = clamp((sc - 0.28) / 0.65, 0, 1);
+          el.style.opacity = (grown * collapseFade).toFixed(2);
           el.style.pointerEvents = expanded && sc > 0.65 ? 'auto' : 'none';
         }
       });
       actions.syncNow(true);
-      if (moving) {
+      if (moving || dragRef.current) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
         rafRef.current = 0;
         actions.settle();
       }
     };
+    /* 弹簧收敛后 tick 会停；拖拽 move 通过它按需重启，不打断既有 rAF */
+    kickRef.current = () => {
+      if (!rafRef.current) rafRef.current = requestAnimationFrame(tick);
+    };
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = requestAnimationFrame(tick);
   }, [expanded, actions, MENU_ITEMS, onStatusChange]);
 
   const isGlass = material !== 'matte';
+
+  const dragHandlers = (i: number) => {
+    const end = (e: React.PointerEvent<HTMLButtonElement>, cancel: boolean) => {
+      const s = dragRef.current;
+      if (!s || s.i !== i || s.pointerId !== e.pointerId) return;
+      dragRef.current = null;
+      dragOffsets.current[i] = [s.dx, s.dy];
+      kickRef.current();
+      actions.settle();
+      try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (!cancel && s.moved < 6) setExpanded(false);
+    };
+    return {
+      'data-md3e-drag-host': '1',
+      onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+        const off = dragOffsets.current[i] ?? [0, 0];
+        dragRef.current = {
+          i, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY,
+          bx: off[0], by: off[1], dx: off[0], dy: off[1], moved: 0,
+        };
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      },
+      onPointerMove: (e: React.PointerEvent<HTMLButtonElement>) => {
+        const s = dragRef.current;
+        if (!s || s.i !== i || s.pointerId !== e.pointerId) return;
+        s.dx = e.clientX - s.x0 + s.bx;
+        s.dy = e.clientY - s.y0 + s.by;
+        s.moved = Math.max(s.moved, Math.hypot(e.clientX - s.x0, e.clientY - s.y0));
+        dragOffsets.current[i] = [s.dx, s.dy];
+        kickRef.current();
+      },
+      onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => end(e, false),
+      onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => end(e, true),
+    };
+  };
 
   return (
     <div
@@ -854,14 +989,15 @@ const FabMorphScene: React.FC<{
             }}
             type="button"
             tabIndex={expanded ? 0 : -1}
-            onClick={() => setExpanded(false)}
-            className="absolute left-3 top-2 z-10 inline-flex h-10 w-[72px] items-center justify-center gap-1 rounded-full text-xs font-semibold cursor-pointer"
+            {...dragHandlers(i)}
+            className="absolute left-3 top-2 z-10 inline-flex h-10 w-[72px] items-center justify-center gap-1 rounded-full text-xs font-semibold cursor-grab active:cursor-grabbing"
             style={{
               backgroundColor: isGlass ? 'transparent' : theme.secondaryContainer,
               color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onSecondaryContainer,
               border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
               transformOrigin: 'center',
               opacity: 0,
+              touchAction: 'none',
             }}
           >
             {it.icon}
@@ -908,6 +1044,7 @@ const ToolbarGroupScene: React.FC<{
   onStatusChange: (status: { connectedPairs: number; phase: string }) => void;
 }> = ({ theme, material, spacing, union, onStatusChange }) => {
   const actions = useGlassFieldActions();
+  const bindDrag = useFixedMemberDrag(actions);
   const prefix = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [compactGap, setCompactGap] = useState(false);
@@ -983,14 +1120,15 @@ const ToolbarGroupScene: React.FC<{
               }}
               type="button"
               aria-label={t.label}
-              onClick={() => setCompactGap((v) => !v)}
-              className={`z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-pointer ${
+              {...bindDrag(() => setCompactGap((v) => !v))}
+              className={`z-10 flex h-11 w-11 items-center justify-center rounded-full cursor-grab active:cursor-grabbing ${
                 i === 0 || i === 2 ? '' : 'ml-1.5'
               }`}
               style={{
                 backgroundColor: isGlass ? 'transparent' : theme.secondaryContainer,
                 color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onSecondaryContainer,
                 border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+                touchAction: 'none',
               }}
             >
               {t.icon}
@@ -1022,6 +1160,7 @@ const ConnectedButtonGroupScene: React.FC<{
   onStatusChange: (status: { connectedPairs: number; phase: string }) => void;
 }> = ({ theme, material, spacing, union, onStatusChange }) => {
   const actions = useGlassFieldActions();
+  const bindDrag = useFixedMemberDrag(actions);
   const prefix = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [selected, setSelected] = useState(0);
@@ -1110,8 +1249,8 @@ const ConnectedButtonGroupScene: React.FC<{
               type="button"
               role="radio"
               aria-checked={active}
-              onClick={() => setSelected(i)}
-              className="z-10 inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold cursor-pointer"
+              {...bindDrag(() => setSelected(i))}
+              className="z-10 inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-xs font-semibold cursor-grab active:cursor-grabbing"
               style={{
                 backgroundColor: isGlass
                   ? 'transparent'
@@ -1120,6 +1259,7 @@ const ConnectedButtonGroupScene: React.FC<{
                     : theme.surfaceContainerHigh,
                 color: isGlass ? (theme.isDark ? '#ffffff' : '#0f172a') : theme.onSurface,
                 border: isGlass ? '0px solid transparent' : `1px solid ${theme.outlineVariant}`,
+                touchAction: 'none',
               }}
             >
               {active ? <Check size={15} aria-hidden="true" /> : it.icon}
@@ -1364,10 +1504,13 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
              显式回抄已取证的 12px / 2.5px，避免污染历史几何回归。 */
           neckWindow={isRubber ? 12 : fusion.neckWindow}
           neckRadius={isRubber ? 2.5 : fusion.neckRadius}
-          /* §59 的局部 C1 融合保留：joinK 与颈半径同量级且随档位缩放，
-             smin 只在相接邻域生效，不复活 §34 否决的全局周边凸起。 */
-          neckJoinK={isFreeTension ? fusion.neckJoinK : 0}
-          neckMerge={isFreeTension}
+          /* §61：局部 C1 融合扩展到**所有展示吸附态**的场景。
+             旧口径只在自由吸附开启，导致 ToolbarItemGroup / 连通按钮组 /
+             FAB 萌发仍用「各成员独立 bezel 静图 + 直棒颈图」，相接处各自
+             留一圈边缘折射、看起来还有缝隙（用户："不能够真正融为一体"）。
+             §34 rubber-band 对照场景仍保持原取证口径（joinK=0 / merge=false）。 */
+          neckJoinK={isRubber ? 0 : fusion.neckJoinK}
+          neckMerge={!isRubber}
           tier="control"
           bezel={18}
           refractionStrength={Math.round(28 * dessert.thickness)}

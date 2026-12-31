@@ -52,7 +52,15 @@ const STOP_SIZE = 4;
 /** 官方 currentStrokeCapWidth = max(stroke, trackStroke)/2 */
 const CAP_W = STROKE / 2;
 const BAR_H = 34;
-const THUMB_W = 14;
+/* §61：静止竖柄按 AOSP/MDC 真值 `m3_comp_slider_active_handle_width = 4dp`
+   （见 AospExpressiveSlider.tsx 头注与 BaseSlider.java）。
+   旧值 14px 是把「按压玻璃液滴」的尺寸误用到了默认态，肉眼明显偏粗。
+   按压仍保留我们刻意保留的调整：官方 `THUMB_WIDTH_PRESSED_RATIO = 0.5f`
+   会收窄到 2dp，但 2dp 细针无法承载折射位移图，故按压改用 14px 清透
+   玻璃液滴（再乘 `--md3e-transient-drop-scale` 1.38），便于展现下方实时
+   波形被真实弯折。这是明确登记的真源偏离，不是把真值写错。 */
+const THUMB_W_REST = 4;
+const THUMB_W_GLASS_PRESSED = 14;
 const THUMB_H = 26;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -254,8 +262,9 @@ export function WavyPlaybackBar({ theme, embedded = false }: WavyPlaybackBarProp
     ...(glass.isGlass
       ? glass.lensThumb(theme.primary, { pressed, isChecked: true })
       : { backgroundColor: theme.primary }),
-    width: THUMB_W,
+    width: pressed && glass.isGlass ? THUMB_W_GLASS_PRESSED : THUMB_W_REST,
     height: THUMB_H,
+    transition: 'width 150ms cubic-bezier(0.22, 1, 0.36, 1)',
     left: `${(37 / DURATION) * 100}%`,
     scale: 'var(--md3e-transient-drop-scale, 1)',
     zIndex: 3,

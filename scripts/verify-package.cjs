@@ -61,8 +61,11 @@ function parseRgb(s) {
 
 (async () => {
   /* ---------------- ① 静态红线 ---------------- */
-  /* §59 净增量：外部包新增 opticalMedia / OpticalMediumBench / ExpressiveAdvancedSliders 3 文件 */
-  T(srcFiles.length === 76, '① 新真源 src/ 76 文件齐备（§35 +5 / §37 +1 / §52 +1 / §56 +1 / §58 +1 / 净增量 +3）', srcFiles.length);
+  /* §61 判据诚实更正：旧写死 76 是 §59 净增量时期的口径；§60 提交 HEAD
+     实测 73 → 77（+4：fusionStandards.ts / opticalMedia.ts /
+     OpticalMediumBench.tsx / ExpressiveAdvancedSliders.tsx），当时未同步本断言，
+     属第 40 轮明令禁止的「代码改了但闸门没跟」半截状态。按当前真源改为 77。 */
+  T(srcFiles.length === 77, '① 新真源 src/ 77 文件齐备（§60 +4：档位表 / 光学介质 / 介质台 / 高级滑块）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');

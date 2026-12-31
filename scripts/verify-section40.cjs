@@ -50,6 +50,7 @@ const READ = () => {
     necks: mask ? [...mask.querySelectorAll('line')].map((l) => ({
       x1: +l.getAttribute('x1'), x2: +l.getAttribute('x2'), sw: +l.getAttribute('stroke-width'),
     })) : [],
+    neckPaths: mask ? mask.querySelectorAll('path').length : 0,
     drops: drops.map(fmt),
     status: [...document.querySelectorAll('span')].map((e) => e.textContent || '')
       .filter((t) => t.includes('临界') || t.includes('融合滞留') || t.includes('桥接')).slice(0, 2),
@@ -111,14 +112,19 @@ const READ = () => {
     max = Math.max(max, Math.abs(r.x - d.x), Math.abs(r.y - d.y), Math.abs(r.w - d.w), Math.abs(r.h - d.h));
   }
   T(max < 0.03, '② 轮廓↔图标逐值 0 差（浮点舍入级）→ 同一整体、无速度差', `max=${max.toFixed(4)}px`);
-  /* §60 判据诚实更正：旧断言「sw ≥ 8.9 / 放宽到 4.5px 半径」固化的是
-     已精简的演示放大档。改为与真源派生档位严格对齐：颈宽 = 2 × 当前
-     neckRadius（12px 控件档 → 2.4px 半径 → 4.8px），比原下界更严格。 */
-  const expectedSw = 2 * drag.stdRadius;
+  /* §61 判据诚实更正：曲线颈后 mask 里的 <line> 只作**腰身骨架**
+     （stroke-width = 2 × neckRadius × NECK_WAIST），可见形状由同数量的
+     曲线 <path> 承载；旧断言「sw = 2×neckRadius」固化的是等半径直棒档。
+     骨架宽度仍严格由当前档位派生，且新增曲线轮廓存在性检查，口径更严。 */
+  const NECK_WAIST = 0.72;
+  const expectedSw = 2 * drag.stdRadius * NECK_WAIST;
   T(drag.stdRadius > 0 && drag.necks.length > 0
     && drag.necks.some((n) => Math.abs(n.sw - expectedSw) < 0.15),
-    '② 颈部与轮廓同帧同步、颈宽严格等于当前档位 2×neckRadius（§60）',
+    '② 颈部与轮廓同帧同步、腰身骨架严格等于 2×neckRadius×NECK_WAIST（§61）',
     JSON.stringify({ necks: drag.necks, stdRadius: drag.stdRadius, expectedSw }));
+  T(drag.neckPaths >= drag.necks.length && drag.neckPaths > 0,
+    '② 每条颈都有曲线型液滴轮廓 path（不再是等宽直棒）',
+    JSON.stringify({ neckPaths: drag.neckPaths, necks: drag.necks.length }));
   T(drag.status.some((s) => s.includes('已融合滞留')),
     '② 轻推 12px 即触发吸附融合（临界点预设生效）', JSON.stringify(drag.status));
   await page.mouse.up();

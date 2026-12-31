@@ -146,7 +146,15 @@ function burstGeometry(el: HTMLElement, cx: number, cy: number): BurstGeometry |
   const r = el.getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return null;
   const cs = getComputedStyle(el);
-  const radius = cs.borderTopLeftRadius || '0px';
+  /* §61：必须按**四个角各自的半径**裁剪。旧版只取 borderTopLeftRadius
+     套到 inset 的 `round` 上，分体按钮的左半片（TL/BL=999px、TR/BR=inner）
+     会被整圈 999px 圆角切出右侧一个半圆，多出的半圆正是「已经交给展开
+     按钮」的区域；右半片反过来 TL=inner 被当成整圈小圆角，圆形涟漪
+     没被裁到真实形状。CSS `inset(... round tl tr br bl)` 支持四值半径。 */
+  const radius = [
+    cs.borderTopLeftRadius, cs.borderTopRightRadius,
+    cs.borderBottomRightRadius, cs.borderBottomLeftRadius,
+  ].map((v) => v || '0px').join(' ');
   const far = Math.max(
     Math.hypot(cx - r.left, cy - r.top),
     Math.hypot(r.right - cx, cy - r.top),
@@ -246,8 +254,14 @@ export function updatePressGlow(el: HTMLElement | null, clientX: number, clientY
   const left = Math.max(0, boundLeft - visLeft);
   const right = Math.max(0, visRight - boundRight);
   const bottom = Math.max(0, visBottom - boundBottom);
-  const rawRadius = parseFloat(getComputedStyle(el).borderTopLeftRadius || '0') || 0;
-  const radius = `${Math.min(rawRadius, Math.min(r.width, r.height) / 2).toFixed(2)}px`;
+  /* §61：与 burstGeometry 同口径，四角独立半径，避免分体按钮的半圆被抹平
+     或被误扩成整圈圆角。超大半径（999px）按短边一半钳住，等价 CSS 圆角钳制。 */
+  const cs = getComputedStyle(el);
+  const cap = Math.min(r.width, r.height) / 2;
+  const radius = ['borderTopLeftRadius', 'borderTopRightRadius',
+    'borderBottomRightRadius', 'borderBottomLeftRadius']
+    .map((k) => `${Math.min(parseFloat((cs as unknown as Record<string, string>)[k] || '0') || 0, cap).toFixed(2)}px`)
+    .join(' ');
   const clip = `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px round ${radius})`;
   d.style.clipPath = clip;
   (d.style as unknown as Record<string, string>).webkitClipPath = clip;
@@ -429,6 +443,10 @@ export function releasePressGlow(el: HTMLElement | null, cancel = false): void {
   d.style.width = `${geo.size}px`;
   d.style.height = `${geo.size}px`;
   d.style.opacity = '1';
+  /* §61：makeLayer 给跟随层挂了 `border-radius:50%`。若 burst 期不撤，
+     可见域是「圆 ∩ clip-path 圆角矩形」，分体按钮右半片仍读作圆形扩散。
+     让 clip-path 成为唯一形状来源。 */
+  d.style.borderRadius = '0px';
   /* Web 等价的 isBounded() → canvas.clipRect(bounds)：涟漪不越出组件容器，
      且形状跟随控件圆角（胶囊 / 圆角矩形 / 圆形），不是恒定整圆。 */
   d.style.clipPath = geo.clip;

@@ -61,6 +61,41 @@ function distToSegment(px: number, py: number,
   return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
 }
 
+/* ---------------------------------------------------------------------------
+ * §61 曲线型液滴颈（告别「一根线」）
+ * ============================================================================
+ * 旧颈是等半径胶囊：`dist - n.radius`，mask 里对应一根 stroke-width 恒定的
+ * <line>。刚触发吸附时半径尚小，视觉上就是两个圆被**一根直棒**连通，
+ * 没有水滴相接那种两侧内凹的颈部曲线。
+ *
+ * 改为沿连线变半径：两端略鼓、中间收腰，剖面 `|2t-1|^1.7` 给出 C1 内凹。
+ * 与 §59 的局部 smin 联合场叠加后，相接处就是「两个液滴拉出腰身」的形状。
+ * 只对颈邻域生效，成员背向侧轮廓完全不受影响（§34 周边凸起不会复活）。
+ * ------------------------------------------------------------------------- */
+export const NECK_WAIST = 0.72;
+export const NECK_END_FLARE = 1.30;
+
+/** 沿颈中心线的局部半径，t=0/1 为两端、t=0.5 为最细腰身。
+ *  剖面用 u² 而非 Math.pow(u,1.7)：该函数在 fieldGradient 里每像素、每颈
+ *  调用 5 次，pow 会把交互帧 p50 从 16.7ms 推到 66.7ms（§44 长任务实测）。
+ *  u² 同样是 C1 内凹曲线，形状差异肉眼不可辨。 */
+export function neckRadiusAt(radius: number, t: number): number {
+  const u = Math.abs(2 * Math.max(0, Math.min(1, t)) - 1);
+  return radius * (NECK_WAIST + (NECK_END_FLARE - NECK_WAIST) * u * u);
+}
+
+/** 变半径颈的距离场：返回投影参数 t 与该处半径，供 SDF 与 mask 共用同一剖面 */
+function taperedNeckDist(px: number, py: number, n: NeckSegment):
+  { dist: number; t: number; radius: number } {
+  const vx = n.bx - n.ax, vy = n.by - n.ay;
+  const len2 = vx * vx + vy * vy;
+  const t = len2 > 0
+    ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2))
+    : 0;
+  const dist = Math.hypot(px - (n.ax + t * vx), py - (n.ay + t * vy));
+  return { dist, t, radius: neckRadiusAt(n.radius, t) };
+}
+
 /** 沿单位方向从形状中心出发，找 SDF 由负转正的边界距离（粗扫 + 二分细化） */
 function boundaryAlong(shape: FieldShape, cx: number, cy: number,
   ux: number, uy: number, L: number, STEPS: number): number {
@@ -145,8 +180,10 @@ export function mergedSdfWithRaw(
   let d = raw;
   for (const n of segments) {
     if (n.radius <= 0) continue;
-    const dist = distToSegment(px, py, n.ax, n.ay, n.bx, n.by);
-    const neck = dist - n.radius;
+    const dn = taperedNeckDist(px, py, n);
+    const dist = dn.dist;
+    /* §61：等半径直棒 → 两端鼓、中间收腰的曲线颈 */
+    const neck = dn.dist - dn.radius;
     d = smin(d, neck, n.joinK);
     /* §59「真正融为一体」：硬 min 在这对成员的 Voronoi 交界处梯度突变，
        fieldGradient 便画出各自一圈 bezel 亮环（用户："并没有在视觉上真正
@@ -224,6 +261,8 @@ export function fieldFingerprint(field: GlassField | undefined): string {
   if (!field || !field.members.length) return '';
   const q = (n: number) => n.toFixed(1);
   return [
+    /* §61 曲线颈剖面版本位：保证旧的等半径颈位图不会被 LRU 复用 */
+    't61',
     field.members.length,
     field.spacing.toFixed(1),
     field.union ? 'u' : 's',
