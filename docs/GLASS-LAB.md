@@ -4613,6 +4613,13 @@ liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对
 
 §61 22/22；§40 20/20、§45 16/16、§48 14/14、§57 26/26、§58 24/24、§60 32/32；§44 longtask 重跑取优后 10/10。43 文件锁 0 差异、玻璃层零 CSS 渐变、部署 JS/CSS 与真源逐字节一致。
 
+### 61.10 部署终态（第 40 轮整条链）
+
+- `glass-lab` 分支：`b8e6458..271d9fb` 已推送 `origin/glass-lab`，本地与跟踪引用零差异。
+- `gh-pages` 分支：`846c123c` → **`9db039a8`**，按 Git Data API 以 `base_tree` 增量提交，仅换 `liquid-glass-lab/assets/index-merged.js`（blob `1860f571` / 2,021,758 B）与 `index-merged.css`（blob `5bbd7c27` / 66,047 B）；`index.html` 保持 `2d822697`，其余 2,723 项站点文件一字未动，无整包替换、无新增二进制资产。
+- 三件套 API 解码内容与本地部署产物**逐字节一致**（JS sha256 `8d960cb7…` / CSS `eda6ea2b…`）；Pages `build_type=legacy`、source `gh-pages/`，构建状态 **built @ 9db039a8**。
+- 留口：从本沙盒出口直抓 `ariefenv-hash.github.io` 静态资源返回 403 `No policy rule matched the request`（出口策略，非部署失败），故线上终态以 Pages 构建状态 + Git Data API 逐字节核验为准，未做外部网络渲染截图。
+
 **留口**：
 - 月牙只做保守柔化而非彻底消除：几何上「轨道描边 + 40.6px 放大玻璃小球」必然重叠，彻底消除需要把描边搬出 backdrop，与 §57 用户裁决冲突；§48 已登记的左上约 10 点方向淡斜亮纹是同一残留的极弱形式。
 - `NECK_WAIST` / `NECK_END_FLARE` / 0.25px blur 是按当前尺寸标定的工程量，不是 Apple 公开数值；换主题或控件尺寸需重新标定。
