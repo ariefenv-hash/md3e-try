@@ -72,7 +72,7 @@ const GAP = 4; // TrackActiveSpace 4dp
 const STOP_SIZE = 4; // StopSize 4dp
 export const LAMBDA_DET = 40; // ActiveWaveWavelength 40dp
 const LAMBDA_IND = 20; // IndeterminateActiveWaveWavelength 20dp
-const AMPLITUDE_MS = 500; // MotionTokens.DurationLong2 = 500（振幅 tween）
+export const AMPLITUDE_MS = 500; // MotionTokens.DurationLong2 = 500（振幅 tween）
 export const WAVE_SPEED_MS_PER_LAMBDA = 1000; // waveSpeed 默认 = λ → 每 1000ms 滚动 1 个波长
 
 // 官方 indicatorAmplitude（WavyProgressIndicator.kt L490-497）：≤10% / ≥95% → 0
@@ -116,8 +116,8 @@ function makeCubicBezierSolver(x1: number, y1: number, x2: number, y2: number) {
   };
 }
 
-const EASE_STANDARD = makeCubicBezierSolver(0.2, 0, 0, 1); // EasingStandardCubicBezier
-const EASE_EMPH_ACCEL = makeCubicBezierSolver(0.3, 0, 0.8, 0.15); // EasingEmphasizedAccelerateCubicBezier
+export const EASE_STANDARD = makeCubicBezierSolver(0.2, 0, 0, 1); // EasingStandardCubicBezier
+export const EASE_EMPH_ACCEL = makeCubicBezierSolver(0.3, 0, 0.8, 0.15); // EasingEmphasizedAccelerateCubicBezier
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));

@@ -4468,3 +4468,82 @@ liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对
   语义），折射只在按下/拖动时发生；波形本身始终实时。
 - 波形相位按官方 1λ/1000ms，进度按 214s 曲目推进；本侧 A/B 全在
   Chrome 153 完成，Safari/Firefox 的 backdrop-filter:url() 回落口径不变。
+
+---
+
+## §60 吸附态触发距离按真源档位彻底纠正 + 展示内容精简
+
+**触发**：用户「关于吸附态，希望你能完整的找到……iOS 26/27 它的效果也仅仅是应用在小部分离得较近的两个小组件上面，触发吸附的距离比我们当前的这版要更近」；随后要求「再去 GitHub 上面对照……子代理不能做完整的 GitHub 文件下载任务，因此这一方面请你在子代里查找完毕之后进行」「不要再使用相关功能，直接使用指令」；本轮「开始，先彻底纠正吸附态方面，同时请核对实际的值以及相关的标准，重新地修改展示的内容，某些没有必要的就可以精简掉了」。
+
+### 60.1 真源是怎么拿到的（不用子代理）
+
+四个仓直接 `git clone --depth 1` 落盘后逐文件核读，可复核 commit：
+
+| 仓 | commit | 关联 |
+| --- | --- | --- |
+| `robinWongM/liquid-glass` | `15eb3b6`（v0.2.0，197 文件） | 决定性 |
+| `runvendo/fluidkit` | `b1e6e61`（288 文件） | 本地物理层真源 |
+| `samasante/liquid-glass` | `4e7b769`（84 文件） | 单 Glass 折射，无相邻融合 |
+| `ariefenv-hash/orbital-drift` | `bc9e69a`（184 文件） | AOSP17 路线，drop-in 无融合参数 |
+
+`samasante` / `orbital-drift` / `md3e-weapp` 均无 metaball/smin/neck 实现，属「不实现」而非「距离不同」，没冒充阈值旁证。
+
+### 60.2 决定性证据：单一尺度、边到边口径
+
+`src/glass/react.tsx:346`：
+
+> `/** How close members' edges come before they merge, in CSS px (default 8): facing edges join below about half of it. */`
+
+`react.tsx:361` `const {spacing = 8, ...} = props;`
+
+消费链逐层可核，不是注释自说自话：
+- `glassGPU.js:27` `const smoothness = (spacing) => spacing ?? 8;`
+- `glassGPU.js:452` `unionSmoothness: smoothness(spacing)`
+- `sdf/producer.ts:49-60` WGSL `unionWithPrevious`，末项 `-width*h*(1-h)` 即 IQ polynomial smin，`width` 由 unionSmoothness 传入
+- `sdf/scene.ts:68` `uniform[24] = unionSmoothness;`
+- `morph.ts:403-406` `containerMorph(spacing)` 的 `maxDistance: spacing`
+
+**一个尺度管三件事**：平滑并集宽度、形变传播上限、包围盒外扩预算（`outerPadding` 用 `smoothness+1`）。没有第二个「远距离引力」参数，更没有放大系数。
+
+真实控件档（全仓 `spacing=` 显式用法）：toolbar `BAR.smoothness=12`、tabView `6`、menu/tabBarTop `0`（显式关闭融合）、示例 `8`、演示台 `48`（滑块 0–96，故意放大给人看）。菜单展开的液滴感走 `menuMorph.ts:27` `UNION=20` + `UNION_OFF=[0.42,1]` 的 0.42s 高斯脉冲，是**有起止的过渡**，不是常驻吸附。
+
+`ios26_5.ts` 的 `flex.regular.lift`、`glow.dissipation.distance: 50`、`LENS_RANGE_UPPER=10.68` 分属按压抬升、指尖光衰减、透镜作用范围，与相邻形状融合距离不是同一个量。
+
+`runvendo/fluidkit src/liquid/tension.ts:16-19` 的 `CONNECT_STRETCH=1.02` / `SNAP_STRETCH=1.3` / `MIN_WAIST_FACTOR=0.6` 与本地 `fluidPhysics.ts` 逐值同源——**「是否算连上」的判据本来就很近，问题全在长尾捕获**。
+
+### 60.3 纠正前后
+
+| 口径 | 真源 | 纠正前 | 纠正后 |
+| --- | --- | --- | --- |
+| 容器默认 | 8 | 40 | 8 |
+| 展示台默认 | 控件档 12 | 18 | 12 |
+| 接通 | ≈spacing/2（4px） | `neckWindow=12`，自由吸附 20 | spacing/2 |
+| 捕获 | `maxDistance=spacing` | `max(28, spacing×1.65)`=66 | spacing |
+| 物理层下限 | 无 | `Math.max(12, captureRange)` | `Math.max(1, …)` |
+| 颈半径 | 由 smoothness 派生 | 7（自由吸附）/ 2.5 | 恒定 ≤2.5，`min(2.5, window×0.4)` |
+| joinK | 局部 C1 | 4.5 固定 | `min(neckRadius, 4.5)` |
+| 分组判据 | 边间隙 ≤ spacing | `gap <= spacing×1.15`、`spacing>=12` | 边间隙 ≤ spacing |
+| 底部文案 | — | `smin k=${spacing*2}px` | `spacing=… join≈… capture=…` |
+
+新增 `glass/fusionStandards.ts` 作为唯一真源档位表：0/6/8/12/48，滑块上限 96，每个档位标注可复核的文件行号，并提供 `fusionParamsFor(spacing)` 把 `neckWindow / neckRadius / captureRange / neckJoinK` 全部由同一 spacing 派生。
+
+**A/B 量化**：8px 档下 `gap=10` 磁吸力恰为 0（旧 12px 下限会误吸），`gap=4` 才牵引；12px 档接通 6px、捕获 12px、颈 ≤2.4px；48px 演示档颈半径仍钳在 2.5px 不放大。
+
+### 60.4 精简项（都是没必要的展示内容）
+
+1. 删除自由吸附的演示放大档 `20/7/4.5`，颈部预算回归真源派生。
+2. 删除 `smin k=${spacing*2}px` 文案与说明里的 `IQ smin 共享位移场`——全局 smin 生产分支 §34/§35 已清除，展示仍挂着旧口径。
+3. 删除「折射位移放大系数 (thickness)」伪标签滑块：非自由吸附模式下把磁吸强度改个标签伪装成厚度，实际仍绑 `magnetStrength`，既不控厚度也无人使用；现在只在真正生效的场景出现。
+4. Toolbar 场景固定 14px 窄档 + `×1.15` 自造阈值 → 由 `spacing/2` 派生；连通按钮组 `spacing>=12` → 按实际边间隙 8px 判据，文案写明官方「spacing 越大越早开始混合」。
+5. 头部过时的 `rubberBand2` 表述改回 §35 已定案的 `rubberClamp2`。
+6. 说明、档位回显、底部参数行全部重写为「边到边间隙 / 约一半才接通 / 捕获=spacing」，并标注真源出处。
+
+**没动**：§34 rubber-band 对照场景显式回抄 12px / 2.5px 取证基准；`CONNECT_STRETCH/SNAP_STRETCH`、§54 内容分离、§59 局部 C1 融合、§44/§45 同帧链、43 文件锁、零渐变红线。
+
+### 60.5 验收与留口
+
+`verify-section60.cjs` 32 项（静态红线 14 + esbuild 编真源码计算单测 7 + 真 Chrome 11）接入总编排，新增 §60 红线。`verify-section40` ② 的过时判据「sw≥8.9 / 4.5px 半径」更正为「颈宽严格等于当前档位 `2×neckRadius`」（12px 档 4.8px），比原下界更严格。
+
+产物：`scripts/unified-lab/build.cjs --rebuild` 等价口径从修改后源码 esbuild 重打包，`assets/index-merged.js` 与 `_site/md3e-try/liquid-glass-lab/assets/index-merged.js` 逐字节一致。
+
+**留口**：该仓 README 自述 `Experimental` / `Not affiliated with Apple`，`ios26_5.ts` 的 `build: '23F77'` 与全部配方属第三方逆向；8/12/6/0 是「忠实复刻提供的可引用 Web 口径」，不是 Apple 公开的系统默认融合半径（Apple 官方明文仍只有定性语义「越大越早混合」与示例值 40），上一轮调研的「未找到系统默认半径」结论不变。本轮为源码静态对照 + 真 Chrome 参数回归，未做 iOS 实机逐帧实验（0/8/16/24/40pt 间隙测颈部首次可辨/完全接通/断裂），那套设计仍在调研报告里。

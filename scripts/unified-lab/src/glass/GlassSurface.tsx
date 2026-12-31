@@ -60,6 +60,10 @@ export interface GlassSurfaceProps extends React.HTMLAttributes<HTMLDivElement> 
   refractionStrength?: number;
   frost?: number;
   dispersion?: number;
+  /** 物理折射率 n_d（默认 1.50） */
+  ior?: number;
+  /** 非对称 Cauchy R/G/B 通道缩放倍率 */
+  channelScales?: [number, number, number];
   profile?: GlassProfile;
   corner?: 'squircle' | 'round';
   finish?: GlassFinish;
@@ -73,6 +77,9 @@ export interface GlassSurfaceProps extends React.HTMLAttributes<HTMLDivElement> 
   contentClassName?: string;
   /** 折射完成之后再叠加于玻璃层上的可读性半透底色（不会遮挡 backdrop-filter 采样） */
   surfaceTint?: string;
+  /** §59：即便嵌在外层 GlassSurface 内也保持常驻 url(#) 折射。
+      用于「指示器才是透镜」这类必须由下层内容实时折射的小胶囊。 */
+  restingRefraction?: boolean;
 }
 
 let surfaceTokenSeq = 0;
@@ -89,6 +96,8 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       refractionStrength,
       frost: ownFrost,
       dispersion: ownDispersion,
+      ior: ownIor,
+      channelScales: ownChannelScales,
       profile: ownProfile,
       corner: ownCorner = 'squircle',
       finish: ownFinish = 'classic',
@@ -98,6 +107,7 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       className = '',
       contentClassName = '',
       surfaceTint,
+      restingRefraction = false,
       style,
       children,
       onPointerEnter,
@@ -144,6 +154,8 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       appearanceKey: appearance?.cacheKey,
       refractionScale: appearance?.refractionScale ?? opts.thickness,
       frostScale: appearance?.frostScale ?? opts.frost,
+      ior: ownIor,
+      channelScales: ownChannelScales,
     };
 
     const look: GlassSurfaceLook = {
@@ -252,6 +264,9 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       spec.corner,
       spec.finish,
       spec.dispersion,
+      spec.ior,
+      spec.channelScales ? spec.channelScales.join(',') : '',
+      spec.appearanceKey,
     ]);
 
     // 视口裁剪：离屏释放配额，进入视口对 always 面板自动激活
@@ -343,7 +358,11 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
       slotIdRef.current = id;
       setSlotId(id);
       springRef.current?.stop();
-      springRef.current = createOpticalSpring(id);
+      const cap = Math.max(
+        4,
+        Math.min(hostRef.current?.offsetWidth ?? 999, hostRef.current?.offsetHeight ?? 999) / 2,
+      );
+      springRef.current = createOpticalSpring(id, undefined, { [id]: cap });
       springRef.current.press();
     }, [mode, refraction, ready, springPress, spec]);
 
@@ -371,7 +390,8 @@ export const GlassSurface = React.forwardRef<HTMLDivElement, GlassSurfaceProps>(
     const isRefracting = mode !== 'matte' && refraction !== 'never' && active && Boolean(currentFilterId);
     /** §39：仅光学舞台 always 面在静止态常驻真实 url(#) 边缘折射 */
     const restingFilterId =
-      refraction === 'always' && ready && inViewport && !isRefracting && !isNested
+      refraction === 'always' && ready && inViewport && !isRefracting
+        && (!isNested || restingRefraction)
         ? filterRef.current
         : '';
     const surfaceStyle = glassSurfaceStyle(

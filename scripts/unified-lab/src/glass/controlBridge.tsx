@@ -50,7 +50,7 @@ import {
 import { CONTROL_THUMB_GLASS_SCALE } from './motionTransitions';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
 import { installLongDragGuard } from '../lib/longDragGuard';
-import { clearAllPressGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
+import { clearAllPressGlow, clearOrphanFollowGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
 
 export const CONTROL_GLASS_ATTR = '--md3e-control-glass';
 export const CONTROL_GLASS_ACTIVE_VAR = '--md3e-control-glass-active';
@@ -959,13 +959,15 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       }
       if (lastDownEl.current) {
         releasePress(lastDownEl.current);
-        releasePressGlow(lastDownEl.current);
+        releasePressGlow(lastDownEl.current, e.type === 'pointercancel');
         lastDownEl.current = null;
       }
       for (const p of Array.from(pressed.current.values())) {
         releasePress(p.el);
-        releasePressGlow(p.el);
+        releasePressGlow(p.el, e.type === 'pointercancel');
       }
+      /* §59：全局 pointer 结束 = 所有按压结束，不允许残留 follow 浮光 */
+      clearOrphanFollowGlow();
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', onEnd, { passive: true });
@@ -1156,6 +1158,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
           releasePress(el);
           deactivateIfIdle(el);
           releaseTaffy(el);
+          /* §59：pointercancel 旧实现完全没释放光效 → 高光常驻 */
+          releasePressGlow(el, true);
+          clearOrphanFollowGlow();
         }}
         onFocusCapture={(e) => activate(findControl(e.target))}
         onBlurCapture={(e) => deactivateIfIdle(findControl(e.target))}

@@ -5,6 +5,7 @@ export * from './motionTransitions';
 export * from './semanticPill';
 export * from './liquidGlassKernel';
 export * from './componentSpecs';
+export * from './opticalMedia';
 export * from './dessertTheme';
 export * from './opticsSpring';
 export * from './controlBridge';

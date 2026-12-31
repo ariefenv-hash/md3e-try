@@ -307,12 +307,14 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
         className="relative flex w-full items-center rounded-full p-1 select-none cursor-grab active:cursor-grabbing"
         style={{
           touchAction: 'none',
+          /* §59：轨道改成扁平凹槽（liqui.design Tabs：「The indicator is the
+             glass, the strip is not」）。原先的 backdrop-filter:blur(12px)
+             会另起一个 backdrop root，把小胶囊与页面下方的实时内容隔开，
+             小胶囊只能折射一层被模糊的轨道底 —— 折射无意义。 */
           backgroundColor: isMatte
             ? theme.surfaceContainerHigh
-            : hexWithAlpha(theme.surfaceContainerHighest, theme.isDark ? 0.38 : 0.48),
+            : hexWithAlpha(theme.surfaceContainerHighest, theme.isDark ? 0.22 : 0.28),
           border: `1px solid ${hexWithAlpha(theme.outlineVariant, theme.isDark ? 0.38 : 0.55)}`,
-          backdropFilter: isMatte ? undefined : 'blur(12px) saturate(1.2)',
-          WebkitBackdropFilter: isMatte ? undefined : 'blur(12px) saturate(1.2)',
         }}
       >
         {/* 流体液态玻璃活跃滑块 */}
@@ -344,6 +346,7 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
             frost={isHolding ? 0.04 : 0.14}
             dispersion={isHolding ? Math.max(0.08, dessert.dispersion) : dessert.dispersion * 0.55}
             refraction="always"
+            restingRefraction
             surfaceTint={
               isMatte
                 ? theme.primaryContainer

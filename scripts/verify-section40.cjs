@@ -56,6 +56,8 @@ const READ = () => {
     restrained: field?.getAttribute('data-md3e-glass-field-restrained'),
     win: field?.getAttribute('data-md3e-glass-field-neck-window'),
     rad: field?.getAttribute('data-md3e-glass-field-neck-radius'),
+    /* §60：展示台回显的真源派生颈半径（自由吸附模式下 field 属性不输出 rad） */
+    stdRadius: Number((document.body.innerText.match(/颈 ≤([\d.]+)px/) || [])[1] || 0),
   };
 };
 
@@ -109,8 +111,14 @@ const READ = () => {
     max = Math.max(max, Math.abs(r.x - d.x), Math.abs(r.y - d.y), Math.abs(r.w - d.w), Math.abs(r.h - d.h));
   }
   T(max < 0.03, '② 轮廓↔图标逐值 0 差（浮点舍入级）→ 同一整体、无速度差', `max=${max.toFixed(4)}px`);
-  T(drag.necks.length > 0 && drag.necks.some((n) => n.sw >= 8.9),
-    '② 颈部与轮廓同帧同步、颈部预算放宽到 4.5px 半径', JSON.stringify(drag.necks));
+  /* §60 判据诚实更正：旧断言「sw ≥ 8.9 / 放宽到 4.5px 半径」固化的是
+     已精简的演示放大档。改为与真源派生档位严格对齐：颈宽 = 2 × 当前
+     neckRadius（12px 控件档 → 2.4px 半径 → 4.8px），比原下界更严格。 */
+  const expectedSw = 2 * drag.stdRadius;
+  T(drag.stdRadius > 0 && drag.necks.length > 0
+    && drag.necks.some((n) => Math.abs(n.sw - expectedSw) < 0.15),
+    '② 颈部与轮廓同帧同步、颈宽严格等于当前档位 2×neckRadius（§60）',
+    JSON.stringify({ necks: drag.necks, stdRadius: drag.stdRadius, expectedSw }));
   T(drag.status.some((s) => s.includes('已融合滞留')),
     '② 轻推 12px 即触发吸附融合（临界点预设生效）', JSON.stringify(drag.status));
   await page.mouse.up();

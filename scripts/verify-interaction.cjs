@@ -170,7 +170,8 @@ const server = http.createServer((req, res) => {
       sections: document.querySelectorAll('section').length,
       text: (document.body.innerText || '').length,
     }));
-    T(kinds.sections === 7 && kinds.text > 5000, '③ 子路径页面完整渲染', JSON.stringify(kinds));
+    /* §59 净增量：新增 #optics 光谱台 section */
+    T(kinds.sections === 8 && kinds.text > 5000, '③ 子路径页面完整渲染（含 #optics）', JSON.stringify(kinds));
     T(kinds.nativeRange === 0 && kinds.nativeSelect === 0, '③ 零原生 range/select，全站组件填充', JSON.stringify(kinds));
     T(kinds.switches >= 2 && kinds.sliders >= 10 && kinds.buttons >= 50,
       '③ 组件清单齐备（switch/slider/button）', JSON.stringify(kinds));

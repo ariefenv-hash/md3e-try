@@ -29,12 +29,17 @@ import { useGlassControlStyle } from '../glass/glassControlStyles';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
 import { Pause, Play } from '../icons';
 import {
+  amplitudeTarget,
   buildWaveLut,
   waveSegmentD,
   WAVE_HEIGHT,
   STROKE,
+  CY,
   LAMBDA_DET,
   WAVE_SPEED_MS_PER_LAMBDA,
+  EASE_STANDARD,
+  EASE_EMPH_ACCEL,
+  AMPLITUDE_MS,
   type WaveLut,
 } from './WavyLinearProgressDemo';
 
@@ -44,6 +49,8 @@ const DURATION = 214;
 const GAP = 4;
 /** StopSize 4dp */
 const STOP_SIZE = 4;
+/** 官方 currentStrokeCapWidth = max(stroke, trackStroke)/2 */
+const CAP_W = STROKE / 2;
 const BAR_H = 34;
 const THUMB_W = 14;
 const THUMB_H = 26;
@@ -76,8 +83,11 @@ export function WavyPlaybackBar({ theme, embedded = false }: WavyPlaybackBarProp
   const activePathRef = useRef<SVGPathElement | null>(null);
   const restPathRef = useRef<SVGPathElement | null>(null);
   const thumbRef = useRef<HTMLDivElement | null>(null);
+  const stopRef = useRef<SVGCircleElement | null>(null);
   const timeRef = useRef<HTMLSpanElement | null>(null);
   const lutRef = useRef<WaveLut | null>(null);
+  const ampRef = useRef(1);
+  const ampTweenRef = useRef<{ from: number; to: number; start: number; easing: (t: number) => number } | null>(null);
   const st = useRef<PlaybackState>({
     at: 37, shift: 0, playing: true, dragging: false,
     width: 0, last: 0, rectLeft: 0,
@@ -90,13 +100,51 @@ export function WavyPlaybackBar({ theme, embedded = false }: WavyPlaybackBarProp
     const w = s.width;
     if (!lut || w < 2) return;
     const ratio = clamp(s.at / DURATION, 0, 1);
-    const activeEnd = ratio * w;
-    /* 官方 waveShift 以 λ 为周期回绕，避免 LUT 尾部被钳平 */
-    const shift = s.shift % LAMBDA_DET;
-    const dActive = waveSegmentD(lut, 0, activeEnd, shift, 1);
-    const dRest = waveSegmentD(lut, activeEnd + GAP, w, shift, 1);
+    /* §59 官方确定态口径（WavyProgressIndicator.kt / LinearWavyProgressModifiers.kt）：
+       只有 active indicator 取波形段；inactive track 是**中心线直线**，
+       不再像旧版那样把右边也画成波浪。 */
+    const amp = ampRef.current;
+    const tween = ampTweenRef.current;
+    if (tween) {
+      const k = clamp((performance.now() - tween.start) / AMPLITUDE_MS, 0, 1);
+      ampRef.current = tween.from + (tween.to - tween.from) * tween.easing(k);
+      if (k >= 1) ampTweenRef.current = null;
+    }
+    const shift = amp > 0 ? s.shift % LAMBDA_DET : 0;
+    const barHeadRaw = ratio * w;
+    const adjHead = clamp(barHeadRaw, CAP_W, w - CAP_W);
+    const adjTail = CAP_W; // 确定态 start 恒 0 → clamp 到 capW
+    const dActive = waveSegmentD(lut, adjTail, adjHead, shift, amp);
     if (activePathRef.current) activePathRef.current.setAttribute('d', dActive ?? '');
-    if (restPathRef.current) restPathRef.current.setAttribute('d', dRest ?? '');
+
+    /* 轨道：[head + adaptiveSpacing → W − capWidth]（官方 L1035-1037 / L1108-1119） */
+    const activeVisible = barHeadRaw >= CAP_W;
+    const adjustedGap = barHeadRaw < CAP_W ? 0 : Math.min(barHeadRaw - CAP_W, GAP);
+    const spacing = activeVisible ? adjustedGap + CAP_W * 2 : adjustedGap;
+    const trackStart = Math.max(CAP_W, adjHead + spacing);
+    const trackEnd = w - CAP_W;
+    if (restPathRef.current) {
+      restPathRef.current.setAttribute('d', trackEnd > trackStart
+        ? `M ${trackEnd.toFixed(2)} ${CY} L ${trackStart.toFixed(2)} ${CY}`
+        : '');
+    }
+    /* 停止指示点：头部逼近时收缩（drawStopIndicator L729-777） */
+    const stop = stopRef.current;
+    if (stop) {
+      let stopSize = Math.min(STROKE, STOP_SIZE);
+      let indicatorX = w - stopSize;
+      const progressX = barHeadRaw + CAP_W;
+      if (indicatorX <= progressX) {
+        stopSize = Math.max(0, stopSize - (progressX - indicatorX));
+        indicatorX = progressX;
+      }
+      if (stopSize > 0) {
+        stop.removeAttribute('display');
+        stop.setAttribute('cx', (indicatorX + stopSize / 2).toFixed(2));
+        stop.setAttribute('cy', (BAR_H / 2).toFixed(2));
+        stop.setAttribute('r', (stopSize / 2).toFixed(2));
+      } else stop.setAttribute('display', 'none');
+    }
     if (thumbRef.current) thumbRef.current.style.left = `${(ratio * 100).toFixed(3)}%`;
     if (timeRef.current) timeRef.current.textContent = `${timecode(s.at)} / ${timecode(DURATION)}`;
     hostRef.current?.setAttribute('aria-valuenow', String(Math.round(s.at)));
@@ -134,6 +182,14 @@ export function WavyPlaybackBar({ theme, embedded = false }: WavyPlaybackBarProp
       } else if (s.playing && s.dragging) {
         /* 拖拽时进度由指针写入，但波形相位继续流动 —— 它仍是「实时的东西」 */
         s.shift += (dt * 1000 / WAVE_SPEED_MS_PER_LAMBDA) * LAMBDA_DET;
+      }
+      /* 官方 indicatorAmplitude：≤10% / ≥95% 波形塌平，500ms tween 过渡 */
+      const target = amplitudeTarget(clamp(s.at / DURATION, 0, 1));
+      if (target !== (ampTweenRef.current?.to ?? ampRef.current)) {
+        ampTweenRef.current = {
+          from: ampRef.current, to: target, start: now,
+          easing: target > ampRef.current ? EASE_STANDARD : EASE_EMPH_ACCEL,
+        };
       }
       if (!reduced || s.dragging) draw();
       raf = requestAnimationFrame(tick);
@@ -271,7 +327,7 @@ export function WavyPlaybackBar({ theme, embedded = false }: WavyPlaybackBarProp
               <path
                 ref={restPathRef}
                 fill="none"
-                stroke={hexWithAlpha(theme.onSurfaceVariant, 0.55)}
+                stroke={hexWithAlpha(theme.secondaryContainer, 0.95)}
                 strokeWidth={STROKE}
                 strokeLinecap="round"
                 vectorEffect="non-scaling-stroke"
@@ -285,13 +341,9 @@ export function WavyPlaybackBar({ theme, embedded = false }: WavyPlaybackBarProp
                 vectorEffect="non-scaling-stroke"
               />
             </g>
+            {/* ③ 端点 stop indicator（官方 StopSize 4dp，放缩放组外避免椭圆化） */}
+            <circle ref={stopRef} fill={theme.primary} />
           </svg>
-          {/* ③ 端点 stop indicator（官方 StopSize 4dp） */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 -translate-y-1/2 rounded-full"
-            style={{ right: 0, width: STOP_SIZE, height: STOP_SIZE, backgroundColor: theme.primary, opacity: 0.9 }}
-          />
           {/* ④ 玻璃滑块：按下时由 ControlGlassBridge 注入 url(#id) 凸透镜 */}
           <div
             ref={thumbRef}

@@ -42,6 +42,8 @@ export function sdfRoundedRect(px: number, py: number, s: FieldShape): number {
  * §34 克制颈部：几何预算 + 局部胶囊
  * ------------------------------------------------------------------------- */
 export interface NeckSegment {
+  /** §59：成员索引，供交互帧把已相接成员合并成单一联合场 */
+  i: number; j: number;
   ax: number; ay: number; bx: number; by: number;
   gap: number;
   weight: number;
@@ -102,13 +104,21 @@ export function buildNeckPlan(field: GlassField): NeckSegment[] {
       if (gap > cfg.window) continue;
       // 靠近才出现：gap=window → 0，gap=0 → 1（C1 渐入，无开关跳变）
       const weight = smoothstep(cfg.window, 0, gap);
-      if (weight <= 0) continue;
+      /* §59：旧式 radius = base*weight 在刚吸附的临界点趋于 0，
+         mask 里就是一条 <1px 的「细线」。改为「靠近到一定程度才出现，
+         一出现就有可见腰身」：门控 + 起步 0.58 倍半径，随后平滑加粗。 */
+      const merging = Boolean(cfg.merge);
+      const NECK_ONSET = merging ? 0.34 : 0;
+      if (weight < NECK_ONSET) continue;
+      const grow = merging ? smoothstep(NECK_ONSET, 1, weight) : weight;
+      const baseRadius = Math.min(cfg.radius, cfg.window * 0.4);
       out.push({
+        i, j,
         ax: cax + ux * exitA, ay: cay + uy * exitA,
         bx: cax + ux * enterB, by: cay + uy * enterB,
         gap, weight,
-        radius: Math.min(cfg.radius, cfg.window * 0.4) * weight,
-        joinK: cfg.joinK * weight,
+        radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight),
+        joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight),
       });
     }
   }
@@ -135,8 +145,24 @@ export function mergedSdfWithRaw(
   let d = raw;
   for (const n of segments) {
     if (n.radius <= 0) continue;
-    const neck = distToSegment(px, py, n.ax, n.ay, n.bx, n.by) - n.radius;
+    const dist = distToSegment(px, py, n.ax, n.ay, n.bx, n.by);
+    const neck = dist - n.radius;
     d = smin(d, neck, n.joinK);
+    /* §59「真正融为一体」：硬 min 在这对成员的 Voronoi 交界处梯度突变，
+       fieldGradient 便画出各自一圈 bezel 亮环（用户："并没有在视觉上真正
+       融为一体，仍然保持着他们的边缘折射效果"）。只在颈邻域用局部 smin
+       替换这对成员的并集，梯度连续 → 折射边连成一片；距离门控保证背向侧
+       轮廓完全不受影响，§34 否决的全局 smin 周边凸起不复活。 */
+    const a = field.members[n.i], b = field.members[n.j];
+    if (!a || !b || !field.restrained?.merge) continue;
+    const near = 1 - smoothstep(n.radius * 1.6, n.radius * 3.6, dist);
+    if (near <= 0) continue;
+    const local = smin(sdfRoundedRect(px, py, a), sdfRoundedRect(px, py, b),
+      Math.max(2, n.radius * 2.2));
+    /* 必须把颈胶囊并回去：只拿两成员的 smin 会把间隙处的颈凸起
+       抹回正值（§34 场景回归「靠近后中线出现细颈」实测 alpha=0）。 */
+    const merged = smin(local, neck, n.joinK);
+    d += near * (merged - d);
   }
   return { d, raw };
 }

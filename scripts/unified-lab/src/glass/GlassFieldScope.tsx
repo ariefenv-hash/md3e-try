@@ -1,17 +1,21 @@
 "use client";
 /**
- * GlassFieldScope —— 容器级单一共享位移场作用域（smin Smooth Union）
+ * GlassFieldScope —— 容器级单一共享位移场作用域（克制颈部通道）
  * ============================================================================
  * 对应 Apple `GlassEffectContainer(spacing:)` 与 `glassEffectUnion`：
  * 容器把所有注册成员的形状在采样前合并进同一张向心 Snell 位移图与唯一 filter 树，
- * 并在容器自身坐标系上渲染单一合并光学折射层（使用同 pass 烘焙的 smin 抗锯齿
- * 轮廓遮罩），让成员之间的间隙自然呈现连续融合的液态玻璃颈部。
+ * 并在容器自身坐标系上渲染单一合并光学折射层。成员保持硬并集、周边凸起恒为 0，
+ * 仅在面对面边缘间隙 ≤ spacing/2 时才长出局部连续颈部（§34/§59）。
+ * 距离档位与派生口径统一见 fusionStandards.ts。
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { FIELD_MEMBER_CAP, buildNeckPlan, fieldFingerprint } from './containerField';
+import { FUSION_STANDARD } from './fusionStandards';
+import type { FieldMaskShape } from './liquidGlassKernel';
 import {
   GLASS_TIERS,
   bakeDisplacementMap,
+  bakePairDisplacementMap,
   ensureContainerFilter,
   FIELD_SYNC_MASK_ID,
   ensureFieldMaskSync,
@@ -69,7 +73,12 @@ export function useGlassFieldState(): GlassFieldState | null {
 
 export interface GlassFieldScopeProps {
   children: React.ReactNode;
-  /** 反应开始范围（CSS px，默认 40）；k = 2×spacing 由其派生 */
+  /**
+   * 成员**面对面边缘间隙**（CSS px，默认 8）。真源 `react.tsx:346,361`：
+   * "facing edges join below about half of it"，即约 4px 才实际接通。
+   * 与 `glassGPU.js:27` 的 smoothness、`morph.ts:406` 的 maxDistance 同尺度，
+   * 不再是「反应开始范围」，也不派生 k = 2×spacing（§34/§35 已清除）。
+   */
   spacing?: number;
   /** 对应 glassEffectUnion：无视距离合并为同一光学形状 */
   union?: boolean;
@@ -86,9 +95,9 @@ export interface GlassFieldScopeProps {
    * 只影响合并光学层的柔和度与缓存键，**不改位图分辨率**（零降采样）。
    */
   gaussian?: number;
-  /** 接近窗口（CSS px，默认 12）：gap ≤ window 才出现颈部 */
+  /** 颈部渐入窗口（CSS px，默认 4 = spacing/2）：gap ≤ window 才出现颈部 */
   neckWindow?: number;
-  /** 颈半径硬上限（CSS px，默认 2.5）：即外扩预算 */
+  /** 颈半径硬上限（CSS px，默认 2.5）：§34 已取证的克制外扩预算 */
   neckRadius?: number;
   /**
    * 颈与成员相接处的局部平滑半径（CSS px，默认 0 = 硬 min）。
@@ -96,6 +105,8 @@ export interface GlassFieldScopeProps {
    * 默认取 0 让颈部干净利落，几何轮廓仍严格不变。
    */
   neckJoinK?: number;
+  /** §59：自由吸附专用局部 C1 融合（§34 克制基准保持关闭） */
+  neckMerge?: boolean;
   /** 几何档位（决定 bevel / refraction / frost） */
   tier?: GlassComponentSpec['tier'];
   /** 折射位移峰值覆写（CSS px） */
@@ -125,13 +136,14 @@ export interface GlassFieldScopeProps {
 
 export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   children,
-  spacing = 40,
+  spacing = FUSION_STANDARD.defaultSpacing,
   union = false,
   restrained = true,
   gaussian = 0,
-  neckWindow = 12,
-  neckRadius = 2.5,
+  neckWindow = FUSION_STANDARD.defaultSpacing * FUSION_STANDARD.joinFraction,
+  neckRadius = FUSION_STANDARD.neckRadiusCap,
   neckJoinK = 0,
+  neckMerge = false,
   tier = 'card',
   refractionStrength,
   bezel,
@@ -200,10 +212,9 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       spacing,
       union,
       /* §40：颈部预算恒按 props 下发，与 kernel 的 scaledField 完全同口径。
-         旧写法在非 restrained 模式给 undefined，kernel 退回 12/2.5 默认值，
-         导致自由吸附模式放宽的 neckWindow=20 / neckRadius=4.5 根本没生效，
-         且 interactive 的 buildNeckPlan(field) 直接返回空 → 同步遮罩缺颈部。 */
-      restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK },
+         §60：自由吸附的放宽档（window=20 / radius=7 / joinK=4.5）已按真源收敛为
+         spacing/2 与恒定 2.5px 上限；仅 rubber-band 对照场景显式回抄 §34 取证基准。 */
+      restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK, merge: neckMerge },
     };
     const base = GLASS_TIERS[tier];
     const spec: GlassComponentSpec = {
@@ -229,18 +240,63 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     if (quality === 'interactive') {
       if (fastPath) {
         /* 同一 rAF 内：位移图组合 + 轮廓遮罩 + 图标 DOM 统一提交 */
-        rebindFieldMembers(id, box.width, box.height, shapes, (s) =>
-          bakeMemberDisplacementMap(
-            Math.max(2, Math.round(s.w)), Math.max(2, Math.round(s.h)), dpr,
-            s.radius, (spec.profile ?? 'squircle') as GlassComponentSpec['profile'], spec.bezel,
-          ));
         const necks = buildNeckPlan(field);
         const neckSpecs = necks.map((n) => ({
           ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius,
         }));
+        /* §59：已相接（有颈部）的成员合并为一组，改挂**局部合并场位移图**，
+           相接处不再出现各自独立的一圈 bezel 亮环；未相接成员仍是独立静图。
+           整场位图烘焙（§44 已证会卡）不复活。 */
+        const parent = shapes.map((_, i2) => i2);
+        const find = (v: number): number => {
+          while (parent[v] !== v) { parent[v] = parent[parent[v]]; v = parent[v]; }
+          return v;
+        };
+        for (const n of necks) {
+          const ra = find(n.i), rb = find(n.j);
+          if (ra !== rb) parent[rb] = ra;
+        }
+        const groups = new Map<number, number[]>();
+        shapes.forEach((_, i2) => {
+          const r = find(i2);
+          if (!groups.has(r)) groups.set(r, []);
+          groups.get(r)!.push(i2);
+        });
+        const combined: FieldMaskShape[] = [];
+        const urlByShape = new Map<FieldMaskShape, string>();
+        /* §59：局部合并场只在「自由吸附」(neckMerge) 场景启用。
+           ToolbarItemGroup / 连通按钮组等 §45 场景维持原来的成员静图 +
+           独立颈部折射图口径，不因本次改动丢失连续 rim。
+           轮廓遮罩恒为同步 rect+line（§40/§43 同帧契约），
+           「融为一体」只由**折射位移图**承载，不引入第二套 mask 结构。 */
+        const useMergedField = Boolean(field.restrained?.merge);
+        let hasPair = false;
+        for (const g of groups.values()) {
+          if (useMergedField && g.length > 1) {
+            const pair = bakePairDisplacementMap(
+              g.map((k) => shapes[k]), dpr, spec.bezel, field.restrained,
+              typeof spec.appearanceKey === 'string' ? spec.appearanceKey : '',
+            );
+            combined.push(pair.shape);
+            urlByShape.set(pair.shape, pair.url);
+            hasPair = true;
+          } else {
+            for (const k of g) {
+              const sh = shapes[k];
+              combined.push(sh);
+              urlByShape.set(sh, bakeMemberDisplacementMap(
+                Math.max(2, Math.round(sh.w)), Math.max(2, Math.round(sh.h)), dpr,
+                sh.radius, (spec.profile ?? 'squircle') as GlassComponentSpec['profile'], spec.bezel,
+              ));
+            }
+          }
+        }
+        rebindFieldMembers(id, box.width, box.height, combined,
+          (sh) => urlByShape.get(sh) ?? '');
         ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs);
-        /* §45：颈部也拿同场折射（官方：合并场梯度把颈部照亮成连续 rim） */
-        rebindFieldNecks(id, neckSpecs, dpr);
+        /* §59：联合场位移图已含颈部梯度，不再叠 §45 的独立颈部图
+           （否则又多出一条边缘折射，破坏「融为一体」）。 */
+        rebindFieldNecks(id, hasPair ? [] : neckSpecs, dpr);
         const layer = host.querySelector<HTMLElement>('[data-md3e-glass-field-layer="merged"]');
         if (layer) {
           layer.style.maskImage = `url(#${FIELD_SYNC_MASK_ID})`;
@@ -304,7 +360,7 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     }
     setState({ filterId: id, map, field, spacing, union });
     onCommit?.();
-  }, [spacing, union, restrained, gaussian, neckWindow, neckRadius, neckJoinK, tier, bezel,
+  }, [spacing, union, restrained, gaussian, neckWindow, neckRadius, neckJoinK, neckMerge, tier, bezel,
     refractionStrength, dispersion, appearanceKey, refractionScale, syncMaskDuringDrag]);
 
   const buildRef = useRef(build);

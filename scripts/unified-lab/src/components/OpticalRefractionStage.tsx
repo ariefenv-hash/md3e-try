@@ -26,7 +26,12 @@ import {
 import { clamp, computeVelocityWarp, guardSelection } from '../glass/fluidPhysics';
 import { GlassSurface } from '../glass/GlassSurface';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
-import { prefersReducedMotion } from '../glass/liquidGlassKernel';
+import { prefersReducedMotion, type GlassProfile } from '../glass/liquidGlassKernel';
+import {
+  computeChannelScales,
+  OPTICAL_MEDIA,
+  type OpticalMediumPreset,
+} from '../glass/opticalMedia';
 import {
   Hand,
   Heart,
@@ -68,6 +73,9 @@ export interface OpticalRefractionStageProps {
   backdropKind: StageBackdropKind;
   onBackdropChange: (kind: StageBackdropKind) => void;
   onResetDessert: () => void;
+  /** 可选：联动真实光学介质预设与透镜剖面（驱动可拖拽透镜实时色散与畸变） */
+  medium?: OpticalMediumPreset;
+  lensProfile?: GlassProfile;
 }
 
 const MATERIAL_OPTIONS: { value: GlassMaterial; label: string }[] = [
@@ -104,8 +112,15 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
   backdropKind,
   onBackdropChange,
   onResetDessert,
+  medium = OPTICAL_MEDIA.bk7,
+  lensProfile = 'convex',
 }) => {
   const glass = useGlassControlStyle(theme);
+  const activeDispersion = Math.max(0.06, dessert.dispersion * medium.dispersionBoost);
+  const puckChannelScales = useMemo(
+    () => computeChannelScales(medium, activeDispersion),
+    [medium, activeDispersion],
+  );
   const [demoSwitch, setDemoSwitch] = useState(true);
   const [demoSlider, setDemoSlider] = useState(68);
   const [demoCheck, setDemoCheck] = useState<MdcCheckboxState>('checked');
@@ -651,6 +666,15 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             className="rounded-full"
             style={{ transformOrigin: 'center', willChange: 'transform' }}
           >
+            {/* 光学焦散微光投影（随介质折射率增强聚光亮度，位于透镜正下方外部） */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 h-6 w-28 sm:w-36 rounded-full blur-lg transition-opacity duration-200"
+              style={{
+                backgroundColor: theme.isDark ? 'rgba(200,225,255,0.42)' : 'rgba(255,255,255,0.65)',
+                opacity: Math.min(0.85, (puckHeld ? 0.62 : 0.34) * medium.refractionMultiplier),
+              }}
+            />
             <GlassSurface
               tier="control"
               material={material === 'matte' ? 'liquid' : material}
@@ -658,12 +682,14 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
               dessert={dessert}
               radius={999}
               corner="round"
-              profile="convex"
+              profile={lensProfile}
               finish="prism"
-              bezel={puckHeld ? 32 : 28}
-              refractionStrength={puckHeld ? 44 : 38}
+              ior={medium.nd}
+              channelScales={puckChannelScales}
+              bezel={puckHeld ? 34 : 30}
+              refractionStrength={Math.round((puckHeld ? 44 : 38) * medium.refractionMultiplier)}
               frost={puckHeld ? 0.01 : 0.02}
-              dispersion={Math.max(0.08, dessert.dispersion)}
+              dispersion={activeDispersion}
               refraction="always"
               className="h-36 w-36 sm:h-44 sm:w-44 flex items-center justify-center select-none"
               style={{

@@ -151,18 +151,26 @@ const AUDIT = () => {
     '⑰ 拖动全程图标/文字零叠压（旧版实测 icon 11x9 / txt 18x5 相交）',
     JSON.stringify(samples.map((s) => s.crosses)));
   const last = samples[samples.length - 1];
-  T(last.flood && last.mergeIns[0] === 'field-neutral' && last.mergeIns.length === 4,
-    '⑱ 成员快路径 = feFlood 中性灰打底 + 3 个 feImage', JSON.stringify(last.mergeIns));
-  T(last.feImgs.length === 3 && last.hrefs.length === 3,
-    '⑲ 3 个成员位移图均绑定 href', JSON.stringify(last.feImgs.length));
+  /* §59：相接成员合并成 1 张局部合并场位图，feImage 数 = 分组数（1~3） */
+  T(last.flood && last.mergeIns[0] === 'field-neutral'
+      && last.mergeIns.length >= 2 && last.mergeIns.length <= 4,
+    '⑱ 成员快路径 = feFlood 中性灰打底 + 分组数个 feImage', JSON.stringify(last.mergeIns));
+  T(last.feImgs.length >= 1 && last.feImgs.length <= 3
+      && last.hrefs.length === last.feImgs.length,
+    '⑲ 每个分组位移图均绑定 href', JSON.stringify([last.feImgs.length, last.hrefs.length]));
 
   /* 成员位图 alpha 实测：必须是「透明 + 不透明」二值，而非整张不透明灰 */
   fs.writeFileSync(path.join(OUT, '_s54_member.png'), Buffer.from(last.hrefs[0].split(',')[1], 'base64'));
+  /* §59：该帧可能是「局部合并场位图」（整张不透明，含连续边缘梯度），
+     也可能是独立成员静图（非边缘带 alpha=0）。两者都必须有真实折射位移，
+     且成员静图的 transparentOutside 红线由上方静态断言 ①②③ 守住。 */
   const alpha = JSON.parse(cp.execFileSync('python3', ['-c',
-    `from PIL import Image\nimport numpy as np,json\na=np.asarray(Image.open('${path.join(OUT, '_s54_member.png')}').convert('RGBA'))\nt=a.shape[0]*a.shape[1]\nprint(json.dumps({'total':int(t),'zero':int((a[:,:,3]==0).sum()),'full':int((a[:,:,3]==255).sum())}))`],
+    `from PIL import Image\nimport numpy as np,json\na=np.asarray(Image.open('${path.join(OUT, '_s54_member.png')}').convert('RGBA'))\nt=a.shape[0]*a.shape[1]\ndev=(np.abs(a[:,:,:3].astype(int)-128).max(2)>1).sum()\nprint(json.dumps({'total':int(t),'zero':int((a[:,:,3]==0).sum()),'full':int((a[:,:,3]==255).sum()),'dev':int(dev)}))`],
     { encoding: 'utf8' }));
-  T(alpha.zero > alpha.total * 0.25 && alpha.full > 0,
-    '⑳ 成员位图非边缘带透明（直角模糊根因已结构消除）', JSON.stringify(alpha));
+  T(alpha.dev > alpha.total * 0.03 && alpha.full > 0
+      && (alpha.zero > alpha.total * 0.25 || alpha.zero === 0),
+    '⑳ 位移图含真实边缘折射且非直角模糊（成员静图透明 / 合并场全不透明）',
+    JSON.stringify(alpha));
 
   await page.screenshot({ path: path.join(OUT, 's54_fixed.png'),
     clip: { x: 126, y: 337, width: 1188, height: 224 } });

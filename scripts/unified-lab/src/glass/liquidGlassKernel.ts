@@ -16,7 +16,7 @@ import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
 import { buildNeckPlan, fieldFingerprint, fieldGradient, smoothstep } from './containerField';
 import type { GlassTier } from './dessertTheme';
 
-export type GlassProfile = 'squircle' | 'convex' | 'rim';
+export type GlassProfile = 'squircle' | 'convex' | 'rim' | 'dome' | 'fluted';
 export type GlassFinish = 'classic' | 'prism';
 
 /** 容器成员形状（物理像素坐标系，由 GlassFieldScope 注册） */
@@ -30,6 +30,8 @@ export interface FieldShape {
 
 /** §34 克制颈部配置：只在接近时局部加细颈，不改成员自身 SDF */
 export interface RestrainedNeck {
+  /** §59：自由吸附的局部 C1 融合开关（§34 克制基准通道保持 false） */
+  merge?: boolean;
   /** 边缘间隙 ≤ window 才开始出现颈部（CSS px） */
   window: number;
   /** 颈半径绝对上限（CSS px），即对外扩的硬预算 */
@@ -86,6 +88,10 @@ export interface GlassGeometry {
    * 自己的边缘带，重叠区互补不覆盖。
    */
   transparentOutside?: boolean;
+  /** 物理折射率 n_d（默认 1.50，可选用 opticalMedia 真实介质预设） */
+  ior?: number;
+  /** 非对称 Cauchy R/G/B 通道缩放倍率（默认按 [1-d, 1, 1+d] 对称计算） */
+  channelScales?: [number, number, number];
 }
 
 export interface GlassComponentSpec extends GlassGeometry {
@@ -120,21 +126,24 @@ const LUT_SIZE = 128;
 interface SurfaceLUTs {
   mag: Float32Array;
 }
-const lutCache = new Map<GlassProfile, SurfaceLUTs>();
+const lutCache = new Map<string, SurfaceLUTs>();
 
-function surfaceLUTs(profile: GlassProfile): SurfaceLUTs {
-  const cached = lutCache.get(profile);
+function surfaceLUTs(profile: GlassProfile, ior = 1.5): SurfaceLUTs {
+  const safeIor = Math.max(1.05, Math.min(2.6, ior));
+  const key = `${profile}|${safeIor.toFixed(3)}`;
+  const cached = lutCache.get(key);
   if (cached) return cached;
 
   const mag = new Float32Array(LUT_SIZE);
-  const n = 1.5; // 光学玻璃折射率
-  const T = 0.62; // 板厚 / bezel 宽比
+  const T = profile === 'dome' ? 0.82 : 0.62; // 板厚 / bezel 宽比
   const h =
     profile === 'squircle'
       ? (t: number) => Math.pow(1 - Math.pow(1 - t, 4), 0.25)
       : profile === 'convex'
         ? (t: number) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t)))
-        : (t: number) => 1 - (1 - t) * (1 - t);
+        : profile === 'dome'
+          ? (t: number) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t) * 0.92))
+          : (t: number) => 1 - (1 - t) * (1 - t);
 
   const eps = 1 / 1024;
   let max = 0;
@@ -146,9 +155,13 @@ function surfaceLUTs(profile: GlassProfile): SurfaceLUTs {
     if (profile === 'rim') {
       mag[i] = (1 - t) * (1 - t);
       max = Math.max(max, mag[i]);
+    } else if (profile === 'fluted') {
+      // 长虹竖肋剖面 LUT 主要服务于边缘平滑衰减
+      mag[i] = Math.sin(t * Math.PI * 0.5);
+      max = Math.max(max, mag[i]);
     } else {
       const thetaI = Math.atan(Math.abs(slope));
-      const sinT = Math.min(0.999, Math.sin(thetaI) / n);
+      const sinT = Math.min(0.999, Math.sin(thetaI) / safeIor);
       const delta = thetaI - Math.asin(sinT);
       mag[i] = h(t) * T * Math.tan(delta);
       max = Math.max(max, mag[i]);
@@ -158,7 +171,7 @@ function surfaceLUTs(profile: GlassProfile): SurfaceLUTs {
     for (let i = 0; i < LUT_SIZE; i++) mag[i] /= max;
   }
   const res = { mag };
-  lutCache.set(profile, res);
+  lutCache.set(key, res);
   return res;
 }
 
@@ -238,12 +251,14 @@ function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: Ba
     g.bezel,
     g.radius,
     g.profile ?? 'squircle',
+    (g.ior ?? 1.5).toFixed(3),
     g.corner ?? 'squircle',
     g.finish ?? 'classic',
     // §35：外观/材质因子全部纳入缓存键（参考仓 fieldKey 口径），
     // 避免换口味、明暗、雾霜或色散后复用旧位图；LRU 64 上限不变。
     g.appearanceKey ?? '',
     g.dispersion ?? 0,
+    g.channelScales ? g.channelScales.map((x) => x.toFixed(3)).join(',') : '',
     g.lightDispersion ? 'L' : '',
     g.transparentOutside ? 'T' : '',
     g.refractionScale ?? 1,
@@ -345,7 +360,9 @@ export function bakeDisplacementMap(
   }
   const maskCtx = maskCanvas ? maskCanvas.getContext('2d') : null;
   const field: SurfaceField = { sd: 0, nx: 0, ny: 0 };
-  const { mag: lut } = surfaceLUTs(g.profile ?? 'squircle');
+  const profile = g.profile ?? 'squircle';
+  const ior = g.ior ?? 1.5;
+  const { mag: lut } = surfaceLUTs(profile, ior);
 
   if (dispCtx) {
     const TILE_ROWS = 64;
@@ -392,12 +409,24 @@ export function bakeDisplacementMap(
             const cy = py + 0.5 - dh / 2;
             surfaceField(cx, cy, dbx, dby, dRadius, round, field);
             const depth = -field.sd;
-            const d = depth / dBezel;
-            if (d >= 0 && d < 1) {
-              const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
-              mag = lut[idx];
-              nx = field.nx;
-              ny = field.ny;
+            if (profile === 'fluted' && depth >= 0) {
+              // 建筑长虹条纹玻璃（Fluted / Reeded Glass）：周期竖向柱面波纹 + 边界向心折射
+              const period = Math.max(8, 16 * dispScale);
+              const phase = ((px + 0.5) / period) * Math.PI * 2;
+              const ribX = Math.sin(phase) * 0.72;
+              const edgeBand = depth < dBezel ? lut[Math.min(Math.round((depth / dBezel) * (LUT_SIZE - 1)), LUT_SIZE - 1)] : 0;
+              const rimMix = depth < dBezel ? 1 - depth / dBezel : 0;
+              nx = ribX * (1 - rimMix * 0.45) + field.nx * rimMix * 0.65;
+              ny = field.ny * rimMix * 0.55;
+              mag = Math.min(1, Math.hypot(ribX, edgeBand * 0.65));
+            } else {
+              const d = depth / dBezel;
+              if (d >= 0 && d < 1) {
+                const idx = Math.min(Math.round(d * (LUT_SIZE - 1)), LUT_SIZE - 1);
+                mag = lut[idx];
+                nx = field.nx;
+                ny = field.ny;
+              }
             }
           }
           // 向心采样（128 - nx * mag * 127）：边缘向中心聚光放大，避免外采涂抹
@@ -469,6 +498,7 @@ interface FilterEntry {
   refs: number;
   baseScale: number;
   dispersion: number;
+  channelScales?: [number, number, number];
 }
 const filterRegistry = new Map<string, FilterEntry>();
 let rootSvg: SVGSVGElement | null = null;
@@ -528,6 +558,9 @@ function filterKey(g: GlassGeometry, map: BakedMap): string {
     baseScale,
     disp,
     g.profile ?? 'squircle',
+    (g.ior ?? 1.5).toFixed(3),
+    g.channelScales ? g.channelScales.map((x) => x.toFixed(3)).join(',') : '',
+    g.lightDispersion ? 'L' : '',
     g.corner ?? 'squircle',
     map.cssWidth,
     map.cssHeight,
@@ -540,6 +573,7 @@ function buildFilterTree(
   baseScale: number,
   dispersion: number,
   lightDispersion = false,
+  channelScales?: [number, number, number],
 ): SVGElement {
   const filter = el('filter', {
     id,
@@ -584,11 +618,12 @@ function buildFilterTree(
       }),
     );
   } else if (dispersion > 0.01) {
+    const [sR, sG, sB] = channelScales ?? [1 - dispersion, 1, 1 + dispersion];
     filter.appendChild(
       el('feDisplacementMap', {
         in: 'SourceGraphic',
         in2: 'dispmap',
-        scale: baseScale * (1 - dispersion),
+        scale: baseScale * sR,
         xChannelSelector: 'R',
         yChannelSelector: 'G',
         'data-disp-channel': 'R',
@@ -601,7 +636,7 @@ function buildFilterTree(
       el('feDisplacementMap', {
         in: 'SourceGraphic',
         in2: 'dispmap',
-        scale: baseScale,
+        scale: baseScale * sG,
         xChannelSelector: 'R',
         yChannelSelector: 'G',
         'data-disp-channel': 'G',
@@ -614,7 +649,7 @@ function buildFilterTree(
       el('feDisplacementMap', {
         in: 'SourceGraphic',
         in2: 'dispmap',
-        scale: baseScale * (1 + dispersion),
+        scale: baseScale * sB,
         xChannelSelector: 'R',
         yChannelSelector: 'G',
         'data-disp-channel': 'B',
@@ -756,6 +791,77 @@ export function bakeMemberDisplacementMap(
  * 按量化尺寸烘焙细长 rim 静图（mapCache 复用），作为额外 feMerge 节点
  * 给颈部同款边缘位移，颈部便被照亮为连续 rim 而非贴上去的线。
  */
+/**
+ * §59 融合态「真正融为一体」：对已相接的一组成员，按**局部合并场**
+ * 烘焙一张位移图（含颈部梯度），替代各自独立的成员静图。
+ * 成员独立图各带一圈完整 bezel 法线，相接处内侧仍有一道亮环 ——
+ * 正是用户说的「并没有在视觉上真正融为一体，仍然保持着他们的边缘折射效果」。
+ * 局部场尺寸只有两圆 bbox 量级（≈100×60），远小于整场 1188×224，
+ * 每帧重烘焙也在预算内，不回退 §44 的交互期整场烘焙长任务。
+ */
+interface PairBaked { url: string; maskUrl?: string; shape: FieldMaskShape }
+/** §59：局部合并场位图的短周期缓存（1px 量化键，LRU 24） */
+const pairMapCache = new Map<string, PairBaked>();
+
+export function bakePairDisplacementMap(
+  members: FieldShape[],
+  dpr: number,
+  bezel: number,
+  cfg: RestrainedNeck | undefined,
+  appearanceKey = '',
+): PairBaked {
+  /* 拖拽每帧几何都在动，fieldFingerprint 精度 0.1px 会让 mapCache 恒 miss，
+     每帧两次 PNG 编码（§44 长任务 Budget）。这里先按 1px 量化建短周期缓存：
+     同一像素步内复用同一张位图，折射/轮廓无肉眼差，长任务显著回落。 */
+  const q = (n: number) => Math.round(n);
+  const cacheKey = [dpr, bezel, appearanceKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge,
+    ...members.map((m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`)].join('|');
+  const pad = Math.max(6, Math.round(bezel));
+  /* 位图内容按量化键复用，但 feImage / mask <image> 的 x/y 仍取本帧精确
+     几何 —— 图标 DOM 与玻璃底板继续同帧提交（§43 契约不因缓存被破坏）。 */
+  const exactX0 = Math.min(...members.map((m) => m.x)) - pad;
+  const exactY0 = Math.min(...members.map((m) => m.y)) - pad;
+  const hit = pairMapCache.get(cacheKey);
+  if (hit) return { ...hit, shape: { ...hit.shape, x: exactX0, y: exactY0 } };
+
+
+  const x0 = Math.min(...members.map((m) => m.x)) - pad;
+  const y0 = Math.min(...members.map((m) => m.y)) - pad;
+  const x1 = Math.max(...members.map((m) => m.x + m.w)) + pad;
+  const y1 = Math.max(...members.map((m) => m.y + m.h)) + pad;
+  const w = Math.max(2, Math.round(x1 - x0));
+  const h = Math.max(2, Math.round(y1 - y0));
+  const localField: GlassField = {
+    members: members.map((m) => ({ ...m, x: m.x - x0, y: m.y - y0 })),
+    spacing: 0,
+    union: false,
+    restrained: cfg,
+  };
+  const spec: GlassComponentSpec = {
+    name: 'FieldPair',
+    tier: 'control',
+    ...GLASS_TIERS.control,
+    bezel,
+    dispersion: 0,
+    field: localField,
+    appearanceKey: [appearanceKey, 'pair', fieldFingerprint(localField)].join('#'),
+  };
+  const baked = bakeDisplacementMap(w, h, dpr, spec, 'final');
+  const out: PairBaked = {
+    url: baked.url,
+    maskUrl: baked.maskUrl,
+    shape: { x: x0, y: y0, w, h, radius: Math.min(w, h) / 2 },
+  };
+  pairMapCache.delete(cacheKey);
+  pairMapCache.set(cacheKey, out);
+  while (pairMapCache.size > 24) {
+    const oldest = pairMapCache.keys().next().value;
+    if (oldest === undefined) break;
+    pairMapCache.delete(oldest);
+  }
+  return out;
+}
+
 export function bakeNeckDisplacementMap(len: number, thick: number, dpr: number): string {
   const w = Math.max(6, Math.round(len));
   const h = Math.max(3, Math.round(thick));
@@ -895,7 +1001,7 @@ export function restoreFieldBitmap(filterId: string, map: BakedMap, g: GlassGeom
   return rebindGlassFilter(filterId, map, g);
 }
 
-const baseScales = new Map<string, { scale: number; dispersion: number }>();
+const baseScales = new Map<string, { scale: number; dispersion: number; channelScales?: [number, number, number] }>();
 
 export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
   const root = registryRoot();
@@ -911,10 +1017,10 @@ export function ensureGlassFilter(g: GlassGeometry, map: BakedMap): string {
   const id = `md3e-glass-${++seq}`;
   const baseScale = g.refraction * (g.refractionScale ?? 1);
   const dispersion = g.dispersion ?? 0;
-  const node = buildFilterTree(id, map, baseScale, dispersion, !!g.lightDispersion);
+  const node = buildFilterTree(id, map, baseScale, dispersion, !!g.lightDispersion, g.channelScales);
   defs.appendChild(node);
-  filterRegistry.set(key, { id, node, refs: 1, baseScale, dispersion });
-  baseScales.set(id, { scale: baseScale, dispersion });
+  filterRegistry.set(key, { id, node, refs: 1, baseScale, dispersion, channelScales: g.channelScales });
+  baseScales.set(id, { scale: baseScale, dispersion, channelScales: g.channelScales });
   return id;
 }
 
@@ -935,7 +1041,7 @@ export function rebindGlassFilter(id: string, map: BakedMap, g: GlassGeometry): 
   img.setAttribute('height', String(map.cssHeight));
   const scale = g.refraction * (g.refractionScale ?? 1);
   const dispersion = g.dispersion ?? 0;
-  baseScales.set(id, { scale, dispersion });
+  baseScales.set(id, { scale, dispersion, channelScales: g.channelScales });
   setFilterScale(id, scale);
   return true;
 }
@@ -957,8 +1063,8 @@ export function ensureContainerFilter(g: GlassGeometry, map: BakedMap): string {
   const id = `md3e-glass-field-${++seq}`;
   const node = buildFilterTree(id, map, scale, dispersion);
   defs.appendChild(node);
-  baseScales.set(id, { scale, dispersion });
-  filterRegistry.set(key, { id, node, refs: 1, baseScale: scale, dispersion });
+  baseScales.set(id, { scale, dispersion, channelScales: g.channelScales });
+  filterRegistry.set(key, { id, node, refs: 1, baseScale: scale, dispersion, channelScales: g.channelScales });
   return id;
 }
 
@@ -1005,18 +1111,18 @@ export function acquireSpringSlot(g: GlassGeometry, map: BakedMap): string {
     defs.appendChild(node);
     slot = { id, node, busy: true, base, dispersion };
     springSlots.push(slot);
-    baseScales.set(id, { scale: base, dispersion });
+    baseScales.set(id, { scale: base, dispersion, channelScales: g.channelScales });
     return id;
   }
 
   // 重建槽位树结构以适配当前规格（包括尺寸和是否启用色散）
-  const newNode = buildFilterTree(slot.id, map, base, dispersion);
+  const newNode = buildFilterTree(slot.id, map, base, dispersion, false, g.channelScales);
   slot.node.replaceWith(newNode);
   slot.node = newNode;
   slot.busy = true;
   slot.base = base;
   slot.dispersion = dispersion;
-  baseScales.set(slot.id, { scale: base, dispersion });
+  baseScales.set(slot.id, { scale: base, dispersion, channelScales: g.channelScales });
   return slot.id;
 }
 
@@ -1035,15 +1141,21 @@ export function setFilterScale(filterId: string, scale: number, cap?: number): b
   if (!filterId || typeof document === 'undefined') return false;
   const filter = document.getElementById(filterId);
   if (!filter) return false;
-  const disp = baseScales.get(filterId)?.dispersion ?? 0;
+  const meta = baseScales.get(filterId);
+  const disp = meta?.dispersion ?? 0;
+  const cs = meta?.channelScales;
+  /* §59 净增量：真实介质走非对称 Cauchy R/G/B 倍率；缺省保持 §56 对称口径 */
+  const fR = cs ? cs[0] : 1 - disp;
+  const fG = cs ? cs[1] : 1;
+  const fB = cs ? cs[2] : 1 + disp;
+  const maxFactor = Math.max(1, fR, fG, fB);
   const maps = filter.querySelectorAll('feDisplacementMap');
   if (maps.length === 0) return false;
 
   const safeScale = Math.max(0, scale);
   maps.forEach((node) => {
     const ch = node.getAttribute('data-disp-channel');
-    const factor =
-      ch === 'R' ? 1 - disp : ch === 'B' ? 1 + disp : 1;
+    const factor = ch === 'R' ? fR : ch === 'B' ? fB : fG;
     /* §56 色散质量修复：旧写法 `Math.min(cap, safeScale * factor)` 对三通道
        分别取 cap，按压抬升态（opticsSpring c.value≈1.33）会把 R/G/B 全部
        钳成同一个 cap —— 色散在「最需要被看见的按压放大态」被完全抹平
@@ -1052,7 +1164,7 @@ export function setFilterScale(filterId: string, scale: number, cap?: number): b
        再乘各通道 factor，通道比例完整保留且 B 恒 ≤ cap（§40 不越界红线）。 */
     const budget = cap === undefined
       ? safeScale
-      : Math.min(safeScale, cap / Math.max(1, 1 + disp));
+      : Math.min(safeScale, cap / Math.max(1, 1 + disp) * (cs ? (1 + disp) / maxFactor : 1));
     node.setAttribute('scale', (budget * factor).toFixed(2));
   });
   return true;

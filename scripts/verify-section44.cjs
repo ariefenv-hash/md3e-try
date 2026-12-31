@@ -52,8 +52,11 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
       document.querySelectorAll('feImage[data-md3e-field-member]').length));
   }
   await page.mouse.up(); await page.waitForTimeout(900);
-  T(memberCounts.every((n) => n === 3),
-    '② 拖拽全程使用 3 个成员级 feImage，无整场重烘焙', JSON.stringify(memberCounts.slice(0, 4)));
+  /* §59：自由吸附相接后改挂 1 张局部合并场位图，故 feImage 数 = 分组数（1~3）。
+     核心契约不变：全程只改成员级/局部 feImage，绝不整场重烘焙。 */
+  T(memberCounts.every((n) => n >= 1 && n <= 3),
+    '② 拖拽全程使用成员级 / 局部合并场 feImage（1~3 个分组），无整场重烘焙',
+    JSON.stringify(memberCounts.slice(0, 4)));
   const readPerf = () => page.evaluate(() => { const f = window.__f.slice().sort((a, b) => a - b);
     return { p50: +(f[Math.floor(f.length / 2)] || 0).toFixed(1), long: window.__long.length,
       longMax: Math.max(0, ...window.__long) }; });

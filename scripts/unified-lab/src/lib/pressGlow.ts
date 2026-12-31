@@ -81,6 +81,8 @@ export const PRESS_GLOW_SHADER_ATTR = 'data-md3e-press-glow-shader';
 export const PRESS_GLOW_SCOPE_ATTR = 'data-md3e-press-glow-ripple-scope';
 /** §55：burst 时宿主按压态视口 bounds（可观测，供验收核对裁剪口径） */
 export const PRESS_GLOW_BOUNDS_ATTR = 'data-md3e-press-glow-bounds';
+/** §59：follow 光斑是否已裁到宿主控件 bounds（可观测） */
+export const PRESS_GLOW_CLIPPED_ATTR = 'data-md3e-press-glow-clipped';
 
 /** CSS 降级路径用：375ms 扩散 + 45ms 星点余晖 */
 const BURST_MS = AOSP_EXIT_ANIM_DURATION + 45;
@@ -224,6 +226,32 @@ export function updatePressGlow(el: HTMLElement | null, clientX: number, clientY
   d.style.width = `${diameter}px`;
   d.style.height = `${diameter}px`;
   if (d.getAttribute(PRESS_GLOW_PHASE_ATTR) !== 'follow') return;
+  /* §59：指尖柔光必须留在组件容器里。旧版层挂在 body、position:fixed
+     且完全不裁剪，拖拽幅度大时中心随指针跑出控件，光斑就「直接出这个
+     容器离开这个组件」。与 §55 burst 的 isBounded()/clipRect(bounds) 同口径，
+     按宿主此刻真值（Flex 形变后）逐帧重算 inset，并留 12px 柔光余量。
+     层带 translate(-50%,-50%)，故把宿主 rect 平移 +直径/2 回 layout 系。 */
+  const half = diameter / 2;
+  const bleed = 12;
+  const visLeft = clientX - half, visRight = clientX + half;
+  const visTop = clientY - half, visBottom = clientY + half;
+  const boundLeft = r.left - bleed, boundRight = r.right + bleed;
+  const boundTop = r.top - bleed, boundBottom = r.bottom + bleed;
+  /* 指针拖到宿主之外、光斑与允许域完全不相交时，inset 只能裁出元素左上角
+     一小块（仍会「出容器」）。直接隐藏整层，等指针回到组件附近再淡回。 */
+  const disjoint = visRight < boundLeft || visLeft > boundRight
+    || visBottom < boundTop || visTop > boundBottom;
+  d.style.opacity = disjoint ? '0' : '1';
+  const top = Math.max(0, boundTop - visTop);
+  const left = Math.max(0, boundLeft - visLeft);
+  const right = Math.max(0, visRight - boundRight);
+  const bottom = Math.max(0, visBottom - boundBottom);
+  const rawRadius = parseFloat(getComputedStyle(el).borderTopLeftRadius || '0') || 0;
+  const radius = `${Math.min(rawRadius, Math.min(r.width, r.height) / 2).toFixed(2)}px`;
+  const clip = `inset(${top.toFixed(2)}px ${right.toFixed(2)}px ${bottom.toFixed(2)}px ${left.toFixed(2)}px round ${radius})`;
+  d.style.clipPath = clip;
+  (d.style as unknown as Record<string, string>).webkitClipPath = clip;
+  d.setAttribute(PRESS_GLOW_CLIPPED_ATTR, '1');
   d.style.maskImage = 'none';
   d.style.webkitMaskImage = 'none';
   d.style.opacity = '1';
@@ -349,12 +377,37 @@ function startCssBurst(d: HTMLElement, el: HTMLElement, size: number): void {
  * 触点坐标保持为圆心，优先用 AOSP 原版噪声相位 shader；
  * 动画结束立即移除，静止零残留。
  */
-export function releasePressGlow(el: HTMLElement | null): void {
+/**
+ * §59 孤儿 follow 层回收。
+ * 松手路径可能给出与按下时不同的 el（pointerup 落在别的控件上 →
+ * findControl 命中另一个节点；pointercancel / 长按守卫抢走 pointer；
+ * press 未成功但 updatePressGlow 已建层），此时 releasePressGlow(el)
+ * 的 active.get 落空，层会永久挂在 body 上 —— 用户说的「按下时的高光
+ * 松手之后有的时候并没有消失」。只清 follow 相位，绝不掐断正在扩散的 burst。
+ */
+export function clearOrphanFollowGlow(except?: HTMLElement | null): void {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll(`[${PRESS_GLOW_LAYER_ATTR}][${PRESS_GLOW_PHASE_ATTR}="follow"]`)
+    .forEach((n) => { if (n !== except) n.remove(); });
+  for (const [k, v] of active) {
+    if (v.layer !== except && v.layer.getAttribute(PRESS_GLOW_PHASE_ATTR) === 'follow') active.delete(k);
+  }
+}
+
+export function releasePressGlow(el: HTMLElement | null, cancel = false): void {
+  /* 本次要转成涟漪的层必须豁免，否则会被当成孤儿删掉（§52/§53 松手扩散） */
+  const rec = el ? active.get(el) : null;
+  clearOrphanFollowGlow(rec?.layer ?? null);
   if (!el || typeof document === 'undefined') return;
-  const rec = active.get(el);
   if (!rec) return;
   active.delete(el);
   const d = rec.layer;
+  /* §59：pointercancel 是系统手势打断，不是「松手」，不该化为涟漪扩散 */
+  if (cancel) {
+    d.setAttribute(PRESS_GLOW_SCOPE_ATTR, 'excluded');
+    d.remove();
+    return;
+  }
 
   /* §55：先框定适用范围。滑块等无 AOSP 涟漪的宿主，松手只撤掉 iOS 跟随浮光，
      绝不产生扩散环（用户「滑块上面可是没有的」）。 */

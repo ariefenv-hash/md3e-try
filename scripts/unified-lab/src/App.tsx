@@ -14,13 +14,16 @@ import {
 } from './glass/dessertTheme';
 import { GlassSurface } from './glass/GlassSurface';
 import { resolveGlassControlStyle } from './glass/glassControlStyles';
+import type { GlassProfile } from './glass/liquidGlassKernel';
 import { LiquidGlassScope } from './glass/LiquidGlassScope';
 import { playViewEnterTransition } from './glass/motionTransitions';
+import { OPTICAL_MEDIA, type OpticalMediumId } from './glass/opticalMedia';
 import { Moon, Sun } from './icons';
 import { withBasePath } from './lib/publicPath';
-import { AmbientBackdrop } from './components/AmbientBackdrop';
+import { AmbientBackdrop, WALLPAPER_PRESETS } from './components/AmbientBackdrop';
 import { ComponentGallery } from './components/ComponentGallery';
 import { CurveAndMathPanel } from './components/CurveAndMathPanel';
+import { ExpressiveAdvancedSliders } from './components/ExpressiveAdvancedSliders';
 import { ExpressiveControlsGallery } from './components/ExpressiveControlsGallery';
 import {
   DEFAULT_LAB_CONFIG,
@@ -37,6 +40,7 @@ import {
   OpticalRefractionStage,
   type StageBackdropKind,
 } from './components/OpticalRefractionStage';
+import { OpticalMediumBench } from './components/OpticalMediumBench';
 import { RomAndAospPortSuite } from './components/RomAndAospPortSuite';
 import { RowSqueezeGallery } from './components/RowSqueezeGallery';
 import { SourceInspector } from './components/SourceInspector';
@@ -67,8 +71,24 @@ export default function App() {
   const [material, setMaterial] = useState<GlassMaterial>('dessert');
   const [dessert, setDessert] = useState<DessertOptions>(DESSERT_DEFAULTS);
   const [backdropKind, setBackdropKind] = useState<StageBackdropKind>('botanical');
+  const [mediumId, setMediumId] = useState<OpticalMediumId>('bk7');
+  const [lensProfile, setLensProfile] = useState<GlassProfile>('convex');
   const [suiteTab, setSuiteTab] = useState<SuiteTab>('interactive');
   const suiteHostRef = useRef<HTMLDivElement | null>(null);
+  const activeMedium = OPTICAL_MEDIA[mediumId];
+  /* §59 净增量性能适配：#optics 光谱台（光路 canvas + 5 面常驻折射）只在
+     接近视口时挂载，避免整页高频拖拽期离屏节点持续参与合成（§44 长任务口径）。 */
+  const [opticsMounted, setOpticsMounted] = useState(false);
+  const opticsRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = opticsRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setOpticsMounted(true); return; }
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) { setOpticsMounted(true); io.disconnect(); }
+    }, { rootMargin: '800px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   useEffect(() => {
     playViewEnterTransition(suiteHostRef.current);
@@ -121,6 +141,58 @@ export default function App() {
 
   const headerGlass = resolveGlassControlStyle(material, theme, dessert);
 
+  const benchBackdropVisual = useMemo(() => {
+    if (backdropKind === 'grid') {
+      return (
+        <div
+          className="h-full w-full"
+          style={{
+            background: `linear-gradient(125deg, ${theme.primary}, ${theme.tertiary}, ${theme.secondaryContainer})`,
+            backgroundImage:
+              'repeating-linear-gradient(0deg, transparent 0 23px, rgba(255,255,255,0.38) 23px 24px), ' +
+              'repeating-linear-gradient(90deg, transparent 0 23px, rgba(255,255,255,0.38) 23px 24px)',
+          }}
+        />
+      );
+    }
+    if (backdropKind === 'typography') {
+      return (
+        <div
+          className="h-full w-full p-5 flex flex-col justify-between select-none"
+          style={{
+            background: `linear-gradient(135deg, ${theme.surfaceContainerHighest}, ${theme.primaryContainer})`,
+            color: theme.onSurface,
+          }}
+        >
+          <div className="font-serif text-4xl font-bold leading-none opacity-30">
+            Cauchy Dispersion · Abbe Vd
+          </div>
+          <div className="font-mono text-xs leading-relaxed opacity-35 grid grid-cols-3 gap-2">
+            <span>n(λ) = A + B/λ²</span>
+            <span>R(θ) = R₀+(1-R₀)(1-c)⁵</span>
+            <span>M3E k=800 ζ=0.6</span>
+          </div>
+          <div className="font-display text-3xl font-bold text-right opacity-30">
+            Fluted · Prism · Dome
+          </div>
+        </div>
+      );
+    }
+    const found = WALLPAPER_PRESETS.find((w) => w.id === backdropKind);
+    const src = found
+      ? found.src
+      : withBasePath('/wallpapers/wallpaper_pixel_botanical_1795891822621.jpg');
+    return (
+      <img
+        src={src}
+        alt=""
+        referrerPolicy="no-referrer"
+        className="h-full w-full object-cover"
+      />
+    );
+  }, [backdropKind, theme]);
+
+
   return (
     <LiquidGlassScope
       material={material}
@@ -159,6 +231,12 @@ export default function App() {
                 className="hover:underline whitespace-nowrap shrink-0 transition-colors"
               >
                 光学折射台
+              </a>
+              <a
+                href="#optics"
+                className="hover:underline whitespace-nowrap shrink-0 transition-colors"
+              >
+                光谱与折射
               </a>
               <a
                 href="#materials"
@@ -238,7 +316,24 @@ export default function App() {
                 backdropKind={backdropKind}
                 onBackdropChange={setBackdropKind}
                 onResetDessert={() => setDessert(DESSERT_DEFAULTS)}
+                medium={activeMedium}
+                lensProfile={lensProfile}
               />
+            </section>
+
+            {/* 真实光学介质光谱台、长虹玻璃样品与 ScrollEdgeEffect */}
+            <section id="optics" ref={opticsRef} className="scroll-mt-24">
+              {opticsMounted && <OpticalMediumBench
+                theme={theme}
+                config={config}
+                material={material}
+                dessert={dessert}
+                medium={activeMedium}
+                onMediumChange={setMediumId}
+                lensProfile={lensProfile}
+                onLensProfileChange={setLensProfile}
+                backdropVisual={benchBackdropVisual}
+              />}
             </section>
 
             {/* 三态材质同台光学对照 */}
@@ -397,6 +492,12 @@ export default function App() {
               {suiteTab === 'expressive' && (
                 <div className="space-y-12">
                   <ExpressiveControlsGallery isDark={isDark} config={config} theme={theme} />
+                  <ExpressiveAdvancedSliders
+                    theme={theme}
+                    config={config}
+                    material={material}
+                    dessert={dessert}
+                  />
                   <ComponentGallery config={config} isDark={isDark} theme={theme} />
                   <div className="grid gap-6 lg:grid-cols-2">
                     <WavyProgressDemo theme={theme} config={config} />
@@ -504,6 +605,11 @@ export default function App() {
                         '纯正 MD3e 控件链',
                         'M3SegmentedGroup / ExposedSelect / Slider / Switch / AVD Checkbox',
                         '彻底消除任何浏览器默认表单或原生按钮拼接，全站统一 AOSP android-17.0.0_r1 与 MDC-Android 1.14.0 触达规范。',
+                      ],
+                      [
+                        'Cauchy/Abbe 物理介质与 AndroidX M3E 扩展',
+                        'opticalMedia (H₂O / BK7 / SF11 / Sapphire / Diamond) · fluted / dome · ScrollEdgeEffect',
+                        '真实阿贝数与非对称 R/G/B 通道色散驱动实时光路与样品窗；Centered/Range/Vertical Slider 与 VerticalFloatingToolbar 逐值核对自 androidx-main (1.6.0-alpha03) 源码。',
                       ],
                     ].map(([name, impl, role]) => (
                       <tr key={name} style={{ borderColor: theme.outlineVariant }}>

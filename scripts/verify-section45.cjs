@@ -95,13 +95,24 @@ const dif = (a, b) => { let m = 0; for (let i = 0; i < Math.min(a.length, b.leng
     .find((x) => (x.innerText || '').includes('橡皮擦')); const r = e.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.mouse.move(pt.x, pt.y); await page.mouse.down();
-  let neckMax = 0;
+  let neckMax = 0, pairMax = 0;
   for (let i = 0; i < 6; i++) {
     await page.mouse.move(pt.x + (i + 1) * 4, pt.y); await page.waitForTimeout(35);
-    neckMax = Math.max(neckMax, await page.evaluate(() => document.querySelectorAll('feImage[data-md3e-field-neck]').length));
+    const g = await page.evaluate(() => ({
+      necks: document.querySelectorAll('feImage[data-md3e-field-neck]').length,
+      /* §59 局部合并场位图：宽度必大于任一单成员直径（≈84px） */
+      pairs: [...document.querySelectorAll('feImage[data-md3e-field-member]')]
+        .filter((n) => +n.getAttribute('width') > 110).length,
+    }));
+    neckMax = Math.max(neckMax, g.necks);
+    pairMax = Math.max(pairMax, g.pairs);
   }
   await page.mouse.up(); await page.waitForTimeout(2600);
-  T(neckMax > 0, '③ 吸附拖拽期颈部有独立折射位移图（连续 rim）', neckMax);
+  /* §59：自由吸附的颈部梯度改由局部合并场位图承载（不再另叠独立 rim 图，
+     否则相接处又多一道边缘折射，破坏「融为一体」）；其余场景仍走独立 rim 图。 */
+  T(neckMax > 0 || pairMax > 0,
+    '③ 吸附拖拽期颈部由独立 rim 图或局部合并场位图照亮（连续 rim）',
+    JSON.stringify({ neckMax, pairMax }));
   T((await page.evaluate(() => document.querySelectorAll('feImage[data-md3e-field-neck]').length)) === 0,
     '③ 静止收尾清理颈部节点');
 

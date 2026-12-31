@@ -61,8 +61,8 @@ function parseRgb(s) {
 
 (async () => {
   /* ---------------- ① 静态红线 ---------------- */
-  // §35 +5、§37 +1、§52 +1（pressGlow）、§56 +1（longDragGuard）、§58 +1（WavyPlaybackBar）
-  T(srcFiles.length === 73, '① 新真源 src/ 73 文件齐备（§35 +5 / §37 +1 / §52 +1 / §56 +1 / §58 +1）', srcFiles.length);
+  /* §59 净增量：外部包新增 opticalMedia / OpticalMediumBench / ExpressiveAdvancedSliders 3 文件 */
+  T(srcFiles.length === 76, '① 新真源 src/ 76 文件齐备（§35 +5 / §37 +1 / §52 +1 / §56 +1 / §58 +1 / 净增量 +3）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');
@@ -76,7 +76,8 @@ function parseRgb(s) {
     '① 零原生 select / range / checkbox（全站 MD3e 组件填充）');
   const never = (clean(allSrc).match(/refraction="never"/g) || []).length;
   const always = (clean(allSrc).match(/refraction="always"/g) || []).length;
-  T(never >= 30 && always <= 12, '① 三层架构：内容层 never / 浮层 always 分层',
+  /* §59：#optics 光谱台的三联样品窗/拖拽透镜属 Layer 1 浮动光学层，always 面 +3 */
+  T(never >= 30 && always <= 16, '① 三层架构：内容层 never / 浮层 always 分层（含光学台样品窗）',
     `never=${never} always=${always}`);
   T(/LiquidDropletFusionLab/.test(allSrc) && !/FusionComponentScenarios/.test(allSrc),
     '① 融合实验室统一为 LiquidDropletFusionLab');
@@ -159,9 +160,9 @@ function parseRgb(s) {
   });
   T(base.title === 'MD3e × Liquid Glass Lab' && base.text > 5000, '③ 子路径页面完整渲染',
     `${base.title}/${base.text}`);
-  T(base.sections.length === 7 && ['stage', 'materials', 'components', 'lab', 'curves',
+  T(base.sections.length === 8 && ['stage', 'optics', 'materials', 'components', 'lab', 'curves',
     'material-shapes', 'architecture'].every((s) => base.sections.includes(s)),
-  '③ 7 个 section 齐备', base.sections.join(','));
+  '③ 8 个 section 齐备（§59 净增量 #optics 光谱台）', base.sections.join(','));
   T(base.url <= 8 && base.restingRefraction <= 6 && base.filters <= 16,
     '③ 常驻折射限定光学舞台 always 面、不泛滥；filter 树按档共享不新增 def',
     `url=${base.url} resting=${base.restingRefraction} filters=${base.filters}`);

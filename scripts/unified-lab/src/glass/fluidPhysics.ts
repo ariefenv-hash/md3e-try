@@ -242,7 +242,10 @@ export function computeMagneticPull(
   }
   const sumR = ar + br;
   const gap = dist - sumR;
-  const range = Math.max(12, captureRange);
+  /* §60：旧下限 12 会把真源 8px 系统档悄悄抬到 12，等于私下放大触发距离。
+     捕获范围统一由 fusionParamsFor(spacing) 给出（真源 maxDistance: spacing），
+     这里只守 1px 数值下限，不再替调用方放大。 */
+  const range = Math.max(1, captureRange);
 
   if (connected) {
     // 桥接期间的黏性回拉，随拉伸增加并在接近 SNAP_STRETCH 前封顶

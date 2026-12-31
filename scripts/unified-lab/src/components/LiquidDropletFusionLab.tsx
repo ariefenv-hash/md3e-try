@@ -5,12 +5,15 @@
  * 整合重构原本割裂的两套实验室，并全面修正远端 misuse 问题：
  *  1. 全部切换器、参数滑块、模式开关均使用纯正 MD3e 原生控件（零浏览器默认 <button> tabs）；
  *  2. 模式一（drag-fusion）：支持「自由表面张力滞回吸附（1.02×融合 / 1.30×断开）」与 Apple 官方
- *     「Eraser ↔ Pencil 橡皮筋限定位移回弹（rubberBand2 + DRAG_SETTLE_MS=380ms）」双模式切换；
+ *     「Eraser ↔ Pencil 橡皮筋限定位移回弹（rubberClamp2 + DRAG_SETTLE_MS=380ms）」双模式切换；
  *  3. 模式二（fab-morph）：真正的 `glassEffectID` 液态萌发——点击 FAB 时，动作项由 FAB 中心原点
  *     `(x0, y0)` 按 `M3_SPRING_EXPRESSIVE_FAST` 弹簧流出、拉出连续光学脐带颈部并平滑收断；
  *  4. 模式三（toolbar-group）：Apple `ToolbarItemGroup` + `ToolbarSpacer(.fixed)` 分组与间隔联动；
  *  5. 模式四（button-group）：M3 Expressive Connected Button Group 与 `glassEffectUnion` 单一胶囊融合。
  *  6. 全流程采用 `GlassFieldScope` 命令式 `syncNow(true)` + `bridge` 融合区边界淡出，成员节点零内轮廓接缝。
+ *  7. §60：触发距离按真源档位彻底纠正（见 glass/fusionStandards.ts）——
+ *     spacing 是边到边间隙，默认 8；接通 ≈ spacing/2；捕获 = spacing；
+ *     颈部窗口/半径/捕获全部由同一尺度派生，删除 1.65× / 1.15× / 20-7-4.5 演示放大档。
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { hexToRgbaWave, hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamicColor';
@@ -35,6 +38,7 @@ import {
   resolveContentSeparation,
 } from '../glass/fluidPhysics';
 import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope';
+import { FUSION_STANDARD, fusionParamsFor, fusionTierLabel } from '../glass/fusionStandards';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
 import { MOTION_FIELD_MS } from '../glass/motionTransitions';
 import {
@@ -240,7 +244,10 @@ const FreeTensionDroplets: React.FC<{
         const activeDef = FREE_DROPLETS.find((d) => d.id === activeId);
         const activeSp = activeDef ? springsRef.current[activeDef.id] : null;
         if (activeDef && activeSp) {
-          const captureRange = Math.max(28, spacing * 1.65);
+          /* §60：真源 morph.ts:406 的 maxDistance = spacing，无自造放大系数。
+             旧写法 max(28, spacing×1.65) 在 spacing=40 时达 66px，
+             正是「离得很远就被吸住」的长尾来源。 */
+          const captureRange = fusionParamsFor(spacing).captureRange;
           for (const other of FREE_DROPLETS) {
             if (other.id === activeDef.id) continue;
             const otherSp = springsRef.current[other.id];
@@ -904,6 +911,9 @@ const ToolbarGroupScene: React.FC<{
   const prefix = useId();
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const [compactGap, setCompactGap] = useState(false);
+  /* §60：窄档间隙由 spacing/2（真源「half of it」）派生，宽档 56px 表示远离；
+     不再用固定的 14px 配自造的 1.15 放大系数。 */
+  const groupGap = compactGap ? Math.max(4, Math.round(spacing / 2)) : 56;
 
   const TOOLS = useMemo(
     () => [
@@ -926,12 +936,12 @@ const ToolbarGroupScene: React.FC<{
   }, [actions, prefix, TOOLS]);
 
   useEffect(() => {
-    const gap = compactGap ? 14 : 56;
-    const fusedAcross = union || gap <= spacing * 1.15;
+    const gap = groupGap;
+    const fusedAcross = union || gap <= spacing;
     onStatusChange({
       connectedPairs: fusedAcross ? 3 : 2,
       phase: fusedAcross
-        ? `ToolbarSpacer 收窄至 ${gap}px → 两组互融为单一玻璃条`
+        ? `ToolbarSpacer 收窄至 ${gap}px（≈spacing/2）→ 两组互融为单一玻璃条`
         : `两组各自组内融合（间距 ${gap}px > spacing ${spacing}px）`,
     });
     const started = performance.now();
@@ -949,7 +959,6 @@ const ToolbarGroupScene: React.FC<{
   }, [compactGap, spacing, union, actions, onStatusChange]);
 
   const isGlass = material !== 'matte';
-  const groupGap = compactGap ? 14 : 56;
 
   return (
     <div
@@ -1054,12 +1063,16 @@ const ConnectedButtonGroupScene: React.FC<{
   }, [ITEMS.length]);
 
   useEffect(() => {
-    const fused = union || spacing >= 12;
+    /* §60：按真源语义复算。项间实际边到边间隙 = gap-2 = 8px；
+       官方措辞「spacing 越大，混合开始得越早」，接通间隙约 spacing/2。
+       旧判据 spacing>=12 是自造阈值，且文案没写清口径。 */
+    const ITEM_GAP = 8;
+    const fused = union || ITEM_GAP <= spacing;
     onStatusChange({
       connectedPairs: fused ? ITEMS.length - 1 : 0,
       phase: fused
-        ? 'glassEffectUnion：相邻项无缝组合成单一连续玻璃胶囊'
-        : '低 spacing：各项退化为独立圆角胶囊（调大上方 spacing 滑块体验实时熔合）',
+        ? `glassEffectUnion / 边间隙 ${ITEM_GAP}px ≤ spacing ${spacing}px：相邻项合成单一连续玻璃胶囊`
+        : `spacing ${spacing}px 过小：边间隙 ${ITEM_GAP}px 尚未进入混合范围（官方：spacing 越大越早开始混合）`,
     });
     /* §45：不再只做一次静态烘焙。苹果的 merge 没有独立动画，是距离场的
        几何属性；让成员位置/尺寸真实过渡，颈部随场自然生长并 pinch off。
@@ -1153,7 +1166,12 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
      rubber-band 是 §34 的 110px 固定基准位对照场景（离临界 38px），
      保留为可切换项，不改其 GAP / LIMIT 等已取证参数。 */
   const [dragSubMode, setDragSubMode] = useState<DragSubMode>('free-tension');
-  const [spacing, setSpacing] = useState(18);
+  /* §60：默认落在真源「工具栏控件档」12px（`toolbar.tsx:11` BAR.smoothness），
+     不再是自造的 18px / 40px 演示放大档。全部吸附参数由同一 spacing 派生。 */
+  const [spacing, setSpacing] = useState(FUSION_STANDARD.controlSpacing);
+  const fusion = fusionParamsFor(spacing);
+  const isFreeTension = pattern === 'drag-fusion' && dragSubMode === 'free-tension';
+  const isRubber = pattern === 'drag-fusion' && dragSubMode === 'rubber-band';
   const [union, setUnion] = useState(false);
   const [magnetEnabled, setMagnetEnabled] = useState(true);
   const [magnetStrength, setMagnetStrength] = useState(0.9);
@@ -1171,12 +1189,17 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1 max-w-2xl">
           <h3 className="font-display text-base font-semibold" style={{ color: theme.onSurface }}>
-            iOS 26 GlassEffectContainer × 真实液态吸附与形态演化实验室
+            GlassEffectContainer(spacing:) · 相邻玻璃融合实验室
           </h3>
           <p className="text-xs leading-relaxed" style={{ color: theme.onSurfaceVariant }}>
-            彻底整合修复液态吸附的官方工程落点：所有切换器均为原生 MD3e 控件，成员共用同一张{' '}
-            <code className="font-mono text-[11px]">IQ smin</code> 共享位移场，并通过融区{' '}
-            <code className="font-mono text-[11px]">bridge</code> 边界淡出消除内部接缝。
+            spacing 是成员<strong>面对面边缘间隙</strong>（CSS px），不是中心距；真源默认 8，
+            约在<strong>一半（4px）</strong>才真正接通。平滑宽度、形变最大距离与捕获范围
+            共用这一尺度，成员保持硬并集、只在极近处长出局部颈部。
+          </p>
+          <p className="text-[11px] leading-relaxed font-mono" style={{ color: theme.onSurfaceVariant }}>
+            档位 {fusion.spacing}px → 接通 ≈{fusion.neckWindow}px · 捕获 {fusion.captureRange}px · 颈 ≤{fusion.neckRadius.toFixed(1)}px
+            <br />
+            {fusionTierLabel(spacing)}
           </p>
         </div>
 
@@ -1285,10 +1308,10 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
         <AospExpressiveSlider
           size="xs"
           compact
-          label="GlassEffectContainer(spacing:) · 克制档颈部窗口独立"
+          label="spacing · 面对面边缘间隙（真源 0/6/8/12/48）"
           value={spacing}
-          min={8}
-          max={72}
+          min={FUSION_STANDARD.offSpacing}
+          max={FUSION_STANDARD.demoSpacing}
           step={2}
           unit="px"
           accentHex={theme.primary}
@@ -1298,26 +1321,27 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
           sparkleColor={sparkle}
           onChange={setSpacing}
         />
-        <AospExpressiveSlider
-          size="xs"
-          compact
-          label={
-            pattern === 'drag-fusion' && dragSubMode === 'free-tension'
-              ? '表面张力磁吸强度'
-              : '折射位移放大系数 (thickness)'
-          }
-          value={magnetStrength}
-          min={0.2}
-          max={1.6}
-          step={0.1}
-          formatValue={(v) => `${v.toFixed(1)}×`}
-          accentHex={theme.primary}
-          theme={theme}
-          mode={config.mode}
-          waveColor={wave}
-          sparkleColor={sparkle}
-          onChange={setMagnetStrength}
-        />
+        {/* §60 精简：旧版在非自由吸附模式把磁吸强度滑块改标签伪装成
+            「折射位移放大系数 (thickness)」，但绑定的仍是 magnetStrength，
+            既不控制厚度也无人使用。只在真正生效的场景显示。 */}
+        {isFreeTension && (
+          <AospExpressiveSlider
+            size="xs"
+            compact
+            label="表面张力磁吸强度"
+            value={magnetStrength}
+            min={0.2}
+            max={1.6}
+            step={0.1}
+            formatValue={(v) => `${v.toFixed(1)}×`}
+            accentHex={theme.primary}
+            theme={theme}
+            mode={config.mode}
+            waveColor={wave}
+            sparkleColor={sparkle}
+            onChange={setMagnetStrength}
+          />
+        )}
       </div>
 
       <div
@@ -1335,10 +1359,15 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
           spacing={spacing}
           union={union}
           restrained={pattern === 'drag-fusion' && dragSubMode === 'rubber-band'}
-          /* §40：自由吸附模式放宽颈部预算，让临界点附近的黏连更清晰；
-             rubber-band 仍用 §34 已取证的 12px / 2.5px 基准，不污染对照。 */
-          neckWindow={pattern === 'drag-fusion' && dragSubMode === 'free-tension' ? 20 : 12}
-          neckRadius={pattern === 'drag-fusion' && dragSubMode === 'free-tension' ? 4.5 : 2.5}
+          /* §60：删除自由吸附的演示放大档（20 / 7 / 4.5），颈部预算全部由
+             spacing/2 与恒定 2.5px 上限派生；仅 §34 rubber-band 对照场景
+             显式回抄已取证的 12px / 2.5px，避免污染历史几何回归。 */
+          neckWindow={isRubber ? 12 : fusion.neckWindow}
+          neckRadius={isRubber ? 2.5 : fusion.neckRadius}
+          /* §59 的局部 C1 融合保留：joinK 与颈半径同量级且随档位缩放，
+             smin 只在相接邻域生效，不复活 §34 否决的全局周边凸起。 */
+          neckJoinK={isFreeTension ? fusion.neckJoinK : 0}
+          neckMerge={isFreeTension}
           tier="control"
           bezel={18}
           refractionStrength={Math.round(28 * dessert.thickness)}
@@ -1407,9 +1436,9 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
           当前桥接：<strong style={{ color: theme.onSurface }}>{status.connectedPairs} 处</strong> · {status.phase}
         </span>
         <span className="font-mono text-[11px] tabular-nums">
-          {pattern === 'drag-fusion' && dragSubMode === 'rubber-band'
-            ? 'restrained: 硬并集 + 局部细颈 ≤2.5px · window 12px · syncNow 同帧'
-            : `smin k=${spacing * 2}px · syncNow(60fps 零 React 重渲)`}
+          {isRubber
+            ? '§34 对照基准：硬并集 + 细颈 ≤2.5px · window 12px · syncNow 同帧'
+            : `spacing=${fusion.spacing}px · join≈${fusion.neckWindow}px · capture=${fusion.captureRange}px · 硬并集 + 局部颈 · syncNow 同帧`}
         </span>
       </div>
     </div>
