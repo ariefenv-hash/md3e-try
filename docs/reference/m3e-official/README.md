@@ -23,6 +23,17 @@
 - `mdc__color_selectors.xml`：10 份 `res/color/m3_*toolbar*_selector.xml` 原样拼接
   （含 `android:alpha="0.1"` pressed 状态层真值）。
 
+第 56 轮重探镜像后的**新增真源**（此前只到 AAR 资源层，现补 Java 实现层与 MDC 源码仓原文件）：
+- `mdc__sources_*.java`：4 份从腾讯镜像 `material-1.14.0-sources.jar` 逐字节解出的源码
+  （`FloatingToolbarLayout` / `DockedToolbarLayout` / `OverflowLinearLayout` / `MaterialToolbar`），
+  jar 的 sha256 见 `AAR-SHA256SUMS` 第二行。
+- `mdc__floatingtoolbar_styles.xml` / `_attrs.xml` / `_public.xml`、
+  `mdc__themes_base.xml`、`mdc__overflow_attrs.xml`、`mdc__cat_floating_toolbar_content.xml`：
+  jsdelivr 源码镜像 `gh/material-components/material-components-android@master/` 的**原文件**，
+  与 AAR 抽取件互为独立通道互证。
+- `verify-mirrors.mjs`：零联网交叉核验，比对三通道真值；从仓库根跑
+  `node docs/reference/m3e-official/verify-mirrors.mjs`。
+
 `SHA256SUMS` 可由 `node docs/verify-discipline.mjs` 第 ⑧ 项复跑校验。
 本目录属 A 层真源取证材料，优先级高于任何二手汇总或规范表；
 注意 `androidx-main` 是开发主干，发布版取值请以对应 tag 复核。

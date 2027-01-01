@@ -77,6 +77,13 @@ try {
     ok(t.scrollDistanceThreshold === 40 && t.touchTarget === 48, `${tag} 阈值/触控目标真值错`);
     ok(t.fastSpatial.stiffness === 800 && t.fastSpatial.dampingRatio === 0.6, `${tag} FastSpatial 真值错`);
     ok(t.statePressed === 0.1, `${tag} pressed 状态层 != 0.1`);
+    // 第 56 轮镜像 sources.jar 补证：系统 inset 默认值（左/右/底 true，顶 false）
+    const ins = await page.evaluate(() => window.__TOOLBAR_INSETS__);
+    ok(ins.left && ins.right && ins.bottom && ins.top === false,
+       `${tag} inset 默认值不符官方 FloatingToolbarLayout.java`);
+    ok(ins.insetTypes.join(',') === 'systemBars,displayCutout,ime',
+       `${tag} inset 类型不符官方源码`);
+    ok(ins.source.includes('sources.jar'), `${tag} inset 缺镜像真源标注`);
 
     // 几何：胶囊 64dp 高 + Corner.Full；FAB 56dp + 16dp 圆角（CornerLarge）
     const geo = await page.evaluate(() => {

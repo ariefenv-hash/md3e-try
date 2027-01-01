@@ -139,6 +139,40 @@ buttons/chips、**floating toolbars**、wavy progress indicators、nested menu �
 AAR 资源真值补齐）。也**自始至终没有使用官方 Web 版**：没引 `@material/web`、
 没用 m3.material.io 的 Web Components、没用 md3.io 的网页实现、没挂任何 CDN 运行时。
 
+### 第 56 轮重探镜像（用户要求「再试一遍」）
+
+上表结论有**实质更新**：换路径后两条通道打通，之前缺的 Java 源码级真值补齐了。
+
+| 通道 | 第 55 轮 | 第 56 轮重探 |
+|---|---|---|
+| 腾讯镜像 `material-1.14.0-sources.jar` | 未试 | ✅ **1,361,931 B / `fde0310c…4067`**，520 条目；解出 `FloatingToolbarLayout.java`(7854)、`DockedToolbarLayout.java`(8083)、`OverflowLinearLayout.java`(15760)、`MaterialToolbar.java`(13584) |
+| jsdelivr `gh/material-components/material-components-android@master/...` | 未试 | ✅ 拿到 `floatingtoolbar/res/values/styles.xml`、`attrs.xml`、`res-public/values/public.xml`、`theme/.../themes_base.xml`、`overflow/res/values/attrs.xml`、catalog 的 `cat_floating_toolbar_content.xml` |
+| 腾讯镜像 `material-1.14.0.pom` | 未试 | ✅ 5,843 B |
+| BFSU / 清华 AOSP 镜像（support + manifest 双路径） | 403 | ❌ 仍 403 |
+| 阿里云 google/public/jcenter、华为云、`dl.google.com`、`maven.google.com` | 403 | ❌ 仍 403 |
+| `statically.io` / `ghproxy.net` / `gh-proxy.com` / `kkgithub` / `gitee` / `git.code.tencent.com` | — | ❌ 403 或 DNS 不可达 |
+| `android.googlesource.com` / `cs.android.com` | — | ❌ 403 |
+| USTC `platform/frameworks/support.git` | 停在 2019 | ⚠️ 仍 `ce9f51fd`（2019 清理提交），新版页面可读但仓库内容不含现代 androidx 源码 |
+
+**新补的源码级真值（此前只有 AAR 资源层，现在有 Java 实现层）**：
+- `FloatingToolbarLayout extends FrameLayout`：背景由 `MaterialShapeDrawable(shapeAppearanceModel)`
+  生成；inset 边距取 `systemBars | displayCutout | ime`，默认**左/右/底 true、顶 false**，
+  源码注释「Top-aligned floating toolbars are not recommended, so a top inset margin is turned off
+  by default」；`updateMargins()` 把 inset 叠加到 `originalMargins`。
+- `DockedToolbarLayout extends FrameLayout`：同样用 `MaterialShapeDrawable`，但处理的是
+  **padding** 型 `paddingTop/BottomSystemWindowInsets`（`ViewUtils.RelativePadding`），
+  与 floating 的 **margin** 型 inset 不同，两者不可混称。
+- `OverflowLinearLayout extends LinearLayout`：`onMeasure` 按可用宽/高算溢出，
+  `getOverflowedViews()` 返回 `LinkedHashSet<View>`，溢出按钮文案与图标由
+  `m3_overflow_linear_layout_*` 资源提供。
+- `styles.xml` 的 11 个 style 块与 AAR `values.xml` 抽取件**逐项一致**，
+  两套独立镜像通道互证，排除了「AAR 宏展开抄错」的风险。
+
+写进 `docs/reference/m3e-official/verify-mirrors.mjs` 做**零联网交叉核验**（42 项全绿）：
+AAR(腾讯云 Maven) × jsdelivr(MDC 源码仓) × sources.jar(Java) 三通道一致。
+组件侧补 `M3_TOOLBAR_SYSTEM_INSETS` 常量与 `data-insets="true"` 可选 CSS 变量
+（`env(safe-area-inset-*)`，仅宿主显式启用，不改默认几何）；工具栏浏览器验收扩到 **63 断言**。
+
 **新增组件** `drop-in/components/M3ExpressiveToolbars.tsx`（`drop-in/index.ts` 聚合导出第 40 条），
 导出 `M3FloatingToolbar` / `M3DockedToolbar` / `M3ToolbarFab` / `M3ToolbarAction` /
 `M3ExpressiveToolbarsGallery` / `M3_TOOLBAR_TOKENS` / `toolbarColorVars` / `M3_TOOLBAR_CSS`：

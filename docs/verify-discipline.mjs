@@ -193,6 +193,32 @@ ok(read('docs/reference/m3e-official/mdc__color_selectors.xml').includes('androi
    'MDC 状态层 selector 副本缺 pressed 0.1');
 facts.constructionChecks = 30;
 
+// ⑩ 第 56 轮镜像重探：sources.jar Java 源码 + jsdelivr 原文件 + 三通道交叉核验
+const offDir2 = join(ROOT, 'docs/reference/m3e-official');
+for (const n of ['mdc__sources_FloatingToolbarLayout.java', 'mdc__sources_DockedToolbarLayout.java',
+                 'mdc__sources_OverflowLinearLayout.java', 'mdc__floatingtoolbar_styles.xml',
+                 'mdc__floatingtoolbar_attrs.xml', 'verify-mirrors.mjs']) {
+  ok(existsSync(join(offDir2, n)), `第56轮镜像副本缺失 → ${n}`);
+}
+const ftj = read('docs/reference/m3e-official/mdc__sources_FloatingToolbarLayout.java');
+const dtj = read('docs/reference/m3e-official/mdc__sources_DockedToolbarLayout.java');
+ok(ftj.includes('Top-aligned floating toolbars are not recommended') &&
+   ftj.includes('displayCutout()'), 'FloatingToolbarLayout.java 非第56轮真源');
+ok(dtj.includes('paddingTopSystemWindowInsets') && dtj.includes('RelativePadding'),
+   'DockedToolbarLayout.java 缺 padding 型 inset 证据');
+ok(!dtj.includes('marginBottomSystemWindowInsets'),
+   '误把 floating 的 margin 型 inset 混入 docked 源码');
+ok(read('docs/reference/m3e-official/AAR-SHA256SUMS').includes('fde0310c43bdc6'),
+   'sources.jar sha256 凭据缺失');
+ok(comp.includes('M3_TOOLBAR_SYSTEM_INSETS') && comp.includes('data-insets="true"'),
+   '组件未落地第56轮 inset 真值');
+ok(read(TV).includes('__TOOLBAR_INSETS__'), '工具栏验收缺 inset 断言');
+ok(off.includes('第 56 轮重探镜像') && off.includes('sources.jar'),
+   '考证报告缺镜像重探实况');
+ok(read('docs/fixtures/toolbar-harness/vite.config.ts').includes('resolve:'),
+   'harness 缺显式 react alias（会依赖宿主干软链）');
+facts.mirrorChecks = 14;
+
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
   errors.forEach((e) => console.error('     - ' + e));
@@ -200,5 +226,5 @@ if (errors.length) {
 }
 console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
-            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步 ${facts.fixtureChecks} 项 / 第55轮施工 ${facts.constructionChecks} 项齐 · ` +
+            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步 ${facts.fixtureChecks} / 第55轮施工 ${facts.constructionChecks} / 第56轮镜像 ${facts.mirrorChecks} 项齐 · ` +
             `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

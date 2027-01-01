@@ -85,6 +85,23 @@ export const M3_TOOLBAR_TOKENS = {
   fastSpatial: M3_SPRING_EXPRESSIVE_FAST,
 } as const;
 
+/**
+ * 系统窗口 inset 边距默认值（第 56 轮镜像 sources.jar 补证）。
+ * 真源：MDC-Android 1.14.0 `FloatingToolbarLayout.java` 构造段的
+ * `R.styleable.FloatingToolbar_margin{Left,Right,Top,Bottom}SystemWindowInsets`
+ * 默认值，以及 `lib/java/.../floatingtoolbar/res/values/styles.xml` 的
+ * `Base.Widget.Material3.FloatingToolbar`（左/右/底 true，顶 false），
+ * Java 注释原文：「Top-aligned floating toolbars are not recommended, so a top
+ * inset margin is turned off by default」。
+ * Web 对应 `env(safe-area-inset-*)`；仅作为宿主可选取值，不改变演示默认几何。
+ */
+export const M3_TOOLBAR_SYSTEM_INSETS = {
+  left: true, right: true, bottom: true, top: false,
+  /** FloatingToolbarLayout.java：insets 取 systemBars | displayCutout | ime */
+  insetTypes: ['systemBars', 'displayCutout', 'ime'] as const,
+  source: 'FloatingToolbarLayout.java (material-1.14.0-sources.jar) + floatingtoolbar/res/values/styles.xml',
+} as const;
+
 export type ToolbarVariant = 'standard' | 'vibrant';
 export type ToolbarOrientation = 'horizontal' | 'vertical';
 export type ToolbarElevationSource = 'mdc' | 'compose';
@@ -110,10 +127,17 @@ export function toolbarColorVars(theme: M3ThemeTokens, variant: ToolbarVariant):
 /** 组件自带样式（固定一次注入；不依赖 Tailwind / 外部 CDN） */
 export const M3_TOOLBAR_CSS = `
 .m3ft-root{display:flex;align-items:center;box-sizing:border-box;height:64px;padding:8px;gap:4px;
+  /* 官方 inset 默认值：左/右/底取安全区，顶关闭（FloatingToolbarLayout.java）。
+     仅对 data-insets="true" 生效，宿主显式选用，不改变默认几何。 */
+  --m3ft-inset-l:env(safe-area-inset-left,0px);--m3ft-inset-r:env(safe-area-inset-right,0px);
+  --m3ft-inset-b:env(safe-area-inset-bottom,0px);
   border-radius:9999px;background:var(--m3ft-container);color:var(--m3ft-content);
   box-shadow:var(--m3ft-shadow);position:relative;z-index:1;isolation:isolate;
   font-family:inherit;transition:none}
 .m3ft-root[data-orientation="vertical"]{flex-direction:column;width:64px;height:auto}
+.m3ft-root[data-insets="true"]{
+  margin-left:var(--m3ft-inset-l);margin-right:var(--m3ft-inset-r);
+  margin-bottom:var(--m3ft-inset-b)}
 .m3ft-actions{display:flex;align-items:center;gap:4px;min-width:0}
 .m3ft-root[data-orientation="vertical"] .m3ft-actions{flex-direction:column}
 .m3ft-collapse{display:flex;align-items:center;gap:8px;

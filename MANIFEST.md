@@ -354,3 +354,32 @@ md3e-try/（原 asset-drop）
   gh-pages 为旧静态导出且 **bundle 不含 drop-in**，线上产物逐位不变。按第 43 轮同类先例
   （只改 `drop-in/` 与文档，双包与 gh-pages 沿用），如实标注为已声明取舍，不是漏部署。
 
+## 第 56 轮 · 镜像源重探（2027-01-02 · 用户要求「再试一遍」）
+- **两条通道这次打通，补掉上轮「拉不过来」的缺口**：
+  腾讯镜像 `material-1.14.0-sources.jar`（1,361,931 B / `fde0310c…4067`，520 条目）
+  解出 4 份 Java 实现层真源；jsdelivr `gh/material-components/material-components-android@master/`
+  拿到 6 份 MDC 源码仓原文件；腾讯镜像 `material-1.14.0.pom` 亦 200。
+- **仍拉不过来的如实保留**：BFSU/清华 AOSP 镜像（support + manifest 双路径）、
+  阿里云三仓 / 华为云 / `dl.google.com` / `maven.google.com`、`statically.io`、
+  `ghproxy.net` / `gh-proxy.com` / `kkgithub` / `gitee` / `git.code.tencent.com`、
+  `android.googlesource.com` / `cs.android.com` 全 403 或 DNS 不可达；
+  USTC `platform/frameworks/support.git` 仍停在 2019 清理提交 `ce9f51fd`。
+  **依旧未使用官方 Web 版**。
+- 新增源码级真值：`FloatingToolbarLayout extends FrameLayout`（`MaterialShapeDrawable` 背景；
+  inset 取 `systemBars|displayCutout|ime`，默认左/右/底 true、顶 false，
+  含「Top-aligned floating toolbars are not recommended」注释）；
+  `DockedToolbarLayout` 为 **padding 型** `paddingTop/BottomSystemWindowInsets`（`RelativePadding`），
+  与 floating 的 **margin 型** inset 不同；`OverflowLinearLayout` 的 `onMeasure` /
+  `getOverflowedViews()` 语义。`styles.xml` 11 个 style 与 AAR 抽取件逐项一致，双通道互证。
+- 组件补 `M3_TOOLBAR_SYSTEM_INSETS` 常量与 `data-insets="true"` 可选
+  `env(safe-area-inset-*)` CSS（宿主显式启用，不改默认几何）；
+  harness `vite.config.ts` 加显式 react alias，去掉对仓库根 node_modules 软链的依赖。
+- `docs/reference/m3e-official/` 新增 10 份副本 + `verify-mirrors.mjs`（42 项零联网交叉核验：
+  AAR × jsdelivr × sources.jar 三通道一致）；`SHA256SUMS` 扩到 23 条目，
+  `AAR-SHA256SUMS` 补 sources.jar 凭据；`README.md` 说明新增真源。
+- `docs/verify-discipline.mjs` 新增第 ⑩ 项（14 项）；考证报告补「第 56 轮重探镜像」实况表。
+- 验证：`verify-mirrors.mjs` 42 项 · `verify-toolbar.mjs` **63 断言**（2 视口）·
+  `verify-fixture.mjs` 120 断言 + interrupt 3/3 · `verify-discipline.mjs` 0 ·
+  `drop-in/verify.mjs` 0 · 全 drop-in `tsc --strict` 0。
+- 归档/部署口径沿用第 55 轮：线上产物逐位不变，已声明取舍。
+
