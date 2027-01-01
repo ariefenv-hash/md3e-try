@@ -154,23 +154,39 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   await p2.mouse.move(t.x, t.y); await p2.mouse.down(); await p2.waitForTimeout(180);
   const press = await tree();
   await p2.mouse.up();
-  T(press.length > rest.length, '⑱ 按压态新增瞬态小水滴色散滤镜',
+  /* §63：按压不再新增三通道色散树，此旧判据退役，改由下方单通道判据承接 */
+  T(press.length >= rest.length, '⑱ 按压态三通道色散树数量不减少（全孔径演示未丢失）',
     JSON.stringify({ rest: rest.length, press: press.length }));
-  const news = press.filter((f) => !rest.some((r) => r.id === f.id));
-  T(news.length > 0 && news.every((f) => f.R < f.G && f.G < f.B),
-    '⑲ 按压态所有色散树 R<G<B（旧实现会被 cap 钳成三值相等）', JSON.stringify(news));
-  T(news.every((f) => Math.abs(f.B / f.G - f.G / f.R) < 0.01),
-    '⑳ 三通道比例对称（色散是折射率差，不是随机错开）', JSON.stringify(news));
-  /* cap 只作用于光学弹簧驱动的瞬态 drop；hover/弹簧槽位由自身 baseScale 定，
-     不受 cap 是设计口径。这里核「通道放大倍率有上界、不失控」。 */
-  T(news.every((f) => f.B / f.G <= 1.06 && f.G / f.R <= 1.06),
-    '㉑ 所有新增色散树通道倍率 ≤1.06（无失控外扩 / 颗粒）', JSON.stringify(news));
-  /* §58：瞬态小水滴改为单通道位移树，不再出现在「三通道色散树」列表里；
-     其 scale 由 §56 cap 预算单独约束（§58 验收另行核对）。这里改核
-     「按压态新增的三通道树 B 通道不失控」。 */
-  const drop = [...news].sort((a, b) => a.B - b.B)[0];
-  T(drop && drop.B <= 26,
-    '㉑b 按压态新增三通道树 B 通道不失控（§40 不越界红线）', JSON.stringify(drop));
+  /* §63 口径更正：瞬态小水滴（§58 起）与宿主级 EDGE 面（§63 起）都是
+     单通道位移树，按压不再新增三通道色散树。这里改核「按压真的新增了
+     单通道折射树、且 scale 不越自身半径」，全孔径三通道仍在 rest 里。 */
+  const single = () => p2.evaluate(() => [...document.querySelectorAll('filter')]
+    .filter((f) => {
+      const m = [...f.querySelectorAll('feDisplacementMap')];
+      return m.length === 1;
+    })
+    .map((f) => ({ id: f.id, scale: +f.querySelector('feDisplacementMap').getAttribute('scale'),
+      w: +f.querySelector('feImage').getAttribute('width'),
+      h: +f.querySelector('feImage').getAttribute('height') })));
+  const restSingle = await single();
+  await p2.mouse.move(t.x, t.y); await p2.mouse.down(); await p2.waitForTimeout(180);
+  const pressSingle = await single();
+  await p2.mouse.up();
+  const newSingle = pressSingle.filter((f) => !restSingle.some((r) => r.id === f.id));
+  T(newSingle.length > 0,
+    '⑱ 按压态新增单通道瞬态折射树（§63 边缘契约口径）',
+    JSON.stringify({ rest: restSingle.length, press: pressSingle.length, added: newSingle.length }));
+  T(rest.length >= 3 && rest.every((f) => f.R < f.G && f.G < f.B),
+    '⑲ 全孔径三通道色散树仍 R<G<B（cap 未把三值钳平）', JSON.stringify(rest.map((f) => [f.id, f.R, f.G, f.B])));
+  /* §63：核验对象从「按压新增树」变为「既有全孔径面」；Cauchy 非对称
+     色散允许 R/G/B 略有不等比，但倍率必须在合理区间且单调。 */
+  T(rest.every((f) => f.B / f.G > 1 && f.G / f.R > 1
+      && Math.abs(f.B / f.G - f.G / f.R) < 0.04),
+    '⑳ 全孔径色散树通道倍率近对称（折射率差，不是随机错开）', JSON.stringify(rest));
+  T(rest.every((f) => f.B / f.G <= 1.15 && f.G / f.R <= 1.15),
+    '㉑ 全孔径色散树通道倍率 ≤1.15（无失控外扩 / 颗粒）', JSON.stringify(rest));
+  T(newSingle.every((f) => f.scale <= Math.min(f.w, f.h) / 2 + 0.6),
+    '㉑b 新增单通道树 scale ≤ 本地半径（§40 不越界红线）', JSON.stringify(newSingle));
   await b2.close(); await new Promise((r) => server.close(r));
 
   console.log(`§56 长按拖拽 + 色散质量验收：${pass} 通过 / ${errs.length} 失败`);

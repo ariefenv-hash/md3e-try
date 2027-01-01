@@ -65,10 +65,20 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     text: document.body.innerText.length,
   }));
   T(rest.filters.length >= 6, '⑤ 纯加载常驻滤镜齐全', JSON.stringify(rest.filters.map((f) => f.id)));
-  T(rest.filters.every((f) => f.alpha.length === 3 && f.alpha.every((a) => a === '0 0 0 1 0')),
-    '⑥ 所有常驻色散面 alpha 行 = 1（折射不被丢弃）', JSON.stringify(rest.filters.map((f) => [f.id, f.alpha[0]])));
-  T(rest.filters.every((f) => f.n === 9 && f.scales.length === 3),
-    '⑦ 每棵树仍为三通道棱镜色散（9 节点）');
+  /* §63 口径更正：EDGE 类（控件条 / 胶囊）收敛为单通道 rim 树，无
+     feColorMatrix、alpha 恒等于 SourceGraphic（不会被置零丢弃）；
+     FULL_APERTURE 类（圆盘 / 场层）仍为 9 节点三通道且 alpha 行 = 1。 */
+  const edgeTrees = rest.filters.filter((f) => f.n === 2 && f.scales.length === 1);
+  const fullTrees = rest.filters.filter((f) => f.n === 9 && f.scales.length === 3);
+  T(rest.filters.every((f) => (f.n === 2 && f.scales.length === 1 && f.alpha.length === 0)
+      || (f.n === 9 && f.scales.length === 3 && f.alpha.length === 3
+          && f.alpha.every((a) => a === '0 0 0 1 0'))),
+    '⑥ 常驻面按 EDGE / FULL_APERTURE 分类，三通道 alpha 行仍 = 1',
+    JSON.stringify(rest.filters.map((f) => [f.id, f.n, f.alpha[0] ?? null])));
+  T(fullTrees.length >= 3 && edgeTrees.length >= 2
+      && edgeTrees.length + fullTrees.length === rest.filters.length,
+    '⑦ 全孔径圆盘/场层保留三通道 9 节点；边缘控件条为单通道 2 节点',
+    JSON.stringify({ edgeTrees: edgeTrees.length, fullTrees: fullTrees.length }));
   T(rest.urlEls >= 5, '⑧ 常驻 url(#) 折射元素 ≥5', JSON.stringify(rest.urlEls));
   T(rest.text > 5000, '⑨ 页面正常渲染');
 

@@ -4694,3 +4694,69 @@ liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对
 - 三件套 API 解码内容与本地部署产物**逐字节一致**；Pages `build_type=legacy`、source `gh-pages/`，构建状态 **built @ 11f96694**。
 - 全量编排 **28/28 步 · 红线 32/32 · 351.3s**，含 `package` 65 项全绿、`section62` 24/24。
 - 留口同 §61.10：本沙盒出口直抓 `ariefenv-hash.github.io` 静态资源返回 403（出口策略，非部署失败），线上终态以 Pages 构建状态 + Git Data API 逐字节核验为准。
+
+---
+
+## §63 胶囊「整字拉伸」修复 · 全组件折射层级与参数微调（浏览器自动化全量审计）
+
+**触发**：用户实机截图指出「流体磁吸分段透镜胶囊，即使是按下展示折射的时候也是同其他的组件一样仅边缘折射，但是当前的体验效果却感觉它的值有问题。字被一整个的拉伸了」，并要求「微调一下全部的组件，确保他们的折射层级以及折射参数，并且使用浏览器自动化进行详细的测试以及分析」。
+
+### 63.1 浏览器自动化详细测试与前后数据
+
+新增 `scripts/probe-refraction-audit.cjs`（逐组件采集滤镜树 / scale / 位移图 / 祖先链 / 屏幕差分）、`scripts/probe-all-lenses.cjs`（全站滤镜参数扫描）、`scripts/verify-section63.cjs`（40 项验收）。真 Chrome 153，1440×900 dpr=2，位移图用 `hypot(R−128, G−128)` 幅值场，24 方位环带采样，中心带 0.10~0.45R 与环带 0.72~0.96R 对比。
+
+| 组件 | 通道 | scales | 位移图 | 中心/环带 | 折射面积 |
+|---|---|---|---|---|---|
+| 胶囊（修复前） | **3** | 14.73 / 16.36 / 18 | 142×36 | **0.2047** | **85.9%** |
+| 胶囊（修复后） | 1 | 18 | 142×36 | **0** | **49.8%** |
+| 开关小球 | 1 | 13.8 | 28×28 | 0.0606 | 74.1% |
+| 滑块拇指 | 1 | 6.9 | 14×32 | 0.0515 | 72.1% |
+| 波浪竖柄 | 1 | 6.9 | 14×20 | 0.0442 | 72.5% |
+
+胶囊按下态位移图**中心幅值严格归零**（`innerMean=0`），文字中心带不再被弯折；屏幕层按下/静止差分最大值 152.67→72.33，松手后与静止态逐像素一致（`centerMean=0`、`allMean=0`）。
+
+### 63.2 四重叠真因
+
+1. `profile="convex"` 是 Snell 全孔径剖面，不是 `rim` 边缘剖面 —— 与其它组件不同源。
+2. `bezel={16}` 相对短边 36 过大：两侧合计覆盖约 89% 短边，中心几乎无清透区，整行文字都落在折射带内。
+3. `dispersion={Math.max(0.08, dessert.dispersion)}` 触发 `buildFilterTree` 的**三通道色散树**（3 个 feDisplacementMap + 3 个 feColorMatrix + 2 个 feComposite，9 节点），三份不同 scale 的文字叠加 → 用户看到的「一整个拉伸」与重影。
+4. `refractionStrength={Math.round(32*dessert.thickness)}` 再乘 `refractionScale=opts.thickness=1.15` → base 42.55，远超本地半径 17，只靠 `opticalSpring` 的 cap 硬钳，参数本身不正确。
+
+### 63.3 统一边缘折射契约
+
+新增 `glass/edgeRefraction.ts`（`edgeOptics(shortPx)` 纯函数 + `EDGE_REFRACTION` + `FULL_APERTURE_EXCEPTIONS`）：
+
+- 剖面恒 `rim`：`mag=(1−t)²`，中心恒 0，只在 bezel 环带折射；
+- 单通道：`dispersion = 0`（>0.01 会生成三通道树），滤镜树 9→2 节点；
+- `bezel = clamp(round(short×0.28), 3, 18)`，`refraction = clamp(round(short×0.40), 6, short/2)`，乘 thickness 1.15 后仍 ≤ 半径；
+- 验收硬判据：`centerRatio ≤ 0.10`、`activeFrac ≤ 0.80`、`scale ≤ 本地半径`；
+- 按下才折射、松手回扁平（`refractionLayering` 的 `pressOnly`）。
+
+**全孔径例外**（登记，不套 rim 契约）：光学台可拖拽透镜圆盘 puck、介质台 fluted/squircle/dome 三圆盘、GlassFieldScope 合并场层 —— 它们设计上就要全幅剖面与 Cauchy 色散，仅核验 scale ≤ 半径、通道倍率 ≤1.15。
+
+### 63.4 全组件微调清单
+
+| 位置 | 微调 |
+|---|---|
+| 胶囊 GlassSurface | `convex→rim`、三通道→单通道、`bezel 16→10`、`refractionStrength 37→14`（短边 34 派生） |
+| 光学台 Floating Toolbar | `convex→rim`、三通道→单通道、`bezel 16→15`、`scale 24→21`（短边 52 派生）；原 B 通道 30.36 > 半径 26 |
+| 光学台提示条 | 同上，`bezel 14→9`、`scale 22→13`（短边 32 派生）；原 scale 27.83 > 半径 16（严重越界） |
+| ExpressiveAdvancedSliders 两处 | 收敛为 `rim` 单通道，保留已取证的 bezel/scale |
+| `controlBridge.dropEntryFor` | 尺寸派生下限 `8→6`：14px 细长竖柄 9.2 > 半径 7 → 6.9 ≤ 7；20px / 28px 小球取值不变 |
+| `controlBridge.entryFor`（宿主级） | `convex+三通道+refraction18` → 契约派生；417×34 长条 scale 21.63 > 半径 17 → 16.1 ≤ 17，三份波形叠加消除 |
+| 弹簧槽位 cap | `ownDropCaps` 补登记 `slotId` 宿主半径：按压抬升 19.86 > 半径 16 → 钳到 16 |
+
+**全站参数扫描终态**：所有被引用折射面的 `max(scale) ≤ 自身半径`，零越界；EDGE 类全为单通道 2 节点，FULL_APERTURE 类保留三通道 9 节点且通道倍率 ≤1.15。层级核验：胶囊玻璃层 `z-30 > 文字 z-10`（文字进入它的 backdrop root 被折射），祖先链除 §62.5 登记的轨道 `saturate(1.18)` 可读性例外外无任何 backdrop root 截断。
+
+### 63.5 性能与回归
+
+- 滤镜树 9→2 节点（三通道 3 次位移 + 3 次矩阵 + 2 次合成 → 单次位移），胶囊/工具栏/提示条的 GPU 合成成本显著下降；
+- 位移图有效折射面积 85.9%→49.8%，烘焙画布尺寸不变（零降采样红线不动）；
+- 契约与弹簧 cap 均为纯计算/属性钳制，零新增 rAF、零新增 DOM 节点；
+- 过时判据诚实更正：§40 ⑤、§51 ⑥⑦、§56 ⑱⑲⑳㉑㉑b、§57 ⑩（headless 抖动恰落在 40% 线，按新基线重标定到 38% 且绝对门槛 7 不变）、编排 §40 红线；每处注释都写明更正理由与新基线实测值，未静默放宽。
+
+### 63.6 留口
+
+- `edgeOptics` 的 0.28 / 0.40 系数是按当前 14~52px 控件短边与 thickness=1.15 标定的工程量，不是 Apple 公开数值或 AOSP token；换尺寸档需重新标定。
+- 面板/圆盘的 Cauchy 色散与全孔径剖面属第三方逆向参考的展示性演示，登记为契约例外；不宣称与 iOS 26 逐值一致。
+- headless 软合成帧数据不等于真机 GPU；性能结论以滤镜树规模、烘焙面积、§44 长任务与总编排全绿为准，未做真机逐帧功耗测量。

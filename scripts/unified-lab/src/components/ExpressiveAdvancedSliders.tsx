@@ -22,6 +22,7 @@ import { hexToRgbaWave, hexWithAlpha, type M3ThemeTokens } from '../aosp/dynamic
 import type { DessertOptions, GlassMaterial } from '../glass/dessertTheme';
 import { clamp } from '../glass/fluidPhysics';
 import { GlassSurface } from '../glass/GlassSurface';
+import { EDGE_REFRACTION } from '../glass/edgeRefraction';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
 import {
   Bold,
@@ -536,6 +537,9 @@ export const ExpressiveAdvancedSliders: React.FC<ExpressiveAdvancedSlidersProps>
             {overflowOpen && (
               <GlassSurface
                 tier="control"
+                /* §63 边缘契约：收敛为 rim 单通道，bezel/scale 保持已取证值 */
+                profile={EDGE_REFRACTION.profile}
+                dispersion={EDGE_REFRACTION.dispersion}
                 material={material}
                 theme={theme}
                 dessert={dessert}
@@ -573,6 +577,9 @@ export const ExpressiveAdvancedSliders: React.FC<ExpressiveAdvancedSlidersProps>
             <div className="flex flex-col items-center gap-2">
               <GlassSurface
                 tier="control"
+                /* §63 边缘契约：收敛为 rim 单通道，bezel/scale 保持已取证值 */
+                profile={EDGE_REFRACTION.profile}
+                dispersion={EDGE_REFRACTION.dispersion}
                 material={material}
                 theme={theme}
                 dessert={dessert}

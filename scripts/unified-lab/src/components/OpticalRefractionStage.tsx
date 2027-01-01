@@ -25,6 +25,7 @@ import {
 } from '../glass/dessertTheme';
 import { clamp, computeVelocityWarp, guardSelection } from '../glass/fluidPhysics';
 import { GlassSurface } from '../glass/GlassSurface';
+import { EDGE_REFRACTION, edgeOptics } from '../glass/edgeRefraction';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
 import { prefersReducedMotion, type GlassProfile } from '../glass/liquidGlassKernel';
 import {
@@ -78,6 +79,11 @@ export interface OpticalRefractionStageProps {
   lensProfile?: GlassProfile;
 }
 
+/** §63 边缘折射契约：两条「始终保持边缘折射」的控件条按短边派生 */
+const TOOLBAR_STRIP_SHORT = 52;
+const HINT_STRIP_SHORT = 32;
+const TOOLBAR_EDGE = edgeOptics(TOOLBAR_STRIP_SHORT);
+const HINT_EDGE = edgeOptics(HINT_STRIP_SHORT);
 const MATERIAL_OPTIONS: { value: GlassMaterial; label: string }[] = [
   { value: 'matte', label: 'Matte · 基准' },
   { value: 'liquid', label: 'Liquid · 清透' },
@@ -529,8 +535,11 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             theme={theme}
             dessert={dessert}
             radius={999}
-            bezel={16}
-            refractionStrength={24}
+            /* §63 统一边缘契约：原 convex + 三通道使 B 通道 scale 30.36 > 半径 26 */
+            profile={EDGE_REFRACTION.profile}
+            bezel={TOOLBAR_EDGE.bezel}
+            refractionStrength={TOOLBAR_EDGE.refraction}
+            dispersion={EDGE_REFRACTION.dispersion}
             refraction="always"
             frost={0.14}
             surfaceTint={hexWithAlpha(theme.surface, theme.isDark ? 0.36 : 0.44)}
@@ -624,8 +633,11 @@ export const OpticalRefractionStage: React.FC<OpticalRefractionStageProps> = ({
             theme={theme}
             dessert={dessert}
             radius={999}
-            bezel={14}
-            refractionStrength={22}
+            /* §63 统一边缘契约：原 convex + 三通道使 scale 27.83 > 半径 16（严重越界） */
+            profile={EDGE_REFRACTION.profile}
+            bezel={HINT_EDGE.bezel}
+            refractionStrength={HINT_EDGE.refraction}
+            dispersion={EDGE_REFRACTION.dispersion}
             refraction="always"
             frost={0.12}
             surfaceTint={hexWithAlpha(theme.surface, theme.isDark ? 0.36 : 0.44)}

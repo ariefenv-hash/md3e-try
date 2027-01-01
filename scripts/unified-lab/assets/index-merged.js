@@ -18899,6 +18899,35 @@ void main() {
   var PRESS_SATURATE = 1.45;
   var FLAT_TRACK_BACKDROP = "saturate(1.18)";
 
+  // src/glass/edgeRefraction.ts
+  var EDGE_REFRACTION = {
+    /** 唯一允许的边缘剖面 */
+    profile: "rim",
+    /** 单侧边缘带宽 / 短边；两侧合计 < 0.6，中心留足清透区 */
+    bezelFraction: 0.28,
+    /** 位移 scale / 短边；乘 thickness(1.15) 后仍 ≤ 半径 */
+    scaleFraction: 0.4,
+    /** 物理上限：scale 不得越过本地半径（§40 不越界抽背景） */
+    maxScaleFraction: 0.5,
+    /** 单通道：>0.01 会让 buildFilterTree 生成三通道色散树 */
+    dispersionMax: 0.01,
+    dispersion: 0,
+    channels: 1,
+    /** 验收判据：中心幅值 / 环带幅值 上限 */
+    centerRatioLimit: 0.1,
+    /** 验收判据：位移图有效折射面积占比上限 */
+    activeFracLimit: 0.8,
+    /** 按下才折射、松手回扁平 */
+    pressOnly: true
+  };
+  function edgeOptics(shortPx) {
+    const s = Math.max(6, shortPx);
+    const bezel = Math.max(3, Math.min(18, Math.round(s * EDGE_REFRACTION.bezelFraction)));
+    const cap = Math.round(s * EDGE_REFRACTION.maxScaleFraction);
+    const refraction = Math.max(6, Math.min(cap, Math.round(s * EDGE_REFRACTION.scaleFraction)));
+    return { bezel, refraction };
+  }
+
   // src/glass/opticsSpring.ts
   var CONTROL_SIZE = [48, 48];
   var OPTICAL_PRESS_FACTOR = flexPressScale(CONTROL_SIZE);
@@ -20033,17 +20062,20 @@ void main() {
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const bezel = Math.max(6, Math.min(18, Math.round(Math.min(w, h) * 0.28)));
         const rad = Math.min(999, Math.round(Math.min(w, h) / 2));
-        const key = `${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
+        const key = `host|${w}x${h}@${dpr}|${edgeOptics(Math.min(w, h)).bezel}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = entries.current.get(key);
         if (hit) return hit;
         const base = GLASS_TIERS.control;
+        const edge2 = edgeOptics(Math.min(w, h));
         const spec = {
           name: "ControlBridge",
           tier: "control",
           ...base,
-          bezel,
+          profile: EDGE_REFRACTION.profile,
+          bezel: edge2.bezel,
           radius: rad,
-          dispersion: opts.dispersion * 0.45,
+          refraction: edge2.refraction,
+          dispersion: EDGE_REFRACTION.dispersion,
           refractionScale: appearance?.refractionScale ?? opts.thickness,
           frostScale: appearance?.frostScale ?? opts.frost,
           appearanceKey: appearance?.cacheKey ?? "liquid"
@@ -20075,7 +20107,7 @@ void main() {
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const short = Math.min(w, h);
         const bezel = Math.max(3, Math.min(18, Math.round(short * 0.42)));
-        const refraction = Math.max(8, Math.min(22, Math.round(short * 0.42)));
+        const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
         const rad = Math.round(short / 2);
         const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = dropEntries.current.get(key);
@@ -20084,7 +20116,10 @@ void main() {
           name: "TransientDrop",
           tier: "control",
           ...GLASS_TIERS.control,
-          profile: "rim",
+          /* §63：瞬态小水滴是边缘折射契约的基准实例（rim + 单通道 + scale≤半径）。
+             它的 bezel 用 short*0.42 是 §40~§46 逐档取证值，不改数值口径；
+             dispersion=0.02 靠 lightDispersion 显式强制单通道，非三通道树。 */
+          profile: EDGE_REFRACTION.profile,
           corner: "round",
           finish: "classic",
           bezel,
@@ -20227,7 +20262,9 @@ void main() {
           return;
         }
         const ownDropIds = [];
-        const ownDropCaps = {};
+        const ownDropCaps = {
+          [slotId]: Math.max(1, entry.spec.radius)
+        };
         if (isTransientControl(el2)) {
           const d = dropEntryFor(el2);
           if (d) {
@@ -27426,6 +27463,8 @@ void main() {
                 GlassSurface,
                 {
                   tier: "control",
+                  profile: EDGE_REFRACTION.profile,
+                  dispersion: EDGE_REFRACTION.dispersion,
                   material,
                   theme,
                   dessert,
@@ -27465,6 +27504,8 @@ void main() {
                   GlassSurface,
                   {
                     tier: "control",
+                    profile: EDGE_REFRACTION.profile,
+                    dispersion: EDGE_REFRACTION.dispersion,
                     material,
                     theme,
                     dessert,
@@ -33135,6 +33176,8 @@ void main() {
   // src/components/FluidSegmentedLensPill.tsx
   var import_react25 = __toESM(require_react(), 1);
   var import_jsx_runtime26 = __toESM(require_jsx_runtime(), 1);
+  var PILL_GLASS_SHORT = 34;
+  var PILL_EDGE = edgeOptics(PILL_GLASS_SHORT);
   var DEFAULT_SEGMENTS = [
     { id: "explore", label: "\u63A2\u7D22", caption: "Snell \u8FB9\u7F18\u805A\u5149", icon: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Search, { className: "h-3.5 w-3.5" }) },
     { id: "optics", label: "\u5149\u5B66", caption: "RGB \u4E09\u901A\u9053\u8272\u6563", icon: /* @__PURE__ */ (0, import_jsx_runtime26.jsx)(Palette, { className: "h-3.5 w-3.5" }) },
@@ -33397,12 +33440,12 @@ void main() {
                     dessert,
                     radius: 999,
                     corner: "round",
-                    profile: "convex",
+                    profile: EDGE_REFRACTION.profile,
                     finish: isHolding ? "prism" : "classic",
-                    bezel: 16,
-                    refractionStrength: Math.round(32 * dessert.thickness),
+                    bezel: PILL_EDGE.bezel,
+                    refractionStrength: PILL_EDGE.refraction,
                     frost: 0.04,
-                    dispersion: Math.max(0.08, dessert.dispersion),
+                    dispersion: EDGE_REFRACTION.dispersion,
                     refraction: isHolding && !isMatte ? "always" : "never",
                     pressed: isHolding && !isMatte,
                     restingRefraction: false,
@@ -35568,6 +35611,10 @@ void main() {
 
   // src/components/OpticalRefractionStage.tsx
   var import_jsx_runtime30 = __toESM(require_jsx_runtime(), 1);
+  var TOOLBAR_STRIP_SHORT = 52;
+  var HINT_STRIP_SHORT = 32;
+  var TOOLBAR_EDGE = edgeOptics(TOOLBAR_STRIP_SHORT);
+  var HINT_EDGE = edgeOptics(HINT_STRIP_SHORT);
   var MATERIAL_OPTIONS = [
     { value: "matte", label: "Matte \xB7 \u57FA\u51C6" },
     { value: "liquid", label: "Liquid \xB7 \u6E05\u900F" },
@@ -36032,8 +36079,10 @@ void main() {
                   theme,
                   dessert,
                   radius: 999,
-                  bezel: 16,
-                  refractionStrength: 24,
+                  profile: EDGE_REFRACTION.profile,
+                  bezel: TOOLBAR_EDGE.bezel,
+                  refractionStrength: TOOLBAR_EDGE.refraction,
+                  dispersion: EDGE_REFRACTION.dispersion,
                   refraction: "always",
                   frost: 0.14,
                   surfaceTint: hexWithAlpha(theme.surface, theme.isDark ? 0.36 : 0.44),
@@ -36139,8 +36188,10 @@ void main() {
                   theme,
                   dessert,
                   radius: 999,
-                  bezel: 14,
-                  refractionStrength: 22,
+                  profile: EDGE_REFRACTION.profile,
+                  bezel: HINT_EDGE.bezel,
+                  refractionStrength: HINT_EDGE.refraction,
+                  dispersion: EDGE_REFRACTION.dispersion,
                   refraction: "always",
                   frost: 0.12,
                   surfaceTint: hexWithAlpha(theme.surface, theme.isDark ? 0.36 : 0.44),

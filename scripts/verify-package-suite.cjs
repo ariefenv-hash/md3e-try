@@ -43,6 +43,7 @@ const steps = [
   { id: 'section60', name: '§60 吸附态真源档位纠正 + 展示精简（静态+计算+真 Chrome 32 项）', cmd: 'node scripts/verify-section60.cjs' },
   { id: 'section61', name: '§61 七项实机修复（竖柄真值 / 胶囊层级 / FAB 收起 / 四角涟漪 / 曲线颈 / 触控拖拽）', cmd: 'node scripts/verify-section61.cjs' },
   { id: 'section62', name: '§62 折射层级裁决 / 小球均匀性 / 竖柄微调 / 松手扁平 / 胶囊内容折射 / 吸附材质脉冲', cmd: 'node scripts/verify-section62.cjs' },
+  { id: 'section63', name: '§63 胶囊整字拉伸修复 / 全组件折射层级与参数微调 / 浏览器自动化详细审计', cmd: 'node scripts/verify-section63.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -104,6 +105,16 @@ const redlines = [
     return /defaultSpacing: 8/.test(std) && /spacing = FUSION_STANDARD\.defaultSpacing/.test(sc)
       && !/spacing = 40/.test(sc) && /Math\.max\(1, captureRange\)/.test(ph)
       && !/spacing \* 1\.65/.test(lb) && !/smin k=/.test(lb);
+  }],
+  ['§63 统一边缘折射契约 + 胶囊四参数派生 + 全组件收敛在真源', () => {
+    const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');
+    const pill = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/FluidSegmentedLensPill.tsx'), 'utf8');
+    const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    return /profile: 'rim' as GlassProfile/.test(ec) && /export function edgeOptics/.test(ec)
+      && /profile=\{EDGE_REFRACTION\.profile\}/.test(pill)
+      && /PILL_EDGE = edgeOptics/.test(pill)
+      && /profile: EDGE_REFRACTION\.profile/.test(cb)
+      && /const edge = edgeOptics\(Math\.min\(w, h\)\)/.test(cb);
   }],
   ['§62 折射层级裁决 + 吸附材质脉冲在真源', () => {
     const pol = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/refractionLayering.ts'), 'utf8');
@@ -221,7 +232,7 @@ const redlines = [
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     return /ensureFieldMaskSync/.test(k) && /syncMaskDuringDrag/.test(g)
       && /criticalSpan \* CONNECT_STRETCH \* 1\.06/.test(lab)
-      && /profile: 'rim'/.test(cb) && /dispersion: 0\.02/.test(cb);
+      && /profile: EDGE_REFRACTION\.profile/.test(cb) && /dispersion: 0\.02/.test(cb);
   }],
 ];
 

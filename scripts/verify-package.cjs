@@ -65,7 +65,7 @@ function parseRgb(s) {
      实测 73 → 77（+4：fusionStandards.ts / opticalMedia.ts /
      OpticalMediumBench.tsx / ExpressiveAdvancedSliders.tsx），当时未同步本断言，
      属第 40 轮明令禁止的「代码改了但闸门没跟」半截状态。按当前真源改为 77。 */
-  T(srcFiles.length === 78, '① 新真源 src/ 78 文件齐备（§60 +4 / §62 折射层级裁决 +1）', srcFiles.length);
+  T(srcFiles.length === 79, '① 新真源 src/ 79 文件齐备（§60 +4 / §62 裁决 / §63 边缘契约 +1）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');

@@ -15,6 +15,7 @@ import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringState } from '../aosp
 import type { DessertOptions, GlassMaterial } from '../glass/dessertTheme';
 import { clamp, computeVelocityWarp, guardSelection, rubberband } from '../glass/fluidPhysics';
 import { GlassSurface } from '../glass/GlassSurface';
+import { EDGE_REFRACTION, edgeOptics } from '../glass/edgeRefraction';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
 import { Bolt, Palette, Search, Type } from '../icons';
 
@@ -24,6 +25,10 @@ export interface LensSegmentOption {
   caption: string;
   icon: React.ReactNode;
 }
+
+/** §63：胶囊玻璃按统一边缘折射契约派生（短边 34px = 轨道 46 − 上下各 4 − 边框 2×1 的实测值） */
+const PILL_GLASS_SHORT = 34;
+const PILL_EDGE = edgeOptics(PILL_GLASS_SHORT);
 
 const DEFAULT_SEGMENTS: LensSegmentOption[] = [
   { id: 'explore', label: '探索', caption: 'Snell 边缘聚光', icon: <Search className="h-3.5 w-3.5" /> },
@@ -342,12 +347,19 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
             dessert={dessert}
             radius={999}
             corner="round"
-            profile="convex"
+            /* §63 用户「字被一整个的拉伸」根因修复：
+               旧 convex 全孔径剖面 + bezel16(短边36的89%) + 三通道色散树
+               (14.73/16.36/18 三份文字叠加) + scale 42.55 越半径，
+               实测位移图中心幅值/环带 = 0.2047、折射面积 85.9%；
+               其它控件是 rim 单通道、0.044~0.061、约 72%。
+               统一走 EDGE_REFRACTION 契约：rim + 单通道 + 短边派生，
+               中心恒清透，只在边缘环带折射下方文字。 */
+            profile={EDGE_REFRACTION.profile}
             finish={isHolding ? 'prism' : 'classic'}
-            bezel={16}
-            refractionStrength={Math.round(32 * dessert.thickness)}
+            bezel={PILL_EDGE.bezel}
+            refractionStrength={PILL_EDGE.refraction}
             frost={0.04}
-            dispersion={Math.max(0.08, dessert.dispersion)}
+            dispersion={EDGE_REFRACTION.dispersion}
             /* §61：折射只在按压/拖动时出现，且折射的就是**它下方的实时内容**
                （文字与图标层已移到小胶囊之下，属于同一 backdrop root）。
                松手 `refraction='never'` → GlassSurface 回退成扁平主题底色 +

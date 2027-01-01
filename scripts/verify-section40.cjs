@@ -191,8 +191,12 @@ const READ = () => {
   T(/syncMaskDuringDrag/.test(g) && /syncMaskDuringDrag=/.test(lab), '⑤ 同步遮罩按模式开关，不污染对照场景');
   T(/criticalSpan \* CONNECT_STRETCH \* 1\.06/.test(lab)
     && /useState<DragSubMode>\('free-tension'\)/.test(lab), '⑤ 临界点布局与默认模式落地');
-  T(/profile: 'rim'/.test(cb) && /const refraction = Math\.max\(8, Math\.min\(22/.test(cb),
-    '⑤ 小拇指 rim 剖面 + 尺寸派生 scale（§46 接近半径档）');
+  /* §63 口径更正：剖面改引用统一边缘契约常量，尺寸派生下限 8→6 修掉
+     14px 细长竖柄 9.2 > 半径 7 的越界；28px 小球取值不变。 */
+  T(/profile: EDGE_REFRACTION\.profile/.test(cb)
+      && /const refraction = Math\.max\(6, Math\.min\(22/.test(cb)
+      && /const edge = edgeOptics\(Math\.min\(w, h\)\)/.test(cb),
+    '⑤ 小拇指 rim 契约剖面 + 尺寸派生 scale（§63 越界修复后口径）');
   T(/setFlatLens/.test(cb) && /isTrackControl\(el\)\) \{\n        setFlatLens\(el\)/.test(cb),
     '⑤ 按压轨道扁平化，小球成唯一玻璃层（消除双层 backdrop root 浅桥）');
   T(jsErrors.length === 0, '⑤ 零 JS 错误', jsErrors.join(';'));

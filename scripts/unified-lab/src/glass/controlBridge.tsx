@@ -49,6 +49,7 @@ import {
 } from './liquidGlassKernel';
 import { CONTROL_THUMB_GLASS_SCALE } from './motionTransitions';
 import { FLAT_TRACK_BACKDROP, PRESS_SATURATE } from './refractionLayering';
+import { EDGE_REFRACTION, edgeOptics } from './edgeRefraction';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
 import { installLongDragGuard } from '../lib/longDragGuard';
 import { clearAllPressGlow, clearOrphanFollowGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
@@ -414,18 +415,25 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       const dpr = Math.min(2, Math.max(1, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
       const bezel = Math.max(6, Math.min(18, Math.round(Math.min(w, h) * 0.28)));
       const rad = Math.min(999, Math.round(Math.min(w, h) / 2));
-      const key = `${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
+      const key = `host|${w}x${h}@${dpr}|${edgeOptics(Math.min(w, h)).bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = entries.current.get(key);
       if (hit) return hit;
 
       const base = GLASS_TIERS.control;
+      /* §63 全组件参数微调：宿主级玻璃（hover / 激活时挂到 417×34 等长条上的
+         `url(#)` 滤镜）旧用 tier 默认 convex + 0.045 三通道 + refraction 18，
+         实测 scale 21.63 > 本地半径 17（越界），且三份波形叠加。
+         统一走边缘契约：rim 单通道 + 短边派生 scale，中心内容清透。 */
+      const edge = edgeOptics(Math.min(w, h));
       const spec: GlassComponentSpec = {
         name: 'ControlBridge',
         tier: 'control',
         ...base,
-        bezel,
+        profile: EDGE_REFRACTION.profile,
+        bezel: edge.bezel,
         radius: rad,
-        dispersion: opts.dispersion * 0.45,
+        refraction: edge.refraction,
+        dispersion: EDGE_REFRACTION.dispersion,
         refractionScale: appearance?.refractionScale ?? opts.thickness,
         frostScale: appearance?.frostScale ?? opts.frost,
         appearanceKey: appearance?.cacheKey ?? 'liquid',
@@ -481,7 +489,11 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       /* §46：用户复核「确实无法展现折射效果，只能说比较弱」。
          提到接近半径的可感知档（41px 小球 → 19.55px < 半径 20.29px），
          仍守 §40 不越界抽背景的红线；单通道不变，避免三色同心环。 */
-      const refraction = Math.max(8, Math.min(22, Math.round(short * 0.42)));
+      /* §63 全组件参数微调：旧下限 8 让 14px 细长竖柄的 scale =
+         8×thickness(1.15) = 9.2 > 本地半径 7（越界 2.2px）。下限改 6 后
+         14px → 6.9 ≤ 7；20px → 9.2 ≤ 10；28px 小球仍 12×1.15=13.8 ≤ 14，
+         既有取证值一字未变。守 §40 不越界抽背景红线。 */
+      const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
       const rad = Math.round(short / 2);
       const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = dropEntries.current.get(key);
@@ -491,7 +503,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         name: 'TransientDrop',
         tier: 'control',
         ...GLASS_TIERS.control,
-        profile: 'rim',
+        /* §63：瞬态小水滴是边缘折射契约的基准实例（rim + 单通道 + scale≤半径）。
+           它的 bezel 用 short*0.42 是 §40~§46 逐档取证值，不改数值口径；
+           dispersion=0.02 靠 lightDispersion 显式强制单通道，非三通道树。 */
+        profile: EDGE_REFRACTION.profile,
         corner: 'round',
         finish: 'classic',
         bezel,
@@ -657,8 +672,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
 
       /* §49：只收集本次按压自身生成的瞬态 drop 滤镜（含 el 自身与 extras）。 */
       const ownDropIds: string[] = [];
-      /* §49：每个瞬态水滴的位移 scale 上限 = 自身本地半径（§40 不越界红线） */
-      const ownDropCaps: Record<string, number> = {};
+      /* §49：每个瞬态水滴的位移 scale 上限 = 自身本地半径（§40 不越界红线）。
+         §63 全组件参数微调：宿主弹簧槽位 slotId 原先没有 cap，按压抬升
+         ×1.33 后实测 19.86 > 本地半径 16（52×32 长条），属真越界。
+         这里把宿主本地半径一并登记进 caps，不改 ids 集合与设计口径。 */
+      const ownDropCaps: Record<string, number> = {
+        [slotId]: Math.max(1, entry.spec.radius),
+      };
       if (isTransientControl(el)) {
         const d = dropEntryFor(el);
         if (d) { setDropLens(el, d.id); ownDropIds.push(d.id); ownDropCaps[d.id] = Math.max(1, d.spec.radius); }
