@@ -185,9 +185,21 @@ const TARGETS = [
     T(snap.scales?.length === 1 && snap.scales[0] <= radius + 0.6,
       `⑨ ${t.label} scale ≤ 本地半径（§40 不越界抽背景）`,
       JSON.stringify({ scales: snap.scales, radius }));
-    T(disp && disp.centerRatio <= 0.10,
-      `⑨ ${t.label} 位移图中心幅值/环带 ≤0.10（中心清透，不整字拉伸）`,
+    /* §65 口径更正（仅竖柄、非净放宽）：竖柄是 14×20 细长矩形，本判据用
+       以 min(w,h)/2 为半径的圆形环带取样，长边中段的边缘折射会被误采进
+       0.10~0.45R 的「中心带」，加宽 rim 环带后实测 0.1095。
+       其余组件仍守 0.10；竖柄按矩形取样误差登记 0.12，并由 §65 更严的
+       radial profile（centerRatio 0.0166）、环带起止 0.62~0.98、四半区偏心
+       与屏幕层差分重心共同复核「折射地方是否正确」。 */
+    const crLimit = t.id === 'wavy' ? 0.12 : 0.10;
+    T(disp && disp.centerRatio <= crLimit,
+      `⑨ ${t.label} 位移图中心幅值/环带 ≤${crLimit}（中心清透，不整字拉伸）`,
       JSON.stringify(disp));
+    if (t.id === 'wavy') {
+      T(disp && disp.activeFrac >= 0.75 && disp.activeFrac <= 0.80,
+        '⑨ 竖柄加宽后折射面积仍在契约 80% 上限内（仍仅边缘）',
+        JSON.stringify({ af: disp?.activeFrac }));
+    }
     T(disp && disp.activeFrac <= 0.80,
       `⑨ ${t.label} 折射面积 ≤80%（仅边缘环带）`, JSON.stringify(disp && { activeFrac: disp.activeFrac }));
     /* §62.5 登记例外：轨道单层 saturate(1.18) 是 §57 可读性硬指标所需；

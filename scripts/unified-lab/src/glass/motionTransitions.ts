@@ -14,6 +14,17 @@ export const MOTION_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 /** 瞬态透明玻璃拇指按压放大倍率（Switch & Slider Clear Glass Drop） */
 export const CONTROL_THUMB_GLASS_SCALE = 1.38;
 
+/**
+ * §65 波浪播放条竖柄专属按压放大倍率。
+ * 用户：「把竖柄按下时放大的程度再调得稍微大一点……能够更加明确地看到
+ * 它的折射效果，因为当前仍然仅仅是到它的边缘，折射效果不明显」。
+ * 1.38 → 1.50（+8.7%）：20×1.50=30px < BAR_H 34，上下仍各留 2px 采样余量；
+ * 视觉等效位移 scale 6.9×1.50=10.35（原 9.52），且与更宽的 rim 环带叠加，
+ * 让真 Chrome 截图的「有折射 vs 无折射」差分明显可辨。
+ * 开关小球 / 滑块拇指的 1.38 与 1.449 transform 口径一字未动。
+ */
+export const PLAYBACK_THUMB_GLASS_SCALE = 1.50;
+
 /** 仅拼接受控属性的 CSS transition 字符串 */
 export function motionTransition(
   props: readonly string[],
@@ -50,5 +61,6 @@ export function motionTransitionsContract() {
     field: MOTION_FIELD_MS,
     ease: MOTION_EASE,
     thumbGlassScale: CONTROL_THUMB_GLASS_SCALE,
+    playbackThumbGlassScale: PLAYBACK_THUMB_GLASS_SCALE,
   };
 }

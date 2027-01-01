@@ -45,6 +45,7 @@ const steps = [
   { id: 'section62', name: '§62 折射层级裁决 / 小球均匀性 / 竖柄微调 / 松手扁平 / 胶囊内容折射 / 吸附材质脉冲', cmd: 'node scripts/verify-section62.cjs' },
   { id: 'section63', name: '§63 胶囊整字拉伸修复 / 全组件折射层级与参数微调 / 浏览器自动化详细审计', cmd: 'node scripts/verify-section63.cjs' },
   { id: 'section64', name: '§64 展开式下拉容器静止态常驻边缘折射 / portal 嵌套语义重置 / 契约大面口径', cmd: 'node scripts/verify-section64.cjs' },
+  { id: 'section65', name: '§65 竖柄按下放大微调 / 截图折射可见度 / 开关小球折射位置正确性', cmd: 'node scripts/verify-section65.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -106,6 +107,15 @@ const redlines = [
     return /defaultSpacing: 8/.test(std) && /spacing = FUSION_STANDARD\.defaultSpacing/.test(sc)
       && !/spacing = 40/.test(sc) && /Math\.max\(1, captureRange\)/.test(ph)
       && !/spacing \* 1\.65/.test(lb) && !/smin k=/.test(lb);
+  }],
+  ['§65 竖柄专属放大 1.50 + 环带 0.50 + 缓存隔离在真源，开关/滑块口径不变', () => {
+    const mt = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/motionTransitions.ts'), 'utf8');
+    const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    return /export const PLAYBACK_THUMB_GLASS_SCALE = 1\.50/.test(mt)
+      && /export const CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt)
+      && /PLAYBACK_THUMB_GLASS_SCALE/.test(cb)
+      && /isPlaybackThumb \? 0\.50 : 0\.42/.test(cb)
+      && /isPlaybackThumb \? 'playback' : 'liquid'/.test(cb);
   }],
   ['§64 展开容器 portal 边界重置 + EDGE 契约 + 大面 scale/bezel 联动在真源', () => {
     const gs = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassSurface.tsx'), 'utf8');

@@ -157,8 +157,12 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
     const r = t.getBoundingClientRect();
     return { w: r.width, h: r.height, bf: getComputedStyle(t).backdropFilter };
   });
-  T(pbp.w > 16 && pbp.w < 20 && pbp.h < pb.bar && /url\(/.test(pbp.bf),
-    '⑪ 按压凸透镜宽高留在波形内、四周有折射采样余量且真实折射',
+  /* §65 基线更正：用户要求「竖柄按下放大的程度再稍微大一点」，
+     14×1.50=21px（原 19.32）、20×1.50=30px（原 27.6）。
+     判据随之上移到 w<22，并把「四周有采样余量」从隐式的 h<34
+     收紧为 h < bar-2（30 < 32，上下仍各留 2px），不是放宽。 */
+  T(pbp.w > 16 && pbp.w < 22 && pbp.h < pb.bar - 2 && /url\(/.test(pbp.bf),
+    '⑪ 按压凸透镜宽高留在波形内、四周有折射采样余量且真实折射（§65 放大口径）',
     JSON.stringify({ ...pbp, bar: pb.bar }));
   await page.mouse.up(); await page.waitForTimeout(350);
 

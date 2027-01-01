@@ -47,7 +47,7 @@ import {
   type BakedMap,
   type GlassComponentSpec,
 } from './liquidGlassKernel';
-import { CONTROL_THUMB_GLASS_SCALE } from './motionTransitions';
+import { CONTROL_THUMB_GLASS_SCALE, PLAYBACK_THUMB_GLASS_SCALE } from './motionTransitions';
 import { FLAT_TRACK_BACKDROP, PRESS_SATURATE } from './refractionLayering';
 import { EDGE_REFRACTION, edgeOptics } from './edgeRefraction';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
@@ -383,7 +383,13 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     const v = `${soft}saturate(${PRESS_SATURATE}) url(#${id})`;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
-    el.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
+    /* §65：竖柄专属放大倍率，其余瞬态小水滴（开关小球 / 滑块拇指）不变。 */
+    el.style.setProperty(
+      CONTROL_TRANSIENT_DROP_VAR,
+      String(el.dataset.md3ePlaybackThumb === '1'
+        ? PLAYBACK_THUMB_GLASS_SCALE
+        : CONTROL_THUMB_GLASS_SCALE),
+    );
     el.dataset.md3eTransientDropId = id;
     /* §48：不再追加任何轮廓光节点，滤镜树保持 disp → displacement 两跳 */
   }, []);
@@ -479,7 +485,12 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          采样跑出控件之外，把邻近背景「抽」进来，观感即用户说的「很奇怪」。
          convex 剖面在 t→0 处斜率发散，窄环带上又会叠加阶梯/彩边。
          改用 rim 平滑环剖面 + 尺寸派生 scale，中心保持清透。 */
-      const bezel = Math.max(3, Math.min(18, Math.round(short * 0.42)));
+      /* §65 竖柄专属：用户「折射效果不明显，仍然仅仅是到它的边缘」。
+         把 rim 环带略放宽（short×0.42→0.50，14px 竖柄 6→7px），
+         中心仍恒 0、单通道、scale ≤ 半径，只是边缘折射带更可辨；
+         开关小球 / 滑块拇指的 §40~§46 逐档取证口径一字未动。 */
+      const isPlaybackThumb = el.dataset.md3ePlaybackThumb === '1';
+      const bezel = Math.max(3, Math.min(18, Math.round(short * (isPlaybackThumb ? 0.50 : 0.42))));
       /* §41 真 Chrome 对照：三通道色散树（R/G/B 三份背景按 ±3.5% scale 叠加）
          在 41px 小拇指上会显成 3~4 圈同心水波重影，就是「按下放大很怪」的剩余主因。
          单通道 6px 探针里环纹几乎消失。故小尺寸 drop 收敛为单通道弱折射。 */
@@ -495,7 +506,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          既有取证值一字未变。守 §40 不越界抽背景红线。 */
       const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
       const rad = Math.round(short / 2);
-      const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
+      const key = `drop|${w}x${h}@${dpr}|${bezel}|${isPlaybackThumb ? 'playback' : 'liquid'}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = dropEntries.current.get(key);
       if (hit) return hit;
 
