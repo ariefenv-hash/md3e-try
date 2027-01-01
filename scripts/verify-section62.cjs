@@ -68,10 +68,13 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
     '③ 轨道可读性例外单层 saturate；位移图按未变换盒烘焙；玻璃层维持 1.45');
   T(/var\(--md3e-field-pulse-blur/.test(scope) && /var\(--md3e-field-pulse-sat/.test(scope),
     '④ 融合玻璃层消费材质脉冲 CSS 变量（吸附态液态玻璃应用能力）');
-  T(/UNION_PULSE, UnionPulse/.test(lab) && /pulseRef\.current\.go\(on/.test(lab)
-    && /connectedPairs > prev\) firePulse\(true\)/.test(lab)
+  /* §67 分档口径：相接事件改挂 fusion 档 goTier，松手/断裂仍走 go(false)；
+     rAF 变量写入扩成 aperture / clarity / separation 三条通道。 */
+  T(/UNION_PULSE, UnionPulse/.test(lab) && /goTier\(tier, now\)/.test(lab)
+    && /connectedPairs > prev\) firePulse\(true, 'fusion'\)/.test(lab)
+    && /pulseRef\.current\.go\(false, now\)/.test(lab)
     && /data-md3e-field-pulse/.test(lab),
-    '⑤ UnionPulse 从零消费接入相接/分离事件 + rAF 变量写入');
+    '⑤ UnionPulse 分档接入相接/分离事件 + rAF 变量写入（§67 口径）');
   T(/THUMB_W_GLASS_PRESSED = 14/.test(bar) && /THUMB_H_GLASS_PRESSED = 20/.test(bar)
     && /THUMB_H_GLASS_PRESSED : THUMB_H/.test(bar) && /THUMB_W_REST = 4/.test(bar),
     '⑥ 竖柄按压 14×20（×1.38 后 19.3×27.6 < BAR_H 34），静止仍 4dp 真值');

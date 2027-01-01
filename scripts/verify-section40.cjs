@@ -155,6 +155,7 @@ const READ = () => {
       const r = e.getBoundingClientRect(), id = e.dataset.md3eTransientDropId;
       const f = document.getElementById(id);
       out.push({ size: Math.round(r.width), localSize: e.offsetWidth,
+        localShort: Math.min(e.offsetWidth, e.offsetHeight),
         scales: f ? [...f.querySelectorAll('feDisplacementMap')].map((x) => +x.getAttribute('scale')) : [],
         channels: f ? [...f.querySelectorAll('feDisplacementMap')].map((x) => x.getAttribute('data-disp-channel')) : [],
         bf: getComputedStyle(e).backdropFilter });
@@ -172,10 +173,14 @@ const READ = () => {
      改直接按**未变换本地盒**口径核：scale ≤ offsetWidth/2 且
      ≥ offsetWidth×0.42（与 §63 EDGE 契约 maxScaleFraction 同源）。
      上限等价于原视觉口径、下限等价，物理红线一字未松。 */
-  const local = thumb[0]?.localSize ?? thumb[0]?.size ?? 0;
+  /* §67 口径更正：EDGE 契约的 scale 恒由**短边**派生，§66 胶囊视口
+     offsetWidth=37 但短边是 24。旧判据按长边会要求 11.76 ≥ 15.54，
+     在「放大已落位」的采样时刻产生假红（放大未落时 local=24 又恰好通过）。
+     改按短边核，上下限与 §46/§63/§66 同源，红线未松。 */
+  const local = thumb[0]?.localShort ?? thumb[0]?.localSize ?? thumb[0]?.size ?? 0;
   const scale = Math.max(...scales);
   T(scales.length > 0 && scale <= local / 2 + 0.6 && scale >= local * 0.42,
-    '④ 本地盒位移 scale 接近半径而不越界（§64 稳定口径）',
+    '④ 本地盒位移 scale 接近短边半径而不越界（§67 短边口径）',
     JSON.stringify({ scales, local, size: thumb[0]?.size, visualScale: scale * 1.449 }));
   /* §50：用户要求「加一点点色散」。三通道 R/G/B 但位移差极小，
      B 通道仍不得超过本地半径（§40 不越界抽背景红线）。 */

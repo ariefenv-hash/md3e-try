@@ -49,6 +49,9 @@ export const EDGE_REFRACTION = {
   activeFracLimit: 0.80,
   /** 按下才折射、松手回扁平 */
   pressOnly: true,
+  /** §67 样式整改：角部形制走连续圆角（supercircle.ts），n≈3 为形状起点 */
+  corner: 'continuous' as const,
+  cornerN: 3,
 } as const;
 
 /** 按短边派生一套边缘折射参数（纯函数，零 DOM，可直接单测） */

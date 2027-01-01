@@ -47,8 +47,22 @@ const steps = [
   { id: 'section64', name: '§64 展开式下拉容器静止态常驻边缘折射 / portal 嵌套语义重置 / 契约大面口径', cmd: 'node scripts/verify-section64.cjs' },
   { id: 'section65', name: '§65 竖柄按下放大微调 / 截图折射可见度 / 开关小球折射位置正确性', cmd: 'node scripts/verify-section65.cjs' },
   { id: 'section66', name: '§66 开关按下胶囊透镜视口（形状轴 / 时段 / 内容滑移）', cmd: 'node scripts/verify-section66.cjs' },
+  { id: 'section67', name: '§67 吸附态数值修复（脉冲分档 / 颈分离轴）+ 样式整改（连续圆角）', cmd: 'node scripts/verify-section67.cjs' },
 ];
 const redlines = [
+  ['§67 吸附态数值分档与连续圆角样式整改在真源，稳定态契约未放宽', () => {
+    const sc = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/supercircle.ts'), 'utf8');
+    const up = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/unionPulse.ts'), 'utf8');
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');
+    const scCode = sc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    return /CONTINUOUS_CORNER_N = 3/.test(sc) && !/Math\.pow/.test(scCode)
+      && /PULSE_TIERS = \{/.test(up) && /goTier\(tier: PulseTierId/.test(up)
+      && /neckRadiusAt\(radius: number, t: number, separation = 0\)/.test(cf)
+      && /corner: 'continuous'/.test(ec) && /centerRatioLimit: 0\.10/.test(ec)
+      && /activeFracLimit: 0\.80/.test(ec);
+  }],
+
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
   ['玻璃层零 CSS 渐变', () => !/linear-gradient|radial-gradient|conic-gradient/.test(
     fs.readdirSync(path.join(ROOT, 'scripts/unified-lab/src/glass')).map((f) => fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass', f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, ''))],

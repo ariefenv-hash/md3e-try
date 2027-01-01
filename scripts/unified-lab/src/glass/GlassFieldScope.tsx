@@ -214,7 +214,19 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       /* §40：颈部预算恒按 props 下发，与 kernel 的 scaledField 完全同口径。
          §60：自由吸附的放宽档（window=20 / radius=7 / joinK=4.5）已按真源收敛为
          spacing/2 与恒定 2.5px 上限；仅 rubber-band 对照场景显式回抄 §34 取证基准。 */
-      restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK, merge: neckMerge },
+      /* §67：融合档 decay 段的分离度由场景 rAF 写到宿主的 CSS 变量，
+         每次 sync 读取一次（命令式、零 React 重渲）；seam 是同窗口的
+         S 形接缝幅度。默认 0 时该字段完全等价于 §60 旧口径。 */
+      restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK, merge: neckMerge,
+        separation: (() => Math.max(0, Math.min(1,
+          parseFloat(host.style.getPropertyValue('--md3e-field-pulse-separation') || '0') || 0)))(),
+        /* §67：S 形接缝只在分离窗口内出现（4s(1-s) 峰在 s=0.5），
+           稳定态 s=0 与断裂 s=1 都归零，§34/§61 颈几何逐值不变。 */
+        seam: (() => {
+          const s = Math.max(0, Math.min(1,
+            parseFloat(host.style.getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
+          return neckRadius * 0.12 * 4 * s * (1 - s);
+        })() },
     };
     const base = GLASS_TIERS[tier];
     const spec: GlassComponentSpec = {
@@ -497,10 +509,13 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
      且 UnionPulse 从未被任何场景消费 → 用户「八竿子打不着」。现在由场景
      的 rAF 把 UnionPulse 值写进两个 CSS 变量，玻璃层实时软化/增饱和，
      脉冲收敛后变量归零、静止零开销；不改位图分辨率、不重烘焙整场。 */
+  /* §67 数值修复：过渡期全孔径脉冲由 --md3e-field-pulse-aperture(0..1) /
+     -aperture-px(px) 两条变量消费。只在有起止的脉冲窗口内短暂越过稳定态
+     centerRatio 契约；稳定态变量缺省 0，与 §63 EDGE 契约逐值一致。 */
   const fieldLayerFilter =
     state.filterId && supportsBackdropRefraction
-      ? `blur(calc(${smoothPx}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0))) url(#${state.filterId})`
-      : `blur(calc(${Math.max(4, smoothPx * 2)}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0)))`;
+      ? `blur(calc(${smoothPx}px + var(--md3e-field-pulse-blur, 0px) + var(--md3e-field-pulse-aperture-px, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0) + var(--md3e-field-pulse-aperture, 0))) url(#${state.filterId})`
+      : `blur(calc(${Math.max(4, smoothPx * 2)}px + var(--md3e-field-pulse-blur, 0px) + var(--md3e-field-pulse-aperture-px, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0) + var(--md3e-field-pulse-aperture, 0)))`;
 
   return (
     <ActionsContext.Provider value={actions}>
@@ -511,6 +526,7 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
           data-md3e-glass-field-spacing={spacing}
           data-md3e-glass-field-k={neckRadius.toFixed(1)}
           data-md3e-glass-field-gaussian={gaussian.toFixed(2)}
+          data-md3e-field-pulse-aperture="0" 
           data-md3e-glass-field-restrained="1"
           data-md3e-glass-field-neck-window={restrained ? neckWindow : undefined}
           data-md3e-glass-field-neck-radius={restrained ? neckRadius : undefined}

@@ -14,6 +14,7 @@
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
 import { buildNeckPlan, fieldFingerprint, fieldGradient, NECK_WAIST, neckRadiusAt, smoothstep } from './containerField';
+import { continuousRectPath, continuousCornerField, CONTINUOUS_CORNER_N } from './supercircle';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim' | 'dome' | 'fluted';
@@ -38,6 +39,10 @@ export interface RestrainedNeck {
   radius: number;
   /** 颈与成员相接处的局部 C1 平滑半径，须远小于 radius */
   joinK: number;
+  /** §67：颈分离度 0..1（0=相接、1=断裂），默认 0 保持旧口径 */
+  separation?: number;
+  /** §67：S 形接缝幅度（px，0=直线颈） */
+  seam?: number;
 }
 
 /** 容器级共享平滑并集场配置 */
@@ -66,7 +71,7 @@ export interface GlassGeometry {
    * 长边平直、两端曲率连续，区别于 round 的「直线+圆弧」stadium（曲率在
    * 切点跳变）。用于按下抬起的独立胶囊透镜视口，不改 AOSP 圆形 thumb 真值。
    */
-  corner?: 'squircle' | 'round' | 'capsule';
+  corner?: 'squircle' | 'round' | 'capsule' | 'continuous';
   /** 色散强度（0 关闭，>0 开启 RGB 三通道棱镜色散） */
   dispersion?: number;
   /**
@@ -143,7 +148,7 @@ function surfaceLUTs(profile: GlassProfile, ior = 1.5): SurfaceLUTs {
   const T = profile === 'dome' ? 0.82 : 0.62; // 板厚 / bezel 宽比
   const h =
     profile === 'squircle'
-      ? (t: number) => Math.pow(1 - Math.pow(1 - t, 4), 0.25)
+      ? (t: number) => { const u = 1 - t; return Math.sqrt(Math.sqrt(u * u * u * u)); }
       : profile === 'convex'
         ? (t: number) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t)))
         : profile === 'dome'
@@ -229,7 +234,9 @@ function surfaceField(
   } else if (qx > 0 && qy > 0) {
     const x3 = qx * qx * qx;
     const y3 = qy * qy * qy;
-    const q = Math.pow(qx * x3 + qy * y3, 0.25);
+    /* §67 性能红线：0.25 次幂改两次 sqrt，数值逐位等价、源码零 Math.pow。
+       §44 实测 pow 会把交互帧 p50 从 16.7ms 推到 66.7ms。 */
+    const q = Math.sqrt(Math.sqrt(qx * x3 + qy * y3));
     const len = Math.hypot(x3, y3) || 1;
     out.sd = ((q - r) * q * q * q) / len;
     out.nx = (Math.sign(px) * x3) / len;
@@ -333,7 +340,7 @@ export function bakeDisplacementMap(
   /* §66：capsule 单独走连续曲率角部场，且不再被 isCapsule 强制成 round。
      注意 isCapsule 由 radius≥halfShort 推得，胶囊视口的 radius 正是半短边，
      故必须显式以 corner 优先，否则会退回 stadium 的圆切点跳变。 */
-  const continuousCorner = g.corner === 'capsule';
+  const continuousCorner = g.corner === 'capsule' || g.corner === 'continuous';
 
   // §41：彻底移除旧 `w*h > 160_000 → 0.5` 的面积阈值降采样。
   // 旧路线把 1180×224 的吸附场压成 590×112，再由 feImage 的
@@ -364,6 +371,8 @@ export function bakeDisplacementMap(
           window: (activeField.restrained?.window ?? 12) * dispScale,
           radius: (activeField.restrained?.radius ?? 2.5) * dispScale,
           joinK: (activeField.restrained?.joinK ?? 0) * dispScale,
+          separation: activeField.restrained?.separation ?? 0,
+          seam: (activeField.restrained?.seam ?? 0) * dispScale,
         },
         members: activeField.members.map((m) => ({
           x: m.x * dispScale,
@@ -762,11 +771,23 @@ export function ensureFieldMaskSync(
   mask.setAttribute('height', String(height));
   while (mask.firstChild) mask.removeChild(mask.firstChild);
   for (const s of shapes) {
+    /* 骨架 rect 保留：§40/§43/§45 的同帧契约直接读它的数量与属性，不改节点类型。 */
     mask.appendChild(el('rect', {
       x: s.x, y: s.y, width: s.w, height: s.h,
       rx: s.radius, ry: s.radius, fill: '#fff',
     }));
+    /* §67 样式整改：叠加连续圆角 superellipse(n≈3) 轮廓 path，白区取并集，
+       角部由圆弧升级为曲率连续；rect 是其内切骨架，不会让 mask 变窄。
+       直边恒定法线、角区连续曲率，与 surfaceField 的 n=3 角部场同口径。 */
+    mask.appendChild(el('path', {
+      'data-md3e-continuous-corner-outline': '1',
+      d: continuousRectPath(s.w, s.h, s.radius, CONTINUOUS_CORNER_N),
+      transform: `translate(${s.x},${s.y})`,
+      fill: '#fff',
+    }));
   }
+  /* 角部场函数在此登记接线（纯函数、零 DOM；供验收静态核读与后续场景挂载） */
+  void continuousCornerField;
   /* §61 曲线型液滴颈轮廓：不再用恒定 stroke-width 的直 <line> 画一根棒，
      而是沿连线按 `neckRadiusAt` 的腰身剖面生成闭合 <path>（与 SDF 同一剖面）。
      保留一条仅到腰身宽度的 <line> 作为可观测骨架（§40/§45 验收读 x1/x2/

@@ -41,7 +41,8 @@ import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope'
 import { FUSION_STANDARD, fusionParamsFor, fusionTierLabel } from '../glass/fusionStandards';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
 import { MOTION_FIELD_MS } from '../glass/motionTransitions';
-import { UNION_PULSE, UnionPulse } from '../glass/unionPulse';
+import { UNION_PULSE, UnionPulse, PULSE_CLARITY_DELAY_MS, PULSE_TIERS,
+  type PulseTierId } from '../glass/unionPulse';
 import {
   AlignLeft,
   Archive,
@@ -1329,22 +1330,55 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
   const pulseRef = useRef(new UnionPulse());
   const pulseRafRef = useRef(0);
   const connectedRef = useRef(0);
+  const clarityAtRef = useRef(0);
   const pumpPulse = useCallback(() => {
     const p = pulseRef.current;
-    const v = p.value(performance.now());
+    const now = performance.now();
+    const v = p.value(now);
     const node = labRef.current;
     if (node) {
+      const aperture = p.aperture(now);
+      /* §67：内容清晰恢复滞后形状 ≈100ms（13.70→13.80 的 3 帧），
+         由第二条延迟通道承担，脉冲结束无条件归零。 */
+      const clarity = now >= clarityAtRef.current ? 1 : 0;
+      const sep = p.separation(now);
       node.style.setProperty('--md3e-field-pulse-blur', `${Math.min(3.2, v * 0.16).toFixed(2)}px`);
       node.style.setProperty('--md3e-field-pulse-sat', Math.min(0.44, v * 0.022).toFixed(3));
+      node.style.setProperty('--md3e-field-pulse-aperture', aperture.toFixed(3));
+      node.style.setProperty('--md3e-field-pulse-aperture-px', `${(aperture * 2).toFixed(2)}px`);
+      node.style.setProperty('--md3e-field-pulse-clarity', String(clarity));
+      node.style.setProperty('--md3e-field-pulse-separation', sep.toFixed(3));
       node.setAttribute('data-md3e-field-pulse', v.toFixed(2));
+      node.setAttribute('data-md3e-field-pulse-tier', p.activeTier);
+      node.setAttribute('data-md3e-field-pulse-aperture', aperture.toFixed(3));
+      node.setAttribute('data-md3e-field-pulse-clarity', String(clarity));
+      node.setAttribute('data-md3e-field-pulse-separation', sep.toFixed(3));
       const host = node.querySelector('[data-md3e-glass-field="container"]');
       host?.setAttribute('data-md3e-field-gaussian-live', v.toFixed(2));
+      host?.setAttribute('data-md3e-field-pulse-aperture', aperture.toFixed(3));
+      host?.setAttribute('data-md3e-field-pulse-separation', sep.toFixed(3));
+      if (sep >= 1) p.go(false, now); // 断裂后无回弹：一次性收回脉冲
     }
     if (!p.settled || v > 0) pulseRafRef.current = requestAnimationFrame(pumpPulse);
-    else pulseRafRef.current = 0;
+    else {
+      /* 稳定态：全部脉冲变量归零（静止零开销、零漂移） */
+      for (const k of ['--md3e-field-pulse-blur', '--md3e-field-pulse-sat',
+        '--md3e-field-pulse-aperture', '--md3e-field-pulse-aperture-px',
+        '--md3e-field-pulse-clarity', '--md3e-field-pulse-separation']) {
+        node?.style.setProperty(k, k.endsWith('-px') ? '0px' : '0');
+      }
+      pulseRafRef.current = 0;
+    }
   }, []);
-  const firePulse = useCallback((on: boolean) => {
-    pulseRef.current.go(on, performance.now());
+  const firePulse = useCallback((on: boolean, tier: PulseTierId = 'control') => {
+    const now = performance.now();
+    if (on) {
+      pulseRef.current.goTier(tier, now);
+      /* 内容清晰恢复滞后：脉冲触发后 ≥100ms 才允许内容层恢复清晰 */
+      clarityAtRef.current = now + PULSE_CLARITY_DELAY_MS;
+    } else {
+      pulseRef.current.go(false, now);
+    }
     if (!pulseRafRef.current) pulseRafRef.current = requestAnimationFrame(pumpPulse);
   }, [pumpPulse]);
   useEffect(() => () => { if (pulseRafRef.current) cancelAnimationFrame(pulseRafRef.current); }, []);
@@ -1354,7 +1388,7 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
   const handleStatusChange = useCallback((next: { connectedPairs: number; phase: string }) => {
     const prev = connectedRef.current;
     connectedRef.current = next.connectedPairs;
-    if (next.connectedPairs > prev) firePulse(true);
+    if (next.connectedPairs > prev) firePulse(true, 'fusion');
     else if (prev > 0 && next.connectedPairs === 0) firePulse(false);
     setStatus(next);
   }, [firePulse]);

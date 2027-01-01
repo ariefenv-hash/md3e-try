@@ -65,7 +65,9 @@ function parseRgb(s) {
      实测 73 → 77（+4：fusionStandards.ts / opticalMedia.ts /
      OpticalMediumBench.tsx / ExpressiveAdvancedSliders.tsx），当时未同步本断言，
      属第 40 轮明令禁止的「代码改了但闸门没跟」半截状态。按当前真源改为 77。 */
-  T(srcFiles.length === 79, '① 新真源 src/ 79 文件齐备（§60 +4 / §62 裁决 / §63 边缘契约 +1）', srcFiles.length);
+  /* §67 样式整改新增 glass/supercircle.ts（形状真源），79 → 80；
+     数量按真源码目录实测更正，其余齐备性判据不变。 */
+  T(srcFiles.length === 80, '① 新真源 src/ 80 文件齐备（§67 连续圆角形状真源 +1）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');

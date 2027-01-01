@@ -4920,3 +4920,58 @@ restingFilterId = refraction === 'always' && ready && inViewport && !isRefractin
 - 三件套 API 解码内容与本地部署产物**逐字节一致**；Pages `build_type=legacy`、source `gh-pages/`，构建状态 **built @ 9166c595**。
 - 全量编排 **31/31 步 · 红线 35/35 · 395.2s**，含 `package` 65 项全绿、`section65` 36/36。
 - 留口同 §61.10：本沙盒出口直抓 `ariefenv-hash.github.io` 静态资源返回 403（出口策略，非部署失败），线上终态以 Pages 构建状态 + Git Data API 逐字节核验为准。
+
+
+---
+
+## §67 吸附态数值修复（脉冲分档 / 颈分离轴）+ 样式整改（连续圆角）
+
+**触发**：用户「等等，你还有关于吸附态的数值修复以及样式整改没有弄完呢，请先进行」。对应《代码实现方案_过渡脉冲与透镜层》A / B / D 三块，以及《发布会视频逐帧抽帧分析报告》的 7 个可落地量级。§66 已完成 C（胶囊透镜视口），本轮补齐剩下的形状轴与时序轴。
+
+### 67.1 数值修复：UnionPulse 从单档常数升级为按事件分档
+
+原 `unionPulse.ts` 只有 `UNION_PULSE={peak:20, on:[0.07,1], off:[0.42,1], holdMs:300}` 一套参数，任何相接/展开事件都走同一条 300ms 脉冲。新增 `PULSE_TIERS` 四档与 `UnionPulse.goTier(tier, nowMs)`（保留 `go(open)` 旧签名，§62/§65 判据不破）：
+
+| 档 | rise / hold / decay (ms) | 依据 |
+|---|---|---|
+| control | 300 / 0 / 0，过冲 +15.7% | 菜单 morph 13.60→13.90 |
+| fusion | 270 / 150 / 700（≈1.07s） | 187.70→188.77 融合→断裂 |
+| materialize | 400 / 0 / 130（≈0.53s） | 205.07→205.60 液滴撑满 |
+| lens | 单帧 `singleFrame` | 168.30 硬开关 |
+
+- `control` 的 +15.7% 过冲用轻欠阻尼 `on:[0.07,0.51]` 由现有解析解三分支自然产生，`value()` 的上限改为 `peak×(1+overshoot)`；其余档仍守 UNION=20。不另写缓动函数。
+- `aperture(now)` 归一化 0..1，`separation(now)` 在 fusion 档 decay 后 340ms 用 smoothstep 单调收敛到 1、断裂后不回弹。
+- `PULSE_CLARITY_DELAY_MS=100`：内容清晰恢复滞后形状约 3 帧（13.70→13.80），由场景 rAF 的第二条延迟通道承担。
+- 相接事件改挂 `firePulse(true,'fusion')`，`sep>=1` 时一次性 `go(false)`；脉冲结束无条件回落，稳定态零开销。
+
+**消费侧**：`GlassFieldScope` 的场层 filter 新增 `--md3e-field-pulse-aperture`(0..1) 与 `-aperture-px`(px) 两条变量，只在有起止的过渡窗口内短暂越过稳定态中心清透契约；稳定态变量缺省 0，与 §63 EDGE 契约逐值一致。`LiquidDropletFusionLab` 的 rAF 同步写 `--md3e-field-pulse-clarity` / `-separation` 与 `data-md3e-field-pulse-tier` / `-aperture` / `-separation`，供验收与调试观测。
+
+### 67.2 数值修复：颈收细 → 断裂轴
+
+`containerField.ts` 的 `neckRadiusAt(radius, t, separation=0)` 加第三参（默认 0，旧口径逐位不变）；`buildNeckPlan` 把 `restrained.separation` 折进 `radius` 与 `joinK`，使颈在 0.34s 内单调收细到 0。S 形接缝（188.30 腰回升 0.718）用模块级 **32 项 sin LUT** 的 `neckSeamAt(t, amp)` 给法线方向加低幅相位；`seam` 只在分离窗口内出现（`4s(1-s)` 峰在 s=0.5），稳定态与断裂完成都归零，不在 `fieldGradient` 热路径调三角函数。
+
+`liquidGlassKernel.ts` 的 `RestrainedNeck` 扩 `separation?/seam?`，`scaledField` 按 dispScale 传递，`fieldFingerprint` 纳入两项 → 改档不会复用旧位图；`GlassFieldScope` 从宿主命令式 CSS 变量读 separation（零 React 重渲）。
+
+### 67.3 样式整改：连续圆角形状真源
+
+新增 `glass/supercircle.ts`（80 个 src 文件）：`CONTINUOUS_CORNER_N=3`、`continuousRectPath()`（4 角 × 8 段三次贝塞尔，Catmull-Rom 控制点）、`continuousCornerField()`（角区 u³+v³ 开立方，直边仍由 `sdfRoundedRect` 负责）。`CONTINUOUS_CORNER_K=1.5286649` 仅登记参考仓口径，不宣称等价、不参与逐像素计算。
+
+- `EDGE_REFRACTION` 加 `corner:'continuous'` / `cornerN:3`；`centerRatioLimit 0.10`、`activeFracLimit 0.80`、`pressOnly` 稳定态三项硬判据一字未放宽。
+- `liquidGlassKernel.ts`：squircle 角部 0.25 次幂改两次 `Math.sqrt`，`surfaceLUTs` 的 `Math.pow(1-t,4)` 改纯乘 + 双 sqrt，数值逐位等价、源码零 `Math.pow`（§44 性能红线）；`continuousCorner` 标志扩到 `'continuous'`，与 §66 胶囊透镜共用 n=3 角部场。
+- `ensureFieldMaskSync` 在骨架 `<rect rx>` 之外叠加 `<path data-md3e-continuous-corner-outline>`，**保留 rect 节点**供 §40/§43/§45 同帧契约读数量；白区取并集，角部由圆弧升级为曲率连续，直边恒定法线不变。
+
+### 67.4 验收与判据更正
+
+新增 `scripts/verify-section67.cjs`（**35 项全绿**）：静态红线 14 + esbuild 编真源码计算单测 12 + 真 Chrome 观测 9。计算单测覆盖四档合计时长、control 过冲 >20、aperture 起止、`separation` 单调收敛、`neckRadiusAt` 默认值不变、场指纹随 sep 变化、path 闭合与 32 段贝塞尔、角部场与 CSS 圆弧可测差异；真 Chrome 覆盖静止 aperture=0、**30 帧零漂移**、拖拽触发 sync mask 后连续圆角 path 与骨架 rect 数量、零 JS 错误 / 零 HTTP≥400。接入 `verify-package-suite.cjs` 的 `steps` 与 `redlines`（红线 36 条）。
+
+按新口径诚实更正 4 处旧判据（都不是放宽实现红线）：
+- §40 ④ / §46 ③：EDGE 契约的 scale 由**短边**派生，胶囊视口 `offsetWidth=37` 但短边 24；旧判据按长边会在「放大已落位」采样时刻产生假红。
+- §62 ⑤：消费形式从 `go(on)` / `firePulse(true)` 变为分档 `goTier` / `firePulse(true,'fusion')`。
+- `verify-package.cjs` ①：src 文件数 79 → 80（新增形状真源）。
+- §67 红线 / 静态检查：`Math.pow` 检查先剥离注释，避免文档表述被误判为源码 pow。
+
+### 67.5 留口
+
+- 300 / 270+150+700 / 530 / 340 / 100ms 与 n≈3 都是**工程量级**，来自 640×360 转载视频的同口径相对量化，官方仍零公开渲染数值；`K` 与 spacing 档位属第三方参考仓逆向，不是 Apple 系统常数。
+- 时间曲线由 esbuild 编真源码的计算单测验证；真 Chrome 只做可观测性与零漂移，未对 headless 软合成逐帧标定过冲幅度。
+- E（局部光斑 `tracks()`）与 tinting / 明暗自适应配方（要动 `dessertTheme.ts` 与 43 文件锁）仍属第二梯队，本轮未动，需单独裁决。

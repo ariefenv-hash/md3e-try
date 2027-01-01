@@ -49,6 +49,8 @@ export interface NeckSegment {
   weight: number;
   radius: number;
   joinK: number;
+  /** §67：S 形接缝相位幅度（px，0=直线颈；仅在断裂脉冲期短暂出现） */
+  seam?: number;
 }
 
 /** 点到线段距离（颈胶囊的核） */
@@ -79,9 +81,26 @@ export const NECK_END_FLARE = 1.30;
  *  剖面用 u² 而非 Math.pow(u,1.7)：该函数在 fieldGradient 里每像素、每颈
  *  调用 5 次，pow 会把交互帧 p50 从 16.7ms 推到 66.7ms（§44 长任务实测）。
  *  u² 同样是 C1 内凹曲线，形状差异肉眼不可辨。 */
-export function neckRadiusAt(radius: number, t: number): number {
+export function neckRadiusAt(radius: number, t: number, separation = 0): number {
   const u = Math.abs(2 * Math.max(0, Math.min(1, t)) - 1);
-  return radius * (NECK_WAIST + (NECK_END_FLARE - NECK_WAIST) * u * u);
+  /* §67 分离轴：0=完全相接、1=断裂；逐帧实测 188.43→188.77 约 0.34s，
+     比值 0.364→0 单调收敛、断裂后无回弹。默认参 = 0，旧口径一字不变。 */
+  return radius * (NECK_WAIST + (NECK_END_FLARE - NECK_WAIST) * u * u)
+    * (1 - Math.max(0, Math.min(1, separation)));
+}
+
+/** §67 S 形接缝：32 项 sin LUT，模块级常量，fieldGradient 热路径零三角函数。
+ *  188.30 帧腰回升 0.718 的接缝阶段，随脉冲上升出现、衰减归零。 */
+const SIN_LUT_SIZE = 32;
+const NECK_SIN_LUT: Float32Array = (() => {
+  const a = new Float32Array(SIN_LUT_SIZE);
+  for (let i = 0; i < SIN_LUT_SIZE; i++) a[i] = Math.sin((i / SIN_LUT_SIZE) * Math.PI * 2);
+  return a;
+})();
+export function neckSeamAt(t: number, amp: number): number {
+  if (amp <= 0) return 0;
+  return amp * NECK_SIN_LUT[Math.max(0, Math.min(SIN_LUT_SIZE - 1,
+    Math.round(Math.max(0, Math.min(1, t)) * (SIN_LUT_SIZE - 1))))];
 }
 
 /** 变半径颈的距离场：返回投影参数 t 与该处半径，供 SDF 与 mask 共用同一剖面 */
@@ -92,7 +111,12 @@ function taperedNeckDist(px: number, py: number, n: NeckSegment):
   const t = len2 > 0
     ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2))
     : 0;
-  const dist = Math.hypot(px - (n.ax + t * vx), py - (n.ay + t * vy));
+  /* §67：S 形接缝只给法线方向加低幅相位，等效中心线弯曲；
+     seam=0（默认）时与旧几何逐值相同，零回归。 */
+  const seam = n.seam ? neckSeamAt(t, n.seam) : 0;
+  const L = Math.sqrt(len2) || 1;
+  const dist = Math.hypot(px - (n.ax + t * vx) - (vy / L) * seam,
+    py - (n.ay + t * vy) + (vx / L) * seam);
   return { dist, t, radius: neckRadiusAt(n.radius, t) };
 }
 
@@ -147,13 +171,18 @@ export function buildNeckPlan(field: GlassField): NeckSegment[] {
       if (weight < NECK_ONSET) continue;
       const grow = merging ? smoothstep(NECK_ONSET, 1, weight) : weight;
       const baseRadius = Math.min(cfg.radius, cfg.window * 0.4);
+      /* §67：分离度由融合档 decay 段单调驱动（0→1），折进颈半径；
+         到 1 时颈消失、断裂后无回弹。默认 0，§34/§44/§61/§62 口径不变。 */
+      const separation = Math.max(0, Math.min(1, cfg.separation ?? 0));
+      const seam = (cfg.seam ?? 0) * (1 - separation);
       out.push({
         i, j,
         ax: cax + ux * exitA, ay: cay + uy * exitA,
         bx: cax + ux * enterB, by: cay + uy * enterB,
         gap, weight,
-        radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight),
-        joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight),
+        radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight) * (1 - separation),
+        joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight) * (1 - separation),
+        seam: seam > 0 ? seam : undefined,
       });
     }
   }
@@ -266,7 +295,8 @@ export function fieldFingerprint(field: GlassField | undefined): string {
     field.members.length,
     field.spacing.toFixed(1),
     field.union ? 'u' : 's',
-    field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK}` : 'g',
+    field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK}`
+      + `,s${(field.restrained.separation ?? 0).toFixed(2)},m${(field.restrained.seam ?? 0).toFixed(2)}` : 'g',
     ...field.members.map(
       (m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`,
     ),
