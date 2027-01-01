@@ -103,6 +103,32 @@ ok(facts.referenceCopies >= 14, `来源副本仅 ${facts.referenceCopies} 份，
 ok(read('docs/reference/design-skills/README.md').includes('旁证材料'), '来源副本未标注为非真源旁证');
 ok(aug.includes('docs/reference/design-skills/'), `${AUG} 缺来源副本入口`);
 
+// ⑦ 第 53 轮后续三步交付物（可跑、可复制，不是只写文档）
+const FIX = 'docs/最坏数据与布局位移夹具.md';
+const HTML = 'docs/fixtures/worst-case.html';
+const VFY = 'docs/fixtures/verify-fixture.mjs';
+const NOTES = 'docs/组件应用汇总注意事项.md';
+const fix = read(FIX), html = read(HTML), vfy = read(VFY), notes = read(NOTES);
+ok(fix.includes('改 fixture 不改组件') && fix.includes('预期位移不算 shift'),
+   `${FIX} 六条硬规则不完整`);
+ok(fix.includes('interrupt 固定检查段'), `${FIX} 缺 interrupt 段`);
+ok(html.includes('__FIXTURE_RESULT__') && html.includes('__INTERRUPT_RESULT__'),
+   `${HTML} 缺两套结果出口`);
+for (const k of ['data=worst', 'content-visibility', 'scrollbar-gutter', 'tabular-nums',
+                 'prefers-reduced-motion', 'hover: hover', 'Intl.PluralRules']) {
+  ok(html.includes(k), `${HTML} 缺 CATALOG 映射项：${k}`);
+}
+ok(/<script>alert\(1\)<\\\/script>/.test(html), `${HTML} 内联脚本闭合转义丢失`);
+// 数据里的长 URL 是 CATALOG 条目内容，不算外链请求；只禁真实的资源引用
+ok(!/<link[^>]+href=["']https?:|<(?:img|script|iframe)[^>]+src=["']https?:|fetch\s*\(|XMLHttpRequest/.test(html),
+   `${HTML} 含外部资源引用`);
+ok(vfy.includes('2 视口 × 3 状态') && vfy.includes('createRequire'), `${VFY} 非第 53 轮版本`);
+ok(notes.includes('动画术语统一口径') && notes.includes('Sliding tab indicator'),
+   `${NOTES} 缺术语表`);
+ok(fix.includes('verify-fixture.mjs') && aug.includes('最坏数据与布局位移夹具.md'),
+   '增补文档与夹具说明未互相引用');
+facts.fixtureChecks = 12;
+
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
   errors.forEach((e) => console.error('     - ' + e));
@@ -110,5 +136,5 @@ if (errors.length) {
 }
 console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
-            `来源副本 ${facts.referenceCopies} 条目 sha256 全符 · ` +
+            `来源副本 ${facts.referenceCopies} 条目 sha256 全符 · 第53轮三步交付 ${facts.fixtureChecks} 项齐 · ` +
             `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

@@ -291,3 +291,19 @@ md3e-try/（原 asset-drop）
   线上 bundle 与页脚 zip 逐位不变；Pages 仍 built（legacy · gh-pages / root）。
   这是「归档轮完成 ≠ 部署完成」的反向澄清，不是漏部署。
 
+## 第 53 轮 · 剩余三步闭环（2027-01-01 · 夹具/术语/interrupt）
+- ① **最坏数据 + 布局位移夹具**：`docs/最坏数据与布局位移夹具.md`（接入规范、六条硬规则、
+  CATALOG→断言映射、测量盲区）、自包含 `docs/fixtures/worst-case.html`
+  （`?data=worst` / `?state=empty|one|worst`，零外链、file:// 可开）、
+  `docs/fixtures/verify-fixture.mjs`（复用 Chrome 153 + Playwright，零新增 npm 依赖）。
+- ② **术语表**：`docs/组件应用汇总注意事项.md` 追加「动画术语统一口径」，
+  20 条标准词与跨仓曾混用叫法对照，注明「是术语不是取值规则」。
+- ③ **interrupt 固定段**：夹具 `__fixtureProbe` 的连点 2 次 / 中途反向 / 中途关闭，
+  由验收脚本复跑；`docs/verify-discipline.mjs` 新增第 ⑦ 项保证三份交付物不漂移。
+- `docs/设计纪律增补.md` 第七节由「后续三步（未做）」改写为「已全部落地」并互相引用。
+- 验证：`node docs/fixtures/verify-fixture.mjs` → **6 组（2 视口 × 3 状态）/ 120 断言全绿 /
+  interrupt 3/3 / 零 pageerror / 零外链**；`node docs/verify-discipline.mjs` 0；
+  `node drop-in/verify.mjs` 0。
+- 按 `break-ui` 硬规则「先报告后修」，**本轮未对任何线上仓做修复**；夹具是独立文件，
+  不挂载生产页面，dev-only 约定天然满足。同样不重打包双包、不动 gh-pages。
+
