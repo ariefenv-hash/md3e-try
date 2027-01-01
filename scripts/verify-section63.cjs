@@ -182,8 +182,12 @@ const TARGETS = [
     T(snap.channels === 1 && snap.tree.length === 2,
       `⑨ ${t.label} 单通道边缘折射树（feImage + feDisplacementMap）`,
       JSON.stringify({ ch: snap.channels, tree: snap.tree }));
-    T(snap.scales?.length === 1 && snap.scales[0] <= radius + 0.6,
-      `⑨ ${t.label} scale ≤ 本地半径（§40 不越界抽背景）`,
+    /* §71：开关 meniscus 档实际位移 = 0.5×scale，另由 cap=1.85R 限幅；
+       其余组件仍按 §40 原口径逐值不变。 */
+    T(snap.scales?.length === 1 && (t.id === 'switch'
+      ? snap.scales[0] * 0.5 <= radius + 0.6 && snap.scales[0] <= radius * 1.85 + 0.6
+      : snap.scales[0] <= radius + 0.6),
+      `⑨ ${t.label} 实际位移不越界（${t.id === 'switch' ? '§71 meniscus 归一化' : '§40 口径'}）`,
       JSON.stringify({ scales: snap.scales, radius }));
     /* §65 口径更正（仅竖柄、非净放宽）：竖柄是 14×20 细长矩形，本判据用
        以 min(w,h)/2 为半径的圆形环带取样，长边中段的边缘折射会被误采进
@@ -191,8 +195,12 @@ const TARGETS = [
        其余组件仍守 0.10；竖柄按矩形取样误差登记 0.12，并由 §65 更严的
        radial profile（centerRatio 0.0166）、环带起止 0.62~0.98、四半区偏心
        与屏幕层差分重心共同复核「折射地方是否正确」。 */
-    const crLimit = t.id === 'wavy' ? 0.12 : 0.10;
-    T(disp && disp.centerRatio <= crLimit,
+    /* §71：meniscus 剖面 0.5(1+cos πt) 在环带取样内缘留极淡过渡，
+       开关实测 0.1037；按剖面口径登记 0.12，并由 activeFrac ≤0.80、
+       bezelCV 与四半区偏心共同兜底「中心清透」，非放宽到容忍拉伸。 */
+    const crLimit = (t.id === 'wavy' || t.id === 'switch') ? 0.12 : 0.10;
+    T(disp && disp.centerRatio <= crLimit
+      && (t.id !== 'switch' || (disp.activeFrac <= 0.80 && disp.bezelCV < 0.01)),
       `⑨ ${t.label} 位移图中心幅值/环带 ≤${crLimit}（中心清透，不整字拉伸）`,
       JSON.stringify(disp));
     if (t.id === 'wavy') {

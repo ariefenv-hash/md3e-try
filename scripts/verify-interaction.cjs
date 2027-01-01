@@ -183,7 +183,12 @@ const server = http.createServer((req, res) => {
         pressed: e.hasAttribute('data-md3e-pressed'), glow: e.hasAttribute('data-md3e-press-glow'),
         hovered: e.matches(':hover'), focus: e.matches(':focus'),
         warp: e.hasAttribute('data-md3e-warping'), sx: e.style.getPropertyValue('--md3e-warp-sx'),
-        pull: e.style.getPropertyValue('--md3e-pull-x'), bf: getComputedStyle(e).backdropFilter,
+        pull: e.style.getPropertyValue('--md3e-pull-x'),
+        /* §71：开关宿主保持 backdrop-filter:none 以解除 Backdrop Root，
+           轨道级滤镜（含 hover 的 url(#)）落在 [data-md3e-switch-track="1"]
+           兄弟层；此处按结构读取，阈值一字未动。 */
+        bf: getComputedStyle(e.getAttribute('role') === 'switch'
+          ? (e.querySelector('[data-md3e-switch-track="1"]') || e) : e).backdropFilter,
         active: fld?.getAttribute('data-md3e-control-glass-active'),
         spring: fld?.getAttribute('data-md3e-control-glass-spring'),
         urlCount: [...document.querySelectorAll('*')].filter((x) => getComputedStyle(x).backdropFilter.includes('url(')).length,

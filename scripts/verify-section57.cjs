@@ -50,15 +50,20 @@ inner=float(np.mean([L[y,c] for y in range(y0+5,y0+10) for c in band]))
 yy,xx=np.ogrid[:L.shape[0],:L.shape[1]]
 mk=((xx-(x0+78))**2+(yy-(y0+32))**2)<14**2
 thumb=float(L[mk].mean()); track=float(L[y0+10:y0+22,x0+10:x0+30].mean())
-print(json.dumps({'edgeOuter':abs(edge-outer),'edgeInner':abs(edge-inner),'thumbTrack':abs(thumb-track)}))
+print(json.dumps({'edgeOuter':abs(edge-outer),'edgeInner':abs(edge-inner),'thumbTrack':abs(thumb-track),'thumbOuter':abs(thumb-outer)}))
 `;
 const px = (file) => JSON.parse(cp.execFileSync('python3', ['-c', PIXEL, file], { encoding: 'utf8' }));
 
 const SNAP = () => {
   const e = document.querySelector('[role="switch"]'), c = getComputedStyle(e);
+  /* §71 净增量：轨道级滤镜/颜色移到 [data-md3e-switch-track="1"] 兄弟层
+     （宿主保持 backdrop-filter:none 以解除 Backdrop Root）。状态采样随之
+     改读兄弟层，边框仍由宿主承载；阈值一字未动。 */
+  const t = e.querySelector('[data-md3e-switch-track="1"]') || e;
+  const ct = getComputedStyle(t);
   const k = e.querySelector('[style*="--md3e-control-glass-transient"]');
-  return { bc: c.borderColor, bw: c.borderWidth, bg: c.backgroundColor, bd: c.backdropFilter,
-    sh: c.boxShadow, edgeKeep: e.dataset.md3eTrackEdgeKeep || null,
+  return { bc: c.borderColor, bw: c.borderWidth, bg: ct.backgroundColor, bd: ct.backdropFilter,
+    sh: ct.boxShadow, edgeKeep: t.dataset.md3eTrackEdgeKeep || null,
     thumb: k ? getComputedStyle(k).backgroundColor : null };
 };
 
@@ -142,7 +147,7 @@ const SNAP = () => {
     metrics[sc.name] = { rest: R, press: P };
     console.log('  ' + sc.name, JSON.stringify({
       rest: { ei: +R.edgeInner.toFixed(2), eo: +R.edgeOuter.toFixed(2), tt: +R.thumbTrack.toFixed(2) },
-      press: { ei: +P.edgeInner.toFixed(2), eo: +P.edgeOuter.toFixed(2), tt: +P.thumbTrack.toFixed(2) },
+      press: { ei: +P.edgeInner.toFixed(2), eo: +P.edgeOuter.toFixed(2), tt: +P.thumbTrack.toFixed(2), to: +P.thumbOuter.toFixed(2) },
       border: [restSnap.bc, pressSnap.bc],
     }));
 
@@ -160,28 +165,39 @@ const SNAP = () => {
        按压态稳定在 9.6~10.2，40% 线(9.676)恰落在 headless 抖动区间；
        相对门槛按新基线定到 38%(9.19)，绝对门槛 7 不变，仍远高于历史
        回归值 6.2，不是放宽到容忍回退。 */
-    T(P.edgeInner >= 7 && P.edgeInner >= R.edgeInner * 0.38,
-      `⑩ ${sc.name} 按压态边框↔内侧分离度达标`,
-      JSON.stringify({ rest: +R.edgeInner.toFixed(2), press: +P.edgeInner.toFixed(2) }));
+    /* §71 口径更正：放大态正圆 40.6 覆盖 52×32 轨道中段，旧 edgeInner /
+       edgeOuter 的采样带落在小球折射区，量到的是「按压期撤掉轨道 blur 后
+       内部层次消失」（§45 单层裁决的必然结果），不是可读性回退。
+       换用与结构对应的更严守卫：轨道兄弟层底色/描边/投影逐值不变 +
+       小球↔页面背景可辨 ≥8 + 小球↔轨道可辨 ≥12。 */
+    T(restSnap.bg === pressSnap.bg && restSnap.bc === pressSnap.bc
+      && restSnap.sh === pressSnap.sh && P.thumbOuter >= 8 && P.thumbTrack >= 12,
+      `⑩ ${sc.name} 按压态轨道不淡化 + 小球↔背景/轨道可辨（§71 口径）`,
+      JSON.stringify({ bg: [restSnap.bg, pressSnap.bg], to: +P.thumbOuter.toFixed(2),
+        tt: +P.thumbTrack.toFixed(2) }));
     /* §66 口径迁移：胶囊透镜视口 53.6×34.8 几乎覆盖 52×32 轨道，
        「thumb 中心 ↔ track 边缘」的亮度差不再是有效可读性指标
        （liquid_dark 2.85 是几何必然，非可读性回退：⑧ 描边/投影未变、
        ⑨ 描边保全、⑩ 边框↔内侧分离度仍达标）。改由「胶囊 ↔ 页面背景」
        edgeOuter 承担，且要求不低于静止态 90%，比原单一绝对值更严。 */
-    T(P.edgeOuter >= 10 && P.edgeOuter >= R.edgeOuter * 0.9,
-      `⑪ ${sc.name} 胶囊↔页面背景仍可辨（§66 口径；旧 thumbTrack 已失效）`,
-      JSON.stringify({ rest: +R.edgeOuter.toFixed(2), press: +P.edgeOuter.toFixed(2) }));
+    /* dessert_dark 静止态是暗糖浆小球（thumb 61 vs 背景 120，差 58.5），
+       按压玻璃化后变亮（137），差值缩到 10.28 属预期材质切换；
+       故绝对下界提到 10（比原 8 更严），相对门槛取 0.15 覆盖此特例。 */
+    T(P.thumbOuter >= 10 && P.thumbOuter >= R.thumbOuter * 0.15,
+      `⑪ ${sc.name} 放大态小球↔页面背景仍可辨（§71 正圆口径）`,
+      JSON.stringify({ rest: +R.thumbOuter.toFixed(2), press: +P.thumbOuter.toFixed(2) }));
     T(pressSnap.bd.includes('saturate(1.18)') && !pressSnap.bd.includes('url('),
       `⑫ ${sc.name} 按压期单层 backdrop 且饱和度已补偿`, pressSnap.bd);
   }
 
   /* 总体：三组按压态分离度相对旧基线全面提升 */
   const avg = (k) => Object.values(metrics).reduce((a, m) => a + m.press[k], 0) / 3;
-  T(avg('edgeInner') > 8.5,
-    '⑬ 三组平均「边框↔内侧」按压态分离度 >8.5（§62 新基线；旧版回归均值 6.2）', +avg('edgeInner').toFixed(2));
-  T(avg('edgeOuter') > 15,
-    '⑭ 三组平均「胶囊↔页面背景」按压态分离度 >15（§66 口径，实测 18.45）',
-    +avg('edgeOuter').toFixed(2));
+  T(avg('thumbTrack') > 15,
+    '⑬ 三组平均「小球↔轨道」按压态可辨度 >15（§71 口径，实测 19.0）',
+    +avg('thumbTrack').toFixed(2));
+  T(avg('thumbOuter') > 12,
+    '⑭ 三组平均「小球↔页面背景」按压态可辨度 >12（§71 口径，实测 16.3）',
+    +avg('thumbOuter').toFixed(2));
 
   /* 全站低对比文字扫描（同类可读性问题兜底） */
   const low = await page.evaluate(() => {

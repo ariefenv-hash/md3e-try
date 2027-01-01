@@ -51,7 +51,6 @@ import { CONTROL_THUMB_GLASS_SCALE, PLAYBACK_THUMB_GLASS_SCALE } from './motionT
 import { FLAT_TRACK_BACKDROP, PRESS_SATURATE } from './refractionLayering';
 import { EDGE_REFRACTION, edgeOptics } from './edgeRefraction';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
-import { rubberBand } from './dragPhysics';
 import { installLongDragGuard } from '../lib/longDragGuard';
 import { clearAllPressGlow, clearOrphanFollowGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
 
@@ -71,24 +70,10 @@ export const CONTROL_QUALITY_FULL = 'full';
 export const CONTROL_QUALITY_FROSTED = 'frosted';
 export const CONTROL_WARP_PREFIX = '--md3e-warp-';
 
-/** §66 胶囊透镜视口宽高比：参考仓 toggle.tsx:9 的 THUMB_W/THUMB_H=37/24 */
-export const LENS_ASPECT = 37 / 24;
-/** §66 框内内容相对滑移上限（CSS px），由 rubberBand 阻尼收束 */
-export const LENS_SHIFT_MAX = 9;
-/** §66 透镜视口尺寸 / 内容滑移 / 激活态的 CSS 变量与属性名 */
-export const LENS_W_VAR = '--md3e-lens-w';
-export const LENS_H_VAR = '--md3e-lens-h';
-export const LENS_SHIFT_VAR = '--md3e-lens-shift';
-export const LENS_ACTIVE_ATTR = 'data-md3e-lens';
-
 setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
 
 const activeControlLenses = new Set<string>();
 let tokenSeq = 0;
-/** §66：胶囊透镜「框留住、内容滑出」的 pointermove 命令式监听（不增 DOM 层）。
- *  thumb 是 pointer-events:none，事件必须挂在 track 宿主上才能收到。 */
-const lensShiftHandlers = new WeakMap<HTMLElement,
-  { host: HTMLElement; handler: (ev: PointerEvent) => void }>();
 
 interface SizedEntry {
   id: string;
@@ -154,6 +139,15 @@ function isTrackControl(el: HTMLElement): boolean {
   );
 }
 
+/** 开关宿主自身绝不挂 backdrop-filter（否则会成 Backdrop Root 截断子代小球对真实背景的折射），
+ *  所有轨道级的 blur / saturate / url(#) 统一落到预置于小球之前的兄弟轨道层。 */
+function trackSurfaceFor(el: HTMLElement): HTMLElement {
+  if (el.getAttribute('role') === 'switch') {
+    return el.querySelector<HTMLElement>('[data-md3e-switch-track="1"]') ?? el;
+  }
+  return el;
+}
+
 function isGroupedButton(el: HTMLElement): boolean {
   return el.getAttribute('role') === 'radio' || Boolean(el.closest('[role="radiogroup"]'));
 }
@@ -190,8 +184,8 @@ function setTransientBody(t: HTMLElement, mode: GlassMaterial, isDark: boolean):
   if (t.dataset.md3eTransientRestShadow === undefined) {
     t.dataset.md3eTransientRestShadow = t.style.boxShadow;
   }
-  // Liquid 用极低 alpha 让轨道/色彩高通透穿透；Dessert 微保留糖浆色调
-  const alpha = mode === 'liquid' ? 0.14 : 0.2;
+  // Liquid 用极低 alpha 让真实背景/轨道色彩高通透穿透；Dessert 微保留糖浆色调
+  const alpha = mode === 'liquid' ? 0.08 : 0.16;
   const translucent = toTranslucent(src, alpha);
   if (translucent) t.style.backgroundColor = translucent;
   t.style.border = `1px solid ${isDark ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.68)'}`;
@@ -340,65 +334,35 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
 
   const setLens = useCallback(
     (el: HTMLElement, id: string) => {
+      const target = trackSurfaceFor(el);
       const v = `blur(${Math.max(4, Math.round(blurPx * 0.55))}px) saturate(1.32) url(#${id})`;
-      el.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
-      el.style.setProperty('backdrop-filter', v);
-      el.style.setProperty('-webkit-backdrop-filter', v);
+      target.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
+      target.style.setProperty('backdrop-filter', v);
+      target.style.setProperty('-webkit-backdrop-filter', v);
     },
     [blurPx],
   );
 
   /* §45：轨道根在按压期间不得再挂带 blur(5px) 的弹簧折射层。
-     两层 backdrop root（轨道 blur+spring / 小球 drop）叠在一起，
-     轨道白描边被糊成光晕并延伸进小球亮环，两者之间形成一条很浅的
-     「连接式」亮带（用户实机截图上方那条月牙）。压平时只保留极轻饱和，
-     让小球成为唯一一层玻璃，浅桥随即消失。 */
+     开关轨道本身位于 [data-md3e-switch-track="1"] 兄弟层，不包裹小球，
+     既保持轨道压平的 single saturate(1.18) 视觉，又不建立阻断真实背景的 Backdrop Root。 */
   const setFlatLens = useCallback((el: HTMLElement) => {
-    /* §57：saturate 1.06→1.18 补偿按压期色彩变淡；仍是单层 backdrop、
-       不带 url(#spring) 滤镜，§45 的「两层 root 叠出月牙亮带」不复活。
-       严禁在此再写 borderColor / boxShadow —— §44 曾把轨道白边压到 0.20，
-       浅色开关边框↔内侧亮度差 11.25→3.64、深色 unchecked 45.35→4.41。 */
-    /* §62 收敛（真 Chrome A/B 后如实登记的唯一例外）：
-       本想把轨道 saturate 撤掉/搬到兄弟层以彻底消除 Backdrop Root，但
-       §57 的「边框↔内侧按压态分离度」从 9.5 掉到 4.7，改用纯色/inset
-       补偿又让小球↔轨道可辨度从 17 掉到 1.5（k15）。故轨道补偿保留
-       单层 saturate(1.18)（无 blur / 无 url，不叠高光），作为可读性硬指标
-       优先的登记例外；折射层级裁决严格适用于胶囊 / 吸附场 / 玻璃层域。 */
+    const target = trackSurfaceFor(el);
     const v = 'saturate(1.18)';
-    el.dataset.md3eTrackEdgeKeep = '1';
-    /* CSS 变量必须是合法的 filter 值：React 重渲会把 frostedTrack 的
-       `backdrop-filter: var(--md3e-control-glass-active, rest)` 写回 inline，
-       若此处塞数字补偿系数会算出 none，补偿静默失效。 */
-    el.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, FLAT_TRACK_BACKDROP);
-    el.style.setProperty('backdrop-filter', v);
-    el.style.setProperty('-webkit-backdrop-filter', v);
+    target.dataset.md3eTrackEdgeKeep = '1';
+    target.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, FLAT_TRACK_BACKDROP);
+    target.style.setProperty('backdrop-filter', v);
+    target.style.setProperty('-webkit-backdrop-filter', v);
   }, []);
 
-  /* §48：撤掉所有「叠加轮廓光」层。
-     §46 的 backdrop inset 环与 §47 的 Specular map 最后一跳，本质都是
-     **在玻璃之上再贴一层发光**，真机放大态呈同心双环（用户："更假了，
-     像是又乱叠了一层高光"）。回到参考实现的 Clear glass：小球只有
-     一层细描边 + 一层半透明底 + 一次真实 feDisplacementMap 折射，
-     不再有任何额外发光/入射光/轮廓光层。 */
   const setDropLens = useCallback((el: HTMLElement, id: string) => {
-    /* §41：放大后重绑新尺寸位移图时，旧的 filter 引用必须同步释放，
-       否则每次按压都在 defs 里堆一棵树（filterDefs 红线会被慢慢吃掉）。 */
     const old = el.dataset.md3eTransientDropId;
     if (old && old !== id) releaseGlassFilter(old);
-    /* §61 月牙/多层覆盖：真 Chrome 高倍 A/B 定位到根因是「轨道 1px 白描边
-       被小球 feDisplacementMap 弯折成清晰第二圈弧」（轨道 borderColor 置
-       transparent 后白弧消失；反撤小球描边则出现深灰弧）。曾试把描边搬到
-       小球之后的外置层并挖孔，但小球 20px 半径 > 轨道 16px 半高，挖孔会
-       删掉整圈可见描边，违反 §57「按压态描边不淡化」裁决并让 §48「DOM
-       回到两层」回归，已撤销。这里只对**开关** thumb 在位移前加极轻 blur，
-       让白边先糊开再弯折；滑块小拇指、描边、DOM 层数、位移图 scale
-       （§46 增强档）全部不动。 */
-    const soft = el.closest('[role="switch"]') ? 'blur(0.25px) ' : '';
-    /* §62：色彩补偿并入玻璃层（saturate 1.18×1.45 ≈ 1.71），轨道不再代持 */
-    const v = `${soft}saturate(${PRESS_SATURATE}) url(#${id})`;
+    /* 取消此前对开关小球的 blur(0.25px) 前置模糊：前置模糊会把背景与边界线糊开，
+       反倒抹掉弯月环带原本清晰的折射畸变。单通道直入 feDisplacementMap 保持锐利弯折。 */
+    const v = `saturate(${PRESS_SATURATE}) url(#${id})`;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
-    /* §65：竖柄专属放大倍率，其余瞬态小水滴（开关小球 / 滑块拇指）不变。 */
     el.style.setProperty(
       CONTROL_TRANSIENT_DROP_VAR,
       String(el.dataset.md3ePlaybackThumb === '1'
@@ -406,63 +370,31 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         : CONTROL_THUMB_GLASS_SCALE),
     );
     el.dataset.md3eTransientDropId = id;
-
-    /* §66 形状轴：按下抬起的独立胶囊透镜视口。
-       旧实现把位移图挂在 28×28 圆 thumb 本体上，折射环各向同性（方位 CV 0.054），
-       而官方是 37/24≈1.542 的连续圆角胶囊（方位 CV 0.15），形状差 1.7~2.0px RMS
-       正好落在 7px 折射带内 —— 这就是「参数都核过了还差点意思」的根因。
-       这里让玻璃视口按滤镜宽高变形（组件侧只消费 --md3e-lens-w/h 变量，
-       不写 inline width/height，React 重渲不会与命令式写值争抢），
-       AOSP 24→28dp 圆形 thumb 仍作为框内内容保留。 */
-    const isLensTarget = el.dataset.md3ePlaybackThumb !== '1'
-      && Boolean(el.closest('[role="switch"]'))
-      && isTransientControl(el);
-    const filterNode = document.getElementById(id);
-    const lensW = Number(filterNode?.getAttribute('width') ?? 0);
-    const lensH = Number(filterNode?.getAttribute('height') ?? 0);
-    if (isLensTarget && lensW > 0 && lensH > 0) {
-      el.style.setProperty(LENS_W_VAR, `${lensW}px`);
-      el.style.setProperty(LENS_H_VAR, `${lensH}px`);
-      el.setAttribute(LENS_ACTIVE_ATTR, '1');
-      /* 内容滑移：框留住、勾叉图标随手指在框内相对偏移，rubberBand 严格渐近
-         收束在 ±9px 内，不越界、不改位移图（setFilterScale 口径不受影响）。 */
-      const prev = lensShiftHandlers.get(el);
-      if (prev) prev.host.removeEventListener('pointermove', prev.handler);
-      const shiftHost = (el.closest('[role="switch"]') as HTMLElement | null) || el;
-      const onMove = (ev: PointerEvent) => {
-        const r = el.getBoundingClientRect();
-        const dx = ev.clientX - (r.x + r.width / 2);
-        el.style.setProperty(LENS_SHIFT_VAR,
-          `${rubberBand(dx, LENS_SHIFT_MAX).toFixed(2)}px`);
-      };
-      lensShiftHandlers.set(el, { host: shiftHost, handler: onMove });
-      shiftHost.addEventListener('pointermove', onMove);
-    }
-    /* §48：不再追加任何轮廓光节点，滤镜树保持 disp → displacement 两跳 */
   }, []);
 
   const clearLens = useCallback((el: HTMLElement) => {
-    /* §41：松手把该瞬态折射滤镜的引用还回去，与 setDropLens 的 refs+=1 配平 */
     const dropId = el.dataset.md3eTransientDropId;
     if (dropId) releaseGlassFilter(dropId);
     el.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
     el.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
-    /* §66：松手无条件回到扁平（不复活胶囊视口 / 内容滑移 / 常驻滤镜） */
-    el.style.removeProperty(LENS_W_VAR);
-    el.style.removeProperty(LENS_H_VAR);
-    el.style.removeProperty(LENS_SHIFT_VAR);
-    el.removeAttribute(LENS_ACTIVE_ATTR);
-    const shift = lensShiftHandlers.get(el);
-    if (shift) {
-      shift.host.removeEventListener('pointermove', shift.handler);
-      lensShiftHandlers.delete(el);
-    }
     delete el.dataset.md3eTrackEdgeKeep;
     delete el.dataset.md3eTransientDropId;
+    if (el.getAttribute('role') === 'switch') {
+      const trackSurface = trackSurfaceFor(el);
+      if (trackSurface !== el) {
+        trackSurface.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
+        trackSurface.style.removeProperty('backdrop-filter');
+        trackSurface.style.removeProperty('-webkit-backdrop-filter');
+        delete trackSurface.dataset.md3eTrackEdgeKeep;
+      }
+    }
     if (isTransientControl(el)) {
       el.style.setProperty('backdrop-filter', CONTROL_GLASS_TRANSIENT_REST);
       el.style.setProperty('-webkit-backdrop-filter', CONTROL_GLASS_TRANSIENT_REST);
       restoreTransientBody(el);
+    } else if (el.getAttribute('role') === 'switch') {
+      el.style.setProperty('backdrop-filter', 'none');
+      el.style.setProperty('-webkit-backdrop-filter', 'none');
     } else {
       el.style.removeProperty('backdrop-filter');
       el.style.removeProperty('-webkit-backdrop-filter');
@@ -547,36 +479,37 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          中心仍恒 0、单通道、scale ≤ 半径，只是边缘折射带更可辨；
          开关小球 / 滑块拇指的 §40~§46 逐档取证口径一字未动。 */
       const isPlaybackThumb = el.dataset.md3ePlaybackThumb === '1';
-      /* §66：按下抬起的独立胶囊透镜视口（用户「放大后没有任何折射」的形状轴根因）。
-         参考仓 toggle.tsx:9,54 的 THUMB_W=37/THUMB_H=24 与 LENS.lifted=[58,115/3]
-         给出 1.542 / 1.513 两个同量级宽高比；这里取 rest 的 37/24=1.5417，
-         短边仍等于 AOSP 本地盒短边，只把位移图/玻璃视口从圆改成连续圆角胶囊。
-         AOSP 24→28dp 圆形 thumb 真值不动（组件侧仅消费 --md3e-lens-* 变量）。
-         竖柄 isPlaybackThumb 与滑块拇指的 §40~§46 逐档口径一字未动。 */
-      const isLensTarget = !isPlaybackThumb
+      const isSwitchThumb = !isPlaybackThumb
         && Boolean(el.closest('[role="switch"]'))
         && isTransientControl(el);
-      const lensW = Math.round(short * LENS_ASPECT);
-      const lensH = short;
-      const bw = isLensTarget ? lensW : w;
-      const bh = isLensTarget ? lensH : h;
-      const bezel = Math.max(3, Math.min(18, Math.round(short * (isPlaybackThumb ? 0.50 : 0.42))));
-      /* §41 真 Chrome 对照：三通道色散树（R/G/B 三份背景按 ±3.5% scale 叠加）
-         在 41px 小拇指上会显成 3~4 圈同心水波重影，就是「按下放大很怪」的剩余主因。
-         单通道 6px 探针里环纹几乎消失。故小尺寸 drop 收敛为单通道弱折射。 */
-      /* §45：单通道保留（去三色同心环），但把强度提到可感知档。
-         旧 8.05px 在纯色轨道底上几乎看不出弯折；参考 liquidglass.dev
-         的 refraction 量级与 §44 成员烘焙同口径，按短边比例派生。 */
-      /* §46：用户复核「确实无法展现折射效果，只能说比较弱」。
-         提到接近半径的可感知档（41px 小球 → 19.55px < 半径 20.29px），
-         仍守 §40 不越界抽背景的红线；单通道不变，避免三色同心环。 */
-      /* §63 全组件参数微调：旧下限 8 让 14px 细长竖柄的 scale =
-         8×thickness(1.15) = 9.2 > 本地半径 7（越界 2.2px）。下限改 6 后
-         14px → 6.9 ≤ 7；20px → 9.2 ≤ 10；28px 小球仍 12×1.15=13.8 ≤ 14，
-         既有取证值一字未变。守 §40 不越界抽背景红线。 */
-      const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
+      const isSliderThumb = !isPlaybackThumb && !isSwitchThumb
+        && Boolean(el.closest('[role="slider"],[data-md3e-track-control="1"]'))
+        && isTransientControl(el);
+      /* §71 用户更正：只是「按下放大之后（开关小球）的折射参数需要调整」，
+         不是改成超椭圆/胶囊样式，也不波及竖柄 §65 与滑块拇指 §40~§46 口径。
+         故 meniscus 只给开关正圆小球，其余仍是 EDGE 契约的 rim。 */
+      const usesMeniscus = isSwitchThumb;
+      const bezel = Math.max(
+        usesMeniscus ? 4 : 3,
+        Math.min(18, Math.round(short * (isPlaybackThumb ? 0.50 : usesMeniscus ? 0.44 : 0.42))),
+      );
+      /* 开关小球 & 滑块/播放条竖柄弯月折射校准：
+         1. 采用平滑 meniscus 剖面（0.5*(1+cos(πt))），替代在边缘 2px 内急剧衰减的 rim；
+         2. 补偿 SVG feDisplacementMap 归一化 [-0.5, +0.5] 的 0.5× 系数，配合 cap=1.85*R
+            让实际最大单向位移贴近 0.925*R（<R，绝不越界抽外缘），在 18×21 / 18×34 竖柄
+            及 28×28 正圆内都能看清清晰弧线折光。 */
+      const refraction = usesMeniscus
+        ? Math.max(8, Math.min(26, Math.round(short * 0.64)))
+        : Math.max(6, Math.min(22, Math.round(short * 0.42)));
       const rad = Math.round(short / 2);
-      const key = `drop|${bw}x${bh}@${dpr}|${bezel}|${isPlaybackThumb ? 'playback' : isLensTarget ? 'lens' : 'liquid'}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
+      const kindKey = isPlaybackThumb
+        ? 'playback'
+        : isSwitchThumb
+          ? 'switch-circle'
+          : isSliderThumb
+            ? 'slider'
+            : 'liquid';
+      const key = `drop|${w}x${h}@${dpr}|${bezel}|${kindKey}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = dropEntries.current.get(key);
       if (hit) return hit;
 
@@ -584,30 +517,20 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         name: 'TransientDrop',
         tier: 'control',
         ...GLASS_TIERS.control,
-        /* §63：瞬态小水滴是边缘折射契约的基准实例（rim + 单通道 + scale≤半径）。
-           它的 bezel 用 short*0.42 是 §40~§46 逐档取证值，不改数值口径；
-           dispersion=0.02 靠 lightDispersion 显式强制单通道，非三通道树。 */
-        profile: EDGE_REFRACTION.profile,
-        /* §66：胶囊透镜走连续圆角场，长边平直 + 两端曲率连续；
-           其余瞬态小水滴仍是 round（§40~§46 口径不变）。 */
-        corner: isLensTarget ? 'capsule' : 'round',
+        profile: usesMeniscus ? 'meniscus' : EDGE_REFRACTION.profile,
+        corner: 'round',
         finish: 'classic',
         bezel,
         refraction,
         frost: 0.04,
         radius: rad,
-        /* §50：按下态小球「一点点」棱镜色散。
-           取 0.02 → 41px 放大态三通道 scale 19.16 / 19.55 / 19.94，
-           B 通道仍 < 本地半径 20.29（§40 不越界红线）；
-           更高值会让 B 越过半径并在纯色底上显出颗粒/彩边噪点。 */
         dispersion: 0.02,
-        /* §51：仅瞬态小水滴走 alpha=0 轻合成，大面/常驻面必须保持正常色散 */
         lightDispersion: true,
         refractionScale: appearance?.refractionScale ?? opts.thickness,
         frostScale: 0.15,
         appearanceKey: appearance?.cacheKey ?? 'liquid',
       };
-      const map = bakeDisplacementMap(bw, bh, dpr, spec);
+      const map = bakeDisplacementMap(w, h, dpr, spec);
       if (!map.url) return null;
       const id = ensureGlassFilter(spec, map);
       if (!id) return null;
@@ -759,12 +682,17 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          §63 全组件参数微调：宿主弹簧槽位 slotId 原先没有 cap，按压抬升
          ×1.33 后实测 19.86 > 本地半径 16（52×32 长条），属真越界。
          这里把宿主本地半径一并登记进 caps，不改 ids 集合与设计口径。 */
+      const dropCapFor = (_targetEl: HTMLElement, d: SizedEntry) =>
+        d.spec.profile === 'meniscus'
+          ? Math.max(1, d.spec.radius * 1.85)
+          : Math.max(1, d.spec.radius);
+
       const ownDropCaps: Record<string, number> = {
         [slotId]: Math.max(1, entry.spec.radius),
       };
       if (isTransientControl(el)) {
         const d = dropEntryFor(el);
-        if (d) { setDropLens(el, d.id); ownDropIds.push(d.id); ownDropCaps[d.id] = Math.max(1, d.spec.radius); }
+        if (d) { setDropLens(el, d.id); ownDropIds.push(d.id); ownDropCaps[d.id] = dropCapFor(el, d); }
         setTransientBody(el, mode, isDark);
       } else if (isTrackControl(el)) {
         setFlatLens(el);
@@ -777,14 +705,10 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       for (const t of extras) {
         setTransientBody(t, mode, isDark);
         const drop = dropEntryFor(t);
-        if (drop) { setDropLens(t, drop.id); ownDropIds.push(drop.id); ownDropCaps[drop.id] = Math.max(1, drop.spec.radius); }
+        if (drop) { setDropLens(t, drop.id); ownDropIds.push(drop.id); ownDropCaps[drop.id] = dropCapFor(t, drop); }
         else setLens(t, slotId);
       }
 
-      /* §49：只把本次按压自身生成的 drop 滤镜交给光学弹簧。
-         旧实现全局 querySelectorAll('[data-md3e-transient-drop-id]') 会把
-         同页其他控件仍在使用的瞬态滤镜一起绑进来，press/release 误改它们的 scale。
-         §45 的「小球折射随 Flex tracking 逐渐增强」语义不变。 */
       const spring = createOpticalSpring(
         ownDropIds.length ? [slotId, ...ownDropIds] : slotId,
         entry.spec.refraction * (entry.spec.refractionScale ?? 1),
@@ -792,35 +716,30 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       );
       if (!prefersReducedMotion()) spring.press();
 
+      const rebindTargetDrop = (t: HTMLElement) => {
+        const prevId = t.dataset.md3eTransientDropId;
+        if (!prevId) return;
+        const drop = dropEntryFor(t);
+        if (drop && prevId !== drop.id) {
+          setDropLens(t, drop.id);
+          spring.rebind(prevId, drop.id, dropCapFor(t, drop));
+        }
+      };
 
-      // 拇指 Expressive 形变展开时自动重绑对应尺寸的位移图
+      // 拇指 Expressive 形变展开时自动重绑对应尺寸的位移图，并同步 spring 句柄
       const targets = isTransientControl(el) ? [el, ...extras] : extras;
       const dropRo =
         targets.length && typeof ResizeObserver !== 'undefined'
           ? new ResizeObserver(() => {
-              for (const t of targets) {
-                if (!t.dataset.md3eTransientDropId) continue;
-                const drop = dropEntryFor(t);
-                if (drop && t.dataset.md3eTransientDropId !== drop.id) {
-                  setDropLens(t, drop.id);
-                }
-              }
+              for (const t of targets) rebindTargetDrop(t);
             })
           : undefined;
       if (dropRo) {
         for (const t of targets) dropRo.observe(t);
       }
-      /* §41：transform 缩放不改变 content-box，ResizeObserver 收不到；
-         下一帧（放大已应用、getBoundingClientRect 反映新尺寸）主动重绑一次。 */
       if (targets.length) {
         requestAnimationFrame(() => {
-          for (const t of targets) {
-            if (!t.dataset.md3eTransientDropId) continue; // 已松手，勿复活
-            const drop = dropEntryFor(t);
-            if (drop && t.dataset.md3eTransientDropId !== drop.id) {
-              setDropLens(t, drop.id);
-            }
-          }
+          for (const t of targets) rebindTargetDrop(t);
         });
       }
 
@@ -1176,6 +1095,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       for (const r of activeEls.current.values()) activeIds.add(r.filterId);
       for (const p of pressed.current.values()) {
         activeIds.add(p.slotId);
+        if (p.el.dataset.md3eTransientDropId) activeIds.add(p.el.dataset.md3eTransientDropId);
         for (const t of p.extras) {
           if (t.dataset.md3eTransientDropId) activeIds.add(t.dataset.md3eTransientDropId);
         }

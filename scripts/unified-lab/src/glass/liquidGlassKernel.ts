@@ -18,7 +18,7 @@ import { continuousRectPath, continuousCornerField, unionOutlinePath, fusedOutli
   CONTINUOUS_CORNER_N } from './supercircle';
 import type { GlassTier } from './dessertTheme';
 
-export type GlassProfile = 'squircle' | 'convex' | 'rim' | 'dome' | 'fluted';
+export type GlassProfile = 'squircle' | 'convex' | 'rim' | 'dome' | 'fluted' | 'meniscus';
 export type GlassFinish = 'classic' | 'prism';
 
 /** 容器成员形状（物理像素坐标系，由 GlassFieldScope 注册） */
@@ -171,6 +171,10 @@ function surfaceLUTs(profile: GlassProfile, ior = 1.5): SurfaceLUTs {
     if (profile === 'rim') {
       mag[i] = (1 - t) * (1 - t);
       max = Math.max(max, mag[i]);
+    } else if (profile === 'meniscus') {
+      /* §71 弯月曲面：mag = 0.5*(1+cos(πt))，环形边界折光斜率饱满、
+         向内 C1 平滑归零。按下放大后的**折射参数**校准用，不改形状轴。 */
+      mag[i] = 0.5 * (1 + Math.cos(Math.PI * t));
     } else if (profile === 'fluted') {
       // 长虹竖肋剖面 LUT 主要服务于边缘平滑衰减
       mag[i] = Math.sin(t * Math.PI * 0.5);
@@ -346,7 +350,8 @@ export function bakeDisplacementMap(
   /* §66：capsule 单独走连续曲率角部场，且不再被 isCapsule 强制成 round。
      注意 isCapsule 由 radius≥halfShort 推得，胶囊视口的 radius 正是半短边，
      故必须显式以 corner 优先，否则会退回 stadium 的圆切点跳变。 */
-  const continuousCorner = g.corner === 'capsule' || g.corner === 'continuous';
+  /* §71：capsule 仅为历史允许值，瞬态开关已回到 AOSP 正圆；不再消费。 */
+  const continuousCorner = g.corner === 'continuous';
 
   // §41：彻底移除旧 `w*h > 160_000 → 0.5` 的面积阈值降采样。
   // 旧路线把 1180×224 的吸附场压成 590×112，再由 feImage 的

@@ -132,7 +132,7 @@ export function resolveGlassControlStyle(
     const pressed = Boolean(opts?.pressed);
     const isChecked = opts?.isChecked ?? true;
     const body = pressed
-      ? hexWithAlpha(baseHex, isDessert ? 0.3 : 0.22)
+      ? hexWithAlpha(baseHex, isDessert ? 0.16 : 0.08)
       : isChecked
         ? baseHex
         : baseHex;

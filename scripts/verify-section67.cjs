@@ -57,8 +57,9 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     '③ mask 用单一联合轮廓表达成员（§68 口径：圆形走圆弧、矩形走连续角部），骨架 rect 保留');
   T(!/Math\.pow/.test(clean(k)) && /Math\.sqrt\(Math\.sqrt/.test(k),
     '③ squircle 角部 0.25 次幂改两次 sqrt，逐值等价且零 pow');
-  T(/g\.corner === 'capsule' \|\| g\.corner === 'continuous'/.test(k),
-    '③ 连续圆角场与胶囊透镜共用 n=3 角部场');
+  T(/const continuousCorner = g\.corner === 'continuous'/.test(k)
+    && /CONTINUOUS_CORNER_N/.test(k),
+    '③ 连续圆角场仅由 continuous 档消费（§71 胶囊档已撤除）');
   T(/separation\?: number/.test(k) && /seam\?: number/.test(k)
     && /separation: activeField\.restrained\?\.separation \?\? 0/.test(k),
     '④ 分离轴贯通 GlassField → scaledField，默认 0');

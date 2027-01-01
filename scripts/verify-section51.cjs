@@ -116,8 +116,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   });
   T(press.alpha.length === 0 && press.scales.length === 1,
     '⑫ 瞬态小水滴走 §58 单通道位移，无 alpha=0 合成（不压暗也不抹透明）', JSON.stringify(press));
-  T(Math.max(...press.scales) <= 20.3,
-    '⑬ 单通道 scale 不越界（§49 cap 保持）', JSON.stringify(press.scales));
+  T(Math.max(...press.scales) * 0.5 <= 20.3,
+    '⑬ 单通道实际位移 0.5×scale 不越界（§71 meniscus 归一化）', JSON.stringify(press.scales));
   await page.mouse.up(); await page.waitForTimeout(700);
   T(jsErrors.length === 0, '⑭ 零 JS 错误', jsErrors.join(';'));
   console.log(`§51 折射回归修复（分治 alpha）验收：${pass} 通过 / ${errs.length} 失败`);

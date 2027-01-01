@@ -46,13 +46,25 @@ const steps = [
   { id: 'section63', name: '§63 胶囊整字拉伸修复 / 全组件折射层级与参数微调 / 浏览器自动化详细审计', cmd: 'node scripts/verify-section63.cjs' },
   { id: 'section64', name: '§64 展开式下拉容器静止态常驻边缘折射 / portal 嵌套语义重置 / 契约大面口径', cmd: 'node scripts/verify-section64.cjs' },
   { id: 'section65', name: '§65 竖柄按下放大微调 / 截图折射可见度 / 开关小球折射位置正确性', cmd: 'node scripts/verify-section65.cjs' },
-  { id: 'section66', name: '§66 开关按下胶囊透镜视口（形状轴 / 时段 / 内容滑移）', cmd: 'node scripts/verify-section66.cjs' },
+  { id: 'section66', name: '§71 开关按下放大：正圆形制 + 折射参数校准（用户更正，胶囊视口已撤）', cmd: 'node scripts/verify-section66.cjs' },
   { id: 'section67', name: '§67 吸附态数值修复（脉冲分档 / 颈分离轴）+ 样式整改（连续圆角）', cmd: 'node scripts/verify-section67.cjs' },
   { id: 'section68', name: '§68 吸附边缘处理：官方波浪轮廓（内凹腰 / 圆形形制 / 单一联合轮廓）', cmd: 'node scripts/verify-section68.cjs' },
   { id: 'section69', name: '§69 融合区折射边缘几乎消失（覆盖深度驱动 rim 淡出）', cmd: 'node scripts/verify-section69.cjs' },
   { id: 'section70', name: '§70 融合态单一连续波浪轮廓（裁断 / 尖角 / 平顶根除）', cmd: 'node scripts/verify-section70.cjs' },
 ];
 const redlines = [
+  ['§71 开关按下放大：正圆形制回归 + meniscus 折射参数校准，胶囊视口已撤', () => {
+    const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    const sw = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/AospExpressiveSwitch.tsx'), 'utf8');
+    const os = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/opticsSpring.ts'), 'utf8');
+    return !/export const LENS_ASPECT/.test(cb) && !/var\(--md3e-lens-w/.test(sw)
+      && /const usesMeniscus = isSwitchThumb;/.test(cb)
+      && /profile === 'meniscus'/.test(k) && /0\.5 \* \(1 \+ Math\.cos\(Math\.PI \* t\)\)/.test(k)
+      && /Math\.round\(short \* 0\.64\)/.test(cb) && /d\.spec\.radius \* 1\.85/.test(cb)
+      && /function trackSurfaceFor/.test(cb) && /rebind\(oldId: string/.test(os);
+  }],
+
   ['§70 融合轮廓：单一闭合 path + SDF 腰深同源，黑挖口与布尔拼接已退役', () => {
     const sc = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/supercircle.ts'), 'utf8');
     const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
@@ -157,7 +169,7 @@ const redlines = [
       && !/spacing = 40/.test(sc) && /Math\.max\(1, captureRange\)/.test(ph)
       && !/spacing \* 1\.65/.test(lb) && !/smin k=/.test(lb);
   }],
-  ['§65 竖柄专属放大 1.50 + 环带 0.50 + §66 三档缓存隔离在真源', () => {
+  ['§65 竖柄专属放大 1.50 + 环带 0.50 + §71 正圆 drop 分档在真源', () => {
     const mt = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/motionTransitions.ts'), 'utf8');
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     /* §66 口径：缓存键由 playback/liquid 两档扩成 playback/lens/liquid 三档，
@@ -165,9 +177,10 @@ const redlines = [
     return /export const PLAYBACK_THUMB_GLASS_SCALE = 1\.50/.test(mt)
       && /export const CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt)
       && /PLAYBACK_THUMB_GLASS_SCALE/.test(cb)
-      && /isPlaybackThumb \? 0\.50 : 0\.42/.test(cb)
-      && /isPlaybackThumb \? 'playback' : isLensTarget \? 'lens' : 'liquid'/.test(cb)
-      && /export const LENS_ASPECT = 37 \/ 24/.test(cb);
+      && /isPlaybackThumb \? 0\.50 : usesMeniscus \? 0\.44 : 0\.42/.test(cb)
+      /* §71 用户更正：胶囊视口撤除，缓存键改为 switch/slider/playback/liquid 分档 */
+      && /'switch-circle'/.test(cb) && /const usesMeniscus = isSwitchThumb;/.test(cb)
+      && !/export const LENS_ASPECT/.test(cb);
   }],
   ['§64 展开容器 portal 边界重置 + EDGE 契约 + 大面 scale/bezel 联动在真源', () => {
     const gs = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassSurface.tsx'), 'utf8');

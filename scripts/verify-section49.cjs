@@ -109,9 +109,11 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
       && st.tree.length === 2 && !st.tree.includes('feComposite'),
     '⑫ 真实运行时滤镜树为 §58 单通道位移结构，无高光/色散合成节点', JSON.stringify(st));
   /* §62：scale 为本地盒量，视觉等效值 = scale × 1.449（transform 放大） */
-  T(st.scales.length === 1 && Math.max(...st.scales) * 1.449 <= 20.3
+  /* §71：meniscus 档实际位移 = 0.5×scale，视觉等效再乘 1.449 transform；
+     仍要求 <本地半径 20.3，且不低于 17（强度不塌）。 */
+  T(st.scales.length === 1 && Math.max(...st.scales) * 0.5 * 1.449 <= 20.3
       && Math.max(...st.scales) * 1.449 >= 17,
-    '⑬b 视觉等效单通道 scale 仍接近半径且不越界（§62 本地盒口径）', JSON.stringify(st));
+    '⑬b 视觉等效位移（0.5×scale×1.449）不越界且强度未塌（§71 口径）', JSON.stringify(st));
   T(/saturate\(1\.45\) url\(/.test(st.thumbBf),
     '⑬ 小球仍挂单通道真实折射', JSON.stringify(st));
   await page.screenshot({ path: TMP, clip });

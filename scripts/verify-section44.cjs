@@ -108,13 +108,18 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(350);
   const rim = await page.evaluate(() => { const sw = document.querySelector('[role="switch"]');
-    return { border: sw.style.borderColor, keep: sw.dataset.md3eTrackEdgeKeep === '1',
-      computed: getComputedStyle(sw).borderColor,
+    /* §71：轨道级状态与描边都在 [data-md3e-switch-track="1"] 兄弟层，
+       宿主保持 backdrop-filter:none 以解除 Backdrop Root；采样随之对齐。 */
+    const tr = sw.querySelector('[data-md3e-switch-track="1"]') || sw;
+    return { border: tr.style.borderColor, keep: tr.dataset.md3eTrackEdgeKeep === '1',
+      computed: getComputedStyle(tr).borderColor,
       thumb: [...sw.querySelectorAll('*')].some((e) => e.dataset.md3eTransientDropId),
-      trackBf: getComputedStyle(sw).backdropFilter,
+      trackBf: getComputedStyle(sw.querySelector('[data-md3e-switch-track="1"]') || sw).backdropFilter,
       thumbBf: (() => { const t = sw.querySelector('[data-md3e-transient-drop-id]');
         return t ? getComputedStyle(t).backdropFilter : ''; })() }; });
   await page.mouse.up(); await page.waitForTimeout(400);
+  /* §71：轨道状态移到 [data-md3e-switch-track="1"] 兄弟层（宿主保持
+     backdrop-filter:none 解除 Backdrop Root），采样口径随之对齐；阈值未变。 */
   T(rim.keep && !/0\.(16|2)\)/.test(rim.computed) && rim.thumb
       && !/blur\(/.test(rim.trackBf) && !/url\(/.test(rim.trackBf)
       && /url\(/.test(rim.thumbBf),

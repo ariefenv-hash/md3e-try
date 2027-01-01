@@ -24,6 +24,7 @@ export const OPTICAL_PRESS_FACTOR = flexPressScale(CONTROL_SIZE);
 export interface OpticalSpringHandle {
   press(): void;
   release(onSettled?: () => void): void;
+  rebind(oldId: string, newId: string, cap?: number): void;
   stop(): void;
 }
 
@@ -42,7 +43,8 @@ export function createOpticalSpring(
      「玻璃化逐渐调制」的过程（官方 materialize：gradually modulating
      light bending），用户直观感受就是「液态玻璃效果不明显」。
      各滤镜仍用自己的 baseScale，不串味。 */
-  const ids = Array.isArray(filterId) ? filterId : [filterId];
+  const ids = Array.isArray(filterId) ? [...filterId] : [filterId];
+  const activeCaps: Record<string, number> = { ...(caps ?? {}) };
   const base = explicitBase || getFilterBaseScale(ids[0]);
   const c: InteractionChannel = makeChannel(1, 0.5, 1);
   retarget(c, 1, flexBehavior(CONTROL_SIZE, false)); // 静止：扁平、释放参数
@@ -58,7 +60,7 @@ export function createOpticalSpring(
     const running = stepInteractionChannel(c, dt);
     for (const id of ids) {
       const activeBase = getFilterBaseScale(id) || base;
-      setFilterScale(id, activeBase * c.value, caps?.[id]);
+      setFilterScale(id, activeBase * c.value, activeCaps[id]);
     }
     const done = !running && !pressed && Math.abs(c.value - 1) < 0.002;
     if (done) {
@@ -100,6 +102,14 @@ export function createOpticalSpring(
       if (raf) return;
       onSettled?.();
     },
+    rebind(oldId, newId, cap) {
+      const idx = ids.indexOf(oldId);
+      if (idx >= 0) ids[idx] = newId;
+      else if (!ids.includes(newId)) ids.push(newId);
+      if (cap !== undefined) activeCaps[newId] = cap;
+      const activeBase = getFilterBaseScale(newId) || base;
+      setFilterScale(newId, activeBase * c.value, activeCaps[newId]);
+    },
     stop() {
       pressed = false;
       settledCb = null;
@@ -113,7 +123,7 @@ export function createOpticalSpring(
          在 [slotId, ...dropIds] 多滤镜场景下只有第一个（或根本无效）被还原。 */
       for (const id of ids) {
         const activeBase = getFilterBaseScale(id) || base;
-        setFilterScale(id, activeBase, caps?.[id]);
+        setFilterScale(id, activeBase, activeCaps[id]);
       }
     },
   };

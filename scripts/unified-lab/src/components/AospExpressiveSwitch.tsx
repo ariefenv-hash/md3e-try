@@ -12,6 +12,7 @@ import {
 } from '../aosp/RippleEngine';
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringState } from '../aosp/spring';
 import { hexWithAlpha } from '../aosp/dynamicColor';
+import { CONTROL_GLASS_ATTR } from '../glass/controlBridge';
 import { useGlassControlStyle } from '../glass/glassControlStyles';
 
 export interface AospExpressiveSwitchProps {
@@ -679,12 +680,13 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
         width: `${TRACK_W}px`,
         height: `${TRACK_H}px`,
         ...(glass.isGlass
-          ? checked
-            ? glass.surfaceTint(accentHex, glass.isDessert ? 0.66 : 0.54, 0.52)
-            : {
-                ...glass.frostedTrack(inactiveTrackHex ?? (glass.isDark ? '#334155' : '#e2e8f0'), 0.28),
-                borderColor: hexWithAlpha(outlineHex ?? '#94a3b8', 0.56),
-              }
+          ? {
+              [CONTROL_GLASS_ATTR]: '1',
+              backgroundColor: 'transparent',
+              backdropFilter: 'none',
+              WebkitBackdropFilter: 'none',
+              borderColor: !checked ? hexWithAlpha(outlineHex ?? '#94a3b8', 0.56) : undefined,
+            }
           : {
               backgroundColor: checked ? accentHex : inactiveTrackHex,
               borderColor: !checked && outlineHex ? outlineHex : undefined,
@@ -693,7 +695,7 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
         WebkitTouchCallout: 'none',
         userSelect: 'none',
         cursor: disabled ? 'not-allowed' : isPressed ? 'grabbing' : 'grab',
-      }}
+      } as React.CSSProperties}
       className={`relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] ${
         disabled ? 'opacity-40 cursor-not-allowed' : ''
       } ${
@@ -702,6 +704,28 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
           : `border-2 ${inactiveTrackHex || glass.isGlass ? '' : 'bg-slate-200 dark:bg-slate-800'} ${outlineHex || glass.isGlass ? '' : 'border-slate-500 dark:border-slate-400'}`
       }`}
     >
+      {/* 液态玻璃轨道渲染层（z-0 预置于小球之前）：
+          使 <button role="switch"> 保持 backdrop-filter: none，避免成为 Backdrop Root
+          截断小球对真实卡片/网格/壁纸背景及轨道本身的光学折射。 */}
+      {glass.isGlass && (
+        <span
+          data-md3e-switch-track="1"
+          aria-hidden="true"
+          style={(() => {
+            const trackStyle = checked
+              ? glass.surfaceTint(accentHex, glass.isDessert ? 0.66 : 0.54, 0.52)
+              : glass.frostedTrack(inactiveTrackHex ?? (glass.isDark ? '#334155' : '#e2e8f0'), 0.28);
+            const clean = { ...(trackStyle as Record<string, unknown>) };
+            delete clean[CONTROL_GLASS_ATTR];
+            if (!checked) {
+              clean.border = 'none';
+              clean.boxShadow = 'none';
+            }
+            return clean as React.CSSProperties;
+          })()}
+          className="pointer-events-none absolute inset-0 z-0 rounded-full transition-colors duration-200 ease-[cubic-bezier(0.2,0,0,1)]"
+        />
+      )}
       {/* 官方同几何约束状态层：40×40 圆形（state-layer-size 40 · shape full），
           随小球移动（官方 md-ripple 挂在 handle-container 内），WebGL2 星斑着色器 +
           圆形 mask 裁形。拖拽期过渡由命令式接管。 */}
@@ -749,11 +773,8 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
         ref={thumbRef}
         aria-hidden="true"
         style={{
-          /* §66：桥在按下期写入 --md3e-lens-w/h，把玻璃视口从圆抬成连续
-             圆角胶囊；静止时变量缺省，仍是 AOSP 24/28dp 圆形 thumb 真值。
-             用 var() 而非命令式 inline width/height，React 重渲不争写。 */
-          width: `var(--md3e-lens-w, ${thumbSize}px)`,
-          height: `var(--md3e-lens-h, ${thumbSize}px)`,
+          width: `${thumbSize}px`,
+          height: `${thumbSize}px`,
           // 第 36 轮：left 由弹簧 rAF 独占（useLayoutEffect 首帧 + 循环写入）
           ...(glass.isGlass
             ? glass.lensThumb(
@@ -785,15 +806,11 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
             小号变体（6.13/24 = 0.256）明显小于实机——小球维持官方默认
             check/close 字形，官方 16dp 图标盒不变（m3.material.io switch
             specs：icon size 16dp 选中/未选中同值）。 */}
-        {/* §66「框留住、内容滑出」：勾叉图标随手指在胶囊框内相对偏移，
-            位移图不动；松手桥清除变量即回原位，静止零开销。 */}
         {showIcons &&
           (checked ? (
-            <Check className="h-4 w-4" aria-hidden="true"
-              style={{ transform: 'translateX(var(--md3e-lens-shift, 0px))' }} />
+            <Check className="h-4 w-4" aria-hidden="true" />
           ) : (
-            <X className="h-4 w-4" aria-hidden="true"
-              style={{ transform: 'translateX(var(--md3e-lens-shift, 0px))' }} />
+            <X className="h-4 w-4" aria-hidden="true" />
           ))}
       </span>
     </button>

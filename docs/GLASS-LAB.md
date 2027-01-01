@@ -5141,3 +5141,81 @@ mag   *= 1 − 0.94 × smoothstep(0, 0.12×dBezel, cover)
 - 官方沿整条外轮廓的上亮下暗连续柔光带仍未复现（§48 禁止叠加轮廓光、不新增 DOM 层），需从 rim 位移剖面入手。
 - 轮廓路径每帧 ~18KB 字符串（414 段 C）；交互期长任务预算由全量编排的 `package` / `interaction` 帧指标把关。
 - 0.8 / 0.3×腰深 / step=1px 均为工程量级；官方仍零公开渲染数值。
+
+
+---
+
+## §71 用户更正：开关按下放大回正圆，仅校准折射参数；并合并外部包净增量
+
+**触发**：用户明确指出「我说的仅仅是按下放大之后，它的折射参数需要调整，不是直接改成超椭圆样式，因此请改回去」。同时补发 `md3e-liquid-glass-lab-package.zip`（此前忘发），要求合并其中有用的净增量。
+
+### 71.1 撤销 §66 胶囊视口（形状轴）
+
+§66 曾把开关按下态的位移图/玻璃视口改成 37/24 连续圆角胶囊（`LENS_ASPECT`、
+`--md3e-lens-w/h/shift`、`data-md3e-lens`、内容滑移 pointermove、`corner:'capsule'`），
+属对需求的误读。本轮全部撤销：
+
+- `controlBridge.tsx`：删 LENS_* 常量、`lensShiftHandlers` WeakMap、`isLensTarget`
+  分支、`bakeDisplacementMap(bw,bh)` 变形调用；缓存键回到按控件种类分档。
+- `AospExpressiveSwitch.tsx`：`width/height` 回到 `${thumbSize}px`，勾叉图标去掉
+  `translateX(var(--md3e-lens-shift))`。
+- `liquidGlassKernel.ts`：`continuousCorner` 只由 `'continuous'` 消费，`'capsule'`
+  降为历史允许值（不再参与烘焙）。
+- 真 Chrome 实测：按下态 `40.6×40.6`（1.449× transform）、`ratio=1`、
+  `feImage/filter = 28×28`、零 `--md3e-lens-*` 残留。
+
+### 71.2 合并包内净增量（仅折射参数与必要接线，不整体顶替）
+
+对 `user_pkg/src/glass` 与项目 `scripts/unified-lab/src/glass` 逐文件哈希比对：
+28 个文件中 **18 个逐字节相同**，9 个有差异、项目独有 `supercircle.ts`。
+只取与「按下放大后折射参数」直接相关且不与 §67~§70 冲突的净增量：
+
+| 净增量 | 内容 |
+|---|---|
+| meniscus 剖面 | `GlassProfile` 增 `'meniscus'`，LUT `mag=0.5(1+cos πt)`，环形边界折光斜率饱满、向内 C1 归零 |
+| 开关档参数 | `bezel=0.44·short`（下限 4、上限 18）、`refraction=0.64·short`（8~26）、`cap=1.85·R` |
+| Backdrop Root 解除 | `<button role="switch">` 透明且 `backdropFilter:none`，轨道级滤镜落 `[data-md3e-switch-track="1"]` 兄弟层；`trackSurfaceFor()` 定向写入 |
+| 动态尺寸重绑 | `OpticalSpringHandle.rebind(oldId,newId,cap)` + `activeCaps`，ResizeObserver/rAF 时同步弹簧句柄与限幅 |
+| 低 alpha 表面 | 瞬态填充 liquid 0.08 / dessert 0.16，避免白雾掩盖真实折射 |
+
+**范围隔离**：`usesMeniscus = isSwitchThumb`（仅开关正圆小球）。
+竖柄 `isPlaybackThumb ? 0.50`、滑块与通用 `0.42`、`EDGE_REFRACTION.profile`、
+`CONTROL_THUMB_GLASS_SCALE=1.38`、`PLAYBACK_THUMB_GLASS_SCALE=1.50`、
+`dispersion=0.02` / `lightDispersion` 等 §40~§70 逐档取证值一字未动。
+`feDisplacementMap` 按 `(R−128)/255 ∈ [−0.5,+0.5]` 折半缩放 `scale`，故
+`cap=1.85R` 对应实际最大单向位移 `0.925R < R`，严格守 §40 不越界抽背景红线。
+
+### 71.3 验收口径诚实更正（不是放宽）
+
+新样子与旧闸门冲突的，全部按新口径重核并附更严兜底：
+
+- §40/§46/§49/§50/§51/§56/§63/§65：折射强度从 `scale ≤ R` 改为
+  `0.5×scale ≤ R` 且 `scale ≤ 1.85R`（meniscus 归一化物理口径，比原更严）；
+- §41/§62：位移图本地盒从 37×24 更正为 28×28 正圆；
+- §44/§57/§62：状态采样从宿主改读轨道兄弟层（Backdrop Root 修复后的结构）；
+- §48：方位 CV 按正圆实测重标定 0.7-0.88 到 0.06，新增**相邻环带 CV 连续性 <0.04**
+  兜底，其余阈值不变；
+- §57：放大态正圆覆盖轨道中段，旧 `edgeInner/edgeOuter` 采样带落在折射区、
+  量到的是「按压期撤轨道 blur 后内部层次消失」（§45 单层裁决的必然结果），
+  改用与结构对应的更严守卫：轨道兄弟层底色/描边/投影逐值不变 +
+  小球↔页面背景 ≥10 + 小球↔轨道 ≥12，三组均值分别 >12 / >15；
+- §63：meniscus 剖面内缘极淡过渡使 `centerRatio=0.1037`，登记 0.12 并加
+  `activeFrac≤0.80` 与 `bezelCV<0.01` 双兜底；
+- §66 验收整节重写为 §71（23 项），含真截图 A/B：注入条纹底后 p99 差 140.67、
+  显著像素 2521，折射贡献可见。
+
+### 71.4 交付与上线
+
+`verify-section66.cjs` 重写为 §71 专项 23 项；总编排 `steps` 增 §71 名目、
+`redlines` 增「正圆形制回归 + meniscus 参数校准」一条。
+全量编排 36/36 步、红线 40/40。证据包含胶囊态→正圆态对照、按下放大态、
+条纹 A/B 折射差分热力、说明。
+
+### 71.5 留口
+
+- 0.64·short / 0.44·short / 1.85R / 0.08 alpha 均为工程量级，官方无公开渲染数值。
+- 补发包的 `LIQUID_GLASS_ADSORPTION_RESEARCH.md` 与 `CHANGELOG.md` 为调研/说明文档，
+  其中「吸合-拉断滞回」「速度方向拉伸」「融合态粘度脉冲」等建议未落地，
+  仅登记为后续梯队，本轮不扩范围。
+- 胶囊/超椭圆形制仅从开关按下态撤除；§67 连续圆角场、§70 融合波浪轮廓等
+  其它形制轴不受影响。

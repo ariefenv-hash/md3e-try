@@ -63,9 +63,9 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
   T(/FLAT_TRACK_BACKDROP = 'saturate\(1\.18\)'/.test(pol) && /PRESS_SATURATE = 1\.45/.test(pol)
     && /FLAT_TRACK_BACKDROP, PRESS_SATURATE/.test(cb),
     '② 裁决常量被控制桥真正消费（零定义未用）');
-  T(/const v = 'saturate\(1\.18\)'/.test(cb) && /const localW = el\.offsetWidth/.test(cb)
+  T(/const v = 'saturate\(1\.18\)'/.test(cb) && /trackSurfaceFor\(el\)/.test(cb)
     && /saturate\(\$\{PRESS_SATURATE\}\)/.test(cb),
-    '③ 轨道可读性例外单层 saturate；位移图按未变换盒烘焙；玻璃层维持 1.45');
+    '③ 轨道可读性例外单层 saturate（落兄弟层）；玻璃层维持 1.45');
   T(/var\(--md3e-field-pulse-blur/.test(scope) && /var\(--md3e-field-pulse-sat/.test(scope),
     '④ 融合玻璃层消费材质脉冲 CSS 变量（吸附态液态玻璃应用能力）');
   /* §67 分档口径：相接事件改挂 fusion 档 goTier，松手/断裂仍走 go(false)；
@@ -112,7 +112,7 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
     const f = document.getElementById(t.dataset.md3eTransientDropId);
     const img = f.querySelector('feImage');
     const r = t.getBoundingClientRect();
-    return { thumbBf: getComputedStyle(t).backdropFilter, trackBf: getComputedStyle(sw).backdropFilter,
+    return { thumbBf: getComputedStyle(t).backdropFilter, trackBf: getComputedStyle(sw.querySelector('[data-md3e-switch-track="1"]') || sw).backdropFilter,
       url: img.getAttribute('href'), size: [img.getAttribute('width'), img.getAttribute('height')],
       scale: f.querySelector('feDisplacementMap').getAttribute('scale'),
       rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
@@ -126,8 +126,8 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
      lr/tb 对称、中心清透），本处只保留「视口尺寸与幅值非空」兜底。 */
   T(d.bezel.mean > 20,
     '⑧ 胶囊位移图边缘带幅值非空（形状轴口径，均匀性硬判据见 §66）', JSON.stringify(d.bezel));
-  T(lens.size[0] === '37' && lens.size[1] === '24',
-    '⑧ 位移图按 §66 胶囊视口 37×24 烘焙（feImage/filter userSpace 对齐）', JSON.stringify(lens.size));
+  T(lens.size[0] === '28' && lens.size[1] === '28',
+    '⑧ 位移图按 §71 正圆本地盒 28×28 烘焙（feImage/filter userSpace 对齐）', JSON.stringify(lens.size));
   T(/saturate\(1\.18\)/.test(lens.trackBf) && !/blur\(|url\(/.test(lens.trackBf),
     '⑨ 轨道保留 §57 可读性单层补偿（无 blur/url），层级裁决例外已登记', lens.trackBf);
   T(/url\(/.test(lens.thumbBf) && /saturate\(1\.45\)/.test(lens.thumbBf),

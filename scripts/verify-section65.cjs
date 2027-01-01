@@ -115,9 +115,9 @@ const TARGETS = [
   T(/el\.dataset\.md3ePlaybackThumb === '1'\s*\n\s*\? PLAYBACK_THUMB_GLASS_SCALE\s*\n\s*: CONTROL_THUMB_GLASS_SCALE/.test(cb),
     '② 放大倍率按竖柄标记注入，不串到其它瞬态小水滴');
   T(/const isPlaybackThumb = el\.dataset\.md3ePlaybackThumb === '1'/.test(cb)
-    && /short \* \(isPlaybackThumb \? 0\.50 : 0\.42\)/.test(cb)
-    && /isPlaybackThumb \? 'playback' : isLensTarget \? 'lens' : 'liquid'/.test(cb),
-    '③ 竖柄 rim 环带 0.42→0.50 且 §66 三档缓存键隔离，其余档位口径不变');
+    && /isPlaybackThumb \? 0\.50 : usesMeniscus \? 0\.44 : 0\.42/.test(cb)
+    && /'switch-circle'/.test(cb) && /const usesMeniscus = isSwitchThumb;/.test(cb),
+    '③ 竖柄 0.50 保持；开关改 meniscus 参数档（缓存键分档隔离），滑块口径不变');
   T(/THUMB_W_GLASS_PRESSED = 14/.test(bar) && /THUMB_H_GLASS_PRESSED = 20/.test(bar)
     && /BAR_H = 34/.test(bar),
     '④ 竖柄本地盒仍 14×20、播放条 34px，20×1.50=30 不顶边');
@@ -243,8 +243,15 @@ const TARGETS = [
     const radius = Math.min(...st.imgSize) / 2;
     T(st.channels === 1 && st.tree.length === 2,
       `⑦ ${t.label} 单通道边缘折射树`, JSON.stringify({ ch: st.channels, tree: st.tree }));
-    T(st.scales[0] <= radius + 0.6,
-      `⑦ ${t.label} scale ≤ 本地半径（§40）`, JSON.stringify({ scales: st.scales, radius }));
+    /* §71：开关小球走 meniscus 档，feDisplacementMap 按 (R−128)/255∈[-.5,.5]
+       折半缩放 scale，故物理约束是 0.5×scale ≤ R（另由 cap=1.85R 限幅）。
+       其余档仍按 §40 原判据逐值不变。 */
+    const halfScale = t.id === 'switch';
+    T(halfScale
+      ? st.scales[0] * 0.5 <= radius + 0.6 && st.scales[0] <= radius * 1.85 + 0.6
+      : st.scales[0] <= radius + 0.6,
+      `⑦ ${t.label} 折射位移不越界（${halfScale ? 'meniscus 0.5×归一化 + cap' : '§40 原口径'}）`,
+      JSON.stringify({ scales: st.scales, radius, half: st.scales[0] * 0.5 }));
     T(JSON.stringify(st.imgSize) === JSON.stringify(st.local)
       && st.filterBox[2] === String(st.imgSize[0]) && st.filterBox[3] === String(st.imgSize[1])
       && st.filterBox[4] === 'userSpaceOnUse',
@@ -311,8 +318,8 @@ const TARGETS = [
      本处保留两条与 §66 不冲突的兜底，不净放宽。 */
   const S = measured.switch;
   if (S) {
-    T(S.st.imgSize[0] === 37 && S.st.imgSize[1] === 24,
-      '⑩ 开关 feImage 位图已是 §66 胶囊视口 37×24', JSON.stringify(S.st.imgSize));
+    T(S.st.imgSize[0] === 28 && S.st.imgSize[1] === 28,
+      '⑩ 开关 feImage 位图回到 28×28 正圆本地盒', JSON.stringify(S.st.imgSize));
     T(S.st.scaleVar === '1.38' && S.st.scales.length === 1,
       '⑩ 瞬态放大倍率与单通道位移口径未被 §66 波及',
       JSON.stringify({ v: S.st.scaleVar, scales: S.st.scales }));

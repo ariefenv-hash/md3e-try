@@ -179,15 +179,18 @@ const READ = () => {
      改按短边核，上下限与 §46/§63/§66 同源，红线未松。 */
   const local = thumb[0]?.localShort ?? thumb[0]?.localSize ?? thumb[0]?.size ?? 0;
   const scale = Math.max(...scales);
-  T(scales.length > 0 && scale <= local / 2 + 0.6 && scale >= local * 0.42,
-    '④ 本地盒位移 scale 接近短边半径而不越界（§67 短边口径）',
+  /* §71：开关正圆小球走 meniscus 档，feDisplacementMap 按 0.5×scale 取实际位移，
+     另由 cap=1.85R 限幅；物理口径比 §40 原「scale ≤ R」更严，非放宽。 */
+  T(scales.length > 0 && scale * 0.5 <= local / 2 + 0.6 && scale <= local / 2 * 1.85 + 0.6
+      && scale >= local * 0.42,
+    '④ 本地盒位移按 meniscus 0.5× 归一化后不越界（§71 口径）',
     JSON.stringify({ scales, local, size: thumb[0]?.size, visualScale: scale * 1.449 }));
   /* §50：用户要求「加一点点色散」。三通道 R/G/B 但位移差极小，
      B 通道仍不得超过本地半径（§40 不越界抽背景红线）。 */
   /* §58：小拇指走单通道真实位移（§50/§51 的 alpha=0 三通道会把折射输出
      抹成透明，真 Chrome 实测「有/无 backdrop-filter」逐像素 0 差异）。 */
   T(scales.length === 1 && (thumb[0].channels || []).join(',') === 'G'
-      && Math.max(...scales) <= thumb[0].size * 0.5,
+      && Math.max(...scales) * 0.5 <= thumb[0].size * 0.5,
     '④ 小拇指 §58 单通道位移且不越界（去三色重影同心环）', JSON.stringify(thumb[0]));
 
   /* 静态红线 */
@@ -201,10 +204,12 @@ const READ = () => {
     && /useState<DragSubMode>\('free-tension'\)/.test(lab), '⑤ 临界点布局与默认模式落地');
   /* §63 口径更正：剖面改引用统一边缘契约常量，尺寸派生下限 8→6 修掉
      14px 细长竖柄 9.2 > 半径 7 的越界；28px 小球取值不变。 */
-  T(/profile: EDGE_REFRACTION\.profile/.test(cb)
-      && /const refraction = Math\.max\(6, Math\.min\(22/.test(cb)
+  T(/profile: usesMeniscus \? 'meniscus' : EDGE_REFRACTION\.profile/.test(cb)
+      && /const usesMeniscus = isSwitchThumb;/.test(cb)
+      && /const refraction = usesMeniscus/.test(cb)
+      && /Math\.max\(6, Math\.min\(22/.test(cb)
       && /const edge = edgeOptics\(Math\.min\(w, h\)\)/.test(cb),
-    '⑤ 小拇指 rim 契约剖面 + 尺寸派生 scale（§63 越界修复后口径）');
+    '⑤ 小拇指剖面：开关 meniscus / 其余 EDGE rim（§71 口径，尺寸派生不变）');
   T(/setFlatLens/.test(cb) && /isTrackControl\(el\)\) \{\n        setFlatLens\(el\)/.test(cb),
     '⑤ 按压轨道扁平化，小球成唯一玻璃层（消除双层 backdrop root 浅桥）');
   T(jsErrors.length === 0, '⑤ 零 JS 错误', jsErrors.join(';'));

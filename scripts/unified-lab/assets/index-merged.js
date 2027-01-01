@@ -17872,6 +17872,8 @@ void main() {
       if (profile === "rim") {
         mag[i] = (1 - t) * (1 - t);
         max = Math.max(max, mag[i]);
+      } else if (profile === "meniscus") {
+        mag[i] = 0.5 * (1 + Math.cos(Math.PI * t));
       } else if (profile === "fluted") {
         mag[i] = Math.sin(t * Math.PI * 0.5);
         max = Math.max(max, mag[i]);
@@ -17982,7 +17984,7 @@ void main() {
     const isCapsule = g.radius >= halfShort - 0.5;
     const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
     const round = isCapsule || g.corner === "round";
-    const continuousCorner = g.corner === "capsule" || g.corner === "continuous";
+    const continuousCorner = g.corner === "continuous";
     const activeField = g.field && g.field.members.length > 0 ? g.field : void 0;
     const dispScale = w * h <= 5e4 ? safeDpr : 1;
     const dw = Math.max(2, Math.round(w * dispScale));
@@ -19187,7 +19189,8 @@ void main() {
   var CONTROL_SIZE = [48, 48];
   var OPTICAL_PRESS_FACTOR = flexPressScale(CONTROL_SIZE);
   function createOpticalSpring(filterId, explicitBase, caps) {
-    const ids = Array.isArray(filterId) ? filterId : [filterId];
+    const ids = Array.isArray(filterId) ? [...filterId] : [filterId];
+    const activeCaps = { ...caps ?? {} };
     const base = explicitBase || getFilterBaseScale(ids[0]);
     const c = makeChannel(1, 0.5, 1);
     retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
@@ -19201,7 +19204,7 @@ void main() {
       const running = stepInteractionChannel(c, dt);
       for (const id of ids) {
         const activeBase = getFilterBaseScale(id) || base;
-        setFilterScale(id, activeBase * c.value, caps?.[id]);
+        setFilterScale(id, activeBase * c.value, activeCaps[id]);
       }
       const done = !running && !pressed && Math.abs(c.value - 1) < 2e-3;
       if (done) {
@@ -19239,6 +19242,14 @@ void main() {
         if (raf) return;
         onSettled?.();
       },
+      rebind(oldId, newId, cap) {
+        const idx = ids.indexOf(oldId);
+        if (idx >= 0) ids[idx] = newId;
+        else if (!ids.includes(newId)) ids.push(newId);
+        if (cap !== void 0) activeCaps[newId] = cap;
+        const activeBase = getFilterBaseScale(newId) || base;
+        setFilterScale(newId, activeBase * c.value, activeCaps[newId]);
+      },
       stop() {
         pressed = false;
         settledCb = null;
@@ -19250,35 +19261,9 @@ void main() {
         retarget(c, 1, flexBehavior(CONTROL_SIZE, false));
         for (const id of ids) {
           const activeBase = getFilterBaseScale(id) || base;
-          setFilterScale(id, activeBase, caps?.[id]);
+          setFilterScale(id, activeBase, activeCaps[id]);
         }
       }
-    };
-  }
-
-  // src/glass/dragPhysics.ts
-  var DRAG_TENSION = 0.55;
-  var DRAG_SETTLE_MS = 380;
-  var DRAG_SETTLE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-  function rubberBand(x, limit, tension = DRAG_TENSION) {
-    if (limit <= 0 || !Number.isFinite(x) || x === 0) return 0;
-    const magnitude = Math.abs(x);
-    const damped = (1 - 1 / (magnitude * tension / limit + 1)) * limit;
-    return x < 0 ? -damped : damped;
-  }
-  function dragTravelLimit(initialGap, spacing) {
-    return Math.max(0, initialGap - spacing);
-  }
-  function rubberClamp(x, limit, overshoot3 = 4, tension = DRAG_TENSION) {
-    if (!Number.isFinite(x) || limit <= 0) return 0;
-    const a = Math.abs(x);
-    if (a <= limit) return x;
-    return (x < 0 ? -1 : 1) * (limit + rubberBand(a - limit, overshoot3, tension));
-  }
-  function rubberClamp2(dx, dy, limit, overshoot3 = 4, tension = DRAG_TENSION) {
-    return {
-      dx: rubberClamp(dx, limit, overshoot3, tension),
-      dy: rubberClamp(dy, limit, overshoot3, tension)
     };
   }
 
@@ -20116,16 +20101,9 @@ void main() {
   var CONTROL_ENGINE_COPY = "copy-refract";
   var CONTROL_QUALITY_FULL = "full";
   var CONTROL_QUALITY_FROSTED = "frosted";
-  var LENS_ASPECT = 37 / 24;
-  var LENS_SHIFT_MAX = 9;
-  var LENS_W_VAR = "--md3e-lens-w";
-  var LENS_H_VAR = "--md3e-lens-h";
-  var LENS_SHIFT_VAR = "--md3e-lens-shift";
-  var LENS_ACTIVE_ATTR = "data-md3e-lens";
   setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
   var activeControlLenses = /* @__PURE__ */ new Set();
   var tokenSeq = 0;
-  var lensShiftHandlers = /* @__PURE__ */ new WeakMap();
   var BridgeContext = import_react2.default.createContext(null);
   function useControlGlassBridge() {
     return import_react2.default.useContext(BridgeContext);
@@ -20142,6 +20120,12 @@ void main() {
     return Boolean(
       el2.querySelector('[role="switch"],[role="slider"],[style*="--md3e-control-glass-transient"]')
     );
+  }
+  function trackSurfaceFor(el2) {
+    if (el2.getAttribute("role") === "switch") {
+      return el2.querySelector('[data-md3e-switch-track="1"]') ?? el2;
+    }
+    return el2;
   }
   function isGroupedButton(el2) {
     return el2.getAttribute("role") === "radio" || Boolean(el2.closest('[role="radiogroup"]'));
@@ -20176,7 +20160,7 @@ void main() {
     if (t.dataset.md3eTransientRestShadow === void 0) {
       t.dataset.md3eTransientRestShadow = t.style.boxShadow;
     }
-    const alpha = mode === "liquid" ? 0.14 : 0.2;
+    const alpha = mode === "liquid" ? 0.08 : 0.16;
     const translucent = toTranslucent(src, alpha);
     if (translucent) t.style.backgroundColor = translucent;
     t.style.border = `1px solid ${isDark ? "rgba(255,255,255,0.34)" : "rgba(255,255,255,0.68)"}`;
@@ -20301,25 +20285,26 @@ void main() {
     }, []);
     const setLens = (0, import_react2.useCallback)(
       (el2, id) => {
+        const target = trackSurfaceFor(el2);
         const v = `blur(${Math.max(4, Math.round(blurPx * 0.55))}px) saturate(1.32) url(#${id})`;
-        el2.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
-        el2.style.setProperty("backdrop-filter", v);
-        el2.style.setProperty("-webkit-backdrop-filter", v);
+        target.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
+        target.style.setProperty("backdrop-filter", v);
+        target.style.setProperty("-webkit-backdrop-filter", v);
       },
       [blurPx]
     );
     const setFlatLens = (0, import_react2.useCallback)((el2) => {
+      const target = trackSurfaceFor(el2);
       const v = "saturate(1.18)";
-      el2.dataset.md3eTrackEdgeKeep = "1";
-      el2.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, FLAT_TRACK_BACKDROP);
-      el2.style.setProperty("backdrop-filter", v);
-      el2.style.setProperty("-webkit-backdrop-filter", v);
+      target.dataset.md3eTrackEdgeKeep = "1";
+      target.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, FLAT_TRACK_BACKDROP);
+      target.style.setProperty("backdrop-filter", v);
+      target.style.setProperty("-webkit-backdrop-filter", v);
     }, []);
     const setDropLens = (0, import_react2.useCallback)((el2, id) => {
       const old = el2.dataset.md3eTransientDropId;
       if (old && old !== id) releaseGlassFilter(old);
-      const soft = el2.closest('[role="switch"]') ? "blur(0.25px) " : "";
-      const v = `${soft}saturate(${PRESS_SATURATE}) url(#${id})`;
+      const v = `saturate(${PRESS_SATURATE}) url(#${id})`;
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(
@@ -20327,49 +20312,30 @@ void main() {
         String(el2.dataset.md3ePlaybackThumb === "1" ? PLAYBACK_THUMB_GLASS_SCALE : CONTROL_THUMB_GLASS_SCALE)
       );
       el2.dataset.md3eTransientDropId = id;
-      const isLensTarget = el2.dataset.md3ePlaybackThumb !== "1" && Boolean(el2.closest('[role="switch"]')) && isTransientControl(el2);
-      const filterNode = document.getElementById(id);
-      const lensW = Number(filterNode?.getAttribute("width") ?? 0);
-      const lensH = Number(filterNode?.getAttribute("height") ?? 0);
-      if (isLensTarget && lensW > 0 && lensH > 0) {
-        el2.style.setProperty(LENS_W_VAR, `${lensW}px`);
-        el2.style.setProperty(LENS_H_VAR, `${lensH}px`);
-        el2.setAttribute(LENS_ACTIVE_ATTR, "1");
-        const prev = lensShiftHandlers.get(el2);
-        if (prev) prev.host.removeEventListener("pointermove", prev.handler);
-        const shiftHost = el2.closest('[role="switch"]') || el2;
-        const onMove = (ev) => {
-          const r = el2.getBoundingClientRect();
-          const dx = ev.clientX - (r.x + r.width / 2);
-          el2.style.setProperty(
-            LENS_SHIFT_VAR,
-            `${rubberBand(dx, LENS_SHIFT_MAX).toFixed(2)}px`
-          );
-        };
-        lensShiftHandlers.set(el2, { host: shiftHost, handler: onMove });
-        shiftHost.addEventListener("pointermove", onMove);
-      }
     }, []);
     const clearLens = (0, import_react2.useCallback)((el2) => {
       const dropId = el2.dataset.md3eTransientDropId;
       if (dropId) releaseGlassFilter(dropId);
       el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
       el2.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
-      el2.style.removeProperty(LENS_W_VAR);
-      el2.style.removeProperty(LENS_H_VAR);
-      el2.style.removeProperty(LENS_SHIFT_VAR);
-      el2.removeAttribute(LENS_ACTIVE_ATTR);
-      const shift = lensShiftHandlers.get(el2);
-      if (shift) {
-        shift.host.removeEventListener("pointermove", shift.handler);
-        lensShiftHandlers.delete(el2);
-      }
       delete el2.dataset.md3eTrackEdgeKeep;
       delete el2.dataset.md3eTransientDropId;
+      if (el2.getAttribute("role") === "switch") {
+        const trackSurface = trackSurfaceFor(el2);
+        if (trackSurface !== el2) {
+          trackSurface.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
+          trackSurface.style.removeProperty("backdrop-filter");
+          trackSurface.style.removeProperty("-webkit-backdrop-filter");
+          delete trackSurface.dataset.md3eTrackEdgeKeep;
+        }
+      }
       if (isTransientControl(el2)) {
         el2.style.setProperty("backdrop-filter", CONTROL_GLASS_TRANSIENT_REST);
         el2.style.setProperty("-webkit-backdrop-filter", CONTROL_GLASS_TRANSIENT_REST);
         restoreTransientBody(el2);
+      } else if (el2.getAttribute("role") === "switch") {
+        el2.style.setProperty("backdrop-filter", "none");
+        el2.style.setProperty("-webkit-backdrop-filter", "none");
       } else {
         el2.style.removeProperty("backdrop-filter");
         el2.style.removeProperty("-webkit-backdrop-filter");
@@ -20429,45 +20395,37 @@ void main() {
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const short = Math.min(w, h);
         const isPlaybackThumb = el2.dataset.md3ePlaybackThumb === "1";
-        const isLensTarget = !isPlaybackThumb && Boolean(el2.closest('[role="switch"]')) && isTransientControl(el2);
-        const lensW = Math.round(short * LENS_ASPECT);
-        const lensH = short;
-        const bw = isLensTarget ? lensW : w;
-        const bh = isLensTarget ? lensH : h;
-        const bezel = Math.max(3, Math.min(18, Math.round(short * (isPlaybackThumb ? 0.5 : 0.42))));
-        const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
+        const isSwitchThumb = !isPlaybackThumb && Boolean(el2.closest('[role="switch"]')) && isTransientControl(el2);
+        const isSliderThumb = !isPlaybackThumb && !isSwitchThumb && Boolean(el2.closest('[role="slider"],[data-md3e-track-control="1"]')) && isTransientControl(el2);
+        const usesMeniscus = isSwitchThumb;
+        const bezel = Math.max(
+          usesMeniscus ? 4 : 3,
+          Math.min(18, Math.round(short * (isPlaybackThumb ? 0.5 : usesMeniscus ? 0.44 : 0.42)))
+        );
+        const refraction = usesMeniscus ? Math.max(8, Math.min(26, Math.round(short * 0.64))) : Math.max(6, Math.min(22, Math.round(short * 0.42)));
         const rad = Math.round(short / 2);
-        const key = `drop|${bw}x${bh}@${dpr}|${bezel}|${isPlaybackThumb ? "playback" : isLensTarget ? "lens" : "liquid"}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
+        const kindKey = isPlaybackThumb ? "playback" : isSwitchThumb ? "switch-circle" : isSliderThumb ? "slider" : "liquid";
+        const key = `drop|${w}x${h}@${dpr}|${bezel}|${kindKey}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = dropEntries.current.get(key);
         if (hit) return hit;
         const spec = {
           name: "TransientDrop",
           tier: "control",
           ...GLASS_TIERS.control,
-          /* §63：瞬态小水滴是边缘折射契约的基准实例（rim + 单通道 + scale≤半径）。
-             它的 bezel 用 short*0.42 是 §40~§46 逐档取证值，不改数值口径；
-             dispersion=0.02 靠 lightDispersion 显式强制单通道，非三通道树。 */
-          profile: EDGE_REFRACTION.profile,
-          /* §66：胶囊透镜走连续圆角场，长边平直 + 两端曲率连续；
-             其余瞬态小水滴仍是 round（§40~§46 口径不变）。 */
-          corner: isLensTarget ? "capsule" : "round",
+          profile: usesMeniscus ? "meniscus" : EDGE_REFRACTION.profile,
+          corner: "round",
           finish: "classic",
           bezel,
           refraction,
           frost: 0.04,
           radius: rad,
-          /* §50：按下态小球「一点点」棱镜色散。
-             取 0.02 → 41px 放大态三通道 scale 19.16 / 19.55 / 19.94，
-             B 通道仍 < 本地半径 20.29（§40 不越界红线）；
-             更高值会让 B 越过半径并在纯色底上显出颗粒/彩边噪点。 */
           dispersion: 0.02,
-          /* §51：仅瞬态小水滴走 alpha=0 轻合成，大面/常驻面必须保持正常色散 */
           lightDispersion: true,
           refractionScale: appearance?.refractionScale ?? opts.thickness,
           frostScale: 0.15,
           appearanceKey: appearance?.cacheKey ?? "liquid"
         };
-        const map = bakeDisplacementMap(bw, bh, dpr, spec);
+        const map = bakeDisplacementMap(w, h, dpr, spec);
         if (!map.url) return null;
         const id = ensureGlassFilter(spec, map);
         if (!id) return null;
@@ -20592,6 +20550,7 @@ void main() {
           return;
         }
         const ownDropIds = [];
+        const dropCapFor = (_targetEl, d) => d.spec.profile === "meniscus" ? Math.max(1, d.spec.radius * 1.85) : Math.max(1, d.spec.radius);
         const ownDropCaps = {
           [slotId]: Math.max(1, entry.spec.radius)
         };
@@ -20600,7 +20559,7 @@ void main() {
           if (d) {
             setDropLens(el2, d.id);
             ownDropIds.push(d.id);
-            ownDropCaps[d.id] = Math.max(1, d.spec.radius);
+            ownDropCaps[d.id] = dropCapFor(el2, d);
           }
           setTransientBody(el2, mode, isDark);
         } else if (isTrackControl(el2)) {
@@ -20616,7 +20575,7 @@ void main() {
           if (drop) {
             setDropLens(t, drop.id);
             ownDropIds.push(drop.id);
-            ownDropCaps[drop.id] = Math.max(1, drop.spec.radius);
+            ownDropCaps[drop.id] = dropCapFor(t, drop);
           } else setLens(t, slotId);
         }
         const spring = createOpticalSpring(
@@ -20625,28 +20584,25 @@ void main() {
           ownDropCaps
         );
         if (!prefersReducedMotion()) spring.press();
+        const rebindTargetDrop = (t) => {
+          const prevId = t.dataset.md3eTransientDropId;
+          if (!prevId) return;
+          const drop = dropEntryFor(t);
+          if (drop && prevId !== drop.id) {
+            setDropLens(t, drop.id);
+            spring.rebind(prevId, drop.id, dropCapFor(t, drop));
+          }
+        };
         const targets = isTransientControl(el2) ? [el2, ...extras] : extras;
         const dropRo = targets.length && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
-          for (const t of targets) {
-            if (!t.dataset.md3eTransientDropId) continue;
-            const drop = dropEntryFor(t);
-            if (drop && t.dataset.md3eTransientDropId !== drop.id) {
-              setDropLens(t, drop.id);
-            }
-          }
+          for (const t of targets) rebindTargetDrop(t);
         }) : void 0;
         if (dropRo) {
           for (const t of targets) dropRo.observe(t);
         }
         if (targets.length) {
           requestAnimationFrame(() => {
-            for (const t of targets) {
-              if (!t.dataset.md3eTransientDropId) continue;
-              const drop = dropEntryFor(t);
-              if (drop && t.dataset.md3eTransientDropId !== drop.id) {
-                setDropLens(t, drop.id);
-              }
-            }
+            for (const t of targets) rebindTargetDrop(t);
           });
         }
         pressed.current.set(token, { slotId, spring, el: el2, extras, dropRo });
@@ -20950,6 +20906,7 @@ void main() {
         for (const r of activeEls.current.values()) activeIds.add(r.filterId);
         for (const p of pressed.current.values()) {
           activeIds.add(p.slotId);
+          if (p.el.dataset.md3eTransientDropId) activeIds.add(p.el.dataset.md3eTransientDropId);
           for (const t of p.extras) {
             if (t.dataset.md3eTransientDropId) activeIds.add(t.dataset.md3eTransientDropId);
           }
@@ -21698,7 +21655,7 @@ void main() {
       if (!isGlass) return { backgroundColor: baseHex };
       const pressed = Boolean(opts?.pressed);
       const isChecked = opts?.isChecked ?? true;
-      const body = pressed ? hexWithAlpha(baseHex, isDessert ? 0.3 : 0.22) : isChecked ? baseHex : baseHex;
+      const body = pressed ? hexWithAlpha(baseHex, isDessert ? 0.16 : 0.08) : isChecked ? baseHex : baseHex;
       return {
         [CONTROL_GLASS_ATTR]: "1",
         [CONTROL_GLASS_TRANSIENT_VAR]: "1",
@@ -25860,9 +25817,12 @@ void main() {
         style: {
           width: `${TRACK_W}px`,
           height: `${TRACK_H}px`,
-          ...glass.isGlass ? checked ? glass.surfaceTint(accentHex, glass.isDessert ? 0.66 : 0.54, 0.52) : {
-            ...glass.frostedTrack(inactiveTrackHex ?? (glass.isDark ? "#334155" : "#e2e8f0"), 0.28),
-            borderColor: hexWithAlpha(outlineHex ?? "#94a3b8", 0.56)
+          ...glass.isGlass ? {
+            [CONTROL_GLASS_ATTR]: "1",
+            backgroundColor: "transparent",
+            backdropFilter: "none",
+            WebkitBackdropFilter: "none",
+            borderColor: !checked ? hexWithAlpha(outlineHex ?? "#94a3b8", 0.56) : void 0
           } : {
             backgroundColor: checked ? accentHex : inactiveTrackHex,
             borderColor: !checked && outlineHex ? outlineHex : void 0
@@ -25874,6 +25834,24 @@ void main() {
         },
         className: `relative inline-flex shrink-0 items-center rounded-full transition-colors duration-200 ease-[cubic-bezier(0.2,0,0,1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--md-sys-color-primary)] ${disabled ? "opacity-40 cursor-not-allowed" : ""} ${checked ? "border-0" : `border-2 ${inactiveTrackHex || glass.isGlass ? "" : "bg-slate-200 dark:bg-slate-800"} ${outlineHex || glass.isGlass ? "" : "border-slate-500 dark:border-slate-400"}`}`,
         children: [
+          glass.isGlass && /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+            "span",
+            {
+              "data-md3e-switch-track": "1",
+              "aria-hidden": "true",
+              style: (() => {
+                const trackStyle = checked ? glass.surfaceTint(accentHex, glass.isDessert ? 0.66 : 0.54, 0.52) : glass.frostedTrack(inactiveTrackHex ?? (glass.isDark ? "#334155" : "#e2e8f0"), 0.28);
+                const clean = { ...trackStyle };
+                delete clean[CONTROL_GLASS_ATTR];
+                if (!checked) {
+                  clean.border = "none";
+                  clean.boxShadow = "none";
+                }
+                return clean;
+              })(),
+              className: "pointer-events-none absolute inset-0 z-0 rounded-full transition-colors duration-200 ease-[cubic-bezier(0.2,0,0,1)]"
+            }
+          ),
           /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
             "canvas",
             {
@@ -25918,11 +25896,8 @@ void main() {
               ref: thumbRef,
               "aria-hidden": "true",
               style: {
-                /* §66：桥在按下期写入 --md3e-lens-w/h，把玻璃视口从圆抬成连续
-                   圆角胶囊；静止时变量缺省，仍是 AOSP 24/28dp 圆形 thumb 真值。
-                   用 var() 而非命令式 inline width/height，React 重渲不争写。 */
-                width: `var(--md3e-lens-w, ${thumbSize}px)`,
-                height: `var(--md3e-lens-h, ${thumbSize}px)`,
+                width: `${thumbSize}px`,
+                height: `${thumbSize}px`,
                 // 第 36 轮：left 由弹簧 rAF 独占（useLayoutEffect 首帧 + 循环写入）
                 ...glass.isGlass ? glass.lensThumb(
                   checked ? onPrimaryHex : thumbUncheckedHex ?? (glass.isDark ? "#cbd5e1" : "#64748b"),
@@ -25936,21 +25911,7 @@ void main() {
                 transition: ease.thumb
               },
               className: `pointer-events-none absolute top-1/2 z-30 flex items-center justify-center rounded-full shadow-xs ${checked || glass.isGlass ? "" : `${thumbUncheckedHex ? "" : "bg-slate-600 dark:bg-slate-300"} ${thumbUncheckedIconHex ? "" : "text-slate-100 dark:text-slate-900"}`}`,
-              children: showIcons && (checked ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
-                Check,
-                {
-                  className: "h-4 w-4",
-                  "aria-hidden": "true",
-                  style: { transform: "translateX(var(--md3e-lens-shift, 0px))" }
-                }
-              ) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
-                X,
-                {
-                  className: "h-4 w-4",
-                  "aria-hidden": "true",
-                  style: { transform: "translateX(var(--md3e-lens-shift, 0px))" }
-                }
-              ))
+              children: showIcons && (checked ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Check, { className: "h-4 w-4", "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(X, { className: "h-4 w-4", "aria-hidden": "true" }))
             }
           )
         ]
@@ -33874,6 +33835,32 @@ void main() {
 
   // src/components/LiquidDropletFusionLab.tsx
   var import_react27 = __toESM(require_react(), 1);
+
+  // src/glass/dragPhysics.ts
+  var DRAG_TENSION = 0.55;
+  var DRAG_SETTLE_MS = 380;
+  var DRAG_SETTLE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+  function rubberBand(x, limit, tension = DRAG_TENSION) {
+    if (limit <= 0 || !Number.isFinite(x) || x === 0) return 0;
+    const magnitude = Math.abs(x);
+    const damped = (1 - 1 / (magnitude * tension / limit + 1)) * limit;
+    return x < 0 ? -damped : damped;
+  }
+  function dragTravelLimit(initialGap, spacing) {
+    return Math.max(0, initialGap - spacing);
+  }
+  function rubberClamp(x, limit, overshoot3 = 4, tension = DRAG_TENSION) {
+    if (!Number.isFinite(x) || limit <= 0) return 0;
+    const a = Math.abs(x);
+    if (a <= limit) return x;
+    return (x < 0 ? -1 : 1) * (limit + rubberBand(a - limit, overshoot3, tension));
+  }
+  function rubberClamp2(dx, dy, limit, overshoot3 = 4, tension = DRAG_TENSION) {
+    return {
+      dx: rubberClamp(dx, limit, overshoot3, tension),
+      dy: rubberClamp(dy, limit, overshoot3, tension)
+    };
+  }
 
   // src/glass/GlassFieldScope.tsx
   var import_react26 = __toESM(require_react(), 1);

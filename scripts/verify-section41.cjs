@@ -95,14 +95,16 @@ const THUMB_INFO = () => {
     const r = t?.getBoundingClientRect(); return !!r && r.width > 50;
   }, { timeout: 4000 }).catch(() => {});
   const th = await page.evaluate(THUMB_INFO);
-  /* §66 口径：放大后是 53.61×34.78 胶囊，不再是 40.6×40.6 圆。 */
-  T(th && th.w > 50 && th.h > 33 && th.varV === '1.38',
-    '② 按下后小球抬成胶囊视口（≈53.6×34.8，1.449×）', JSON.stringify(th));
+  /* §71 口径（用户更正）：不是超椭圆/胶囊，只是按下放大后的折射参数调整，
+     故放大态仍为 40.6×40.6 正圆，1.449×transform 不变。 */
+  T(th && Math.abs(th.w - 40.6) < 1.2 && Math.abs(th.h - 40.6) < 1.2
+    && Math.abs(th.w / th.h - 1) < 0.01 && th.varV === '1.38',
+    '② 按下放大后仍是 AOSP 正圆 40.6×40.6（1.449×），未改形状轴', JSON.stringify(th));
   /* §62：旧断言「位移图按放大后尺寸重绑」固化的正是折射偏心真因。
      `<filter filterUnits=userSpaceOnUse>` 用未变换本地盒，transform 负责
      整体放大；位图必须与本地盒同尺寸，圆心才与滤镜坐标系对齐。 */
-  T(th && Number(th.feImageW) === 37 && Number(th.filterW) === 37,
-    '② 位移图按 §66 胶囊本地盒 37×24 重绑、feImage/filter userSpace 对齐',
+  T(th && Number(th.feImageW) === 28 && Number(th.filterW) === 28,
+    '② 位移图按 28×28 正圆本地盒重绑、feImage/filter userSpace 对齐',
     JSON.stringify({ feImageW: th?.feImageW, filterW: th?.filterW,
       lensVar: th?.lensW }));
   T(th && /matrix\(1\.4/.test(th.transform), '② transform 含 1.38× 放大', th?.transform);
@@ -124,9 +126,10 @@ const THUMB_INFO = () => {
     '④ 旧面积阈值降采样从真源彻底消失');
   T(/const dispScale = w \* h <= 50_000 \? safeDpr : 1/.test(k),
     '④ CSS 1:1 基准 + 小面积超采样预算落地');
-  T(/requestAnimationFrame\(\(\) => \{[\s\S]{0,400}?dropEntryFor\(t\)/.test(cb)
+  T(/requestAnimationFrame\(\(\) => \{[\s\S]{0,400}?rebindTargetDrop\(t\)/.test(cb)
+    && /spring\.rebind\(prevId, drop\.id, dropCapFor\(t, drop\)\)/.test(cb)
     && /if \(old && old !== id\) releaseGlassFilter\(old\)/.test(cb),
-    '④ 放大后 rAF 重绑 + 旧滤镜释放落地');
+    '④ 放大后 rAF 重绑 + spring.rebind + 旧滤镜释放落地');
   T(jsErrors.length === 0, '④ 零 JS 错误', jsErrors.join(';'));
 
   console.log(`§41 降采样移除 / 小球放大位移图匹配验收：${pass} 通过 / ${errs.length} 失败`);

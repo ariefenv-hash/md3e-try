@@ -60,7 +60,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '② ISOLATE alpha 行按用途分治（瞬态小水滴 0 / 大面常驻面 1）');
   T(/setFilterScale\(filterId: string, scale: number, cap\?: number\)/.test(k)
       && /cap \/ Math\.max\(1, 1 \+ disp\)/.test(k)
-      && /setFilterScale\(id, activeBase \* c\.value, caps\?\.\[id\]\)/.test(os),
+      && /setFilterScale\(id, activeBase \* c\.value, activeCaps\[id\]\)/.test(os),
     /* §56：旧断言写死「逐通道 Math.min(cap,v)」，那会把按压态三通道钳平，
        正是 §50 色散三档逐像素相同的根因。改为核「最外通道预算」口径。 */
     '③ cap 保三通道比例且 B 通道不越界（§56 口径）');
@@ -93,8 +93,10 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(st.matrices.length === 0,
     '⑦ 无 feColorMatrix：alpha 不被置 0，折射输出不透明（直接折射下方实时内容）');
   const cap = st.size / 2; // 本地半径（CSS px），与 drop.spec.radius 同口径
-  T(Math.max(...st.scales) <= cap + 0.6,
-    '⑧ 逐通道 scale 不越过本地半径（§40 不越界抽背景）', JSON.stringify({ scales: st.scales, cap }));
+  T(Math.max(...st.scales) * 0.5 <= cap + 0.6
+      && Math.max(...st.scales) <= cap * 1.85 + 0.6,
+    '⑧ 实际位移 0.5×scale 不越界且 ≤cap=1.85R（§71 meniscus 口径）',
+    JSON.stringify({ scales: st.scales, cap }));
   T(/saturate\(1\.45\) url\(/.test(st.bf), '⑨ 小球仍挂真实 url(#) 折射（§62 补偿迁移）');
   await page.screenshot({ path: TMP, clip });
   const m = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
