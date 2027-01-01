@@ -308,3 +308,20 @@ ok(off.includes('## 十、第 59 轮') && off.includes('仅差 KDoc'),
 ok(read('MANIFEST.md').includes('第 59 轮'), 'MANIFEST 缺第 59 轮记录');
 ok(read(join(OFF3, 'README.md')).includes('第 59 轮'), '副本 README 缺第 59 轮节');
 facts.integrationChecks = 27;
+
+// ⑭ 第 60 轮主分支后续升级计划（计划轮：只记账，不动组件/取值/产物）
+const PLAN = 'docs/主分支后续升级计划.md';
+const plan = read(PLAN);
+ok(plan.includes('第 60 轮（计划轮') && plan.includes('本轮只出计划与记账'),
+   '升级计划缺计划轮声明');
+for (const k of ['R61', 'R62', 'R63', 'R64', 'A/B/C 分层', '引用必写版本',
+                 '禁用官方 Web 版', '通道状态不变', '跨仓联动', '明确不做',
+                 '统一验收闸门', '开工条件与回执']) {
+  ok(plan.includes(k), `升级计划缺关键口径：${k}`);
+}
+ok(plan.includes('gh-pages') && plan.includes('不是漏部署'),
+   '升级计划未写清 main / gh-pages 分叉性质');
+ok(plan.includes('main 无完整 src 树'), '升级计划 tsc 口径未限定');
+ok(read('README.md').includes('当前计划（第 60 轮）'), 'README 缺计划入口');
+ok(read('MANIFEST.md').includes('第 60 轮'), 'MANIFEST 缺第 60 轮记录');
+facts.planChecks = 19;
