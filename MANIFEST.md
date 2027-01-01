@@ -269,3 +269,25 @@ md3e-try/（原 asset-drop）
 - 观察项（未改）：`inspect/src/aosp/spring.ts` 仍是第 36 轮旧快照，属历史核查
   定位，不在第 40 轮「双份」口径内。
 
+## 第 52 轮 · 设计纪律增补（2027-01-01 · 仅 C 层文档，产物零变化）
+- 资料读取：《Refactoring UI》218 页全文提取 101,660 字符；`emilkowalski/skills`
+  main `3ee2f065` 的 40 份文档全部取回。原文 PDF 受版权保护，**只作本地判断、不入库**。
+- 新增 `docs/设计纪律增补.md`：三层裁决（A 真源移植层 / B Web 自加层 / C 纪律文档层）、
+  `learn-taste` 五条硬规则、`improve-animations` 十项不可谈判标准（数值照抄 RULES.md）、
+  **两条冲突边界**（HEX→HSL 不吸收；<300ms / 禁 ease-in / 频率禁令无权覆盖 A 层逐值）、
+  既有纪律重合表、未落地的后续三步。
+- 新增 `docs/verify-discipline.mjs`（零依赖，从仓库根 `node docs/verify-discipline.mjs`）：
+  纪律文档完整性、两份 DISCIPLINE 入口、drop-in 剥离注释后的机械禁令、
+  来源副本 sha256 全量校验；**显式不检查 A 层时长与缓动**。
+- 新增 `docs/reference/design-skills/`：14 份可直接引用的来源副本 + 说明 + `SHA256SUMS`
+  （15 条目，128 KB 级），离线可核查；标注为**旁证材料**，优先级低于真源副本。
+- 两份 DISCIPLINE 补入口：精简版八条短句 → 九条（第 9 条「先分层再套规则」），
+  根版「先读」节补分层裁决与自检命令。
+- 验证：`node docs/verify-discipline.mjs` 0（增补 9/9 标准 · 两份入口齐 ·
+  drop-in 42 文件 0 原生 range / 0 transition:all / 0 ease-in · 15 条目 sha256 全符 ·
+  A 层 `scale(0)` 语义说明按分层豁免）；`node drop-in/verify.mjs` 0
+  （43 文件 / 149 import / 39 导出 / 0 悬空 / 0 别名 / 0 孤岛）。
+- **本轮不重打包 `archives/` 双包、不同步 gh-pages**：未改任何组件、取值或构建产物，
+  线上 bundle 与页脚 zip 逐位不变；Pages 仍 built（legacy · gh-pages / root）。
+  这是「归档轮完成 ≠ 部署完成」的反向澄清，不是漏部署。
+

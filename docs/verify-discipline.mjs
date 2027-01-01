@@ -1,0 +1,114 @@
+/**
+ * 设计纪律自检 · 零依赖（第 52 轮）
+ *
+ * 从仓库根跑：node docs/verify-discipline.mjs
+ * 只做「能被字符串/结构命中的」检查，失败退出码 1。
+ *
+ * 分层裁决（docs/设计纪律增补.md 第一节）：
+ * 本脚本不检查 A 层（AOSP/MDC 真源移植层）动画的时长与缓动，
+ * 也不检查真源 HEX；通用品味规则没有权限覆盖真源逐值。
+ */
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(HERE, '..');
+const errors = [];
+const facts = {};
+const ok = (cond, msg) => { if (!cond) errors.push(msg); };
+const read = (p) => { try { return readFileSync(join(ROOT, p), 'utf8'); } catch { return ''; } };
+const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+const AUG = 'docs/设计纪律增补.md';
+const SHORT = 'docs/DISCIPLINE.md';
+const ROOT_D = 'DISCIPLINE.md';
+
+// ① 纪律文档完整性：十项标准、两条冲突边界、五条硬规则、分层表
+const aug = read(AUG);
+ok(aug.length > 2000, `${AUG} 缺失或过短`);
+for (const k of ['**A · 真源移植层**', '**B · Web 自加层**', '**C · 纪律/文档层**',
+                 '只记用户确认过的品味', '不编原因', '先提议、后落笔',
+                 '能用代码查出来的，就写成检查', '写给没在场的 agent']) {
+  ok(aug.includes(k), `${AUG} 缺条目：${k}`);
+}
+for (const k of ['动机成立', '频率匹配', '响应性缓动', '原点与物理', '可打断',
+                 '只用 GPU 属性', '无障碍', '进出不对称', '一致性']) {
+  ok(aug.includes(k), `${AUG} 十项标准缺：${k}`);
+}
+for (const k of ['不吸收「Ditch hex for HSL」', '不适用于 A 层', 'HEX 仍是真值记录格式']) {
+  ok(aug.includes(k), `${AUG} 冲突边界缺：${k}`);
+}
+facts.standardHits = ['动机成立', '频率匹配', '响应性缓动', '原点与物理', '可打断',
+  '只用 GPU 属性', '无障碍', '进出不对称', '一致性'].filter((k) => aug.includes(k)).length;
+
+// ② 两份 DISCIPLINE 都必须有入口，保证「没在场的 agent」先读得到
+ok(read(SHORT).includes('设计纪律增补.md'), `${SHORT} 缺增补文档入口`);
+ok(read(ROOT_D).includes('设计纪律增补.md'), `${ROOT_D} 缺增补文档入口`);
+ok(read(ROOT_D).includes('全量核查'), `${ROOT_D} 第 40 轮全量核查条款丢失`);
+ok(read(SHORT).includes('AospExpressiveSlider'), `${SHORT} 滑块铁律丢失`);
+
+// ③ drop-in 机械禁令：先剥离注释，避免把「禁令文字」误判为实现
+const diRoot = join(ROOT, 'drop-in');
+function walk(dir, acc = []) {
+  if (!existsSync(dir)) return acc;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) walk(p, acc);
+    else if (e.isFile() && /\.(ts|tsx|mjs)$/.test(e.name)) acc.push(p);
+  }
+  return acc;
+}
+const files = walk(diRoot).filter((p) => !p.endsWith('verify.mjs'));
+facts.dropinFiles = files.length;
+let nativeRange = 0, transitionAll = 0, easeIn = 0;
+for (const f of files) {
+  const s = strip(readFileSync(f, 'utf8'));
+  if (/type\s*=\s*["']range["']/.test(s)) nativeRange++;
+  if (/transition\s*:\s*all\b/.test(s)) transitionAll++;
+  if (/(^|[^-\w])ease-in\b/.test(s)) easeIn++;
+}
+facts.nativeRange = nativeRange; facts.transitionAll = transitionAll; facts.easeIn = easeIn;
+ok(nativeRange === 0, `drop-in 残留原生 <input type="range">（${nativeRange} 处，已剥离注释）`);
+ok(transitionAll === 0, `drop-in 残留 transition: all（${transitionAll} 处）`);
+ok(easeIn === 0, `drop-in 实现层残留 ease-in（${easeIn} 处）`);
+
+// ④ 注释里出现的 A 层真源语义，判为豁免并显式说明，不当成违例
+const comments = files.map((f) => readFileSync(f, 'utf8')).join('\n');
+facts.scaleZeroNote = /scale\(0\)/.test(comments);
+ok(facts.scaleZeroNote, 'radio 内点 scale(0) 真源语义说明丢失（分层豁免的实证）');
+
+// ⑤ 复用既有自检，不重复实现
+const vf = join(diRoot, 'verify.mjs');
+ok(existsSync(vf) && statSync(vf).isFile(), 'drop-in/verify.mjs 缺失');
+ok(read('drop-in/verify.mjs').includes('宿主无关'), 'drop-in/verify.mjs 非第 51 轮版本');
+
+// ⑥ 来源副本离线可核查：SHA256SUMS 逐条对得上，且不被当成真源
+const refDir = join(ROOT, 'docs/reference/design-skills');
+const sums = read('docs/reference/design-skills/SHA256SUMS');
+facts.referenceCopies = 0;
+for (const line of sums.split('\n')) {
+  const m = line.match(/^([a-f0-9]{64})\s{2}(\S+)$/);
+  if (!m) continue;
+  const p = join(refDir, m[2]);
+  ok(existsSync(p), '来源副本缺失 → ' + m[2]);
+  if (existsSync(p)) {
+    const h = createHash('sha256').update(readFileSync(p)).digest('hex');
+    ok(h === m[1], '来源副本 sha256 不符 → ' + m[2]);
+  }
+  facts.referenceCopies++;
+}
+ok(facts.referenceCopies >= 14, `来源副本仅 ${facts.referenceCopies} 份，应为 14`);
+ok(read('docs/reference/design-skills/README.md').includes('旁证材料'), '来源副本未标注为非真源旁证');
+ok(aug.includes('docs/reference/design-skills/'), `${AUG} 缺来源副本入口`);
+
+if (errors.length) {
+  console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
+  errors.forEach((e) => console.error('     - ' + e));
+  process.exit(1);
+}
+console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
+            `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
+            `来源副本 ${facts.referenceCopies} 条目 sha256 全符 · ` +
+            `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
