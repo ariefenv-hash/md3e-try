@@ -6,6 +6,26 @@
  * Compose M3 Expressive 源码（本地 sources/androidx-m3-android，2025 Copyright AOSP），
  * 令牌与 MDC-Android 1.14.0 一致（WaveSize 48dp / thickness 4dp / gap 4dp / λ 15dp）。
  *
+ * 【第 61 轮真源版本标注与参数对照（只补凭据，不改实现、不重接 Morph）】
+ * 本组件的取值口径锁定 **Compose Material 3 1.5.0 稳定版**（GA），凭据为
+ * `docs/reference/m3e-official/` 内三份逐字节副本：
+ *  - `ga15__WavyProgressIndicator.kt` (24,395 B, sha256 `d968b8e2…`)
+ *    L490-497 indicatorAmplitude：`progress <= 0.1f || >= 0.95f` → 0，
+ *    L109/L179/L290/L361 `waveSpeed = wavelength` (1 波长/秒)，
+ *    L395/L503/L510 DurationLong2=500、L504 EasingStandardCubicBezier、
+ *    L511 EasingEmphasizedAccelerateCubicBezier，L475 CircularWavelength =
+ *    CircularProgressIndicatorTokens.ActiveWaveWavelength → 15dp；
+ *  - `ga15__CircularWavyProgressModifiers.kt` (57,530 B, `2c92c976…`)
+ *    L1342 numVertices = max(5, round(2πr/λ))、L1350-1353 `RoundedPolygon.star`
+ *    (numVerticesPerRadius=9 / innerRadius=0.75f / CornerRounding(0.35f, 0.4f) /
+ *    innerRounding=CornerRounding(0.5f))、L1209 trackSpacing、L1249-1250 取段端点。
+ * 逐项与下方 SIZE/STROKE/RADIUS/GAP/LAMBDA/CAP_W/PETALS/INNER_RATIO/WAVE_CYCLE_MS/
+ * AMPLITUDE_MS 及两段缓动常量一致。
+ * 注意 `androidx-main` / `1.6.0-alpha03` 的 `WavyProgressIndicator.kt` 为 26,700 B、
+ * `CircularWavyProgressModifiers.kt` 为 48,146 B（见 `full-unpacked-MANIFEST.tsv`），
+ * 与本组件所引 GA 版字节数不同；**引用必须写明版本**，否则 sha 差异会被误判为抄错。
+ * 第 38 轮接入的 `aosp/materialShapes.ts` 官方 Morph 维持不变，本轮未重接一次。
+ *
  * 【为什么改掉旧版】旧版照抄 MDC-Android CircularDrawingDelegate.createWavyPath
  * （锚点只向内压 2×1.6dp 的 9 点内凹波、恒定满幅、相位静止）——静止时呈"齿轮/多边形"感且
  * 填充部分始终可见。官方机制（CircularWavyProgressModifiers.kt / WavyProgressIndicator.kt）：

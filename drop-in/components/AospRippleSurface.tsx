@@ -33,6 +33,14 @@ export interface AospRippleSurfaceProps {
   tabIndex?: number;
   ariaLabel?: string;
   ariaPressed?: boolean;
+  ariaChecked?: boolean;
+  ariaExpanded?: boolean;
+  // 第 61 轮：宿主需要保留自己的按压态（内角状态列表 / 宽度形变）时透传，
+  // 涟漪仍由本组件先起 session 再转发，不改变原有按压时序。
+  onPointerDown?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerUp?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerLeave?: (e: React.PointerEvent<HTMLDivElement>) => void;
+  onPointerCancel?: (e: React.PointerEvent<HTMLDivElement>) => void;
 }
 
 const DEFAULT_WAVE_COLOR: RippleColorRGBA = { r: 0.31, g: 0.27, b: 0.9, a: 0.22 };
@@ -69,7 +77,8 @@ function readLiveCornerRadii(
   ];
 }
 
-export const AospRippleSurface: React.FC<AospRippleSurfaceProps> = ({
+export const AospRippleSurface = React.forwardRef<HTMLDivElement, AospRippleSurfaceProps>(
+function AospRippleSurface({
   children,
   className = '',
   mode = 'framework',
@@ -92,8 +101,19 @@ export const AospRippleSurface: React.FC<AospRippleSurfaceProps> = ({
   tabIndex,
   ariaLabel,
   ariaPressed,
-}) => {
-  const hostRef = useRef<HTMLDivElement>(null);
+  ariaChecked,
+  ariaExpanded,
+  onPointerDown,
+  onPointerUp,
+  onPointerLeave,
+  onPointerCancel,
+}, forwardedRef) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const setHostRef = (el: HTMLDivElement | null) => {
+    hostRef.current = el;
+    if (typeof forwardedRef === 'function') forwardedRef(el);
+    else if (forwardedRef) forwardedRef.current = el;
+  };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sessionsRef = useRef<RippleSession[]>([]);
   const touchNormMapRef = useRef<WeakMap<RippleSession, { nx: number; ny: number }>>(
@@ -300,11 +320,13 @@ export const AospRippleSurface: React.FC<AospRippleSurfaceProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const host = hostRef.current;
-    if (!host) return;
-    const rect = host.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    spawnRipple(x, y, rect.width, rect.height);
+    if (host) {
+      const rect = host.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      spawnRipple(x, y, rect.width, rect.height);
+    }
+    onPointerDown?.(e);
   };
 
   const releaseActive = () => {
@@ -312,6 +334,18 @@ export const AospRippleSurface: React.FC<AospRippleSurfaceProps> = ({
       activePointerSessionRef.current.release(performance.now());
       activePointerSessionRef.current = null;
     }
+  };
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    releaseActive();
+    onPointerUp?.(e);
+  };
+  const handlePointerLeave = (e: React.PointerEvent<HTMLDivElement>) => {
+    releaseActive();
+    onPointerLeave?.(e);
+  };
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    releaseActive();
+    onPointerCancel?.(e);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -337,15 +371,17 @@ export const AospRippleSurface: React.FC<AospRippleSurfaceProps> = ({
 
   return (
     <div
-      ref={hostRef}
+      ref={setHostRef}
       role={role}
       tabIndex={tabIndex}
       aria-label={ariaLabel}
       aria-pressed={ariaPressed}
+      aria-checked={ariaChecked}
+      aria-expanded={ariaExpanded}
       onPointerDown={handlePointerDown}
-      onPointerUp={releaseActive}
-      onPointerCancel={releaseActive}
-      onPointerLeave={releaseActive}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onPointerLeave={handlePointerLeave}
       onKeyDown={handleKeyDown}
       onClick={onClick}
       style={style}
@@ -367,4 +403,4 @@ export const AospRippleSurface: React.FC<AospRippleSurfaceProps> = ({
       />
     </div>
   );
-};
+});

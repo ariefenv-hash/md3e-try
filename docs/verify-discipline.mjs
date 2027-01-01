@@ -325,3 +325,41 @@ ok(plan.includes('main 无完整 src 树'), '升级计划 tsc 口径未限定');
 ok(read('README.md').includes('当前计划（第 60 轮）'), 'README 缺计划入口');
 ok(read('MANIFEST.md').includes('第 60 轮'), 'MANIFEST 缺第 60 轮记录');
 facts.planChecks = 19;
+
+// ⑮ 第 61 轮清债轮施工（接线 / 版本凭据 / 假◇ / 注释矛盾）
+const R61 = 'docs/核查回执-R61.md';
+const rec = read(R61);
+ok(rec.includes('第 61 轮清债轮') && rec.includes('是否推送'), 'R61 回执缺结论或推送口径');
+const rip = read('drop-in/components/AospRippleSurface.tsx');
+ok(rip.includes('forwardRef<HTMLDivElement') && rip.includes('ariaChecked') &&
+   rip.includes('onPointerDown?:'), 'AospRippleSurface 缺 ref / aria / pointer 透传');
+for (const n of ['SplitButtonDemo.tsx', 'MaterialButtonGroupDemo.tsx']) {
+  const c = read('drop-in/components/' + n);
+  ok(c.includes("from './AospRippleSurface'"), `${n} 未接统一涟漪`);
+  ok(!c.includes('<button'), `${n} 仍残留原生 button`);
+  ok(!c.includes('已具备但本组件未接线'), `${n} 未撤销未接线声明`);
+}
+for (const n of ['WavyCircularProgressDemo.tsx', 'WavyLinearProgressDemo.tsx']) {
+  const c = read('drop-in/components/' + n);
+  ok(c.includes('第 61 轮真源版本标注') && c.includes('1.5.0') && c.includes('引用必须写明版本'),
+     `${n} 缺 GA 版本凭据`);
+}
+ok(read('drop-in/aosp/edgeStretch.ts') === read('inspect/src/aosp/edgeStretch.ts'),
+   'drop-in 与 inspect 的 edgeStretch 镜像不同步');
+ok(read('drop-in/aosp/edgeStretch.ts').includes('不使用 touch-action: none'),
+   '拉伸头注释未消除 touch-action 矛盾');
+ok(read('drop-in/components/M3StructuralComponentsGallery.tsx').includes('modal scrim 32% ✓'),
+   'drawer 的 modal scrim 假 ◇ 未撤');
+ok(read('drop-in/components/M3StructuralComponentsGallery.tsx').includes('active 指示条高 56dp ◇'),
+   '误把 AAR 无 drawer dimen 的 56dp 也升级成 ✓');
+ok(read('drop-in/components/M3CoreComponentsGallery.tsx').includes('m3_sys_shape_corner_value_extra_large'),
+   'M3Core 缺 AAR 取值链');
+ok(existsSync(join(ROOT, 'docs/fixtures/r61-harness/main.tsx')) &&
+   existsSync(join(ROOT, 'docs/fixtures/r61-harness/index.html')),
+   'R61 浏览器夹具不完整');
+ok(read('docs/fixtures/verify-r61.mjs').includes('43 断言') &&
+   read('docs/fixtures/verify-r61.mjs').includes('零外链'), 'R61 验收脚本缺口径');
+ok(plan.includes('状态：✅ 已完成（第 61 轮）') && plan.includes('verify-r61.mjs'),
+   '升级计划未标 R61 完成与闸门更新');
+ok(read('MANIFEST.md').includes('第 61 轮'), 'MANIFEST 缺第 61 轮记录');
+facts.r61Checks = 21;

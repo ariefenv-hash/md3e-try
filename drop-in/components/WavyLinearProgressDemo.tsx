@@ -7,6 +7,21 @@
  * 其令牌与 MDC-Android 1.14.0 一致（thickness 4dp / amplitude 3dp / λ 40·20dp / gap 4dp /
  * stop 4dp / 容器高 10dp），逐项核对无冲突。
  *
+ * 【第 61 轮真源版本标注与参数对照（只补凭据，不改实现）】
+ * 取值口径锁定 **Compose Material 3 1.5.0 稳定版**（GA），凭据为
+ * `docs/reference/m3e-official/` 内两份逐字节副本：
+ *  - `ga15__WavyProgressIndicator.kt` (24,395 B, sha256 `d968b8e2…`)
+ *    L490-497 indicatorAmplitude 的 `<= 0.1f || >= 0.95f` 判据、
+ *    L456 LinearDeterminateWavelength = LinearProgressIndicatorTokens.ActiveWaveWavelength、
+ *    L459-460 LinearIndeterminateWavelength、L395/L503/L510 DurationLong2=500、
+ *    L504 EasingStandardCubicBezier、L511 EasingEmphasizedAccelerateCubicBezier；
+ *  - `ga15__LinearWavyProgressModifiers.kt` (45,827 B, `219d396a…`)
+ *    二次贝塞尔锚点/控制点、updateFullPaths 取段比例、drawStopIndicator 收缩语义
+ *    与述波形几何逐项对照无冲突。
+ * `androidx-main` / `1.6.0-alpha03` 的 `LinearWavyProgressModifiers.kt` 为 44,976 B
+ * （GA 为 45,827 B），`WavyProgressIndicator.kt` 为 26,700 B（GA 为 24,395 B）：
+ * **引用必须写明版本**，不写版本的 sha 对比没有意义。
+ *
  * 【为什么改掉旧版】旧版照抄 MDC-Android LinearDrawingDelegate（恒定满幅 + 静止相位），
  * 导致「波浪到达停止指示点时原点不重合」。官方机制（WavyProgressIndicator.kt L490-497
  * indicatorAmplitude + LinearWavyProgressModifiers.kt）为：

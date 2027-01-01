@@ -51,8 +51,14 @@
  *    EdgeEffect 实例只服务一条边（ScrollView 底边实例画在 180° 旋转画布上，delta 在
  *    局部坐标恒为正）。本移植按同一语义：每条边一个实例、距离恒正、锚定方向由实例
  *    的 anchor 决定。
- *  - 浏览器默认滚动行为阻拦：容器 overscroll-behavior: contain（Chromium/Edge 链式
- *    滚动与原生 glow 阻断）+ 自管 pointer 拖拽（touch-action: none）。
+ *  - 浏览器默认滚动行为阻拦（第 61 轮与 StretchOverscrollDemo.tsx 对齐，消除
+ *    "touch-action: none" 与展示卡按轴授权口径的自相矛盾）：容器
+ *    overscroll-behavior: contain（阻断 Chromium/Edge 链式滚动与原生 glow）+
+ *    按轴 touch-action（垂直列表 pan-x / 胶囊条 pan-y）+ Pointer Events 自管拖拽；
+ *    不使用 touch-action: none——它会把双轴手势全部吃掉，手机上 Demo 区域变成
+ *    页面滚动死区（第 16 条移动端问题）；wheel 另走非 passive + preventDefault。
+ *    本引擎只导出物理常量与 computeReverseOverscroll（L285-303）映射，
+ *    交互/手势仲裁策略在展示卡 StretchOverscrollDemo.tsx 侧。
  */
 
 import { STRETCH_FRAGMENT_SHADER_GLSL, VERTEX_SHADER_GLSL } from './shaders';

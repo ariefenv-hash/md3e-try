@@ -404,7 +404,12 @@ function CardsDemo({ theme, ripple }: Pick<GalleryProps, 'theme'> & { ripple: Om
 /* ================= 7. Dialog（m3_comp_dialog_* ✓） =================
  * 容器 surfaceContainerHigh ✓ · shape corner extra large 28dp ✓（sys 值核实）·
  * headlineSmall ✓ color onSurface ✓ · 正文 bodyMedium ✓ onSurfaceVariant ✓；
- * scrim 32% ✓（dialog/res/values/tokens.xml:34 m3_comp_scrim_container_opacity=0.32，第 38 轮升级）。 */
+ * scrim 32% ✓（dialog/res/values/tokens.xml:34 m3_comp_scrim_container_opacity=0.32，第 38 轮升级）。
+ * 第 61 轮 AAR 本体复核链（material-1.14.0.aar → res/values/values.xml）：
+ *   <item format="float" name="m3_comp_scrim_container_opacity" type="dimen">0.32</item>；
+ *   m3_comp_dialog_container_shape → shapeAppearanceCornerExtraLarge →
+ *   shapeCornerSizeExtraLarge → <dimen name="m3_sys_shape_corner_value_extra_large">28dp；
+ *   <dimen name="mtrl_tooltip_cornerSize">4dp。三处不再是 ◇。 */
 function DialogDemo({ theme }: { theme: M3ThemeTokens }) {
   const [open, setOpen] = useState(false);
   return (
@@ -501,7 +506,8 @@ function MenuDemo({ theme }: { theme: M3ThemeTokens }) {
 /* ================= 10. Tooltips（m3_comp_plain_tooltip_supporting_text_type=bodySmall ✓） =================
  * 容器 inverseSurface / 文字 inverseOnSurface 源码未 token 化、取 M3 规范默认 ◇
  * （1.14.0 tooltip tokens.xml 仅含字型 token）；圆角 4dp ✓
- * （tooltip/res/values/dimens.xml:21 mtrl_tooltip_cornerSize=4dp，第 38 轮升级）。 */
+ * （tooltip/res/values/dimens.xml:21 mtrl_tooltip_cornerSize=4dp，第 38 轮升级；
+ *  第 61 轮另由 AAR res/values/values.xml 同名 dimen=4dp 双向确证）。 */
 function TooltipDemo({ theme }: { theme: M3ThemeTokens }) {
   const [show, setShow] = useState(false);
   return (

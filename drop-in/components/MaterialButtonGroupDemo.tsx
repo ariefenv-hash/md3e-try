@@ -76,15 +76,21 @@
  *    Canvas.measureText 直译，本演示简化为 label 实测宽，属简化实现而非平台限制。
  * 2. 圆角弹簧作用域：源码挂于 MaterialShapeDrawable 内部逐角（MaterialButtonHelper），
  *    本演示由同一 1400/0.9 弹簧统一驱动四角；可拆为逐角实例，属接线粒度差异。
- * 3. 涟漪引擎（AospRippleSurface / RippleEngine.ts）项目内已具备但本组件未接线；
- *    Android 侧由 RippleDrawable 提供。
+ * 3. 【第 61 轮接线，原范围裁剪撤销】三组子按钮统一改为 AospRippleSurface
+ *    （内部消费 src/aosp/RippleEngine.ts），对应 Android 侧 RippleDrawable；
+ *    tonal 两组涟漪色取 onSecondaryContainer，分段组取当前前景色
+ *    （hexToRgbaWave α=0.24，与 M3 state layer 同口径）；mask 圆角由
+ *    readLiveCornerRadii 读宿主运行时 borderRadius，Standard/Connected 与视觉 surface 同值，
+ *    Segmented 由 writeCorners 同步到宿主以跟随 1400/0.9 圆角弹簧；
+ *    pointer 事件先起 ripple session 再透传给按压态，宽度/圆角形变时序未变。
  * 4. OVERFLOW_MODE_MENU / OVERFLOW_MODE_WRAP 源码完整在盘（MaterialButtonGroup.java
  *    L138/144/380/394/498），本演示只走 OVERFLOW_MODE_NONE，属范围裁剪。
  * 5. (int) 截断与奇数补偿（n/2、(n+1)/2）按源码逐式保留。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ContentCopy, ContentCut, ContentPaste, MoreHorizontal, Share2, Star } from '../icons';
-import type { M3ThemeTokens } from '../aosp/dynamicColor';
+import { hexToRgbaWave, type M3ThemeTokens } from '../aosp/dynamicColor';
+import { AospRippleSurface } from './AospRippleSurface';
 import { M3_SPRING_STANDARD_FAST, stepSpring, type SpringState } from '../aosp/spring';
 
 /* ======================= 通用：M3 tonal 按钮（inset 结构） ======================= */
@@ -116,7 +122,7 @@ interface StandardGroupProps {
 
 /** A. Standard MaterialButtonGroup：按压 +15% 弹簧展开，双邻各让一半（文本保护钳制） */
 function StandardGroup({ theme }: StandardGroupProps) {
-  const btnRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const btnRefs = useRef<Array<HTMLDivElement | null>>([]);
   const labelRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const iconRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const measured = useRef<Array<{ original: number; allowedDec: number }>>([
@@ -301,13 +307,16 @@ function StandardGroup({ theme }: StandardGroupProps) {
           {buttons.map((b, i) => {
             const pressed = states.current[i].pressed;
             return (
-              <button
+              <AospRippleSurface
                 key={b.label}
-                type="button"
                 ref={(el) => {
                   btnRefs.current[i] = el;
                 }}
-                aria-pressed={pressed}
+                role="button"
+                tabIndex={0}
+                ariaPressed={pressed}
+                color={hexToRgbaWave(contentColor, 0.24)}
+                maskRadius={TONAL.radiusPill}
                 onPointerDown={() => setPressed(i, true)}
                 onPointerUp={() => setPressed(i, false)}
                 onPointerLeave={() => setPressed(i, false)}
@@ -320,6 +329,7 @@ function StandardGroup({ theme }: StandardGroupProps) {
                   border: 'none',
                   flex: 'none',
                   touchAction: 'manipulation',
+                  borderRadius: `${TONAL.radiusPill}px`, // 供 readLiveCornerRadii 读 mask
                 }}
               >
                 {/* Android 背景 inset 4dp → 视觉 surface 高 32dp */}
@@ -367,7 +377,7 @@ function StandardGroup({ theme }: StandardGroupProps) {
                     {b.label}
                   </span>
                 </span>
-              </button>
+              </AospRippleSurface>
             );
           })}
         </div>
@@ -415,9 +425,12 @@ function ConnectedGroup({ theme }: ConnectedGroupProps) {
           aria-label="Connected MaterialButtonGroup 演示"
         >
           {buttons.map((b, i) => (
-            <button
+            <AospRippleSurface
               key={b.label}
-              type="button"
+              role="button"
+              tabIndex={0}
+              color={hexToRgbaWave(contentColor, 0.24)}
+              maskRadius={TONAL.radiusPill}
               style={{
                 position: 'relative',
                 height: `${TONAL.height}px`,
@@ -426,6 +439,7 @@ function ConnectedGroup({ theme }: ConnectedGroupProps) {
                 border: 'none',
                 flex: 'none',
                 touchAction: 'manipulation',
+                borderRadius: radii[i], // 供 readLiveCornerRadii 读逐角 mask
               }}
             >
               <span
@@ -461,7 +475,7 @@ function ConnectedGroup({ theme }: ConnectedGroupProps) {
                 </span>
                 {b.label}
               </span>
-            </button>
+            </AospRippleSurface>
           ))}
         </div>
       </div>
@@ -499,6 +513,7 @@ interface SegmentedGroupProps {
 function SegmentedGroup({ theme }: SegmentedGroupProps) {
   const labels = ['日', '周', '月'];
   const surfaceRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const rippleHostRefs = useRef<Array<HTMLDivElement | null>>([]);
   const [checkedIdx, setCheckedIdx] = useState<number | null>(1); // 初始勾选“周”
   const [pressedIdx, setPressedIdx] = useState<number | null>(null);
   const springs = useRef<Array<SegmentSpringState>>(
@@ -532,6 +547,9 @@ function SegmentedGroup({ theme }: SegmentedGroupProps) {
       if (i === 0) el.style.borderRadius = `${o}px ${n}px ${n}px ${o}px`;
       else if (i === surfaceRefs.current.length - 1) el.style.borderRadius = `${n}px ${o}px ${o}px ${n}px`;
       else el.style.borderRadius = `${n}px`;
+      // 第 61 轮：把同一圆角同步到涟漪宿主，使 WebGL mask 跟随圆角弹簧
+      const host = rippleHostRefs.current[i];
+      if (host) host.style.borderRadius = el.style.borderRadius;
     }
   }, []);
 
@@ -608,11 +626,16 @@ function SegmentedGroup({ theme }: SegmentedGroupProps) {
             const border = checked ? 'transparent' : theme.outlineVariant; // 1dp 描边
             const fg = checked ? theme.inverseOnSurface : theme.onSurfaceVariant;
             return (
-              <button
+              <AospRippleSurface
                 key={label}
-                type="button"
+                ref={(el) => {
+                  rippleHostRefs.current[i] = el;
+                }}
                 role="radio"
-                aria-checked={checked}
+                tabIndex={0}
+                ariaChecked={checked}
+                color={hexToRgbaWave(fg, 0.24)}
+                maskRadius={SEGMENT.radiusPill}
                 onPointerDown={() => setPressed(i, true)}
                 onPointerUp={() => setPressed(i, false)}
                 onPointerLeave={() => setPressed(i, false)}
@@ -626,6 +649,8 @@ function SegmentedGroup({ theme }: SegmentedGroupProps) {
                   border: 'none',
                   flex: 'none',
                   touchAction: 'manipulation',
+                  // writeCorners 逐帧同步，初始值供首次 mask 读取
+                  borderRadius: `${SEGMENT.radiusPill}px`,
                 }}
               >
                 <span
@@ -662,7 +687,7 @@ function SegmentedGroup({ theme }: SegmentedGroupProps) {
                 >
                   {label}
                 </span>
-              </button>
+              </AospRippleSurface>
             );
           })}
         </div>
@@ -699,9 +724,8 @@ export function MaterialButtonGroupDemo({ theme }: { theme: M3ThemeTokens }) {
           <span className="font-medium text-slate-600 dark:text-slate-300">范围裁剪：</span>
            ① 文本布局宽取 Web label 实测宽（源码 <code className="font-mono">getTextLayoutWidth()</code>
            为 Layout.getLineWidth 取 max+ceil，算法可直译，本演示简化）；② 圆角弹簧统一驱动四角
-           （源码逐角挂于 MaterialShapeDrawable，可拆分，属接线粒度）；③ 项目内 WebGL 涟漪引擎
-           已具备但本组件未接线；④ OVERFLOW_MODE_MENU/WRAP 源码在盘、本演示未纳入。
-           四项均为演示范围/接线取舍，非网页端极限。
+           （源码逐角挂于 MaterialShapeDrawable，可拆分，属接线粒度）；③ 按压反馈已走统一涟漪实现线（AospRippleSurface / RippleEngine.ts）；④ OVERFLOW_MODE_MENU/WRAP 源码在盘、本演示未纳入。
+           后两项为演示范围/接线取舍，非网页端极限。
         </p>
         <p>
           全部取值逐条可回溯至文件头注释所引源码路径与行号；(int) 截断与奇数补偿（前 ⌊n/2⌋、后 ⌊(n+1)⁄2⌋）按源码保留。

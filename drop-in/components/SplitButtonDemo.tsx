@@ -21,13 +21,18 @@
  *      Overshoot 公式取自 AOSP framework android.view.animation.OvershootInterpolator（逐式实现）。
  *
  * 【范围裁剪（非网页端极限）】Android 侧内角切换由状态列表即时生效（无显式动画），
- * 此处同样即时切换，不加过渡。涟漪引擎（项目内 AospRippleSurface + src/aosp/RippleEngine.ts）
- * 已具备，本组件未接线，按压反馈暂以 M3 state layer 呈现；Android 侧由 RippleDrawable 提供。
- * 属演示范围裁剪，需要时可直接接线，不存在 Web 平台能力限制。
+ * 此处同样即时切换，不加过渡。
+ * 【第 61 轮接线】按压反馈已改由项目统一 WebGL 涟漪引擎承载：两个子按钮均为
+ * AospRippleSurface（内部消费 src/aosp/RippleEngine.ts），涟漪色取内容色
+ * onPrimary / onSecondaryContainer（hexToRgbaWave α=0.24，与 M3 state layer 同口径），
+ * mask 圆角由 readLiveCornerRadii 读运行时 borderRadius，随内角三态实时对齐；
+ * pointer 事件先起 ripple session 再透传给内角状态列表，按压时序未变。
+ * 原「引擎已具备但本组件未接线」的演示范围裁剪声明撤销。
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ErrorIcon } from '../icons';
-import type { M3ThemeTokens } from '../aosp/dynamicColor';
+import { hexToRgbaWave, type M3ThemeTokens } from '../aosp/dynamicColor';
+import { AospRippleSurface } from './AospRippleSurface';
 
 /** AOSP android.view.animation.OvershootInterpolator.getInterpolation 精确公式 */
 function overshoot(t: number, tension = 1.0): number {
@@ -83,6 +88,12 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
 
   const leadingRadius = `999px ${innerCorner}px ${innerCorner}px 999px`;
   const trailingRadius = `${innerCorner}px 999px 999px ${innerCorner}px`;
+  // 第 61 轮：RippleDrawable 侧改由项目统一 WebGL 涟漪引擎承载，
+  // 颜色取内容色（onPrimary / onSecondaryContainer），与 M3 state layer 同口径。
+  const ripple = {
+    color: hexToRgbaWave(contentColor, 0.24),
+    maskRadius: 24,
+  };
 
   return (
     <div
@@ -90,9 +101,11 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
       style={{ gap: '2px' }} // android:spacing 2dp
     >
       {/* LeadingButton —— padding 6dp/16dp/6dp/12dp（small 令牌）、icon 20dp、min 48dp */}
-      <button
-        type="button"
-        aria-pressed={checked}
+      <AospRippleSurface
+        role="button"
+        tabIndex={0}
+        ariaPressed={checked}
+        {...ripple}
         onPointerDown={() => setPressedSide('leading')}
         onPointerUp={() => setPressedSide(null)}
         onPointerLeave={() => setPressedSide(null)}
@@ -119,14 +132,16 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
           {icon}
         </span>
         <span>{label}</span>
-      </button>
+      </AospRippleSurface>
 
       {/* IconButton.Filled —— padding 6dp/14dp、min 48dp、chevron 180° 过冲 */}
-      <button
-        type="button"
-        aria-label={checked ? '收起' : '展开'}
-        aria-expanded={checked}
+      <AospRippleSurface
+        role="button"
+        tabIndex={0}
+        ariaLabel={checked ? '收起' : '展开'}
+        ariaExpanded={checked}
         onClick={() => setChecked((c) => !c)}
+        {...ripple}
         onPointerDown={() => setPressedSide('trailing')}
         onPointerUp={() => setPressedSide(null)}
         onPointerLeave={() => setPressedSide(null)}
@@ -152,7 +167,7 @@ function SplitButton({ theme, variant, label, icon }: SplitButtonProps) {
         >
           <ChevronDown size={24} strokeWidth={2} aria-hidden="true" />
         </span>
-      </button>
+      </AospRippleSurface>
     </div>
   );
 }
@@ -199,9 +214,8 @@ export function SplitButtonDemo({ theme }: SplitButtonDemoProps) {
         </p>
         <p>
           <span className="font-medium text-slate-600 dark:text-slate-300">范围裁剪：</span>
-           内角切换在 Android 上为状态列表即时生效，本转译同样不加过渡；项目内 WebGL 涟漪引擎
-           （AospRippleSurface / RippleEngine.ts）已具备但本组件未接线，按压反馈以 M3 状态层呈现
-           （Android 侧由 RippleDrawable 提供）。属演示范围裁剪，非网页端能力限制。
+           内角切换在 Android 上为状态列表即时生效，本转译同样不加过渡。按压反馈已走统一涟漪实现线
+           （AospRippleSurface / RippleEngine.ts），对应 Android 侧 RippleDrawable；第 61 轮起不再是未接线项。
         </p>
       </div>
     </div>

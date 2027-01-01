@@ -278,7 +278,9 @@ function NavigationRailDemo({ theme, err }: { theme: M3ThemeTokens; err: { error
  * standard elevation 0 ✓ · 布局圆角 16dp ✓（m3_navigation_drawer_layout_corner_size）·
  * headline titleSmall/onSurfaceVariant ✓ · 标签 labelLarge ✓ · active 胶囊 secondaryContainer ✓
  * 文字 onSecondaryContainer ✓ / inactive onSurfaceVariant ✓ · item inset 12dp ✓；
- * active 指示条高 56dp 与 modal scrim 32% ◇（源码未 token 化，取 M3 规范/行为值）。 */
+ * active 指示条高 56dp ◇（AAR 无 drawer 专属 active_indicator_height dimen，取 M3 规范）；
+ * modal scrim 32% ✓（第 61 轮 AAR 复核：m3_comp_scrim_container_opacity=0.32 为通用
+ * dimen，与 Dialog 同源，不再标 ◇）。 */
 function NavigationDrawerDemo({ theme, err }: { theme: M3ThemeTokens; err: { error: string; onError: string } }) {
   const [sel, setSel] = useState(0);
   const [modal, setModal] = useState(false);

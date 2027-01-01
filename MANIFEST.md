@@ -462,3 +462,31 @@ md3e-try/（原 asset-drop）
   只记入计划，不写进本仓提交；开工条件与逐轮回执格式已写明。
 - `docs/verify-discipline.mjs` 新增第 ⑭ 项（计划存在性与关键口径断言）；README 补计划入口。
 - 线上产物逐位不变，沿用第 55 轮已声明取舍。
+
+## 第 61 轮 · 清债轮施工（2027-01-02 · R61）
+- 用户口径：开始。按第 60 轮计划 §四 R61 开工，只清债与补凭据，不改形状序列 /
+  不换弹簧参数 / 不动线上 bundle；逐项回执 `docs/核查回执-R61.md`。
+- **接线（撤销两处「引擎已具备但本组件未接线」）**：`AospRippleSurface` 改
+  `forwardRef<HTMLDivElement>`，新增 `ariaChecked` / `ariaExpanded` 与 4 个 pointer 透传
+  （先起 ripple session 再转发）；`SplitButtonDemo` 2 个、`MaterialButtonGroupDemo` 8 个
+  子按钮改接统一 WebGL 涟漪实现线，`btnRefs` 转 `HTMLDivElement`，新增 `rippleHostRefs`
+  让 `writeCorners` 把圆角弹簧同步到涟漪宿主；涟漪色取内容色 α=0.24（M3 state layer 口径），
+  mask 由 `readLiveCornerRadii` 读运行时 borderRadius。
+- **Wavy 版本凭据**：两份头注释锁定 Compose M3 **1.5.0 GA**，逐项对照
+  `ga15__WavyProgressIndicator.kt` / `ga15__CircularWavyProgressModifiers.kt` /
+  `ga15__LinearWavyProgressModifiers.kt`；登记与 `androidx-main` / `1.6.0-alpha03` 的字节数差异，
+  写明「引用必须写明版本」；第 38 轮官方 Morph 接线未重接一次。
+- **注释矛盾与假 ◇**：`drop-in/aosp/edgeStretch.ts` 与 `inspect` 镜像同步到按轴
+  `touch-action` 口径（消除 `none` 矛盾）；AAR `res/values/values.xml` 复核
+  `m3_comp_scrim_container_opacity=0.32` / 28dp 链 / `mtrl_tooltip_cornerSize=4dp`，
+  drawer 的 `modal scrim 32%` 由 ◇ 升 ✓，56dp 因 AAR 无 drawer 专属 dimen 如实保留 ◇。
+- **新增夹具**：`docs/fixtures/r61-harness/` 4 份 + `verify-r61.mjs`（2 视口 43 断言，
+  含 ref 透传强证据：弹簧把 `style.width` 写入涟漪宿主、canvas 逐帧跟随）；夹具内联
+  最小等价 CSS 补齐 Tailwind 原子类与 box-sizing preflight，零外链。
+- `docs/verify-discipline.mjs` 新增第 ⑮ 项（21 项断言）；升级计划标 R61 完成并把
+  `verify-r61.mjs` / `r61-harness` 纳入统一闸门。
+- 验证：R61 43 断言 · toolbar 63 · fixture 120+3/3 · 纪律自检 0 · 归档 146 ·
+  交叉 42 · 凭据 1894 · drop-in 0（44 文件 / 156 import / 40 导出）·
+  `tsc --strict` 改动文件 0 / 两 harness 0 · `sha256sum -c` 全 OK。
+- 留口：夹具自带等价 CSS 暴露 `drop-in` 隐含 Tailwind 依赖（README 只写 react/react-dom），
+  记入 R62/R64 易迁移性核查；headless 未做涟漪逐像素比对；不动 gh-pages 与 `archives/` 双包。
