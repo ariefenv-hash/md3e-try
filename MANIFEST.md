@@ -490,3 +490,32 @@ md3e-try/（原 asset-drop）
   `tsc --strict` 改动文件 0 / 两 harness 0 · `sha256sum -c` 全 OK。
 - 留口：夹具自带等价 CSS 暴露 `drop-in` 隐含 Tailwind 依赖（README 只写 react/react-dom），
   记入 R62/R64 易迁移性核查；headless 未做涟漪逐像素比对；不动 gh-pages 与 `archives/` 双包。
+
+## 第 62 轮 · 组件轮首项 M3FabMenu（2027-01-02 · R62）
+- 用户口径：继续。先补推第 61 轮 18 文件（`92658959`，18/18 逐位一致），
+  再按第 60 轮计划 §四 R62 开工；**本轮只做首选项**，2～5 项留后续。
+- **新增 `drop-in/components/M3FabMenu.tsx`**：`M3FabMenu` / `M3FabMenuGallery` /
+  `M3_FAB_MENU_TOKENS` / `M3_FAB_MENU_SPRINGS`；`index.ts` 聚合 +1，
+  drop-in 44→45 文件 / 156→160 import / 40→41 导出 / 0 悬空，README 组件数 27→28。
+- **真源锁定 Compose Material 3 1.5.0 GA**：`ga15__FloatingActionButtonMenu.kt`(32,091 B)
+  + `ga15__FabMenuBaselineTokens.kt`(2,125 B) + 4 份展开件 tokens。逐值：
+  CloseButton 56/28/20/8、ListItem 56/28/24/4/8/24/24、FAB 56/16/24→56/28/20、
+  padding 16/8/16、Level3；颜色全走 `buildM3Theme` 派生角色，未写死截图色。
+- **动画**：stagger SlowEffects 800/1.0（Int 阈值 1，自底向上 `index >= itemCount - stagger`）、
+  宽度 FastSpatial 800/0.6、alpha FastEffects 3800/1.0、ToggleFAB checkedProgress
+  FastSpatial；统一 `aosp/spring.ts` stepSpring，全程可中途反向。
+  1.6.0-alpha03 的 35,581 B 差异登记为观察项，引用必须写明版本。
+- **防抽风**：4 份 GA tokens 副本入库，`SHA256SUMS` 递归 54→58 条，
+  `verify-full-unpacked.mjs` 增第 ⑤ 项（1894→1902 项，16 份入库副本逐位一致）。
+- **夹具**：`docs/fixtures/fabmenu-harness/` 4 份 + `verify-fabmenu.mjs`
+  （2 视口 55 断言：tokens/springs 逐值、ToggleFAB lerp 端点色、stagger 次序、
+  宽度/alpha 收敛、interrupt 反向、Escape+焦点归还、Tab 接管、选择回执、零外链）。
+- `docs/verify-discipline.mjs` 增第 ⑯ 项；升级计划标 R62「进行中/第 1 项完成」并纳闸门；
+  逐项回执 `docs/核查回执-R62.md`。
+- 验证：R62 55 · R61 43 · toolbar 63 · fixture 120+3/3 · 纪律自检 0 · 归档 146
+  （SHA256SUMS 58 条）· 交叉 42 · 凭据 1902 · drop-in 0 · `tsc --strict` 四处 0 ·
+  `sha256sum -c` 全 OK。
+- 留口（回执 §三）：颜色 lerp 为 sRGB（Compose 走 Oklab，两端角色值同源）、
+  布局宽含 Web 标签余量近似、a11y 语义为 Web 适配、Level3 用 box-shadow、
+  未纳入超高滚动与 Medium/Large 重载；隐含 Tailwind 依赖留 R64 核查。
+- 线上产物逐位不变，沿用第 55 轮已声明取舍。

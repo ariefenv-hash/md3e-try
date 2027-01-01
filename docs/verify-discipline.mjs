@@ -172,7 +172,8 @@ for (const k of ['M3FloatingToolbar', 'M3DockedToolbar', 'M3ToolbarFab',
 }
 ok(read('drop-in/index.ts').includes("'./components/M3ExpressiveToolbars'"),
    'index.ts 未聚合新组件');
-ok(read('drop-in/README.md').includes('27 个组件'), 'drop-in README 组件数未同步');
+// 第 62 轮：组件数 27→28（新增 M3FabMenu.tsx），此处同步当前口径
+ok(read('drop-in/README.md').includes('28 个组件'), 'drop-in README 组件数未同步');
 ok(!/from\s*['"]@\//.test(comp), `${COMP} 残留 @/ 别名`);
 ok(!/https?:\/\/(?:cdn|unpkg|jsdelivr|fonts)/.test(comp.replace(/http:\/\/www\.w3\.org/g, '')),
    `${COMP} 出现 CDN 运行时引用`);
@@ -363,3 +364,36 @@ ok(plan.includes('状态：✅ 已完成（第 61 轮）') && plan.includes('ver
    '升级计划未标 R61 完成与闸门更新');
 ok(read('MANIFEST.md').includes('第 61 轮'), 'MANIFEST 缺第 61 轮记录');
 facts.r61Checks = 21;
+
+// ⑯ 第 62 轮组件轮首项（M3FabMenu · 1.5.0 GA 真源）
+const fab = read('drop-in/components/M3FabMenu.tsx');
+ok(fab.includes('锁定 Compose Material 3 1.5.0') && fab.includes('引用必须写明版本'),
+   'M3FabMenu 头注缺版本口径');
+ok(fab.includes('ga15__FloatingActionButtonMenu.kt') && fab.includes('ga15__FabMenuBaselineTokens.kt'),
+   'M3FabMenu 头注缺真源路径');
+ok(fab.includes('Web 适配（如实登记') && fab.includes('A 层边界'),
+   'M3FabMenu 缺 Web 适配与分层声明');
+ok(fab.includes('itemVisible = index >= itemCount') && fab.includes('stepSpring'),
+   'M3FabMenu 未保留自底向上 stagger 与可中断弹簧');
+ok(fab.includes('Escape') && fab.includes('aria-expanded') && fab.includes("role=\"menu\""),
+   'M3FabMenu 缺 a11y 语义');
+ok(!fab.includes('@material/web') && !fab.includes('md3.io'), 'M3FabMenu 混入禁用 Web 版');
+ok(read('drop-in/index.ts').includes("export * from './components/M3FabMenu'"),
+   '聚合入口未导出 M3FabMenu');
+ok(read('drop-in/README.md').includes('28 个组件'), 'drop-in README 组件数未更新');
+for (const n of ['ga15__StandardMotionTokens.kt','ga15__ExpressiveMotionTokens.kt',
+                 'ga15__FabBaselineTokens.kt','ga15__FabPrimaryContainerTokens.kt']) {
+  ok(existsSync(join(ROOT, OFF3, n)) && read(join(OFF3, 'SHA256SUMS')).includes(n),
+     `第62轮 GA tokens 副本未入库登记 → ${n}`);
+}
+ok(read(join(OFF3, 'verify-full-unpacked.mjs')).includes('FAB tokens 副本 sha'),
+   '增补包凭据自检缺第62轮副本断言');
+ok(existsSync(join(ROOT, 'docs/fixtures/fabmenu-harness/main.tsx')) &&
+   existsSync(join(ROOT, 'docs/fixtures/verify-fabmenu.mjs')), 'R62 夹具/验收脚本不齐');
+ok(read('docs/fixtures/verify-fabmenu.mjs').includes('55 断言') &&
+   read('docs/fixtures/verify-fabmenu.mjs').includes('零外链'), 'R62 验收脚本缺口径');
+ok(existsSync(join(ROOT, 'docs/核查回执-R62.md')), '缺 R62 核查回执');
+ok(plan.includes('状态：🔄 进行中（第 62 轮已完成第 1 项') && plan.includes('verify-fabmenu.mjs'),
+   '升级计划未标 R62 状态与闸门');
+ok(read('MANIFEST.md').includes('第 62 轮'), 'MANIFEST 缺第 62 轮记录');
+facts.r62Checks = 18;

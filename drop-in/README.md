@@ -9,7 +9,7 @@ your-project/
     └── drop-in/          ← 复制整个目录到这里（名字可改）
         ├── index.ts       ← 唯一入口，聚合导出
         ├── aosp/          ← 11 个引擎 / 设计令牌（零 npm 依赖）
-        ├── components/    ← 27 个组件（已去掉全部 @/ 别名；第 55 轮补 M3ExpressiveToolbars）
+        ├── components/    ← 28 个组件（已去掉全部 @/ 别名；第 55 轮补 M3ExpressiveToolbars、第 62 轮补 M3FabMenu）
         ├── icons/         ← 官方 Material Symbols 内联 pathData（零 npm 图标包）
         └── lib/           ← 公共资源路径助手
 ```

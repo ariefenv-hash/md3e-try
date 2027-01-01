@@ -82,5 +82,19 @@ const readme = R('full-unpacked-README.md');
 ok(readme.includes('1,844') && readme.includes('45 份'), '增补包 README 缺计数校订');
 ok(readme.includes('零 `@material/web`') && readme.includes('无损展开'), '增补包 README 缺禁用项与来源声明');
 
-console.log(`全量解包增补包凭据自检 · ${pass} 项全绿 · MANIFEST 1844 行 / SHA256SUMS 1847 条 / 12 份入库副本逐位一致 · 展开件本体在离线归档盘、不在本目录 · 零联网`);
+
+// ⑤ 第 62 轮新增：FAB Menu 取材的 4 份 1.5.0 GA tokens 副本与增补包清单逐位一致
+const fabCopies = [
+  ['ga15__StandardMotionTokens.kt', 'compose-material3-1.5.0-full-sources/commonMain/androidx/compose/material3/tokens/StandardMotionTokens.kt'],
+  ['ga15__ExpressiveMotionTokens.kt', 'compose-material3-1.5.0-full-sources/commonMain/androidx/compose/material3/tokens/ExpressiveMotionTokens.kt'],
+  ['ga15__FabBaselineTokens.kt', 'compose-material3-1.5.0-full-sources/commonMain/androidx/compose/material3/tokens/FabBaselineTokens.kt'],
+  ['ga15__FabPrimaryContainerTokens.kt', 'compose-material3-1.5.0-full-sources/commonMain/androidx/compose/material3/tokens/FabPrimaryContainerTokens.kt'],
+];
+for (const [local, entry] of fabCopies) {
+  const r = byPath.get(entry);
+  ok(!!r, '增补包 MANIFEST 缺 FAB tokens 条目 → ' + entry);
+  if (r) ok(sha(local) === r[3], `FAB tokens 副本 sha 与清单不符 → ${local}`);
+}
+
+console.log(`全量解包增补包凭据自检 · ${pass} 项全绿 · MANIFEST 1844 行 / SHA256SUMS 1847 条 / 16 份入库副本逐位一致 · 展开件本体在离线归档盘、不在本目录 · 零联网`);
 process.exit(fail === 0 ? 0 : 1);
