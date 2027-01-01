@@ -397,3 +397,35 @@ ok(plan.includes('状态：🔄 进行中（第 62 轮已完成第 1 项') && pl
    '升级计划未标 R62 状态与闸门');
 ok(read('MANIFEST.md').includes('第 62 轮'), 'MANIFEST 缺第 62 轮记录');
 facts.r62Checks = 18;
+
+// ⑰ 第 62 轮第 2 项：DockedToolbar 行为补全（GA tokens / inset 分离 / 规范层守卫）
+const TB = read('drop-in/components/M3ExpressiveToolbars.tsx');
+ok(TB.includes('第 62 轮 R62 第 2 项') && TB.includes('ga15__DockedToolbarTokens.kt') &&
+   TB.includes('mdc__sources_DockedToolbarLayout.java'), 'Toolbar 头注缺第62轮真源口径');
+ok(TB.includes('dockedMinSpacing: 4') && TB.includes('dockedMaxSpacing: 32') &&
+   TB.includes('dockedLeadingSpace: 16') && TB.includes('dockedTrailingSpace: 16') &&
+   TB.includes('dockedContainerHeight: 64') && TB.includes('dockedContainerShape: 0'),
+   'DockedToolbarTokens (1.5.0 GA) 逐值未落表');
+ok(TB.includes("kind: 'padding' as const") && TB.includes('gravity-auto') &&
+   TB.includes("level: 'spec-guideline' as const") && TB.includes('shouldShowToolbar'),
+   'inset 分离或规范层守卫缺声明');
+ok(TB.includes('pageKind === \'secondary\' && !navigationBarVisible'), '守卫互斥语义不符');
+ok(TB.includes('.m3ft-docked[data-insets="true"]') && TB.includes('padding-bottom:var(--m3ft-inset-b'),
+   'CSS 未把 docked inset 做成 padding 型');
+ok(TB.includes('--m3ft-docked-min-spacing:4px') && TB.includes('--m3ft-docked-max-spacing:32px'),
+   'CSS 缺 4/32dp 间距边界');
+ok(TB.includes('data-testid="layout-guard"') && TB.includes('data-testid="guard-nav"'),
+   'Gallery 缺布局守卫互斥演示');
+const TV62 = read('docs/fixtures/verify-toolbar.mjs');
+ok(TV62.includes('__DOCKED_INSETS__') && TV62.includes('__TOOLBAR_GUARD__') &&
+   TV62.includes('false,false,false,true') && TV62.includes("'7px'"),
+   '工具栏验收缺第62轮第2项断言');
+ok(read('docs/fixtures/toolbar-harness/main.tsx').includes('__SHOULD_SHOW_TOOLBAR__'),
+   'harness 未暴露守卫函数');
+ok(existsSync(join(ROOT, 'docs/核查回执-R62-第2项.md')), '缺第 2 项回执');
+ok(read('docs/核查回执-R62-第2项.md').includes('95 断言') &&
+   read('docs/核查回执-R62-第2项.md').includes('未做到的部分'), '回执缺闸门或留口');
+ok(plan.includes('第 2 项 DockedToolbar 行为补全') && plan.includes('95 断言'),
+   '升级计划未标第 2 项状态与闸门');
+ok(read('MANIFEST.md').includes('第 62 轮 · 组件轮第 2 项'), 'MANIFEST 缺第 2 项记录');
+facts.r62bChecks = 16;

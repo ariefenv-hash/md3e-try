@@ -1,5 +1,5 @@
 /**
- * M3E 工具栏组件浏览器验收 · 第 55 轮
+ * M3E 工具栏组件浏览器验收 · 第 55 轮（第 62 轮扩增 R62 第 2 项守卫断言）
  *
  * 从仓库根跑：node docs/fixtures/verify-toolbar.mjs
  * 复用环境已装的 Vite / Chrome / Playwright，零新增 npm 依赖、零外链请求。
@@ -160,6 +160,73 @@ try {
     ok((await page.locator('[data-testid="expanded-toggle"]').textContent()).includes('false'),
        `${tag} 下滚未触发收起`);
 
+    // 第 62 轮 R62 第 2 项：DockedToolbar GA tokens / inset 语义分离 / 规范层布局守卫
+    const r62 = await page.evaluate(() => ({
+      t: window.__TOOLBAR_TOKENS__,
+      di: window.__DOCKED_INSETS__,
+      mi: window.__TOOLBAR_INSETS__,
+      g: window.__TOOLBAR_GUARD__,
+      css: window.__TOOLBAR_CSS__,
+      fn: [
+        window.__SHOULD_SHOW_TOOLBAR__('primary', true),
+        window.__SHOULD_SHOW_TOOLBAR__('primary', false),
+        window.__SHOULD_SHOW_TOOLBAR__('secondary', true),
+        window.__SHOULD_SHOW_TOOLBAR__('secondary', false),
+      ],
+    }));
+    ok(r62.t.dockedContainerHeight === 64 && r62.t.dockedMinSpacing === 4 &&
+       r62.t.dockedMaxSpacing === 32 && r62.t.dockedLeadingSpace === 16 &&
+       r62.t.dockedTrailingSpace === 16 && r62.t.dockedContainerShape === 0,
+       `${tag} DockedToolbarTokens (1.5.0 GA) 逐值不符`);
+    ok(r62.t.dockedHeight === 64 && r62.t.dockedPadding === 16,
+       `${tag} MDC docked 高/内边距与 GA 值口径混写`);
+    ok(r62.di.kind === 'padding' && r62.di.top === 'gravity-auto' &&
+       r62.di.bottom === 'gravity-auto' && r62.di.insetTypes.join(',') === 'systemBars,displayCutout,ime',
+       `${tag} Docked inset 未按 DockedToolbarLayout.java 记 padding 型`);
+    ok(r62.di.autoGravityContainers.join(',') === 'CoordinatorLayout,FrameLayout' &&
+       r62.di.source.includes('DockedToolbarLayout.java'), `${tag} Docked inset 缺 gravity 自动口径`);
+    ok(r62.mi.source.includes('sources.jar') && r62.mi.left && r62.mi.right && r62.mi.bottom && r62.mi.top === false,
+       `${tag} Floating 仍是 margin 型默认（左/右/底 true、顶 false）`);
+    ok(r62.css.includes('.m3ft-root[data-insets="true"]') && r62.css.includes('margin-left:var(--m3ft-inset-l)') &&
+       r62.css.includes('.m3ft-docked[data-insets="true"]') && r62.css.includes('padding-bottom:var(--m3ft-inset-b'),
+       `${tag} CSS 未把 margin 型与 padding 型 inset 分离`);
+    ok(r62.css.includes('--m3ft-docked-min-spacing:4px') && r62.css.includes('--m3ft-docked-max-spacing:32px'),
+       `${tag} CSS 未登记 4/32dp 间距边界`);
+    ok(r62.g.rule.includes('不得同时显示') && r62.g.level === 'spec-guideline' &&
+       r62.g.primaryPage === 'navigation bar' && r62.g.secondaryPage === 'toolbar',
+       `${tag} 布局守卫未标注规范层口径`);
+    ok(r62.fn.join(',') === 'false,false,false,true',
+       `${tag} shouldShowToolbar 互斥语义不符：${r62.fn.join(',')}`);
+
+    const guardNav = page.locator('[data-testid="guard-nav"]');
+    const guardDocked = page.locator('[data-testid="layout-guard"] .m3ft-docked');
+    ok(await guardNav.count() === 1 && await guardDocked.count() === 0,
+       `${tag} 主页面守卫失败：nav/toolbar 同时出现或均缺失`);
+    ok((await page.locator('[data-testid="guard-state"]').textContent()).includes('nav=true · toolbar=false'),
+       `${tag} 主页面守卫状态文案不符`);
+    await page.locator('[data-testid="guard-page-toggle"]').click();
+    ok(await guardNav.count() === 0 && await guardDocked.count() === 1,
+       `${tag} 次级页面守卫失败：toolbar/nav 未互斥`);
+    ok((await page.locator('[data-testid="guard-state"]').textContent()).includes('nav=false · toolbar=true'),
+       `${tag} 次级页面守卫状态文案不符`);
+    // padding 型落地：注入 7px inset，只应进 padding-bottom，不得变成 margin
+    const insetGeom = await guardDocked.evaluate((el) => {
+      el.setAttribute('data-insets', 'true');
+      el.setAttribute('data-inset-edge', 'bottom');
+      el.style.setProperty('--m3ft-inset-b', '7px');
+      const cs = getComputedStyle(el);
+      return { pb: cs.paddingBottom, mb: cs.marginBottom, ml: cs.marginLeft, pt: cs.paddingTop };
+    });
+    ok(insetGeom.pb === '7px' && insetGeom.mb === '0px' && insetGeom.ml === '0px' && insetGeom.pt === '0px',
+       `${tag} Docked inset 未走 padding 型：${JSON.stringify(insetGeom)}`);
+    // border-box + height:64 下 padding 计入盒内（官方 padding 型语义），
+    // 不得像 margin 型那样把占位撑到 71 —— 这正是两种 inset 的可观测差别
+    ok(Math.abs(await guardDocked.evaluate((el) => el.getBoundingClientRect().height) - 64) < 0.6,
+       `${tag} padding 型 inset 被误当 margin 型撑高盒体`);
+    await page.locator('[data-testid="guard-page-toggle"]').click();
+    ok(await guardNav.count() === 1 && await guardDocked.count() === 0,
+       `${tag} 切回主页面后守卫未复位`);
+
     ok(pageErrors.length === 0, `${tag} pageerror: ${pageErrors.join(' | ')}`);
     ok(external.length === 0, `${tag} 出现外部请求: ${external.slice(0, 3).join(' | ')}`);
     await ctx.close();
@@ -176,4 +243,4 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(`  ✅ 工具栏验收 · 2 视口 / ${facts.assertions} 断言全绿 · ` +
-            `真值/几何/角色色/溢出/打断/滚动折叠 · 零 pageerror · 零外链`);
+            `真值/几何/角色色/溢出/打断/滚动折叠/R62 守卫与 inset 分离 · 零 pageerror · 零外链`);

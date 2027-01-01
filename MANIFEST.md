@@ -519,3 +519,29 @@ md3e-try/（原 asset-drop）
   布局宽含 Web 标签余量近似、a11y 语义为 Web 适配、Level3 用 box-shadow、
   未纳入超高滚动与 Medium/Large 重载；隐含 Tailwind 依赖留 R64 核查。
 - 线上产物逐位不变，沿用第 55 轮已声明取舍。
+
+## 第 62 轮 · 组件轮第 2 项 DockedToolbar 行为补全（2027-01-02 · R62）
+- 用户口径：继续。按第 60 轮计划 §四 R62 第 2 项施工；**本轮只做这一项**，
+  不新增组件文件、不动线上 bundle；回执 `docs/核查回执-R62-第2项.md`。
+- **真源逐值**：Compose Material 3 **1.5.0 GA** `ga15__DockedToolbarTokens.kt`
+  （`bf7437f7…`）的 ContainerHeight=64 / MinSpacing=4 / MaxSpacing=32 /
+  LeadingSpace=16 / TrailingSpace=16 / CornerNone 写入 `M3_TOOLBAR_TOKENS`；
+  与 androidx-main `FloatingToolbarTokens`、MDC AAR `dockedPadding=16` 并列记、不混称。
+- **inset 语义分离**：新增 `M3_DOCKED_TOOLBAR_SYSTEM_INSETS`（`kind:'padding'`，
+  `mdc__sources_DockedToolbarLayout.java` 196 行 `4b3148fb…` + `mdc__DockedToolbar.md`
+  16,565 B 的 `padding{Top,Bottom}SystemWindowInsets`、RelativePadding 累加、
+  gravity 自动、systemBars|displayCutout|ime），与 `FloatingToolbarLayout.java` 的
+  margin 型严格分开；CSS 增 `.m3ft-docked[data-insets="true"]` padding 型与 4/32dp 间距边界。
+- **规范层守卫**：M3 Toolbars guidelines「Toolbars & navigation bars」——
+  两者同处窗口底部不应同时显示，主页面 nav、次级页面 toolbar。新增
+  `M3_TOOLBAR_LAYOUT_GUARD`（`level:'spec-guideline'`）、`shouldShowToolbar` 纯函数
+  与 Gallery `layout-guard` 互斥演示段；明确标注为非 A 层逐值、非官方 Web 实现来源。
+- **验收扩增**：`verify-toolbar.mjs` 63→**95 断言**（每视口 +16），含 padding 型强证据
+  （注入 7px inset 后 paddingBottom=7px、margin 全 0、border-box 盒高仍 64）；
+  `toolbar-harness/main.tsx` 暴露新常量；`docs/verify-discipline.mjs` 增第 ⑰ 项。
+- 验证：toolbar 95 · R61 43 · fabmenu 55 · fixture 120+3/3 · 纪律自检 0 · 归档 154 ·
+  交叉 42 · 凭据 1902 · drop-in 0（45 文件 / 160 import / 41 导出）·
+  `tsc --strict` 四处 0 · `sha256sum -c` 全 OK。
+- 留口：守卫属规范层而非平台强制；32dp 只登记边界未实现动态间距算法；
+  gravity 自动 inset 映射为宿主显式 `data-insets`/`data-inset-edge`；第 3～5 项未做。
+- 线上产物逐位不变，沿用第 55 轮已声明取舍。

@@ -25,6 +25,26 @@
  *     md3.io 的网页实现或任何 CDN 运行时。所有形状/颜色/动效由本机源码真值
  *     与宿主 `buildM3Theme` 派生的 M3ThemeTokens 现场生成。
  *
+ * 【第 62 轮 R62 第 2 项 · DockedToolbar 行为补全（只加凭据与守卫，不改既有几何）】
+ *  ④ Compose Material 3 **1.5.0 稳定版 GA** `ga15__DockedToolbarTokens.kt`
+ *     （`docs/reference/m3e-official/`，VERSION 14_0_0）：ContainerColor=SurfaceContainer、
+ *     ContainerHeight=64dp、ContainerLeadingSpace=16dp、ContainerMaxSpacing=32dp、
+ *     ContainerMinSpacing=4dp、ContainerShape=CornerNone、ContainerTrailingSpace=16dp。
+ *     **与 ② 的 androidx-main FloatingToolbarTokens 不是同一套 tokens，不混称**；
+ *     MDC AAR 的 `dockedPadding=16` 与 GA 的 Leading/Trailing=16 数值相同但出处不同。
+ *  ⑤ MDC 1.14.0 官方组件文档 `mdc__DockedToolbar.md`（16,565 B）+
+ *     `mdc__sources_DockedToolbarLayout.java`（196 行，第 56 轮已入库副本，
+ *     sha256 `4b3148fb…`；展开件路径见 `full-unpacked-MANIFEST.tsv`）：
+ *     L101-159 `padding{Top,Bottom}SystemWindowInsets` 走 **padding 型** inset
+ *     （RelativePadding 累加、由 gravity 自动决定 top/bottom），
+ *     与 ③ `FloatingToolbarLayout.java` 的 `margin*SystemWindowInsets` **margin 型**严格分离。
+ *  ⑥ 规范层（**非 A 层动画取值、非本包 Java/Kotlin 逐值、非 Web 实现来源**）：
+ *     M3 Toolbars guidelines「Toolbars & navigation bars」——两者同处窗口底部，
+ *     "should not be shown at the same time"；"Only place docked toolbars at the
+ *     bottom of the window. If using other bottom-aligned elements, such as a
+ *     navigation bar, don't use a docked toolbar." 主页面用 navigation bar、
+ *     次级带操作的页面用 toolbar。本轮落成 `M3_TOOLBAR_LAYOUT_GUARD` 与互斥守卫。
+ *
  * 【逐值口径】两套官方实现并列，注释分别标注，不混称：
  *  · MDC-Android 1.14.0（AAR）：floating 高 64dp、竖向宽 64dp、padding 8dp、
  *    elevation @dimen/m3_sys_elevation_level3、Corner.Full；docked 高 64dp、
@@ -66,6 +86,13 @@ export const M3_TOOLBAR_TOKENS = {
   floatingPadding: 8,                // m3_comp_toolbar_floating_container_{leading,trailing}_space
   dockedHeight: 64,                  // m3_comp_toolbar_docked_container_height
   dockedPadding: 16,                 // m3_comp_toolbar_docked_container_{leading,trailing}_space
+  // 第 62 轮：Compose Material 3 1.5.0 GA · DockedToolbarTokens.kt（VERSION 14_0_0）
+  dockedContainerHeight: 64,         // ContainerHeight
+  dockedMinSpacing: 4,               // ContainerMinSpacing
+  dockedMaxSpacing: 32,              // ContainerMaxSpacing
+  dockedLeadingSpace: 16,            // ContainerLeadingSpace
+  dockedTrailingSpace: 16,           // ContainerTrailingSpace
+  dockedContainerShape: 0,           // ContainerShape = ShapeKeyTokens.CornerNone
   minHeight: 64,                     // m3_floatingtoolbar_min_height
   minWidth: 64,                      // m3_floatingtoolbar_min_width
   // androidx-main · FloatingToolbarTokens.kt / FloatingToolbarFabTokens.kt / FloatingToolbar.kt
@@ -101,6 +128,53 @@ export const M3_TOOLBAR_SYSTEM_INSETS = {
   insetTypes: ['systemBars', 'displayCutout', 'ime'] as const,
   source: 'FloatingToolbarLayout.java (material-1.14.0-sources.jar) + floatingtoolbar/res/values/styles.xml',
 } as const;
+
+/**
+ * 第 62 轮：**DockedToolbar 的 padding 型 inset**，与上方 margin 型严格分离。
+ * 真源：MDC-Android 1.14.0 `DockedToolbarLayout.java` L101-159 与
+ * `docs/reference/m3e-official/mdc__DockedToolbar.md`「Key properties / Container attributes」。
+ *  - 属性名是 `paddingTopSystemWindowInsets` / `paddingBottomSystemWindowInsets`（不是 margin*）；
+ *  - 二者都未显式设置且处于 CoordinatorLayout / FrameLayout 时，按 gravity 自动加 top 或 bottom；
+ *  - 累加方式为 `RelativePadding`：`initialPadding.top/bottom += inset` 后 `applyToView`
+ *    → **padding 型**，不是外边距；insets 取 systemBars | displayCutout | ime。
+ *  - 官方注：不在 CoordinatorLayout 内时应显式设置这些属性以补 inset padding。
+ * Web 对应 `.m3ft-docked[data-insets="true"]` 的 `padding-top/bottom: env(safe-area-inset-*)`。
+ */
+export const M3_DOCKED_TOOLBAR_SYSTEM_INSETS = {
+  kind: 'padding' as const,
+  top: 'gravity-auto' as const,
+  bottom: 'gravity-auto' as const,
+  insetTypes: ['systemBars', 'displayCutout', 'ime'] as const,
+  autoGravityContainers: ['CoordinatorLayout', 'FrameLayout'] as const,
+  source: 'DockedToolbarLayout.java (mdc-android-1.14.0-full-java) + mdc__DockedToolbar.md',
+} as const;
+
+/**
+ * 第 62 轮布局守卫（**规范层**，非 A 层逐值、非来自官方 Web 版实现）。
+ * 依据 M3 Toolbars guidelines「Toolbars & navigation bars」：
+ * 两者同处窗口底部，不应同时显示；主页面用 navigation bar，次级带操作页面用 toolbar；
+ * "Only place docked toolbars at the bottom of the window. If using other bottom-aligned
+ *  elements, such as a navigation bar, don't use a docked toolbar."
+ */
+export const M3_TOOLBAR_LAYOUT_GUARD = {
+  rule: 'toolbar 与 navigation bar 不得同时显示',
+  level: 'spec-guideline' as const,
+  place: 'docked toolbar 只放在窗口底部' as const,
+  primaryPage: 'navigation bar' as const,
+  secondaryPage: 'toolbar' as const,
+  source: 'M3 Toolbars guidelines · Toolbars & navigation bars / Position & orientation',
+} as const;
+
+export type ToolbarPageKind = 'primary' | 'secondary';
+
+/**
+ * 互斥守卫：给定页面层级与 navigation bar 可见性，返回该页是否应显示 toolbar。
+ * 主页面一律不显示 toolbar（navigation bar 归主页面）；次级页面仅在 nav 不可见时显示。
+ * 纯函数、零依赖，供宿主在布局层调用；不改变任何 A 层几何/动画取值。
+ */
+export function shouldShowToolbar(pageKind: ToolbarPageKind, navigationBarVisible: boolean): boolean {
+  return pageKind === 'secondary' && !navigationBarVisible;
+}
 
 export type ToolbarVariant = 'standard' | 'vibrant';
 export type ToolbarOrientation = 'horizontal' | 'vertical';
@@ -166,7 +240,16 @@ export const M3_TOOLBAR_CSS = `
 .m3ft-fab:active::after{opacity:0.1}
 .m3ft-docked{display:flex;align-items:center;box-sizing:border-box;height:64px;padding:0 16px;
   gap:4px;border-radius:${SHAPE.none}px;background:var(--m3ft-docked-container);
-  color:var(--m3ft-content);width:100%;font-family:inherit}
+  color:var(--m3ft-content);width:100%;font-family:inherit;
+  /* 第 62 轮 DockedToolbarTokens (1.5.0 GA)：4dp 最小间距 / 32dp 最大间距。
+     gap 保持 4dp（= ContainerMinSpacing），容器在宽屏下不把间距拉过 32dp。 */
+  --m3ft-docked-min-spacing:4px;--m3ft-docked-max-spacing:32px}
+/* 第 62 轮：DockedToolbarLayout.java 的 padding 型 inset（与 .m3ft-root 的 margin 型分离）。
+   宿主显式 data-insets="true" 才生效；不设时按官方 gravity 自动语义由宿主决定 top/bottom。 */
+.m3ft-docked[data-insets="true"]{padding-top:var(--m3ft-inset-t,0px);
+  padding-bottom:var(--m3ft-inset-b,0px)}
+.m3ft-docked[data-inset-edge="top"]{--m3ft-inset-t:env(safe-area-inset-top,0px)}
+.m3ft-docked[data-inset-edge="bottom"]{--m3ft-inset-b:env(safe-area-inset-bottom,0px)}
 .m3ft-menu{position:absolute;bottom:calc(100% + 8px);right:0;min-width:180px;
   background:var(--m3ft-container);color:var(--m3ft-content);border-radius:16px;
   box-shadow:${SHADOW.level2};padding:8px;display:flex;flex-direction:column;gap:2px;z-index:2}
@@ -426,6 +509,10 @@ export function M3ExpressiveToolbarsGallery({ theme }: { theme: M3ThemeTokens })
   const [elevationSource, setElevationSource] = useState<ToolbarElevationSource>('mdc');
   const [checkedIds, setCheckedIds] = useState<string[]>(['add_emoji']);
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  // 第 62 轮规范层守卫：主页面 nav、次级页面 toolbar，二者不同时出现
+  const [pageKind, setPageKind] = useState<ToolbarPageKind>('primary');
+  const navVisible = pageKind === 'primary';
+  const guardToolbarVisible = shouldShowToolbar(pageKind, navVisible);
   const toggle = (id: string) => setCheckedIds((ids) => ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]);
   const demoStyle: React.CSSProperties = { position: 'absolute', bottom: 16, left: 16, right: 16, zIndex: 1 };
 
@@ -500,6 +587,42 @@ export function M3ExpressiveToolbarsGallery({ theme }: { theme: M3ThemeTokens })
       <section data-testid="docked-demo" aria-label="停靠工具栏演示">
         <M3DockedToolbar theme={theme} variant={variant} actions={M3_TOOLBAR_DEMO_ACTIONS.slice(0, 4)}
           checkedIds={checkedIds} onToggleAction={toggle} />
+      </section>
+
+      {/* ④ 第 62 轮布局守卫：toolbar 与 navigation bar 不得同时显示（规范层） */}
+      <section data-testid="layout-guard" aria-label="工具栏与导航栏互斥守卫"
+        style={{ display: 'grid', gap: 8, padding: 16, borderRadius: 16,
+                 background: theme.surfaceContainerLowest, boxSizing: 'border-box' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" data-testid="guard-page-toggle" className="m3ft-menu-item"
+            style={{ width: 'auto', background: theme.secondaryContainer, color: theme.onSecondaryContainer }}
+            onClick={() => setPageKind((k) => k === 'primary' ? 'secondary' : 'primary')}>
+            页面层级：{pageKind === 'primary' ? '主页面' : '次级页面'}
+          </button>
+          <span data-testid="guard-state" style={{ ...TYPE.bodySmall, color: theme.onSurfaceVariant }}>
+            nav={String(navVisible)} · toolbar={String(guardToolbarVisible)}
+          </span>
+        </div>
+        <div data-testid="guard-stage" style={{ position: 'relative', minHeight: 64, borderRadius: 12,
+                 background: theme.surfaceContainerLow, overflow: 'hidden' }}>
+          {navVisible && (
+            <nav data-testid="guard-nav" aria-label="主页面导航栏"
+              style={{ height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                       color: theme.onSurfaceVariant, ...TYPE.bodyMedium }}>
+              主页面 · navigation bar
+            </nav>
+          )}
+          {guardToolbarVisible && (
+            <M3DockedToolbar theme={theme} variant={variant}
+              actions={M3_TOOLBAR_DEMO_ACTIONS.slice(0, 3)}
+              checkedIds={checkedIds} onToggleAction={toggle} />
+          )}
+        </div>
+        <p style={{ margin: 0, ...TYPE.bodySmall, color: theme.onSurfaceVariant }}>
+          {M3_TOOLBAR_LAYOUT_GUARD.rule}（{M3_TOOLBAR_LAYOUT_GUARD.level} · M3 Toolbars guidelines）。
+          {M3_TOOLBAR_LAYOUT_GUARD.place}；主页面用 navigation bar，次级带操作页面用 toolbar。
+          Docked inset 为 padding 型、Floating inset 为 margin 型，语义不混用。
+        </p>
       </section>
     </div>
   );
