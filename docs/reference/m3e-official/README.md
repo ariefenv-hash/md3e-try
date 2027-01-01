@@ -62,3 +62,25 @@
 - `recovery-SHA256SUMS.txt`：外部包 450 条自校验表，**不是本目录文件清单**，勿与本目录 `SHA256SUMS` 混淆。
 
 `求索失联清单.md` 改为「文件状态 / 通道状态」双表：文件已补齐，但本沙盒出口仍 403；考证报告第九节补 `FloatingNavigationBar.kt` 主干版本边界与 `android-17.0.0_r2` 修订注记。
+
+## 第 59 轮 · 全量解包增补包整合（2027-01-02）
+
+独立增补包 `md3e-full-unpacked-sources-2027-01-01`（1,844 展开条目 / 26,279,608 B）
+补齐第 58 轮「关键实现展开件而非全量」的留口。原恢复包逐位不变，
+`recovery-SHA256SUMS.txt` 未被破坏。**展开树本体留在离线归档盘**，本目录只收凭据与
+当前工作直接可用的文本副本：
+
+- `full-unpacked-README.md` / `full-unpacked-MANIFEST.tsv`(1,844 行，含 entry_name /
+  sha256 / bytes / crc32 / parent_archive) / `full-unpacked-SHA256SUMS.txt`(1,847 条)：
+  **后者是增补包自校验表，不是本目录文件清单**，勿与本目录 `SHA256SUMS` 混淆。
+- `verify-full-unpacked.mjs`：1,894 项零联网凭据自检（清单自洽、sha 逐位对应、
+  12 份入库副本一致、官方包 sha 与 `AAR-SHA256SUMS` 互证），**不检查展开件本体是否在此目录**。
+- 12 份 `ga15__`（Compose M3 `1.5.0` 稳定版）与 `a16__`（`1.6.0-alpha03`）副本，
+  按 `MD3E_TRY_NEXT_STEPS.md` 的 P0/P1 取材：Wavy 三件、FloatingActionButtonMenu、
+  FabMenu/DockedToolbar/SegmentedMenu tokens、MotionScheme、Keylines、
+  Standard/VibrantToolbarTokens、主干↔alpha 的 `FloatingToolbar.kt` 差异件。
+  `FloatingToolbarFabTokens.kt` 与已有主干副本逐位一致，故不重复入库。
+
+考证报告第十节记了三条取证校正：主干↔alpha 的 `FloatingToolbar.kt` 仅差 8 字节 KDoc、
+`1.5.0` GA 版 Wavy/FAB Menu 与 `androidx-main` 字节数不同、**引用必须写明版本**。
+`求索失联清单.md` 升为第 59 轮状态版，通道状态仍原样保留。

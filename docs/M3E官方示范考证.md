@@ -289,3 +289,67 @@ AAR/sources.jar、`r2`、Google Maven 已补齐；`cs.android.com` 在线检索�
 **如实留口**：恢复包内 `05-mdc-1.14.0-extra-source/` 的 Java 与 res 是
 「关键实现」展开件（31 / 33 份），不是全量；全量在 AAR / sources.jar 内，需解包查阅。
 `cs.android.com` 在线检索、USTC 现代 androidx 通道在本沙盒仍不可用。
+
+## 十、第 59 轮 · 全量解包增补包整合（2027-01-02）
+
+承接第 58 轮 `a460ab0b`。来源：`md3e-full-unpacked-sources-2027-01-01`
+（11.33 MB 压缩包 / 1,848 文件；解包后 1,844 展开条目 / 26,279,608 B）。
+独立解包复核，不采信包内自述：`sha256sum -c` 1,847 条全 OK、
+`verify-unpacked.mjs` **1,847 项 0 失败**；`MANIFEST.tsv` 1,844 行 sha256 与实物
+**逐条一致 0 不符**；0 个 HTML 错误页、0 个 `@material/web` / `md3.io` 残留；
+唯一 0 字节文件是 `compose-material3-1.5.0-full-aar/public.txt`（官方空资源清单，不是缺失）。
+原 `md3e-google-recovery-2027-01-01` 逐位不变，第 58 轮登记的
+`recovery-SHA256SUMS.txt` 未被破坏。
+
+### 10.1 消除了哪条留口
+
+第 58 轮「`05-...extra-source` 的 Java/res 是关键实现展开件而非全量，全量需解
+AAR/sources.jar」——现在**文件层面已补齐**：7 个官方包无损展开，按 `parent_archive`
+分为 MDC `1.14.0` AAR 652 / sources.jar 454、Compose M3 `1.5.0` sources 280 /
+AAR 97、`1.6.0-alpha03` sources 298、graphics-shapes `1.1.0` sources 20、
+animation-core `1.13.1` sources 43，合计 1,844。其中 MDC **453 份 Java**、
+**646 份 XML**（含 974 KB 合并 `values/values.xml`）现在可直接检索引用，不必再解包。
+
+**口径不变**：1,844 份展开件本体仍留在独立离线归档盘，不混入 `docs/reference/` 与
+Pages 展示壳；本目录收的是**凭据 + 当前工作直接可用的 12 份文本副本**，
+按 `MD3E_TRY_NEXT_STEPS.md` 的 P0/P1 取材，不整包灌入。
+
+### 10.2 新增真源带来的三条取证校正
+
+**① `androidx-main` 与 `1.6.0-alpha03` 的 `FloatingToolbar.kt` 只差 KDoc。**
+主干副本 `androidx__FloatingToolbar.kt`(95,512 B, `8b5c9ebe…`) 与
+alpha 版 `a16__FloatingToolbar.kt`(95,504 B, `8ef09cff…`) 相差 **8 字节**，
+unified diff 5 处全部是 KDoc 措辞（`[FloatingToolbarScrollBehavior]` → 裸名、
+`FloatingToolbarColors` 误写成 `IconToggleButtonColors` 已修、
+`Floating toolbar exits` → `FloatingToolbar exits` ×3）。**零行为变化**，
+第 54/55 轮基于主干副本的逐值结论不受影响。已在 `verify-full-unpacked.mjs` 固化为断言。
+
+**② `FloatingToolbarFabTokens.kt` 的 alpha 版与主干副本逐位一致。**
+`androidx__FloatingToolbarFabTokens.kt`(2,264 B, `39fd493c…`) =
+`compose-material3-1.6.0-alpha03-full-sources/.../tokens/FloatingToolbarFabTokens.kt`，
+而 `1.5.0` 稳定版 sources 中无此文件——与第 58 轮 9.2 节版本边界互补印证。
+故不重复入库该份副本，仅记为交叉核验项。
+
+**③ Wavy 与 FAB Menu 在 `1.5.0` GA 版有独立字节数，勿与主干版混记。**
+`1.5.0`：`WavyProgressIndicator.kt` 24,395 B、`CircularWavyProgressModifiers.kt` 57,530 B、
+`LinearWavyProgressModifiers.kt` 45,827 B、`FloatingActionButtonMenu.kt` 32,091 B；
+`1.6.0-alpha03` 对应为 26,700 / 48,146 / 44,976 / 35,581 B。
+恢复包 `03-androidx-m3e-gaps/wavy/` 记的是 `androidx-main` 口径（26,700 B 那套）。
+**引用时必须写明版本**，否则「同一文件 sha 不一致」会被误判为抄错。
+
+### 10.3 落地与核验
+
+入库 16 份：3 份凭据（`full-unpacked-README.md` / `full-unpacked-MANIFEST.tsv` /
+`full-unpacked-SHA256SUMS.txt`）、`verify-full-unpacked.mjs`、12 份 `ga15__` / `a16__` 真源副本。
+新增 `verify-full-unpacked.mjs` **1,894 项零联网**：MANIFEST 1,844 行结构与
+7 类 `parent_archive` 分布、SHA256SUMS 1,847 条与清单逐位对应、
+12 份入库副本 sha 与 `MANIFEST` 逐位一致、两个官方包 sha 与 `AAR-SHA256SUMS` 互证、
+主干↔alpha 差异登记。**不检查展开件本体是否在本目录**（它们在离线归档盘），输出已写明，避免误红。
+
+`求索失联清单.md` 升为第 59 轮状态版：文件状态表新增全量展开行（✅ 独立增补包已取得），
+`cs.android.com` 在线检索与「本沙盒出口仍 403/停更」的通道状态**原样保留**。
+副本目录 README、MANIFEST、`verify-discipline.mjs` 第 ⑬ 项、`SHA256SUMS` 同步。
+
+**如实留口**：`verify-full-unpacked.mjs` 校验的是凭据自洽与已入库副本，不等于
+1,844 份展开件在仓内；要查全量需取离线归档盘或 `full-unpacked-MANIFEST.tsv` 的 `entry_name` 索引。
+包内 `compose-material3-1.5.0-full-aar/public.txt` 为空属官方正常空清单。

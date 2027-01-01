@@ -424,3 +424,24 @@ md3e-try/（原 asset-drop）
   Web 端算法无需改动。四通道互证 3/3 + 4/4 exact_match。
 - `docs/verify-discipline.mjs` 新增第 ⑫ 项（状态断言）；副本目录 README 补第 58 轮节。
 - 归档/部署口径沿用第 55 轮：线上产物逐位不变，已声明取舍；大型二进制不混入 Pages 展示壳。
+
+## 第 59 轮 · 全量解包增补包整合（2027-01-02）
+- 用户口径：再整合。承接第 58 轮 `a460ab0b`，把独立增补包
+  `md3e-full-unpacked-sources-2027-01-01`（11.33 MB / 1,848 文件，解包 1,844 条目 / 26,279,608 B）
+  的成果收编进考证体系；原恢复包逐位不变。
+- **独立复核**：`sha256sum -c` 1,847 条全 OK、`verify-unpacked.mjs` 1,847 项 0 失败；
+  `MANIFEST.tsv` 1,844 行 sha256 与实物 0 不符；0 错误页、0 `@material/web` / `md3.io` 残留；
+  唯一 0 字节 `compose-material3-1.5.0-full-aar/public.txt` 属官方空清单。
+- **消除留口**：7 个官方包全量无损展开（MDC AAR 652 / sources 454、Compose M3 1.5.0 sources 280 /
+  AAR 97、1.6.0-alpha03 sources 298、graphics-shapes 20、animation-core 43），
+  MDC 453 Java + 646 XML 现可直接检索；**1,844 份展开件本体仍留在离线归档盘**，不混入展示壳。
+- **入库 16 份**：3 份凭据 + `verify-full-unpacked.mjs`(1,894 项) + 12 份 `ga15__`/`a16__` 真源副本，
+  按 `MD3E_TRY_NEXT_STEPS.md` P0/P1 取材；`FloatingToolbarFabTokens.kt` 与已有副本一致，不重复入库。
+- **三条取证校正**（考证报告第十节）：主干↔`1.6.0-alpha03` 的 `FloatingToolbar.kt` 仅差 8 字节
+  KDoc、零行为变化；alpha 的 `FloatingToolbarFabTokens.kt` 与主干副本逐位一致且 `1.5.0` 无此文件；
+  Wavy / FAB Menu 在 `1.5.0` GA 与 `androidx-main` 字节数不同，引用须写明版本。
+- `求索失联清单.md` 升第 59 轮状态版（新增全量展开行，通道状态原样保留）；
+  副本目录 README、考证报告第十节、`verify-discipline.mjs` 第 ⑬ 项、`SHA256SUMS` 递归登记同步。
+- 验证：凭据自检 1,894 项 · 归档总核验 114 项 · 交叉核验 42 项 · 纪律自检 0 ·
+  `drop-in/verify.mjs` 0 · `tsc --strict` 0 · `sha256sum -c` 全 OK。
+- 归档/部署口径沿用第 55 轮：线上产物逐位不变，已声明取舍。

@@ -275,3 +275,36 @@ ok(off.includes('主干已立项、稳定版未转正') && off.includes('逐字�
 ok(read('MANIFEST.md').includes('第 58 轮'), 'MANIFEST 缺第 58 轮记录');
 ok(read(join(OFF2, 'README.md')).includes('第 58 轮'), '副本 README 缺第 58 轮节');
 facts.statusChecks = 16;
+
+// ⑬ 第 59 轮全量解包增补包整合（凭据 + 12 份 GA/alpha 真源副本 + 状态升级）
+const OFF3 = 'docs/reference/m3e-official';
+const miss3 = read(join(OFF3, '求索失联清单.md'));
+ok(miss3.includes('第 59 轮状态更新') && miss3.includes('独立增补包已取得'),
+   '失联清单未升为第59轮状态版');
+ok(miss3.includes('通道状态') && miss3.includes('仍然没有'),
+   '第59轮误把通道状态写成已打通');
+for (const n of ['full-unpacked-README.md', 'full-unpacked-MANIFEST.tsv',
+                 'full-unpacked-SHA256SUMS.txt', 'verify-full-unpacked.mjs']) {
+  ok(existsSync(join(ROOT, OFF3, n)), `第59轮凭据缺失 → ${n}`);
+}
+for (const n of ['ga15__WavyProgressIndicator.kt', 'ga15__CircularWavyProgressModifiers.kt',
+                 'ga15__LinearWavyProgressModifiers.kt', 'ga15__FloatingActionButtonMenu.kt',
+                 'ga15__FabMenuBaselineTokens.kt', 'ga15__DockedToolbarTokens.kt',
+                 'ga15__MotionScheme.kt', 'ga15__Keylines.kt', 'ga15__SegmentedMenuTokens.kt',
+                 'a16__StandardToolbarTokens.kt', 'a16__VibrantToolbarTokens.kt',
+                 'a16__FloatingToolbar.kt']) {
+  ok(existsSync(join(ROOT, OFF3, n)), `第59轮真源副本缺失 → ${n}`);
+}
+ok(!existsSync(join(ROOT, OFF3, 'a16__FloatingToolbarFabTokens.kt')),
+   '误重复入库与主干逐位一致的 FloatingToolbarFabTokens');
+const man = read(join(OFF3, 'full-unpacked-MANIFEST.tsv')).trim().split('\n');
+ok(man.length === 1845 && man[0].split('\t').length === 6, '增补包 MANIFEST 行数/列数不符');
+const sums3 = read(join(OFF3, 'full-unpacked-SHA256SUMS.txt')).trim().split('\n');
+ok(sums3.length === 1847, '增补包 SHA256SUMS 条数不符');
+ok(read(join(OFF3, 'verify-full-unpacked.mjs')).includes('展开件本体在离线归档盘'),
+   '凭据自检未写明本体不在本目录');
+ok(off.includes('## 十、第 59 轮') && off.includes('仅差 KDoc'),
+   '考证报告缺第十节三条取证校正');
+ok(read('MANIFEST.md').includes('第 59 轮'), 'MANIFEST 缺第 59 轮记录');
+ok(read(join(OFF3, 'README.md')).includes('第 59 轮'), '副本 README 缺第 59 轮节');
+facts.integrationChecks = 27;
