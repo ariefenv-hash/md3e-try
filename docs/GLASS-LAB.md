@@ -4760,3 +4760,11 @@ liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对
 - `edgeOptics` 的 0.28 / 0.40 系数是按当前 14~52px 控件短边与 thickness=1.15 标定的工程量，不是 Apple 公开数值或 AOSP token；换尺寸档需重新标定。
 - 面板/圆盘的 Cauchy 色散与全孔径剖面属第三方逆向参考的展示性演示，登记为契约例外；不宣称与 iOS 26 逐值一致。
 - headless 软合成帧数据不等于真机 GPU；性能结论以滤镜树规模、烘焙面积、§44 长任务与总编排全绿为准，未做真机逐帧功耗测量。
+
+### 63.7 部署终态
+
+- `glass-lab` 分支：`124430c → b55f5d8` 已推送，本地与跟踪引用零差异。
+- `gh-pages` 分支：`11f96694 → 79a67d8a`，按 Git Data API 以 `base_tree` 增量提交，**仅换 1 个 blob** `liquid-glass-lab/assets/index-merged.js`（`14651569` / 2,028,741 B）；CSS 本轮未改（`5bbd7c27`）、`index.html` 保持 `2d822697`，其余 2,723 项站点文件一字未动。
+- 三件套 API 解码内容与本地部署产物**逐字节一致**；Pages `build_type=legacy`、source `gh-pages/`，构建状态 **built @ 79a67d8a**。
+- 全量编排 **29/29 步 · 红线 33/33 · 331.1s**，含 `package` 65 项全绿、`section63` 40/40。
+- 留口同 §61.10：本沙盒出口直抓 `ariefenv-hash.github.io` 静态资源返回 403（出口策略，非部署失败），线上终态以 Pages 构建状态 + Git Data API 逐字节核验为准。
