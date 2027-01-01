@@ -219,6 +219,30 @@ ok(read('docs/fixtures/toolbar-harness/vite.config.ts').includes('resolve:'),
    'harness 缺显式 react alias（会依赖宿主干软链）');
 facts.mirrorChecks = 14;
 
+// ⑪ 第 57 轮下载成果归档（原始本体入库 + 失联清单 + 总核验）
+const ARC = 'docs/reference/m3e-official/_archive';
+for (const n of ['material-1.14.0.aar', 'material-1.14.0-sources.jar',
+                 'androidx__material3_api_current.txt', 'material-1.14.0.pom',
+                 'aar_entries.txt', 'sources_entries.txt']) {
+  ok(existsSync(join(ROOT, ARC, n)), `归档本体缺失 → ${n}`);
+}
+ok(readFileSync(join(ROOT, ARC, 'material-1.14.0.aar')).length === 2741429,
+   'AAR 本体长度不符');
+ok(readFileSync(join(ROOT, ARC, 'material-1.14.0-sources.jar')).length === 1361931,
+   'sources.jar 本体长度不符');
+ok(readFileSync(join(ROOT, ARC, 'androidx__material3_api_current.txt')).length === 1018639,
+   'API 全文长度不符');
+ok(existsSync(join(offDir2, 'verify-archive.mjs')), '缺归档总核验脚本');
+ok(read('docs/reference/m3e-official/verify-archive.mjs').includes('inflateRawSync'),
+   '归档总核验未用内置 zlib 解 ZIP');
+ok(read('docs/reference/m3e-official/求索失联清单.md').includes('DockedToolbar.md'),
+   '失联清单未列关键缺口');
+ok(read('docs/reference/m3e-official/SHA256SUMS').includes('_archive/material-1.14.0.aar'),
+   'SHA256SUMS 未递归覆盖归档本体');
+ok(read('MANIFEST.md').includes('第 57 轮'), 'MANIFEST 缺第 57 轮记录');
+ok(off.includes('第 57 轮'), '考证报告缺归档节');
+facts.archiveChecks = 15;
+
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
   errors.forEach((e) => console.error('     - ' + e));
@@ -226,5 +250,5 @@ if (errors.length) {
 }
 console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
-            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步 ${facts.fixtureChecks} / 第55轮施工 ${facts.constructionChecks} / 第56轮镜像 ${facts.mirrorChecks} 项齐 · ` +
+            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步 ${facts.fixtureChecks} / 第55轮施工 ${facts.constructionChecks} / 第56轮镜像 ${facts.mirrorChecks} / 第57轮归档 ${facts.archiveChecks} 项齐 · ` +
             `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

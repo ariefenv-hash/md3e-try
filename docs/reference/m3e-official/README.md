@@ -34,6 +34,20 @@
 - `verify-mirrors.mjs`：零联网交叉核验，比对三通道真值；从仓库根跑
   `node docs/reference/m3e-official/verify-mirrors.mjs`。
 
-`SHA256SUMS` 可由 `node docs/verify-discipline.mjs` 第 ⑧ 项复跑校验。
+## 第 57 轮 · 原始下载物固化（防镜像再次抽风）
+
+`_archive/` 存放**原始二进制本体与全文**，不再只留抽取件和 sha 凭据：
+`material-1.14.0.aar`(2,741,429 B) · `material-1.14.0-sources.jar`(1,361,931 B) ·
+`androidx__material3_api_current.txt`(1,018,639 B，此前只有精简清单) ·
+`material-1.14.0.pom` · `aar_entries.txt` / `sources_entries.txt` 两份完整条目索引。
+镜像若再不可用，从这两个包可离线解出全部 toolbar 资源与 Java 实现层。
+
+- `verify-archive.mjs`：零联网归档总核验（Node 内置 zlib 解 ZIP，逐条目 CRC32 /
+  解压长度、4 份 Java 与副本逐字节比对、全文↔精简清单派生关系、递归 SHA256SUMS）。
+- `求索失联清单.md`：**明确写出「没有」的文件与通道**（`DockedToolbar.md`、
+  USTC 现代 androidx 源码、各 403 代理与 Maven 镜像等），避免后续重复试探或误认已取得。
+- `SHA256SUMS` 改为**递归**覆盖（含 `_archive/` 相对路径），32 条，
+  可由 `verify-archive.mjs` 或 `node docs/verify-discipline.mjs` 第 ⑪ 项复跑。
+
 本目录属 A 层真源取证材料，优先级高于任何二手汇总或规范表；
 注意 `androidx-main` 是开发主干，发布版取值请以对应 tag 复核。

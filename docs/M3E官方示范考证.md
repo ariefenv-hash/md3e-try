@@ -198,7 +198,29 @@ Vite 构建 harness + 本地 http + 真 Chrome 两视口 **57 断言全绿**（�
 溢出菜单 / 选中态 / 横竖 / 高程口径 / interrupt 连点反向 / 弹簧收敛 / 滚动折叠、
 零 pageerror、零外链）。
 
-## 七、如实留口
+## 七、第 57 轮 · 下载成果核验与固化（防镜像抽风）
+
+用户口径：后续可能还有求索文件，**拉不到就直接说没有**；先把已下载成果核验并推入考证仓。
+据此把上两轮"只留抽取件与 sha 凭据"的口径升级为**原始本体入库**。
+
+**核验结果**：本地下载物与已入库副本逐位比对 21/21 一致（9 份官方源码仓副本、
+4 份 sources.jar 解出的 Java、6 份 jsdelivr 原文件、2 份原始包 sha 比对）；
+发现 3 项此前**未入库**的下载物：`material-1.14.0.aar`、`material-1.14.0-sources.jar`、
+`androidx__material3_api_current.txt` 全文（此前只有精简签名清单）。
+
+**补入 `docs/reference/m3e-official/_archive/`**：两个 jar 本体 · API 全文 · pom ·
+两份完整条目索引。镜像再抽风也能离线解出 774 条 AAR 资源与 520 条 Java 源码。
+新增 `verify-archive.mjs`（102 项零联网：递归 SHA256SUMS 32 条、
+两包逐条目 CRC32 与解压长度、4 份 Java 逐字节一致、全文↔精简清单派生关系）与
+`求索失联清单.md`（把「没有」写死）。
+
+**明确没有的**：`docs/components/DockedToolbar.md`（jsdelivr 403）、USTC 镜像里的现代
+androidx 源码（HEAD 停在 2019）、`android.googlesource.com` / `cs.android.com` 在线检索、
+各 GitHub 代理与 BFSU/清华/阿里云/华为云/Google Maven 通道。清单见
+`docs/reference/m3e-official/求索失联清单.md`，**不因本轮固化而改口**。
+官方 Web 版仍属禁用项，不是「没拉到」。
+
+## 八、如实留口
 
 - 本轮只读官方仓库与官方文档页面，**未复现宣传片视频本身**；截图与示范的对应是靠
   组件形态（胶囊 + 圆角方 FAB）、配色角色与官方 sample 三方比对得出，不是逐帧取片。

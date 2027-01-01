@@ -383,3 +383,25 @@ md3e-try/（原 asset-drop）
   `drop-in/verify.mjs` 0 · 全 drop-in `tsc --strict` 0。
 - 归档/部署口径沿用第 55 轮：线上产物逐位不变，已声明取舍。
 
+## 第 57 轮 · 下载成果核验与固化（2027-01-02 · 防镜像再次抽风）
+- 用户口径：后续可能还有求索文件，**拉不到就直接说没有**；先把已下载成果核验并推入考证仓。
+- **核验**：本地下载物 ↔ 已入库副本逐位比对 **21/21 一致**（9 份官方源码仓副本、
+  4 份 sources.jar 解出的 Java、6 份 jsdelivr 原文件、2 份原始包 sha 比对）。
+  查出 3 项此前只留抽取件/凭据、**本体未入库**：AAR、sources.jar、API 全文。
+- **固化**：`docs/reference/m3e-official/_archive/` 新增 6 份原始下载物——
+  `material-1.14.0.aar`(2,741,429) / `material-1.14.0-sources.jar`(1,361,931) /
+  `androidx__material3_api_current.txt`(1,018,639) / `material-1.14.0.pom`(5,843) /
+  `aar_entries.txt`(31,052) / `sources_entries.txt`(31,448)。镜像再挂可离线解出
+  AAR 774 条目与 sources.jar 520 条 Java 源码。
+- 新增 `verify-archive.mjs`（**102 项零联网**：递归 SHA256SUMS 32 条、两包逐条目 CRC32 与
+  解压长度、4 份 Java 逐字节一致、全文↔精简清单派生关系；Node 内置 zlib，零 npm 依赖）；
+  `求索失联清单.md` 把「没有」写死：`DockedToolbar.md`、USTC 现代 androidx 源码、
+  `android.googlesource.com` / `cs.android.com`、各 GitHub 代理与 BFSU/清华/阿里云/
+  华为云/Google Maven 通道。官方 Web 版是禁用项，不是「没拉到」。
+- `SHA256SUMS` 改**递归**覆盖（含 `_archive/` 相对路径）32 条；`README.md` 补归档节；
+  考证报告补第七节；`verify-discipline.mjs` 新增第 ⑪ 项（15 项）。
+- 验证：`verify-archive.mjs` 102 项 · `verify-mirrors.mjs` 42 项 ·
+  `verify-toolbar.mjs` 63 断言 · `verify-fixture.mjs` 120 断言 + 3/3 ·
+  `verify-discipline.mjs` 0 · `drop-in/verify.mjs` 0 · `tsc --strict` 0。
+- 归档/部署口径沿用第 55 轮：线上产物逐位不变，已声明取舍。
+
