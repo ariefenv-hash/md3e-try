@@ -51,3 +51,14 @@
 
 本目录属 A 层真源取证材料，优先级高于任何二手汇总或规范表；
 注意 `androidx-main` 是开发主干，发布版取值请以对应 tag 复核。
+
+## 第 58 轮 · 外部恢复包状态回灌（2027-01-02）
+
+外部离线恢复包 `md3e-google-recovery-2027-01-01`（451 文件）经独立解包复核后，把**状态列与文本凭据**回灌本目录，大型 `.aar` / `.jar` 仍不混入展示壳：
+- `mdc__DockedToolbar.md`(16,565 B) / `mdc__DockedFloatingToolbars.md`(2,781 B)：第 57 轮失联清单第一项现已入库，与官方 `1.14.0` 及 `master` 双向逐字节一致。
+- `GAP_RESOLUTION.md`：与失联清单、`md3e-aosp-sources` 诚实缺口的逐项对照（已校订 46→45 份）。
+- `MD3E_TRY_NEXT_STEPS.md`：面向本仓 main 的下一步指南与验收闸门，含 P0/P1 分级。
+- `recovery-SOURCES_MANIFEST.tsv`：外部包 445 行清单（路径/来源/ref/sha256/字节/url/说明）。
+- `recovery-SHA256SUMS.txt`：外部包 450 条自校验表，**不是本目录文件清单**，勿与本目录 `SHA256SUMS` 混淆。
+
+`求索失联清单.md` 改为「文件状态 / 通道状态」双表：文件已补齐，但本沙盒出口仍 403；考证报告第九节补 `FloatingNavigationBar.kt` 主干版本边界与 `android-17.0.0_r2` 修订注记。

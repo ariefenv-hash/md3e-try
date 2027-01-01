@@ -405,3 +405,22 @@ md3e-try/（原 asset-drop）
   `verify-discipline.mjs` 0 · `drop-in/verify.mjs` 0 · `tsc --strict` 0。
 - 归档/部署口径沿用第 55 轮：线上产物逐位不变，已声明取舍。
 
+## 第 58 轮 · 状态更新（2027-01-02 · 外部恢复包回灌）
+- 用户口径：更新状态。承接第 57 轮「拉不到就直接说没有」，本轮把 2027-01-01 外部离线恢复包的
+  **文件状态**与本沙盒的**通道状态**分开记账，不把外部取货环境能力写成沙盒能力。
+- **独立复核**：12.26 MB / 451 文件，`sha256sum -c` 450 条全 OK、`verify-bundle.mjs`
+  5780 项 0 失败；官方 `1.14.0` 组件文档 45/45、theming 5/5、master 9/9、
+  Compose M3 tokens 132/132 逐字节一致；AAR / sources.jar 与 `_archive/` 腾讯云副本 sha 逐位一致；
+  sources.jar 453 份 Java 覆盖官方 430 个唯一类名、缺 0。更正恢复包 README「46 份」口误为 **45 份**。
+- **状态列**：`求索失联清单.md` 改双表——`DockedToolbar.md`、androidx 全量、AAR/sources.jar、
+  `android-17.0.0_r2`、Google Maven 均 ✅ 已补齐；`cs.android.com` 在线检索仍 ❌；
+  USTC/BFSU/清华/阿里云/华为云/各代理在本沙盒仍 403 或停更，如实保留。
+- **回灌入库**：`mdc__DockedToolbar.md`、`mdc__DockedFloatingToolbars.md`、`GAP_RESOLUTION.md`、
+  `MD3E_TRY_NEXT_STEPS.md`、`recovery-SOURCES_MANIFEST.tsv`、`recovery-SHA256SUMS.txt`；
+  `SHA256SUMS` 递归登记。
+- **两条版本注记**（考证报告第九节）：`FloatingNavigationBar.kt` 已在 `androidx-main` 立项
+  但未进 1.5.0 / 1.6.0-alpha03，旧「不存在」结论只对 2025 规范成立；
+  AOSP 有 `android-17.0.0_r2` 修订，`RippleShader`/`StretchEffect.cpp` r1↔r2 逐位不变，
+  Web 端算法无需改动。四通道互证 3/3 + 4/4 exact_match。
+- `docs/verify-discipline.mjs` 新增第 ⑫ 项（状态断言）；副本目录 README 补第 58 轮节。
+- 归档/部署口径沿用第 55 轮：线上产物逐位不变，已声明取舍；大型二进制不混入 Pages 展示壳。

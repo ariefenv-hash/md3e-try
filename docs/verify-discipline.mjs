@@ -252,3 +252,26 @@ console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标�
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
             `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步 ${facts.fixtureChecks} / 第55轮施工 ${facts.constructionChecks} / 第56轮镜像 ${facts.mirrorChecks} / 第57轮归档 ${facts.archiveChecks} 项齐 · ` +
             `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
+
+// ⑫ 第 58 轮状态更新（外部恢复包回灌 + 文件/通道双表 + 两条版本注记）
+const OFF2 = 'docs/reference/m3e-official';
+const miss = read(join(OFF2, '求索失联清单.md'));
+ok(miss.includes('第 58 轮状态更新') && miss.includes('文件状态') && miss.includes('通道状态'),
+   '失联清单未改为文件/通道双表');
+ok(miss.includes('✅ **已补齐并入库**') && miss.includes('仍然没有'),
+   '失联清单未同时记录已补齐与仍没有');
+for (const n of ['mdc__DockedToolbar.md', 'mdc__DockedFloatingToolbars.md', 'GAP_RESOLUTION.md',
+                 'MD3E_TRY_NEXT_STEPS.md', 'recovery-SOURCES_MANIFEST.tsv', 'recovery-SHA256SUMS.txt']) {
+  ok(existsSync(join(ROOT, OFF2, n)), `第58轮回灌文件缺失 → ${n}`);
+}
+ok(readFileSync(join(ROOT, OFF2, 'mdc__DockedToolbar.md')).length === 16565,
+   'mdc__DockedToolbar.md 长度不符');
+ok(read(join(OFF2, 'GAP_RESOLUTION.md')).includes('45 份组件文档'),
+   'GAP_RESOLUTION 未校订 46→45');
+ok(off.includes('FloatingNavigationBar.kt') && off.includes('android-17.0.0_r2'),
+   '考证报告缺第58轮两条版本注记');
+ok(off.includes('主干已立项、稳定版未转正') && off.includes('逐字节一致'),
+   '考证报告缺版本分层口径');
+ok(read('MANIFEST.md').includes('第 58 轮'), 'MANIFEST 缺第 58 轮记录');
+ok(read(join(OFF2, 'README.md')).includes('第 58 轮'), '副本 README 缺第 58 轮节');
+facts.statusChecks = 16;

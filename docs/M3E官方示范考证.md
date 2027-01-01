@@ -227,3 +227,65 @@ androidx 源码（HEAD 停在 2019）、`android.googlesource.com` / `cs.android
 - `androidx/androidx` 为开发主干（`androidx-main`），值与某个已发布版本可能有差；
   上面两处 TODO 不一致就是主干状态，发布版请以对应 tag 复核。
 - 官方文档页面与 `md3.io` 的规范表是二手汇总，真值一律以本文件列出的源码文件为准。
+
+## 九、第 58 轮 · 外部离线恢复包复核与状态更新（2027-01-02）
+
+来源：`md3e-google-recovery-2027-01-01`（12.26 MB / 451 文件，固定 SHA 见其 README 与
+`recovery-SOURCES_MANIFEST.tsv`）。独立解包复核，不采信包内自述：
+`sha256sum -c` 450 条全 OK、`verify-bundle.mjs` **5780 项 0 失败**（7 个 jar/aar 逐条目
+CRC32 与解压长度）；官方 `1.14.0` 组件文档 **45/45**、theming **5/5**、master 快照 **9/9**、
+Compose M3 tokens **132/132** 与官方目录逐字节一致；`material-1.14.0.aar` / `sources.jar`
+与本仓 `_archive/` 腾讯云副本 sha256 逐位一致；sources.jar 453 份 `.java` 覆盖官方
+430 个唯一类名，**缺 0**。恢复包 README 所写「全量 46 份组件文档」为口误，实为 45 份。
+
+### 9.1 两条旧结论需按版本分层改写
+
+**① floating navigation bar 不是「不存在」，是「主干已立项、稳定版未转正」。**
+`03-androidx-m3e-gaps/toolbars-and-nav/FloatingNavigationBar.kt` 已出现在
+`androidx-main`（`d7a195c70c7d`，2026-12-31），Copyright 2026，211 行 / 9,966 B，
+定义 `FloatingNavigationBarItem` 与 `FloatingNavigationBarItemDefaults`；
+`api/current.txt` 有 5 条命中。但在 Compose Material 3 **`1.5.0` 稳定版**、
+`1.5.0-beta01` / `1.4.0-beta03` API 文本中命中数为 **0**，且**未进入 `1.6.0-alpha03` Maven 包**。
+因此本报告前述「官方明确 M3E 没有 floating navigation bar 组件（只在概念图出现过）」
+对 **2025 规范与 1.5.0 稳定版**成立，须补一层时间线注记；`main` 当前以稳定规范为准，
+**不把 `FloatingNavigationBar` 冒充为 GA 组件**，仅登记为 `androidx-main` 观察项，
+待稳定版发布后再评估是否单开试验件。
+
+**② AOSP 真源基线不是只有 `r1`。** 恢复包取回 `android-17.0.0_r2` 与 r1→r2 unified diff。
+逐行剔除 `@hide → @Hide` 注解重构后的真实变化：
+`RippleDrawable.java` +59/−37（新增 `Flags.rippleDrawableHwAccelMask()` 开关路径，
+以 `Picture` 录制替代软件 `mMaskBuffer`，并精简 `RippleBackground` 构造签名）；
+`EdgeEffect.java` +34/−14（`noMoreResync()` 时钟路径，移除未用的 `MAX_GLOW_SCALE = 2.f`）；
+`RippleAnimationSession.java` +5/−6（`AnimationUtils.currentAnimationTimeMillis()` →
+`SystemClock.uptimeMillis()`）；`DisplayMetrics.java` 仅注解变化、零行为变化；
+**`RippleShader.java` 与 `StretchEffect.cpp` 在 r1↔r2 间逐字节一致**。
+→ Web 端涟漪/过滚算法无需改动，但 `md3e-aosp-sources` 锁 r1 的铁律应加版本注记，
+避免把 r2 变更误当作移植缺口。
+
+### 9.2 取证口径升级
+
+- **四通道互证成立**：官方 `dl.google.com` 的 AAR / sources.jar / pom 与腾讯云镜像
+  **3/3 exact_match**；`FloatingToolbar.kt` / `FloatingToolbarTokens.kt` /
+  `FloatingToolbarFabTokens.kt` / `api/current.txt` 与本仓副本 **4/4 exact_match**。
+  此前「仅腾讯云通道」的表述升级为「Google Maven 官方通道已交叉复证」。
+- **版本边界补充**：`Wavy` 三件与 `FabMenuBaselineTokens.kt` 已在 `1.5.0` 稳定版转正；
+  `FloatingToolbarFabTokens.kt` 在 `1.5.0` 中**不存在**，直到 `1.6.0-alpha03` 与
+  `androidx-main` 才加入（VERSION 41.1.19）。
+- **`api/current.txt` 签名统计须写口径**：按子串计 `ToggleButton` 244、
+  `FloatingToolbarColors` 31、`FloatingNavigationBar` 5、`FlexibleBottomAppBar` 5；
+  按类块行数或声明条目数会不同。本仓 `androidx__material3_api_signatures.txt` 是
+  **精简清单**（按 15 个关键组件名抽前 6 条），不是全文；全文在
+  `_archive/androidx__material3_api_current.txt`。
+
+### 9.3 状态回灌
+
+`求索失联清单.md` 改列式双表：**文件状态**（`DockedToolbar.md`、androidx 全量、
+AAR/sources.jar、`r2`、Google Maven 已补齐；`cs.android.com` 在线检索仍没有）与
+**通道状态**（本沙盒出口仍 403/停更，不把外部取货环境能力写成沙盒能力）。
+新增入库：`mdc__DockedToolbar.md`、`mdc__DockedFloatingToolbars.md`、
+`GAP_RESOLUTION.md`、`MD3E_TRY_NEXT_STEPS.md`、`recovery-SOURCES_MANIFEST.tsv`、
+`recovery-SHA256SUMS.txt`。大型二进制仍不混入 Pages 展示壳。
+
+**如实留口**：恢复包内 `05-mdc-1.14.0-extra-source/` 的 Java 与 res 是
+「关键实现」展开件（31 / 33 份），不是全量；全量在 AAR / sources.jar 内，需解包查阅。
+`cs.android.com` 在线检索、USTC 现代 androidx 通道在本沙盒仍不可用。
