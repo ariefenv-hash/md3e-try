@@ -67,13 +67,17 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     '⑤ 联合轮廓：圆形/胶囊走圆弧(n=2)，圆角矩形走连续角部(n=3)');
   T(/A \$\{rr\.toFixed\(2\)\} \$\{rr\.toFixed\(2\)\}/.test(sc),
     '⑤ 圆弧半径不带坐标偏移（防 ox 把半径放大成圆角方形）');
-  T(/data-md3e-field-union-outline/.test(k) && /d: unionOutlinePath\(shapes\)/.test(k)
+  T(/data-md3e-field-union-outline/.test(k)
+    && /d: fused \? fusedOutlinePath\(shapes, necks\) : unionOutlinePath\(shapes\)/.test(k)
+    && /data-md3e-field-fused/.test(k)
     && /rx: s\.radius, ry: s\.radius, fill: 'none'/.test(k),
-    '⑥ 白区由 1 条联合 path 一次算出；骨架 rect 改 fill:none，不再叠加出竖直接缝');
-  T(/data-md3e-field-waist-cut/.test(k) && /fill: '#000'/.test(k)
-    && /const edgeR = R \+ \(outer - R\) \* bell/.test(k)
-    && /const R = Math\.max\(n\.radius \* 3,\s*n\.waistR/.test(k),
-    '⑦ mask 黑色月牙挖口：与 SDF 同一 waistBell、两端尖灭、按本对成员半径对齐');
+    '⑥ 白区由 1 条轮廓 path 一次算出（§70 相接态走融合轮廓），骨架 rect fill:none 不叠加');
+  T(!/data-md3e-field-waist-cut/.test(k) && /fusedOutlinePath/.test(k)
+    && /export function fusedOutlinePath/.test(sc)
+    && /WAIST_DEPTH_SCALE \* w \* waistBell/.test(sc)
+    && /WAIST_DEPTH_SCALE \* w \* bell \* gate/.test(cf)
+    && /return b \+ \(a - b\) \* h \+ k \* h \* \(1 - h\)/.test(sc),
+    '⑦ §70 口径：黑色月牙挖口已退役，腰由单一融合轮廓 + SDF 同一 0.8×waistBell 给出；smax 为 −smin 展开式');
   T(/waist: neckMerge \? 0\.62 : 0/.test(gs) && /waistR: n\.waistR \?\? 0/.test(gs),
     '⑧ 只有自由吸附(merge)通道开内凹腰，其余场景 waist=0 逐值等价 §67');
   T(/centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec)
@@ -162,6 +166,10 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       union: document.querySelectorAll('[data-md3e-field-union-outline]').length,
       corner: document.querySelectorAll('[data-md3e-continuous-corner-outline]').length,
       cuts: cuts.length,
+      fused: document.querySelectorAll('[data-md3e-field-fused="1"]').length,
+      unionD: (document.querySelector('[data-md3e-field-union-outline]')?.getAttribute('d') ?? '').length,
+      Cs: ((document.querySelector('[data-md3e-field-union-outline]')?.getAttribute('d') ?? '').match(/ C /g) || []).length,
+      waistCutNodes: document.querySelectorAll('#md3e-glass-field-sync-mask path[fill="#000"]').length,
       cutFill: cuts[0]?.getAttribute('fill') ?? '',
       cutLen: cuts[0]?.getAttribute('d')?.length ?? 0,
       lines: m ? m.querySelectorAll('line').length : 0,
@@ -191,8 +199,10 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     T(on.rects === 3 && on.union === 1 && on.corner === 0,
       '⑮ 相接帧：3 个骨架 rect + 1 条联合轮廓，圆形零超椭圆叠加（不变方 / 无额外外框）',
       JSON.stringify(on));
-    T(on.cuts >= 2 && on.cutFill === '#000' && on.cutLen > 100,
-      '⑮ 相接帧：上下两道黑色内凹腰挖口落地（与 SDF 同剖面）', JSON.stringify(on));
+    T(on.cuts === 0 && on.union === 1 && on.fused === 1 && on.unionD > 5000
+      && on.Cs > 100 && on.waistCutNodes === 0,
+      '⑮ 相接帧：单一闭合融合轮廓（>100 段三次贝塞尔）取代黑挖口，无裁断节点',
+      JSON.stringify(on));
     T(on.filters > 0, '⑮ 位移图 / filter 树未因 mask 改写而丢失');
   } else T(false, '⑮ 融合场景液滴未找到');
 

@@ -90,6 +90,11 @@ function distToSegment(px: number, py: number,
  * 与 §59 的局部 smin 联合场叠加后，相接处就是「两个液滴拉出腰身」的形状。
  * 只对颈邻域生效，成员背向侧轮廓完全不受影响（§34 周边凸起不会复活）。
  * ------------------------------------------------------------------------- */
+/** §70：腰深作用系数（0.8×标定腰深）。实测 1.0× 会让腰区半高被截到 0，
+ *  轮廓退化成一条线；0.8× 给 ≈6px 颈半高，对应官方 ≈0.12 球高的细颈。
+ *  SDF 与 mask 轮廓共用，保证 rim 与白区严格同一条曲线。 */
+export const WAIST_DEPTH_SCALE = 0.8;
+
 export const NECK_WAIST = 0.72;
 export const NECK_END_FLARE = 1.30;
 
@@ -272,6 +277,23 @@ export function mergedSdfWithRaw(
        抹回正值（§34 场景回归「靠近后中线出现细颈」实测 alpha=0）。 */
     const merged = smin(local, neck, n.joinK);
     d += near * (merged - d);
+  }
+  /* §70：把内凹腰写进 SDF 本身。此前腰只由 mask 黑色挖口承担，位移图 rim
+     按未挖口的平滑并集生成 → 光带在腰处被 mask 硬裁断（用户：「剩余的地方
+     像是被直接裁断了一样」）。d += 正数 = 零等值线向内收，与 mask 的
+     waistBell 剖面同式；bell 两端为 0 故轮廓自然回到成员圆弧、零台阶。
+     gate 只在轮廓带内收，深内部不抬高 → 不会凭空生出一圈假 rim。 */
+  for (const n of segments) {
+    const w = n.waist ?? 0;
+    if (w <= 0) continue;
+    const vx = n.bx - n.ax, vy = n.by - n.ay;
+    const len2 = vx * vx + vy * vy;
+    const t = len2 > 0
+      ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2)) : 0;
+    const bell = waistBell(t);
+    if (bell <= 0) continue;
+    const gate = 1 - smoothstep(w * 0.5, w * 1.6, -d);
+    d += WAIST_DEPTH_SCALE * w * bell * gate;
   }
   return { d, raw, second };
 }

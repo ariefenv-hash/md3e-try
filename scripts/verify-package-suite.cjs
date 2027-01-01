@@ -50,8 +50,19 @@ const steps = [
   { id: 'section67', name: '§67 吸附态数值修复（脉冲分档 / 颈分离轴）+ 样式整改（连续圆角）', cmd: 'node scripts/verify-section67.cjs' },
   { id: 'section68', name: '§68 吸附边缘处理：官方波浪轮廓（内凹腰 / 圆形形制 / 单一联合轮廓）', cmd: 'node scripts/verify-section68.cjs' },
   { id: 'section69', name: '§69 融合区折射边缘几乎消失（覆盖深度驱动 rim 淡出）', cmd: 'node scripts/verify-section69.cjs' },
+  { id: 'section70', name: '§70 融合态单一连续波浪轮廓（裁断 / 尖角 / 平顶根除）', cmd: 'node scripts/verify-section70.cjs' },
 ];
 const redlines = [
+  ['§70 融合轮廓：单一闭合 path + SDF 腰深同源，黑挖口与布尔拼接已退役', () => {
+    const sc = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/supercircle.ts'), 'utf8');
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    return /export function fusedOutlinePath/.test(sc) && /fusedOutlinePath\(shapes, necks\)/.test(k)
+      && /WAIST_DEPTH_SCALE = 0\.8/.test(cf) && /WAIST_DEPTH_SCALE \* w \* bell \* gate/.test(cf)
+      && /return b \+ \(a - b\) \* h \+ k \* h \* \(1 - h\)/.test(sc)
+      && !/data-md3e-field-waist-cut/.test(k) && /stroke: 'none'/.test(k);
+  }],
+
   ['§69 融合区 rim：第二小 SDF 覆盖深度判据 + 0.94 淡出，外轮廓与 EDGE 契约未放宽', () => {
     const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
@@ -68,7 +79,7 @@ const redlines = [
     const sc = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/supercircle.ts'), 'utf8');
     const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');
     return /export function waistBell/.test(cf) && /Math\.max\(2, n\.radius \* 2\.2, waist\)/.test(cf)
-      && /unionOutlinePath\(shapes\)/.test(k) && /data-md3e-field-waist-cut/.test(k)
+      && /fusedOutlinePath\(shapes, necks\)/.test(k) && !/data-md3e-field-waist-cut/.test(k)
       && /round \? 2 : CONTINUOUS_CORNER_N/.test(sc)
       && /centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec);
   }],

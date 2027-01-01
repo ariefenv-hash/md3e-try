@@ -13,6 +13,7 @@
  * 三角函数。
  */
 import type { FieldShape } from './liquidGlassKernel';
+import { waistBell, WAIST_DEPTH_SCALE } from './containerField';
 
 /** 连续圆角指数（n≈3，工程量级） */
 export const CONTINUOUS_CORNER_N = 3;
@@ -124,4 +125,140 @@ export function unionOutlinePath(
     return continuousRectPath(s.w, s.h, s.radius,
       round ? 2 : CONTINUOUS_CORNER_N, s.x, s.y);
   }).join(' ');
+}
+
+
+/* ---------------------------------------------------------------------------
+ * §70 融合态单一连续波浪轮廓（取代「白并集 + 黑挖口」布尔拼接）
+ * ===========================================================================
+ * §68 用黑色月牙挖口在白并集上剪出内凹腰，端点虽做 bell 尖灭，但：
+ *   ① 端点落在成员内部而非外轮廓上，与圆弧横切 → 小平台 / 直角台阶；
+ *   ② 同一 waistR 用于两个不同尺寸的成员，大圆侧被削出平顶；
+ *   ③ mask 剪掉的白区没有对应的位移图 rim（SDF 不含腰），光带在腰处
+ *      被硬裁断 —— 用户：『剩余的地方像是被直接裁断了一样』。
+ * 这里直接把整条外轮廓作为**一条闭合路径**生成：沿成员主轴采样半高
+ * H(s)，减去各颈的 waist·waistBell(t)，端点 H→0 自然回到圆的极点，
+ * 全程 Catmull-Rom→三次贝塞尔 C1，无端点相切问题、无内部接缝。
+ * 仅当 necks 带 waist（自由吸附 merge 通道）时启用，其余场景零回归。
+ * ------------------------------------------------------------------------- */
+export interface FusedOutlineNeck {
+  ax: number; ay: number; bx: number; by: number;
+  radius: number; waist?: number; waistR?: number;
+}
+
+/** §70：相接体外轮廓采样（纯计算，供验收直接调，与 DOM 同源） */
+export function fusedOutlineSamples(
+  shapes: ReadonlyArray<{ x: number; y: number; w: number; h: number; radius: number }>,
+  necks: ReadonlyArray<FusedOutlineNeck>,
+  step = 1.0,
+): { ox: number; oy: number; ux: number; uy: number; nx: number; ny: number;
+     centerN: number; pts: number[][] } {
+  const first = necks.find((n) => (n.waist ?? 0) > 0) ?? necks[0];
+  const vx = first ? first.bx - first.ax : 1;
+  const vy = first ? first.by - first.ay : 0;
+  const L = Math.hypot(vx, vy) || 1;
+  const ux = vx / L, uy = vy / L;
+  const nx = -uy, ny = ux;
+  const ox = first ? first.ax : 0, oy = first ? first.ay : 0;
+  const cs = shapes.map((s) => ({
+    s: (s.x + s.w / 2 - ox) * ux + (s.y + s.h / 2 - oy) * uy,
+    n: (s.x + s.w / 2 - ox) * nx + (s.y + s.h / 2 - oy) * ny,
+    r: Math.min(s.w, s.h) / 2,
+  }));
+  const centerN = cs.length ? cs.reduce((a, c) => a + c.n, 0) / cs.length : 0;
+  let lo = Infinity, hi = -Infinity;
+  for (const c of cs) { lo = Math.min(lo, c.s - c.r); hi = Math.max(hi, c.s + c.r); }
+  if (!Number.isFinite(lo)) return { ox, oy, ux, uy, nx, ny, centerN, pts: [] };
+  /* 颈展开区间也要被采样覆盖（相接时它深入成员内部，不会超出 lo/hi） */
+  for (const n of necks) {
+    const a = (n.ax - ox) * ux + (n.ay - oy) * uy;
+    const b = (n.bx - ox) * ux + (n.by - oy) * uy;
+    lo = Math.min(lo, a); hi = Math.max(hi, b);
+  }
+  const count = Math.max(8, Math.ceil((hi - lo) / step));
+  const top: number[][] = [], bot: number[][] = [];
+  for (let k = 0; k <= count; k++) {
+    const s = lo + ((hi - lo) * k) / count;
+    /* §70 单一公式：轮廓半高 = 成员半高的**平滑并集** − 各颈的 waist·bell。
+       上一版用 min(Hs, R−w·bell) 会在两曲线交叉处产生斜率突变（min 折点），
+       渲染出来就是 A/B、B/C 之间上缘的 V 形尖角。平滑并集（IQ smax，k 取
+       0.3×腰深）在两圆之间连续加材料，减去同一 C1 钟形后整条曲线 C1，
+       无折点、无平顶；bell(0)=bell(1)=0 → 端点回到真实成员圆弧、零台阶。 */
+    const kS = 0.3 * Math.max(1, ...necks.map((n) => n.waist ?? 0));
+    const smax = (a: number, b: number, k: number): number => {
+      const h = Math.max(0, Math.min(1, 0.5 + (0.5 * (a - b)) / k));
+      /* smax(a,b,k) = −smin(−a,−b,k)，展开后以 b 打底；误写成 a 打底会
+         退化成 min，在成员覆盖切换处造成 Hs 断崖（实测 s=16.5 掉 17px）。 */
+      return b + (a - b) * h + k * h * (1 - h);
+    };
+    let Hs = -1e9, covered = false;
+    for (const c of cs) {
+      const q = c.r * c.r - (s - c.s) * (s - c.s);
+      if (q > 0) {
+        const h = Math.sqrt(q);
+        Hs = covered ? smax(Hs, h, kS) : h;
+        covered = true;
+      }
+    }
+    if (!covered) Hs = 0;
+    let cut = 0, neckHere = false;
+    for (const n of necks) {
+      const a = (n.ax - ox) * ux + (n.ay - oy) * uy;
+      const b = (n.bx - ox) * ux + (n.by - oy) * uy;
+      if (s < a - 0.001 || s > b + 0.001 || b - a < 0.5) continue;
+      neckHere = true;
+      const w = n.waist ?? 0;
+      cut = Math.max(cut, w > 0 ? WAIST_DEPTH_SCALE * w * waistBell((s - a) / (b - a)) : 0);
+      /* 真实 gap（无成员覆盖）时至少保留细颈，轮廓不断成尖点 */
+      if (!covered) Hs = Math.max(Hs, w > 0 ? (n.waistR ?? n.radius * 3) : n.radius);
+    }
+    const H = Math.max(neckHere ? nRadiusFloor(necks) : 0, Hs - cut);
+    top.push([s, centerN - H]);
+    bot.push([s, centerN + H]);
+  }
+  /* 上缘正向 + 下缘反向，去掉两端 H=0 的重复点，闭合一圈 */
+  const inU = [...top, ...bot.slice().reverse()];
+  let pts = inU.filter((p, i) => i === 0 || Math.hypot(p[0] - inU[i - 1][0], p[1] - inU[i - 1][1]) > 1e-6);
+  /* §70：两端 H→0，闭合环首末点几乎重合；留着会让最后一段三次贝塞尔
+     退化出 180° 尖角（SVG 切线实测 3.094rad）。删掉末点，由闭合段收尾。 */
+  if (pts.length > 3
+    && Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) < 0.05) {
+    pts = pts.slice(0, -1);
+  }
+  return { ox, oy, ux, uy, nx, ny, centerN, pts };
+}
+
+/** §70：采样点 → 闭合 Catmull-Rom→三次贝塞尔 SVG path（C1 连续） */
+export function fusedOutlinePath(
+  shapes: ReadonlyArray<{ x: number; y: number; w: number; h: number; radius: number }>,
+  necks: ReadonlyArray<FusedOutlineNeck>,
+): string {
+  const smp = fusedOutlineSamples(shapes, necks);
+  const P = smp.pts;
+  if (P.length < 4) return unionOutlinePath(shapes);
+  const xy = (p: number[]): [number, number] => [
+    smp.ox + smp.ux * p[0] + smp.nx * p[1],
+    smp.oy + smp.uy * p[0] + smp.ny * p[1],
+  ];
+  const f = (v: number) => v.toFixed(2);
+  const q = xy(P[0]);
+  let d = `M ${f(q[0])} ${f(q[1])}`;
+  const N = P.length;
+  for (let i = 0; i < N; i++) {
+    const p0 = xy(P[(i - 1 + N) % N]), p1 = xy(P[i]);
+    const p2 = xy(P[(i + 1) % N]), p3 = xy(P[(i + 2) % N]);
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C ${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(p2[0])} ${f(p2[1])}`;
+  }
+  return d + ' Z';
+}
+
+
+
+/** §70：无覆盖采样点的最低颈半高（防路径退化成零长度段） */
+function nRadiusFloor(necks: ReadonlyArray<FusedOutlineNeck>): number {
+  let m = 0;
+  for (const n of necks) m = Math.max(m, 0.12 * (n.waistR ?? n.radius * 3));
+  return m;
 }

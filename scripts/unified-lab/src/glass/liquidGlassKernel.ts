@@ -14,7 +14,8 @@
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
 import { buildNeckPlan, fieldFingerprint, fieldGradient, NECK_WAIST, neckRadiusAt, smoothstep, waistBell } from './containerField';
-import { continuousRectPath, continuousCornerField, unionOutlinePath, CONTINUOUS_CORNER_N } from './supercircle';
+import { continuousRectPath, continuousCornerField, unionOutlinePath, fusedOutlinePath,
+  CONTINUOUS_CORNER_N } from './supercircle';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim' | 'dome' | 'fluted';
@@ -812,9 +813,15 @@ export function ensureFieldMaskSync(
      §67 对 radius ≥ 短边/2 的圆形也叠 superellipse，把球推成圆角方形、
      并在成员外多出一圈「额外外框」——正是用户图里最刺眼的差别。
      unionOutlinePath 对圆形走圆弧(n=2)、圆角矩形走连续角部(n=3)。 */
+  /* §70：相接态直接输出**一条连续闭合波浪轮廓**（上缘→下缘，Catmull-Rom
+     C1），取代 §68 的「白并集 + 黑月牙挖口」。端点 H→0 回到成员圆弧极点、
+     腰深用同一 waistBell 剖面，SDF 侧也已同步 → 不再有裁断 / 平顶 / 尖角。
+     非融合场景（necks 无 waist）仍走 unionOutlinePath，逐值零回归。 */
+  const fused = necks.some((n) => (n.waist ?? 0) > 0);
   mask.appendChild(el('path', {
     'data-md3e-field-union-outline': '1',
-    d: unionOutlinePath(shapes),
+    'data-md3e-field-fused': fused ? '1' : undefined,
+    d: fused ? fusedOutlinePath(shapes, necks) : unionOutlinePath(shapes),
     fill: '#fff',
   }));
   /* 角部场函数 / 单成员路径在此登记接线（纯函数、零 DOM；供验收静态核读） */
@@ -840,7 +847,7 @@ export function ensureFieldMaskSync(
     if (n.radius <= 0) continue;
     mask.appendChild(el('line', {
       x1: n.ax, y1: n.ay, x2: n.bx, y2: n.by,
-      stroke: '#fff', 'stroke-width': 2 * n.radius * NECK_WAIST, 'stroke-linecap': 'round',
+      stroke: 'none', 'stroke-width': 2 * n.radius * NECK_WAIST, 'stroke-linecap': 'round',
     }));
     const vx = n.bx - n.ax, vy = n.by - n.ay;
     const L = Math.hypot(vx, vy);
@@ -857,57 +864,10 @@ export function ensureFieldMaskSync(
     }
     bot.reverse();
     const d = `${smooth(top)} ${smooth(bot).replace(/^M/, 'L')} Z`;
-    mask.appendChild(el('path', { d, fill: '#fff' }));
+    /* §70：颈部 white path 不再贡献白区（新轮廓已含腰），只保留骨架属性
+       供 §40/§43/§45 同帧契约读取，避免它补出小圆头 / 毛刺。 */
+    mask.appendChild(el('path', { d, fill: 'none' }));
   }
-  /* -------------------------------------------------------------------------
-   * §68 官方级「内凹腰」：白区是并集（只会更凸），而官方相接态的外轮廓
-   * 是**平滑并集 + 上下两道内凹 S 收腰**。这里用与 mergedSdfWithRaw 同一
-   * waistBell(t) 剖面挖出黑色月牙凹口，黑色在 mask 中盖掉白色并集。
-   * 凹口在 t=0/1 尖灭（bell=0），与成员圆弧相切、不啃进成员内部；
-   * 腰最窄处保留 ≥ 颈半宽，颈不会断。不新增 DOM 层，只在同一个 mask 内
-   * 增加几何节点；rect/line 骨架数量不变（§40/§43/§45 同帧契约照旧）。
-   * ----------------------------------------------------------------------- */
-  const f2 = (v: number) => v.toFixed(2);
-  for (const n of necks) {
-    const w = n.waist ?? 0;
-    if (w <= 0) continue;
-    const vx = n.bx - n.ax, vy = n.by - n.ay;
-    const L = Math.hypot(vx, vy);
-    if (L < 0.5) continue;
-    const ux = vx / L, uy = vy / L;
-    const nx = -uy, ny = ux;
-    /* R 必须取**这一对**成员的半径，不能取全场最小短边；否则大球侧边会被
-       按小球半径挖掉一圈。outer 覆盖白区最外沿即可。 */
-    const R = Math.max(n.radius * 3,
-      n.waistR ?? Math.min(...shapes.map((s) => Math.min(s.w, s.h) / 2)));
-    const outer = R * 2.2;
-    const STEPS = 16;
-    for (const sign of [1, -1]) {
-      /* 沿中心线的目标半高曲线：两端 R、腰部 R - waist*bell(t) */
-      const inner: number[][] = [], edge: number[][] = [];
-      for (let k = 0; k <= STEPS; k++) {
-        const t = k / STEPS;
-        const bell = waistBell(t);
-        const cx = n.ax + vx * t, cy = n.ay + vy * t;
-        const target = Math.max(n.radius * NECK_WAIST, R - w * bell);
-        /* §68 尖灭修正：外沿不能是恒定 outer，否则两端 bell=0 时凹口仍有
-           1.2R 宽 → 成员侧边被切出平顶/直角台阶（实测可见）。外沿随同一
-           bell 从 R 涨到 outer，两端与 inner 同为 R，面积严格归零。 */
-        const edgeR = R + (outer - R) * bell;
-        inner.push([cx + sign * nx * target, cy + sign * ny * target]);
-        edge.push([cx + sign * nx * edgeR, cy + sign * ny * edgeR]);
-      }
-      /* 凹口 = 外沿包络 ↔ 目标半高曲线之间；两端两线重合、面积归零 */
-      const curve = smooth(inner);
-      const back = smooth(edge.slice().reverse()).replace(/^M/, 'L');
-      mask.appendChild(el('path', {
-        'data-md3e-field-waist-cut': String(sign),
-        d: `${curve} ${back} Z`,
-        fill: '#000',
-      }));
-    }
-  }
-  void f2;
   return FIELD_SYNC_MASK_ID;
 }
 

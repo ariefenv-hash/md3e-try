@@ -61,8 +61,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '⑧ 涟漪裁剪按四角独立半径，burst 期撤掉 50% 圆角');
   T(/export const NECK_WAIST/.test(field) && /function taperedNeckDist/.test(field)
     && /dn\.dist - dn\.radius/.test(field) && /neckRadiusAt/.test(kernel)
-    && /el\('path', \{ d, fill: '#fff' \}\)/.test(kernel),
-    '⑨ 曲线型液滴颈：变半径 SDF + 同步 mask 曲线 path（等宽直棒退役）');
+    && /el\('path', \{ d, fill: 'none' \}\)/.test(kernel)
+    && /fusedOutlinePath\(shapes, necks\)/.test(kernel),
+    '⑨ 曲线型液滴颈：变半径 SDF + 颈部曲线骨架（§70 起白区由单一融合轮廓给出，等宽直棒退役）');
   T(/blur\(0\.25px\)/.test(bridge) && /el\.closest\('\[role="switch"\]'\)/.test(bridge)
     && !/edgeOverlay|TRACK_EDGE_ATTR/.test(bridge),
     '⑩ 月牙保守柔化只作用于开关 thumb；外置描边层方案已撤销（不违反 §57）');
