@@ -1,0 +1,129 @@
+# M3E 官方示范考证 · 悬浮工具栏与新增表达性方案
+
+> 第 54 轮（2027-01-01）。**只查官方仓库，不查本人名下仓库**。
+> 通道：GitHub contents API，逐文件 base64 取回，副本与 `SHA256SUMS` 在 `docs/reference/m3e-official/`。
+> 官方仓库：`androidx/androidx`（`androidx-main`）· `android/compose-samples`（`main`）·
+> `material-components/material-components-android`（`master`）。
+> 文档口径参考 m3.material.io 与 Android Developers 的官方页面。
+
+## 一、截图那一幕是什么
+
+截图：浅黄**胶囊**里 4 个图标（笑脸加号 / 消息 / 位置 / 网格），右侧一块**橙色圆角方形**带铅笔。
+这对应 M3 Expressive 的 **Floating toolbar（悬浮工具栏）+ FAB** 组合，vibrant 配色。
+
+官方更新的两个示例之一就是「Floating, vibrant color scheme and paired with FAB」；
+M3E 把 **bottom app bar 判为不再推荐**，由更短、更灵活的 **docked toolbar** 取代，
+另外**新增** floating toolbar 用于「悬浮在正文之上、与当前页面相关的关联操作」[citation:51][citation:61]。
+而「把底栏改为悬空」在官方口径里不是给 navigation bar 加一层悬浮：
+**不要同时显示 toolbar 和 navigation bar**——主页面用 navigation bar，
+后续带操作的页面才用 toolbar[citation:57][citation:61]。
+
+⚠️ **一处必须说清的边界**：官方明确「floating navigation / bottom bar」这种组件
+**在 M3E 中并不存在**，只在某个 M3E 概念图（mockup）里出现过；Google Chat 那种悬浮底栏
+是存量实现，不是新规范组件[citation:57]。
+所以截图若被理解为「导航栏悬浮化」，那是概念演示；按官方源码，它是**工具栏**。
+
+## 二、官方仓库里的示范（路径 + 行号）
+
+| 官方示范 | 位置 | 内容 |
+|---|---|---|
+| `HorizontalFloatingToolbarWithFabSample` | `androidx/androidx` · `compose/material3/material3/samples/.../FloatingToolbarSamples.kt` **L614–665** | vibrant colors + `VibrantFloatingActionButton`，`Alignment.BottomEnd` + `-ScreenOffset`、`zIndex(1f)`、`expanded` 控制折叠；FAB 点击切换 expanded |
+| `CenteredHorizontalFloatingToolbarWithFabSample` | 同上 **L804–855** | 底部**居中**，`exitAlwaysScrollBehavior(exitDirection = Bottom)`，滚动时 toolbar 与 FAB 一起隐藏 |
+| `HorizontalFloatingToolbarAsScaffoldFabSample` | 同上 **L1312+** | 把 toolbar 挂到 Scaffold 的 FAB 槽位 |
+| `ExpandableHorizontalFloatingToolbarSample` / `Overflowing…` / `Scrollable…` | 同上 L86 / L161 / L280 | 展开折叠、溢出、滚动收起三种行为 |
+| `PillToolbar` | `android/compose-samples` · `Jetcaster/.../ui/home/Home.kt` **L438–515** | 真实 app 里用 `HorizontalFloatingToolbar` **取代 tab**：Library / Discover 两个 Button，选中态容器色 `secondary`、未选中 `surfaceContainerHighest`；`expanded = true` |
+| `cat_floating_toolbar_fragment.xml` | `material-components/material-components-android` · `catalog/.../res/layout/` | **底部居中的 vibrant 底栏**：`floatingToolbarVibrantStyle`、`HideViewOnScrollBehavior`、`layout_margin=16dp`、`OverflowLinearLayout` 包 9 个格式化图标按钮 |
+| `FloatingToolbarMainDemoFragment.java` | 同仓 `catalog/.../floatingtoolbar/` | 左 / 右 / 底三个方位切换、`getOverflowedViews()` 点击传播 |
+
+Jetcaster 那条就是官方「An updated floating toolbar replaces previous tabs」的实际落地[citation:55]，
+也是「把底栏改悬空」最接近的**可运行官方示范**。
+
+## 三、逐值真值（生成 token 与实现分开记）
+
+`androidx/androidx` · `compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/FloatingToolbarTokens.kt`
+（`// VERSION: 41.1.19`，GENERATED CODE）：
+
+| Token | 值 | 与规范表对照 |
+|---|---|---|
+| `ContainerShape` | `ShapeKeyTokens.CornerFull` | 「Floating corner full」[citation:56] |
+| `ContainerBetweenSpace` | `MeasurementTokens.Space50` = 4dp | 「Floating spacing 4dp」 |
+| `ContainerLeadingSpace` / `TrailingSpace` | `Space100` = 8dp | 「Floating padding 8dp」 |
+| `HorizontalContainerExternalSpace` | `Space200` = 16dp | `ScreenOffset` / margin 16dp |
+| `VerticalContainerExternalSpace` | `Space300` = 24dp | 垂直 margin 24dp |
+| `HorizontalContainerHeight` / `VerticalContainerWidth` | **64dp** | 容器高/宽 64dp |
+| `ContainerElevation` | `ElevationTokens.Level3` | 注意：实现未接，见下 |
+
+`FloatingToolbarFabTokens.kt`（同为 41.1.19）：FAB `ContainerHeight/Width=56dp`、
+`IconSize=24dp`、Medium `80dp/28dp`、`BetweenSpace=Space100`（FAB gap 8dp）、
+`ContainerShape=CornerLarge`（**圆角方形**，正对应截图右侧橙色块）、
+`StandardContainerColor=SecondaryContainer` / `VibrantContainerColor=TertiaryContainer`。
+
+`FloatingToolbar.kt` · `object FloatingToolbarDefaults`：
+`ContainerSize=64dp` · `ContainerExpandedElevation=Level0` ·
+`ContainerCollapsedElevation=Level0` · `ContainerExpandedElevationWithFab=Level1` ·
+`ContainerCollapsedElevationWithFab=Level0` · `ContentPadding` 四边 8dp ·
+`ScreenOffset=16dp` · `ScrollDistanceThreshold=40dp` ·
+`ToolbarToFabGap=FloatingToolbarFabTokens.BetweenSpace` ·
+`animationSpec()=MotionSchemeKeyTokens.FastSpatial.value()`（弹簧物理，非固定时长）。
+
+### 两处「以源码为准」才看得出的不一致（不是我们抄错）
+
+1. **高程**：token 生成文件写 `ContainerElevation=Level3`，但 `FloatingToolbarDefaults`
+   注释是 `// TODO read from token`，实际 `Level0` / 带 FAB 时 `Level1`。
+   规范表写「Floating elevation level 1」对应的是 `ContainerExpandedElevationWithFab`[citation:56]。
+2. **标准 FAB 色**：`FloatingToolbarFabTokens.StandardContainerColor=SecondaryContainer`，
+   而 `defaultFloatingToolbarStandardColors` 用 `ColorSchemeKeyTokens.PrimaryContainer`
+   （L1111–1123，注释 `TODO load colors from the toolbar tokens`）；
+   vibrant 两边一致为 `TertiaryContainer`（L1128–1138）。
+
+即：**生成 token 与当前实现尚未完全对齐**，官方自己留了 TODO。
+下游若要复刻，取 `FloatingToolbarDefaults` 的实际取值，并注明 token 文件是另一份口径。
+
+## 四、M3E 新增/更新的表达性方案（官方清单 + 仓库落点）
+
+官方口径是「**14 个 new or updated components**」加四类 expressive styles[citation:58]：
+
+**组件**：App bars · Button groups(new) · Common buttons · Extended FAB · FAB menu(new) · FABs ·
+Icon buttons · Loading indicator(new) · Navigation bar · Navigation rail · Progress indicators ·
+Sliders · Split button(new) · Toolbars(new)。
+Compose Material 3 **1.5.0 稳定版**又把 split buttons、button groups、shape-morphing toggle
+buttons/chips、**floating toolbars**、wavy progress indicators、nested menu 与 segmented list items
+一并转正[citation:53]。
+
+在 `material3/api/current.txt` 里可逐项核到签名（命中数）：
+`ToggleButton*` 159 · `LoadingIndicator` 17 · `WavyProgressIndicatorDefaults` 11 ·
+`SplitButtonDefaults` 33 · `ButtonGroupDefaults` 20 · `SegmentedListItem` 8 ·
+`FlexibleBottomAppBar` 5 · `HorizontalFloatingToolbar` / `VerticalFloatingToolbar` 各 4 ·
+`FloatingToolbarColors` 22 · `FloatingToolbarScrollBehavior` 11 · `MotionScheme` 15。
+
+**表达性样式**四类：
+1. **Motion-physics system** —— spatial springs / effects springs，速度交接、可打断；
+2. **Visually emphasized typography** —— 强调字型、可变字体轴自动调；
+3. **Expanded shape library** —— 35 形状，用于裁切、头像、底板、形变；
+4. **Vibrant color schemes** —— 扩展动态色角色，高饱和 accent[citation:55][citation:58]。
+
+工具栏自身的表达性配置：**horizontal / vertical 布局**、**standard / vibrant 配色**、
+**可配 FAB**、**滚动折叠**（`floatingToolbarVerticalNestedScroll` / `exitAlwaysScrollBehavior`）、
+**overflow menu**、**作为相关页面间的导航控件**[citation:48][citation:50][citation:54]。
+
+## 五、对我们这一摊的可吸收项（只列，不动线上产物）
+
+1. **实验田缺口**：`drop-in/components/M3StructuralComponentsGallery.tsx` 已有
+   NavigationBar / NavigationRail / Drawer 引导胶囊，但**没有 FloatingToolbar / DockedToolbar**。
+   若要补，按 `FloatingToolbarTokens` + `FloatingToolbarDefaults` 真值做 A 层移植，
+   配色沿用 `buildM3Theme` 派生角色，不写死截图里的黄与橙。
+2. **讲解站可加一栏**：`color-notes` 的「取色」章正好用 vibrant 方案讲
+   `primaryContainer` / `tertiaryContainer` 的角色差异，比通用色卡更有场景。
+3. **纪律层**：本仓 `docs/设计纪律增补.md` 的 B 层规则（可打断、FastSpatial、
+   30–80ms stagger）与官方 `exitAlwaysScrollBehavior` / `animationSpec()` 同向，
+   不必新开一套口径。
+4. **诚实边界**：官方「floating navigation bar 不存在」与「toolbar / navigation bar 不同时显示」
+   必须写进任何讲解，别把概念图当规范组件。
+
+## 六、如实留口
+
+- 本轮只读官方仓库与官方文档页面，**未复现宣传片视频本身**；截图与示范的对应是靠
+  组件形态（胶囊 + 圆角方 FAB）、配色角色与官方 sample 三方比对得出，不是逐帧取片。
+- `androidx/androidx` 为开发主干（`androidx-main`），值与某个已发布版本可能有差；
+  上面两处 TODO 不一致就是主干状态，发布版请以对应 tag 复核。
+- 官方文档页面与 `md3.io` 的规范表是二手汇总，真值一律以本文件列出的源码文件为准。

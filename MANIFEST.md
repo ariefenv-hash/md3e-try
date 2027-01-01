@@ -307,3 +307,21 @@ md3e-try/（原 asset-drop）
 - 按 `break-ui` 硬规则「先报告后修」，**本轮未对任何线上仓做修复**；夹具是独立文件，
   不挂载生产页面，dev-only 约定天然满足。同样不重打包双包、不动 gh-pages。
 
+## 第 54 轮 · M3E 官方示范考证（2027-01-01 · 只查官方仓库）
+- 用户指令「不是我名下的仓库，是去找官方的仓库」：查 `androidx/androidx`（`androidx-main`）、
+  `android/compose-samples`（`main`）、`material-components/material-components-android`（`master`）。
+- 新增 `docs/M3E官方示范考证.md`：截图那一幕定性为 **Floating toolbar + FAB（vibrant）**；
+  官方示范行号（`FloatingToolbarSamples.kt` L614/L804/L1312、Jetcaster `Home.kt` L438–515
+  的 `PillToolbar`、MDC catalog 底栏 XML）；`FloatingToolbarTokens` / `FloatingToolbarFabTokens`
+  逐值表；`FloatingToolbarDefaults` 实际值；14 个新/更新组件 + 四类 expressive styles 的
+  `api/current.txt` 签名命中数；可吸收项与留口。
+- 两处「以源码为准」才发现的不一致：token 生成文件 `ContainerElevation=Level3` 但实现
+  `Level0`/`Level1` 且带 `TODO read from token`；标准 FAB 色在 token 为 `SecondaryContainer`、
+  在 `defaultFloatingToolbarStandardColors` 为 `PrimaryContainer`（同样带 TODO）。
+- **官方边界写死**：M3E 没有「floating navigation bar」组件（只在概念图出现过），
+  且 toolbar 与 navigation bar 不得同时显示；bottom app bar 由 docked toolbar 取代。
+- `docs/reference/m3e-official/` 9 份官方副本（283,299 B）+ README + `SHA256SUMS`；
+  `api_signatures.txt` 为 15 个关键名的精简签名清单，非 1 MB 全文。
+- `docs/verify-discipline.mjs` 新增第 ⑧ 项校验；三件套复跑全绿。
+- 本轮**只读官方仓库 + 新增文档/副本**，不动组件、取值、构建产物与 gh-pages。
+

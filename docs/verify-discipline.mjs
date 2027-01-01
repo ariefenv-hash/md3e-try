@@ -129,6 +129,32 @@ ok(fix.includes('verify-fixture.mjs') && aug.includes('最坏数据与布局位�
    '增补文档与夹具说明未互相引用');
 facts.fixtureChecks = 12;
 
+// ⑧ 第 54 轮官方示范考证（只读官方仓库，副本 sha256 可复跑）
+const OFF = 'docs/M3E官方示范考证.md';
+const offDir = join(ROOT, 'docs/reference/m3e-official');
+const off = read(OFF);
+ok(off.includes('HorizontalFloatingToolbarWithFabSample') && off.includes('PillToolbar'),
+   `${OFF} 缺官方示范行号`);
+ok(off.includes('floating navigation') || off.includes('floating navigation bar'),
+   `${OFF} 缺「官方无悬浮导航组件」的边界`);
+ok(off.includes('TODO read from token'), `${OFF} 缺 token 与实现不一致的源码证据`);
+const offSums = read('docs/reference/m3e-official/SHA256SUMS');
+facts.officialCopies = 0;
+for (const line of offSums.split('\n')) {
+  const m = line.match(/^([a-f0-9]{64})\s{2}(\S+)$/);
+  if (!m) continue;
+  const p = join(offDir, m[2]);
+  ok(existsSync(p), '官方副本缺失 → ' + m[2]);
+  if (existsSync(p)) {
+    ok(createHash('sha256').update(readFileSync(p)).digest('hex') === m[1],
+       '官方副本 sha256 不符 → ' + m[2]);
+  }
+  facts.officialCopies++;
+}
+ok(facts.officialCopies >= 9, `官方副本仅 ${facts.officialCopies} 份`);
+ok(read('docs/reference/m3e-official/README.md').includes('androidx/androidx'),
+   '官方副本未标注来源仓库');
+
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
   errors.forEach((e) => console.error('     - ' + e));
@@ -136,5 +162,5 @@ if (errors.length) {
 }
 console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
-            `来源副本 ${facts.referenceCopies} 条目 sha256 全符 · 第53轮三步交付 ${facts.fixtureChecks} 项齐 · ` +
+            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步交付 ${facts.fixtureChecks} 项齐 · ` +
             `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
