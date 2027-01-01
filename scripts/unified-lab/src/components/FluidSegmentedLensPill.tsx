@@ -353,6 +353,13 @@ export const FluidSegmentedLensPill: React.FC<FluidSegmentedLensPillProps> = ({
                松手 `refraction='never'` → GlassSurface 回退成扁平主题底色 +
                单层描边，无 url(#)、无糖浆层、无投影光晕，效果彻底取消。 */
             refraction={isHolding && !isMatte ? 'always' : 'never'}
+            /* §62 折射层级真因：玻璃层是 pointer-events:none，收不到任何
+               pointerdown，GlassSurface 的 active 永远为 false → 按下时只有
+               糖浆/阴影变化，`data-md3e-glass-state` 恒为 resting，文字从未
+               被 url(#) 折射（真 Chrome 截图像素差实测 0）。用外部 pressed
+               显式驱动 triggerPress → acquireLens → layer.active 挂真位移图；
+               松手 refraction='never' 立刻回扁平，符合裁决 pressOnly。 */
+            pressed={isHolding && !isMatte}
             restingRefraction={false}
             surfaceTint={hexWithAlpha(
               material === 'dessert' ? theme.primaryContainer : theme.surface,

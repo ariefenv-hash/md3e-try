@@ -52,8 +52,9 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
     '① 小球仍挂唯一 url(#) 折射层', JSON.stringify(d));
   T(!d.rimShadow && !d.rimBg,
     '② 已撤掉 backdrop 入射光环层（§48 确认不再有额外发光层）');
-  T(d.scale > d.size * 0.42 && d.scale <= d.size * 0.5,
-    '③ 折射 scale 接近半径而不越界（16.1 → 19.55px）', JSON.stringify(d));
+  /* §62：scale 属本地盒量，视觉等效值需乘 transform 1.449× */
+  T(d.scale * 1.449 > d.size * 0.42 && d.scale * 1.449 <= d.size * 0.5,
+    '③ 视觉等效折射 scale 接近半径而不越界（§62 本地盒口径）', JSON.stringify(d));
   /* §58：瞬态小水滴改为单通道真实位移（§50/§51 的 alpha=0 轻色散三通道
      会把滤镜输出抹成透明，小球/滑块根本没有折射）。 */
   T(d.channels === 1, '④ §58 单通道真实位移（非 §41 强色散同心水波重影）', JSON.stringify(d));

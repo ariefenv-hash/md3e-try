@@ -37,8 +37,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const bridge = read('scripts/unified-lab/src/glass/controlBridge.tsx');
 
   T(/const THUMB_W_REST = 4;/.test(bar) && /const THUMB_W_GLASS_PRESSED = 14;/.test(bar)
+    && /THUMB_H_GLASS_PRESSED = 20/.test(bar)
     && /width: pressed && glass\.isGlass \? THUMB_W_GLASS_PRESSED : THUMB_W_REST/.test(bar),
-    '① 竖柄静止 4dp（AOSP m3_comp_slider_active_handle_width），按压才 14px 玻璃液滴');
+    '① 竖柄静止 4dp 真值、按压 14×20 凸透镜（高度不顶满 34px 轨道）');
   T(/只有按下的时候才是放大保留/.test(bar) || /THUMB_WIDTH_PRESSED_RATIO/.test(bar),
     '② 按压放大调整显式登记为真源偏离（官方 0.5f 收窄到 2dp）');
   T(/refraction=\{isHolding && !isMatte \? 'always' : 'never'\}/.test(pill)

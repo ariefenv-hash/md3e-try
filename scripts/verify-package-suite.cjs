@@ -42,6 +42,7 @@ const steps = [
   { id: 'section58', name: '§58 折射实时性核查 + 波浪式播放条（真 Chrome 24 项）', cmd: 'node scripts/verify-section58.cjs' },
   { id: 'section60', name: '§60 吸附态真源档位纠正 + 展示精简（静态+计算+真 Chrome 32 项）', cmd: 'node scripts/verify-section60.cjs' },
   { id: 'section61', name: '§61 七项实机修复（竖柄真值 / 胶囊层级 / FAB 收起 / 四角涟漪 / 曲线颈 / 触控拖拽）', cmd: 'node scripts/verify-section61.cjs' },
+  { id: 'section62', name: '§62 折射层级裁决 / 小球均匀性 / 竖柄微调 / 松手扁平 / 胶囊内容折射 / 吸附材质脉冲', cmd: 'node scripts/verify-section62.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -103,6 +104,16 @@ const redlines = [
     return /defaultSpacing: 8/.test(std) && /spacing = FUSION_STANDARD\.defaultSpacing/.test(sc)
       && !/spacing = 40/.test(sc) && /Math\.max\(1, captureRange\)/.test(ph)
       && !/spacing \* 1\.65/.test(lb) && !/smin k=/.test(lb);
+  }],
+  ['§62 折射层级裁决 + 吸附材质脉冲在真源', () => {
+    const pol = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/refractionLayering.ts'), 'utf8');
+    const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
+    const scope = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassFieldScope.tsx'), 'utf8');
+    const lab = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/LiquidDropletFusionLab.tsx'), 'utf8');
+    const pill = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/FluidSegmentedLensPill.tsx'), 'utf8');
+    return /forbidAncestorBackdropRoot:\s*true/.test(pol) && /FLAT_TRACK_BACKDROP, PRESS_SATURATE/.test(cb)
+      && /const localW = el\.offsetWidth/.test(cb) && /var\(--md3e-field-pulse-blur/.test(scope)
+      && /UnionPulse/.test(lab) && /pressed=\{isHolding && !isMatte\}/.test(pill);
   }],
   ['§61 曲线颈 + 固定成员触控拖拽 + 竖柄真值在真源', () => {
     const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');

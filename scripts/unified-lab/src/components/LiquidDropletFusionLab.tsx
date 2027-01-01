@@ -41,6 +41,7 @@ import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope'
 import { FUSION_STANDARD, fusionParamsFor, fusionTierLabel } from '../glass/fusionStandards';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
 import { MOTION_FIELD_MS } from '../glass/motionTransitions';
+import { UNION_PULSE, UnionPulse } from '../glass/unionPulse';
 import {
   AlignLeft,
   Archive,
@@ -1318,14 +1319,48 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
   const [resetSignal, setResetSignal] = useState(0);
   const [status, setStatus] = useState({ connectedPairs: 0, phase: '独立浮游 · 拖动任意工具液滴靠近' });
 
+  /* §62 吸附态液态玻璃应用能力：UnionPulse 此前定义了却零消费。
+     参考仓 menuMorph.ts UNION=20 → menu.tsx live.gaussian = p.union →
+     glassGPU.js gaussianRadius：液滴感是「融合瞬间的材质软化脉冲」，
+     不是常驻玻璃。相接/展开时 go(true)，分离/收拢时 go(false)，
+     rAF 把瞬时值写成两个 CSS 变量（GlassFieldScope 的玻璃层直接消费），
+     静止 settled 后停 rAF、变量归零 → 零常驻开销、零位图降采样。 */
+  const labRef = useRef<HTMLDivElement | null>(null);
+  const pulseRef = useRef(new UnionPulse());
+  const pulseRafRef = useRef(0);
+  const connectedRef = useRef(0);
+  const pumpPulse = useCallback(() => {
+    const p = pulseRef.current;
+    const v = p.value(performance.now());
+    const node = labRef.current;
+    if (node) {
+      node.style.setProperty('--md3e-field-pulse-blur', `${Math.min(3.2, v * 0.16).toFixed(2)}px`);
+      node.style.setProperty('--md3e-field-pulse-sat', Math.min(0.44, v * 0.022).toFixed(3));
+      node.setAttribute('data-md3e-field-pulse', v.toFixed(2));
+      const host = node.querySelector('[data-md3e-glass-field="container"]');
+      host?.setAttribute('data-md3e-field-gaussian-live', v.toFixed(2));
+    }
+    if (!p.settled || v > 0) pulseRafRef.current = requestAnimationFrame(pumpPulse);
+    else pulseRafRef.current = 0;
+  }, []);
+  const firePulse = useCallback((on: boolean) => {
+    pulseRef.current.go(on, performance.now());
+    if (!pulseRafRef.current) pulseRafRef.current = requestAnimationFrame(pumpPulse);
+  }, [pumpPulse]);
+  useEffect(() => () => { if (pulseRafRef.current) cancelAnimationFrame(pulseRafRef.current); }, []);
+
   const wave = hexToRgbaWave(theme.primary, 0.24);
   const sparkle = { r: 1, g: 1, b: 1, a: config.sparkleAlpha };
   const handleStatusChange = useCallback((next: { connectedPairs: number; phase: string }) => {
+    const prev = connectedRef.current;
+    connectedRef.current = next.connectedPairs;
+    if (next.connectedPairs > prev) firePulse(true);
+    else if (prev > 0 && next.connectedPairs === 0) firePulse(false);
     setStatus(next);
-  }, []);
+  }, [firePulse]);
 
   return (
-    <div className="space-y-4">
+    <div ref={labRef} className="space-y-4" data-md3e-field-pulse="0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1 max-w-2xl">
           <h3 className="font-display text-base font-semibold" style={{ color: theme.onSurface }}>

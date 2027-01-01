@@ -95,7 +95,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const cap = st.size / 2; // 本地半径（CSS px），与 drop.spec.radius 同口径
   T(Math.max(...st.scales) <= cap + 0.6,
     '⑧ 逐通道 scale 不越过本地半径（§40 不越界抽背景）', JSON.stringify({ scales: st.scales, cap }));
-  T(/saturate\(1\.45\) url\(/.test(st.bf), '⑨ 小球仍挂真实 url(#) 折射');
+  T(/saturate\(1\.45\) url\(/.test(st.bf), '⑨ 小球仍挂真实 url(#) 折射（§62 补偿迁移）');
   await page.screenshot({ path: TMP, clip });
   const m = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
   T(m.grain_e < 14 && m.grain_i < 18, '⑩ 边缘/内部颗粒度未升高（无高色散噪点）', JSON.stringify(m));

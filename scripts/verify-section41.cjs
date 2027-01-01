@@ -90,9 +90,14 @@ const THUMB_INFO = () => {
   const th = await page.evaluate(THUMB_INFO);
   T(th && th.w > 34 && th.varV === '1.38',
     '② 按下后小球真实放大（24 → ≈40.6px，1.449×）', JSON.stringify(th));
-  T(th && Math.abs(Number(th.feImageW) - th.w) <= 1.5 && Number(th.filterW) === Number(th.feImageW),
-    '② 位移图按放大后尺寸重绑，不再被拉伸出同心环',
-    JSON.stringify({ w: th?.w, feImageW: th?.feImageW, filterW: th?.filterW }));
+  /* §62：旧断言「位移图按放大后尺寸重绑」固化的正是折射偏心真因。
+     `<filter filterUnits=userSpaceOnUse>` 用未变换本地盒，transform 负责
+     整体放大；位图必须与本地盒同尺寸，圆心才与滤镜坐标系对齐。 */
+  T(th && Math.abs(Number(th.feImageW) - th.w / 1.449) <= 1.5
+      && Number(th.filterW) === Number(th.feImageW),
+    '② 位移图按未变换本地盒重绑、与 filter userSpace 圆心对齐（§62）',
+    JSON.stringify({ w: th?.w, local: th ? +(th.w / 1.449).toFixed(1) : 0,
+      feImageW: th?.feImageW, filterW: th?.filterW }));
   T(th && /matrix\(1\.4/.test(th.transform), '② transform 含 1.38× 放大', th?.transform);
   await page.mouse.up(); await page.waitForTimeout(600);
 

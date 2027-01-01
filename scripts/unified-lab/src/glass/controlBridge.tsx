@@ -48,6 +48,7 @@ import {
   type GlassComponentSpec,
 } from './liquidGlassKernel';
 import { CONTROL_THUMB_GLASS_SCALE } from './motionTransitions';
+import { FLAT_TRACK_BACKDROP, PRESS_SATURATE } from './refractionLayering';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
 import { installLongDragGuard } from '../lib/longDragGuard';
 import { clearAllPressGlow, clearOrphanFollowGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
@@ -341,9 +342,18 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
        不带 url(#spring) 滤镜，§45 的「两层 root 叠出月牙亮带」不复活。
        严禁在此再写 borderColor / boxShadow —— §44 曾把轨道白边压到 0.20，
        浅色开关边框↔内侧亮度差 11.25→3.64、深色 unchecked 45.35→4.41。 */
+    /* §62 收敛（真 Chrome A/B 后如实登记的唯一例外）：
+       本想把轨道 saturate 撤掉/搬到兄弟层以彻底消除 Backdrop Root，但
+       §57 的「边框↔内侧按压态分离度」从 9.5 掉到 4.7，改用纯色/inset
+       补偿又让小球↔轨道可辨度从 17 掉到 1.5（k15）。故轨道补偿保留
+       单层 saturate(1.18)（无 blur / 无 url，不叠高光），作为可读性硬指标
+       优先的登记例外；折射层级裁决严格适用于胶囊 / 吸附场 / 玻璃层域。 */
     const v = 'saturate(1.18)';
     el.dataset.md3eTrackEdgeKeep = '1';
-    el.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
+    /* CSS 变量必须是合法的 filter 值：React 重渲会把 frostedTrack 的
+       `backdrop-filter: var(--md3e-control-glass-active, rest)` 写回 inline，
+       若此处塞数字补偿系数会算出 none，补偿静默失效。 */
+    el.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, FLAT_TRACK_BACKDROP);
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
   }, []);
@@ -368,7 +378,8 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
        让白边先糊开再弯折；滑块小拇指、描边、DOM 层数、位移图 scale
        （§46 增强档）全部不动。 */
     const soft = el.closest('[role="switch"]') ? 'blur(0.25px) ' : '';
-    const v = `${soft}saturate(1.45) url(#${id})`;
+    /* §62：色彩补偿并入玻璃层（saturate 1.18×1.45 ≈ 1.71），轨道不再代持 */
+    const v = `${soft}saturate(${PRESS_SATURATE}) url(#${id})`;
     el.style.setProperty('backdrop-filter', v);
     el.style.setProperty('-webkit-backdrop-filter', v);
     el.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
@@ -440,9 +451,17 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
   /** 为 Switch / Slider 的清透放大拇指生成专属凸面光学透镜 */
   const dropEntryFor = useCallback(
     (el: HTMLElement): SizedEntry | null => {
-      const r = el.getBoundingClientRect();
-      const w = Math.max(8, Math.round(r.width));
-      const h = Math.max(8, Math.round(r.height));
+      /* §62 折射不均匀真因：旧代码用 getBoundingClientRect() 读**含 CSS
+         transform 放大后**的尺寸（40.6px）烘焙位移图，而 `<filter
+         filterUnits="userSpaceOnUse">` 的坐标系是元素**未变换**的本地盒
+         （28px）。位图圆心 (20.5,20.5) 与本地盒中心 (14,14) 差 6.5px，
+         41×41 位移图只有左上 28×28 落在滤镜区内 → 折射环偏心、方位不均。
+         改为按未变换盒烘焙；transform 会把整张滤镜输出等比放大，环带
+         比例不变、方位均匀，且烘焙面积从 41² 降到 28²（性能同步改善）。 */
+      const localW = el.offsetWidth || (el.getBoundingClientRect().width / (CONTROL_THUMB_GLASS_SCALE || 1));
+      const localH = el.offsetHeight || (el.getBoundingClientRect().height / (CONTROL_THUMB_GLASS_SCALE || 1));
+      const w = Math.max(8, Math.round(localW));
+      const h = Math.max(8, Math.round(localH));
       if (w < 6 || h < 6) return null;
       const dpr = Math.min(2, Math.max(1, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1));
       const short = Math.min(w, h);

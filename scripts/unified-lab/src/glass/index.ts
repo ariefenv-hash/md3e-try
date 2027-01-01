@@ -20,6 +20,7 @@ export * from './engineCapabilities';
 export * from './nativeBackdrop';
 export * from './gaussianField';
 export * from './unionPulse';
+export * from './refractionLayering';
 export * from './fieldProfiler';
 /* §37：Liquid Glass Flex 解析弹簧与按压/松手双套交互物理（纯计算） */
 export * from './interactionSpring';

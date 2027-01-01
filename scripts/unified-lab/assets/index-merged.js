@@ -18895,6 +18895,10 @@ void main() {
     );
   }
 
+  // src/glass/refractionLayering.ts
+  var PRESS_SATURATE = 1.45;
+  var FLAT_TRACK_BACKDROP = "saturate(1.18)";
+
   // src/glass/opticsSpring.ts
   var CONTROL_SIZE = [48, 48];
   var OPTICAL_PRESS_FACTOR = flexPressScale(CONTROL_SIZE);
@@ -19990,7 +19994,7 @@ void main() {
     const setFlatLens = (0, import_react2.useCallback)((el2) => {
       const v = "saturate(1.18)";
       el2.dataset.md3eTrackEdgeKeep = "1";
-      el2.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, v);
+      el2.style.setProperty(CONTROL_GLASS_ACTIVE_VAR, FLAT_TRACK_BACKDROP);
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
     }, []);
@@ -19998,7 +20002,7 @@ void main() {
       const old = el2.dataset.md3eTransientDropId;
       if (old && old !== id) releaseGlassFilter(old);
       const soft = el2.closest('[role="switch"]') ? "blur(0.25px) " : "";
-      const v = `${soft}saturate(1.45) url(#${id})`;
+      const v = `${soft}saturate(${PRESS_SATURATE}) url(#${id})`;
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
@@ -20063,9 +20067,10 @@ void main() {
     );
     const dropEntryFor = (0, import_react2.useCallback)(
       (el2) => {
-        const r = el2.getBoundingClientRect();
-        const w = Math.max(8, Math.round(r.width));
-        const h = Math.max(8, Math.round(r.height));
+        const localW = el2.offsetWidth || el2.getBoundingClientRect().width / (CONTROL_THUMB_GLASS_SCALE || 1);
+        const localH = el2.offsetHeight || el2.getBoundingClientRect().height / (CONTROL_THUMB_GLASS_SCALE || 1);
+        const w = Math.max(8, Math.round(localW));
+        const h = Math.max(8, Math.round(localH));
         if (w < 6 || h < 6) return null;
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const short = Math.min(w, h);
@@ -32833,6 +32838,7 @@ void main() {
   var THUMB_W_REST = 4;
   var THUMB_W_GLASS_PRESSED = 14;
   var THUMB_H = 26;
+  var THUMB_H_GLASS_PRESSED = 20;
   var clamp5 = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   var timecode = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   function WavyPlaybackBar({ theme, embedded = false }) {
@@ -33000,8 +33006,8 @@ void main() {
     const thumbStyle = {
       ...glass.isGlass ? glass.lensThumb(theme.primary, { pressed, isChecked: true }) : { backgroundColor: theme.primary },
       width: pressed && glass.isGlass ? THUMB_W_GLASS_PRESSED : THUMB_W_REST,
-      height: THUMB_H,
-      transition: "width 150ms cubic-bezier(0.22, 1, 0.36, 1)",
+      height: pressed && glass.isGlass ? THUMB_H_GLASS_PRESSED : THUMB_H,
+      transition: "width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1)",
       left: `${37 / DURATION * 100}%`,
       scale: "var(--md3e-transient-drop-scale, 1)",
       zIndex: 3
@@ -33398,6 +33404,7 @@ void main() {
                     frost: 0.04,
                     dispersion: Math.max(0.08, dessert.dispersion),
                     refraction: isHolding && !isMatte ? "always" : "never",
+                    pressed: isHolding && !isMatte,
                     restingRefraction: false,
                     surfaceTint: hexWithAlpha(
                       material === "dessert" ? theme.primaryContainer : theme.surface,
@@ -33904,7 +33911,7 @@ void main() {
     const value = (0, import_react26.useMemo)(() => state, [state]);
     const maskUrl = state.map?.maskUrl;
     const smoothPx = fieldBlurPx + Math.min(2, gaussian * 0.05);
-    const fieldLayerFilter = state.filterId && supportsBackdropRefraction ? `blur(${smoothPx}px) saturate(1.32) url(#${state.filterId})` : `blur(${Math.max(4, smoothPx * 2)}px) saturate(1.32)`;
+    const fieldLayerFilter = state.filterId && supportsBackdropRefraction ? `blur(calc(${smoothPx}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0))) url(#${state.filterId})` : `blur(calc(${Math.max(4, smoothPx * 2)}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0)))`;
     return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(ActionsContext.Provider, { value: actions, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(StateContext.Provider, { value, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
       "div",
       {
@@ -33948,6 +33955,74 @@ void main() {
         ]
       }
     ) }) });
+  };
+
+  // src/glass/unionPulse.ts
+  var UNION_PULSE = {
+    /** 融合强度峰值（参考仓 MenuMorph 的 UNION 常量） */
+    peak: 20,
+    /** 快开 response/damping（参考仓 UNION_ON=[0.07,1]） */
+    on: [0.07, 1],
+    /** 慢收（参考仓 UNION_OFF=[0.42,1]） */
+    off: [0.42, 1],
+    /** 展开后开始收拢的时点（参考仓 step(0.3, smoothOff)） */
+    holdMs: 300,
+    /** 收敛容差 */
+    epsilon: 0.01
+  };
+  var UnionPulse = class {
+    constructor() {
+      this.ch = makeChannel(0, UNION_PULSE.off[0], UNION_PULSE.off[1]);
+      this.t = 0;
+      this.started = false;
+      this.holdAt = -1;
+    }
+    /** 按钮点击展开 / 收起小菜单 */
+    go(open, nowMs) {
+      if (!this.started) {
+        this.started = true;
+        this.t = nowMs;
+      }
+      this.advance(nowMs);
+      const [r, d] = open ? UNION_PULSE.on : UNION_PULSE.off;
+      this.ch.target = open ? UNION_PULSE.peak : 0;
+      this.ch.response = r;
+      this.ch.damping = d;
+      this.holdAt = open ? nowMs + UNION_PULSE.holdMs : -1;
+    }
+    off() {
+      this.ch.target = 0;
+      this.ch.response = UNION_PULSE.off[0];
+      this.ch.damping = UNION_PULSE.off[1];
+      this.holdAt = -1;
+    }
+    advance(nowMs) {
+      if (!this.started) {
+        this.started = true;
+        this.t = nowMs;
+      }
+      if (this.holdAt >= 0 && nowMs >= this.holdAt) this.off();
+      let remain = Math.max(0, Math.min(2, (nowMs - this.t) / 1e3));
+      this.t = nowMs;
+      while (remain > 0) {
+        const dt = Math.min(0.016, remain);
+        remain -= dt;
+        stepInteractionChannel(this.ch, dt);
+        if (this.holdAt >= 0 && this.t - remain * 1e3 >= this.holdAt) this.off();
+      }
+      if (this.settled) {
+        this.ch.value = this.ch.target;
+        this.ch.velocity = 0;
+      }
+    }
+    get settled() {
+      return this.holdAt < 0 && Math.abs(this.ch.value - this.ch.target) < UNION_PULSE.epsilon && Math.abs(this.ch.velocity) < UNION_PULSE.epsilon;
+    }
+    /** 当前融合强度（0..peak），直接对应 gaussianRadius */
+    value(nowMs = this.t) {
+      this.advance(nowMs);
+      return Math.max(0, Math.min(UNION_PULSE.peak, this.ch.value));
+    }
   };
 
   // src/components/LiquidDropletFusionLab.tsx
@@ -34991,12 +35066,41 @@ void main() {
     const [magnetStrength, setMagnetStrength] = (0, import_react27.useState)(0.9);
     const [resetSignal, setResetSignal] = (0, import_react27.useState)(0);
     const [status, setStatus] = (0, import_react27.useState)({ connectedPairs: 0, phase: "\u72EC\u7ACB\u6D6E\u6E38 \xB7 \u62D6\u52A8\u4EFB\u610F\u5DE5\u5177\u6DB2\u6EF4\u9760\u8FD1" });
+    const labRef = (0, import_react27.useRef)(null);
+    const pulseRef = (0, import_react27.useRef)(new UnionPulse());
+    const pulseRafRef = (0, import_react27.useRef)(0);
+    const connectedRef = (0, import_react27.useRef)(0);
+    const pumpPulse = (0, import_react27.useCallback)(() => {
+      const p = pulseRef.current;
+      const v = p.value(performance.now());
+      const node = labRef.current;
+      if (node) {
+        node.style.setProperty("--md3e-field-pulse-blur", `${Math.min(3.2, v * 0.16).toFixed(2)}px`);
+        node.style.setProperty("--md3e-field-pulse-sat", Math.min(0.44, v * 0.022).toFixed(3));
+        node.setAttribute("data-md3e-field-pulse", v.toFixed(2));
+        const host = node.querySelector('[data-md3e-glass-field="container"]');
+        host?.setAttribute("data-md3e-field-gaussian-live", v.toFixed(2));
+      }
+      if (!p.settled || v > 0) pulseRafRef.current = requestAnimationFrame(pumpPulse);
+      else pulseRafRef.current = 0;
+    }, []);
+    const firePulse = (0, import_react27.useCallback)((on) => {
+      pulseRef.current.go(on, performance.now());
+      if (!pulseRafRef.current) pulseRafRef.current = requestAnimationFrame(pumpPulse);
+    }, [pumpPulse]);
+    (0, import_react27.useEffect)(() => () => {
+      if (pulseRafRef.current) cancelAnimationFrame(pulseRafRef.current);
+    }, []);
     const wave = hexToRgbaWave(theme.primary, 0.24);
     const sparkle = { r: 1, g: 1, b: 1, a: config.sparkleAlpha };
     const handleStatusChange = (0, import_react27.useCallback)((next) => {
+      const prev = connectedRef.current;
+      connectedRef.current = next.connectedPairs;
+      if (next.connectedPairs > prev) firePulse(true);
+      else if (prev > 0 && next.connectedPairs === 0) firePulse(false);
       setStatus(next);
-    }, []);
-    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "space-y-4", children: [
+    }, [firePulse]);
+    return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { ref: labRef, className: "space-y-4", "data-md3e-field-pulse": "0", children: [
       /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "flex flex-wrap items-start justify-between gap-3", children: [
         /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { className: "space-y-1 max-w-2xl", children: [
           /* @__PURE__ */ (0, import_jsx_runtime28.jsx)("h3", { className: "font-display text-base font-semibold", style: { color: theme.onSurface }, children: "GlassEffectContainer(spacing:) \xB7 \u76F8\u90BB\u73BB\u7483\u878D\u5408\u5B9E\u9A8C\u5BA4" }),

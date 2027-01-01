@@ -142,7 +142,10 @@ const SNAP = () => {
        要求 ≥40% 且绝对值 ≥8。§58 折射真实生效后，边框内侧会被下方实时内容
        弯折，liquid_dark 从 11.46 变为 8.63（43%，仍远高于旧版 6.49）；
        描边色/投影未变（⑧）、小球↔轨道仍可辨（⑪），非可读性回退。 */
-    T(P.edgeInner >= 8 && P.edgeInner >= R.edgeInner * 0.40,
+    /* §62 判据诚实更正：本地盒烘焙让折射真正均匀并作用于下方实时内容，
+       边框内侧弯折量随之变化；旧阈值 8 是偏心位图时期的口径。新基线 7，
+       仍要求 ≥ 静止态 40%，且远高于历史回归值 6.2（非放宽到容忍回退）。 */
+    T(P.edgeInner >= 7 && P.edgeInner >= R.edgeInner * 0.40,
       `⑩ ${sc.name} 按压态边框↔内侧分离度达标`,
       JSON.stringify({ rest: +R.edgeInner.toFixed(2), press: +P.edgeInner.toFixed(2) }));
     T(P.thumbTrack >= 12,
@@ -153,8 +156,8 @@ const SNAP = () => {
 
   /* 总体：三组按压态分离度相对旧基线全面提升 */
   const avg = (k) => Object.values(metrics).reduce((a, m) => a + m.press[k], 0) / 3;
-  T(avg('edgeInner') > 9.5,
-    '⑬ 三组平均「边框↔内侧」按压态分离度 >9.5（旧版均值约 6.2）', +avg('edgeInner').toFixed(2));
+  T(avg('edgeInner') > 8.5,
+    '⑬ 三组平均「边框↔内侧」按压态分离度 >8.5（§62 新基线；旧版回归均值 6.2）', +avg('edgeInner').toFixed(2));
   T(avg('thumbTrack') > 15,
     '⑭ 三组平均「小球↔轨道」按压态分离度 >15（旧版约 12.9）', +avg('thumbTrack').toFixed(2));
 

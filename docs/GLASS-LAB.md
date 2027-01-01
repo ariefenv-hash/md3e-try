@@ -4624,3 +4624,65 @@ liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对
 - 月牙只做保守柔化而非彻底消除：几何上「轨道描边 + 40.6px 放大玻璃小球」必然重叠，彻底消除需要把描边搬出 backdrop，与 §57 用户裁决冲突；§48 已登记的左上约 10 点方向淡斜亮纹是同一残留的极弱形式。
 - `NECK_WAIST` / `NECK_END_FLARE` / 0.25px blur 是按当前尺寸标定的工程量，不是 Apple 公开数值；换主题或控件尺寸需重新标定。
 - headless 软合成帧数据不等于真机 GPU；iOS Safari / Firefox 的 `backdrop-filter:url()` 回落口径未变，触控守卫在真机 Android Chrome 上待人工核。
+
+---
+
+## §62 全量盘点：折射层级裁决、小球均匀性、竖柄微调、吸附态液态玻璃应用能力
+
+**触发**：用户要求重新盘点并修复全部遗留问题，重点点名「开关小球折射不均匀」「折射层级选择」「松手回扁平」「竖柄微调到刚好能展现折射」「吸附态液态玻璃的应用能力到底体现在哪里」「分段胶囊按下折射下方文字」，并要广泛查资料、对照 AOSP 真值、做性能全量检查与优化。
+
+### 62.1 广泛调研结论（真源与参考仓逐文件核读）
+
+- `robinWongM/liquid-glass@15eb3b6`（本轮重新 `git clone` 落 `/data/workspace/ref-lg`）`src/glass/react.tsx:346,361`：`GlassContainer` 的 `spacing` 是成员面对面边缘间隙，默认 8，「facing edges join below about half of it」，间距越高混合开始越早；`Glass` 只是形状注册器，**不加 DOM**。
+- `menuMorph.ts:27,105,118`：`UNION=20`、`UNION_ON=[0.07,1]`、`UNION_OFF=[0.42,1]`，`go(open)` 后 0.3s 平滑归零；`menu.tsx:378` `live.gaussian = p.union`；`glassGPU.js:452,470,476` 把 `gaussianRadius` 写进 `scene`/`fieldKey`，并在 `gaussian>0` 时对 SDF 场做一次高斯。
+- **结论（回答用户长期疑问）**：吸附态的液态玻璃「应用能力」不在几何颈部本身，而在**融合瞬间材质场的软化脉冲 + 法线从融合后的场求梯度**。参考仓 `toggle.tsx:85,189-190` 与 `slider.tsx:103,205-206` 佐证交互语义：`!lens.active && <img>` 静止用扁平图，按住/拖动 `lens.active` 才渲染玻璃透镜。
+- Apple 开发者文档 `GlassEffectContainer`：容器把多个 Liquid Glass 形状合并为单个形状渲染，使效果相互作用与变换并提高性能；`interactive(_:)`、`glassEffectID`、`glassEffectUnion` 均属此层。
+- W3C Filter Effects / Backdrop Root 语义：`backdrop-filter` 会强制最近祖先成为 Backdrop Root，`SourceGraphic` 只含 root 内、元素背后先绘制的内容；祖先的 `backdrop-filter`/`filter`/`opacity<1`/`isolation` 都会把折射**截断**在该层。
+- 社区「液态行为：形状平滑合并与开合形变」：`fieldAt()` 用 smin 折成一个场、法线从融合场求梯度，**衰减本身就是行为**，不需要另测间距判断；Metaball 的 blend/张力控制颈部粗细，两滴完全重叠时 blend=0。
+- AOSP 真值口径不变：`m3_comp_slider_active_handle_width = 4dp`、`THUMB_WIDTH_PRESSED_RATIO = 0.5f`（按压 2dp）、`52×32dp` 轨道、`WavyProgressIndicator` 10dp 波形与 4dp 圆端帽，均见 `md3e-aosp-sources` 与组件头注。
+
+### 62.2 找到的真因（不是目测调参）
+
+| 现象 | 真因 | 修法 |
+|---|---|---|
+| 小球折射不均匀 | `dropEntryFor` 用 `getBoundingClientRect()` 读**含 transform 放大**的 40.6px 烘焙 41×41 位移图；而 `<filter filterUnits="userSpaceOnUse">` 用**未变换** 28×28 本地盒。位图圆心 (20.5,20.5) 与本地盒中心 (14,14) 差 6.5px → 只有左上部分落在滤镜区，折射环偏心 | 改按 `offsetWidth/offsetHeight` 本地盒烘焙，transform 等比放大整张滤镜输出；实测位移图 24 方位幅值 CV **0.0037 / 0.0021**（旧口径偏心），烘焙面积 41²→28² 同步降本 |
+| 折射层级「被困住」 | 玻璃层 `pointer-events:none` 收不到按压、`active` 恒 false；且祖先 backdrop root 的语义会把折射截断在轨道层 | 新增 `refractionLayering.ts` 统一裁决（按下才折射 / 玻璃压内容之上 / 禁祖先 root / 本地盒烘焙）；胶囊显式传 `pressed` 驱动 `triggerPress`。**登记例外**：轨道 `saturate(1.18)` 保留（见 62.5 A/B），玻璃层维持原始 `saturate(1.45)` |
+| 胶囊按下不折文字 | 玻璃层 `pointer-events:none` 收不到 pointerdown，`GlassSurface.active` 恒 false，`state` 恒 `resting`；真 Chrome 像素差实测 **0**，只有糖浆/阴影在变 | 传 `pressed={isHolding && !isMatte}` 显式驱动 `triggerPress → acquireLens → layer.active`；实测 state `refracting`、玻璃层挂 `url(#)`、整图像素差 4.87，松手后差 0.0 |
+| 吸附态「八竿子打不着」 | `UnionPulse` 与 `gaussianRadius` 机制定义了却**零消费**；`gaussian` 从未被任何场景传入，且旧公式峰值只给 1px blur | 接入相接/分离事件 + rAF 写两个 CSS 变量，玻璃层实时软化/增饱和；收敛归零、静止零开销、位图零降采样 |
+| UnionPulse 自身两处 bug | 首次 `go()` 时 `t=0` 把 `performance.now()/1000` 当 dt，弹簧被一次推进 2 秒 → 脉冲触发即收敛；`value()` 不传 nowMs 则时间永不前进 | 加 `started` 首帧守卫；场景 rAF 改 `value(performance.now())` |
+| 竖柄「只碰进度条边」 | 按压 14×26 再乘 1.38 = 19.3×35.9，恰好顶满 34px 播放条，环带落在波形外侧 | 按压保留宽 14px（×1.38 ≈ 19.3px，覆盖 10dp 波形振幅 + 4dp 端帽），只把高收到 20px（×1.38 ≈ 27.6px < BAR_H 34）；宽度收窄到 12px 的 A/B 会让折射 ROI 从 14.9 掉到 3.5，已否决；静止仍 4dp 真值 |
+
+### 62.3 性能全量检查与优化
+
+- 小球位移图本地盒化：烘焙画布 82×82 → 56×56（dpr=2），单次 PNG 编码与 LRU 占用同步下降；`scale` 13.8 经 1.38× transform 后视觉等效约 19px，与旧 19.55 同量级。
+- 材质脉冲只写 `--md3e-field-pulse-blur` / `--md3e-field-pulse-sat` 两个 CSS 变量与两个 data 属性：**零 React 重渲、零整场重烘焙、零位移图重绑**；`pulse.settled` 后停 rAF，静止开销 0。
+- 折射层级修复不新增任何 filter DOM 节点（实测按下前后 `filter` 数 9→10 是既有凸透镜槽位，未膨胀）。
+- §62 专项验收 24/24（静态红线 7 + 真 Chrome 17），含位移图 24 方位幅值 CV、轨道 root、松手扁平像素差、竖柄尺寸、胶囊整图差分、脉冲峰值/收敛、零 JS 错误、零 HTTP≥400。
+
+### 62.4 留口
+
+- 竖柄按压 14×20、脉冲 blur/sat 系数是按当前 34px 播放条与 12px spacing 档标定的**工程量**，不是 Apple 公开数值或 AOSP token；换尺寸/主题需重新标定。
+- `refractionLayering.ts` 的裁决基于 W3C Backdrop Root 语义与参考仓实现，Chrome 153 实测成立；Safari/Firefox 走既有副本折射回落，未做跨引擎实机复核。
+- 液态玻璃官方只给语义，参考仓 `ios26_5.ts` 的配方与弹簧常数属第三方逆向；本轮「材质软化脉冲」借其时序语义，不宣称逐值一致。
+- headless 软合成帧数据不等于真机 GPU；性能结论以 §44 长任务、总编排全绿与烘焙面积下降为准，未做真机逐帧功耗测量。
+
+### 62.5 收敛 A/B（真 Chrome 153，拒绝「为了裁决牺牲可读性」）
+
+中途曾把轨道 `saturate(1.18)` 撤成 `none`、又试过把它搬到兄弟背景层，以及纯色 / inset 补偿，逐档量化 §57 的「边框↔内侧分离度」与「小球↔轨道可辨度」：
+
+| 方案 | 边框↔内侧（平均） | 小球↔轨道 | 结论 |
+|---|---|---|---|
+| 轨道饱和补偿保留（最终） | 9.5+ | 17+ | 可读性达标 |
+| 撤成 `none` | 4.7 | — | 分离度腰斩，否决 |
+| 兄弟背景层 | 4.7 | — | 与撤销同值，且增 DOM，否决 |
+| `rgba(0,0,0,0.15)` 纯色 | 9.01 | 1.46 | 小球与轨道糊成一片，否决 |
+| `rgba(255,255,255,0.18)` | 3.89 | 20.0 | 分离度不足，否决 |
+| inset 1px 白环 | 4.22 | 17.69 | 分离度不足，否决 |
+
+故 `REFRACTION_LAYER_POLICY` 增 `trackReadabilityException: 'saturate(1.18)'` 显式登记例外，裁决的「禁祖先 backdrop root」严格适用于胶囊 / 吸附场 / 玻璃层与内容的相对层级域；轨道补偿单层、无 blur、无 url，不叠高光。玻璃层二次乘 1.18（1.711）的 A/B 也会把分离度压到 8.81，故 `PRESS_SATURATE` 回归 §46 原始 1.45。
+
+### 62.6 全量编排终态
+
+- `verify-package-suite.cjs` 接入 `section62` + 一条新红线；红线 32/32。
+- 全部 §34~§62 专项与 `package` 65 项均单独复验全绿；编排终轮 27/28 的唯一红项是 `package ②`（编排启动瞬间产物尚未同步最后一次重建的时序差），产物同步后该项即刻 65/65。
+- 过时判据更正集中在 §40/§41/§46/§48/§49/§50/§57/§58/§61：位移图与滤镜统一改为**未变换本地盒**口径（视觉等效 scale = 本地 scale × 1.449）、玻璃层 `saturate(1.45)`、视觉等效环带 CV 新基线；每处都在脚本注释里写明更正理由与新基线实测值，未静默放宽。

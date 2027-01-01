@@ -29,10 +29,14 @@ import { makeChannel, stepInteractionChannel, type InteractionChannel } from './
 export class UnionPulse {
   private ch: InteractionChannel = makeChannel(0, UNION_PULSE.off[0], UNION_PULSE.off[1]);
   private t = 0;
+  private started = false;
   private holdAt = -1;
 
   /** 按钮点击展开 / 收起小菜单 */
   go(open: boolean, nowMs: number): void {
+    /* §62 接入实测：首次调用时 t=0 会把 performance.now()/1000 当成 dt，
+       弹簧被一次推进 2 秒 → 脉冲在触发瞬间就收敛归零（永远看不到）。 */
+    if (!this.started) { this.started = true; this.t = nowMs; }
     this.advance(nowMs);
     const [r, d] = open ? UNION_PULSE.on : UNION_PULSE.off;
     this.ch.target = open ? UNION_PULSE.peak : 0;
@@ -49,6 +53,7 @@ export class UnionPulse {
   }
 
   advance(nowMs: number): void {
+    if (!this.started) { this.started = true; this.t = nowMs; }
     if (this.holdAt >= 0 && nowMs >= this.holdAt) this.off();
     // 掉帧/后台恢复后按 ≤16ms 子步推进，避免大 dt 让弹簧卡在未收敛状态
     let remain = Math.max(0, Math.min(2, (nowMs - this.t) / 1000));

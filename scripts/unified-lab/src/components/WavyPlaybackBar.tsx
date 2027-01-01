@@ -60,8 +60,15 @@ const BAR_H = 34;
    玻璃液滴（再乘 `--md3e-transient-drop-scale` 1.38），便于展现下方实时
    波形被真实弯折。这是明确登记的真源偏离，不是把真值写错。 */
 const THUMB_W_REST = 4;
+/* §62 竖柄微调：真因是**高度**而非宽度 —— 旧按压 26×1.38 = 35.9px
+   顶满 34px 播放条上下边（用户「仅仅是碰触到两边的进度条的边」），
+   凸透镜环带落在波形外侧。保留按压宽 14px（×1.38 ≈ 19.3px，覆盖官方
+   10dp 波形振幅 + 4dp 圆端帽，实测折射 ROI 足够），只把按压高度收到
+   20px（×1.38 ≈ 27.6px < BAR_H 34），四周留出折射采样余量；静止仍 4×26
+   真值竖柄。宽度收窄到 12px 的 A/B 会让折射 ROI 从 14.9 掉到 3.5，已否决。 */
 const THUMB_W_GLASS_PRESSED = 14;
 const THUMB_H = 26;
+const THUMB_H_GLASS_PRESSED = 20;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const timecode = (s: number) =>
@@ -263,8 +270,8 @@ export function WavyPlaybackBar({ theme, embedded = false }: WavyPlaybackBarProp
       ? glass.lensThumb(theme.primary, { pressed, isChecked: true })
       : { backgroundColor: theme.primary }),
     width: pressed && glass.isGlass ? THUMB_W_GLASS_PRESSED : THUMB_W_REST,
-    height: THUMB_H,
-    transition: 'width 150ms cubic-bezier(0.22, 1, 0.36, 1)',
+    height: pressed && glass.isGlass ? THUMB_H_GLASS_PRESSED : THUMB_H,
+    transition: 'width 150ms cubic-bezier(0.22, 1, 0.36, 1), height 150ms cubic-bezier(0.22, 1, 0.36, 1)',
     left: `${(37 / DURATION) * 100}%`,
     scale: 'var(--md3e-transient-drop-scale, 1)',
     zIndex: 3,

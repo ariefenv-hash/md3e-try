@@ -491,10 +491,16 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   // §35：gaussian 只调合并光学层柔和度（等价于参考仓 gaussianRadius 的消费侧），
   // 不动位移图尺寸、不动成员几何；静止 gaussian=0 时与 §34 完全一致。
   const smoothPx = fieldBlurPx + Math.min(2, gaussian * 0.05);
+  /* §62 吸附态的液态玻璃「应用能力」：参考仓 `live.gaussian = p.union` →
+     `glassGPU.js` 的 gaussianRadius，是**融合瞬间材质场的软化脉冲**，不是
+     常驻玻璃层。旧实现只有 `Math.min(2, gaussian*0.05)`（峰值 1px blur），
+     且 UnionPulse 从未被任何场景消费 → 用户「八竿子打不着」。现在由场景
+     的 rAF 把 UnionPulse 值写进两个 CSS 变量，玻璃层实时软化/增饱和，
+     脉冲收敛后变量归零、静止零开销；不改位图分辨率、不重烘焙整场。 */
   const fieldLayerFilter =
     state.filterId && supportsBackdropRefraction
-      ? `blur(${smoothPx}px) saturate(1.32) url(#${state.filterId})`
-      : `blur(${Math.max(4, smoothPx * 2)}px) saturate(1.32)`;
+      ? `blur(calc(${smoothPx}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0))) url(#${state.filterId})`
+      : `blur(calc(${Math.max(4, smoothPx * 2)}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0)))`;
 
   return (
     <ActionsContext.Provider value={actions}>

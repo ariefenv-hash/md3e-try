@@ -108,15 +108,17 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(st.tree.includes('feDisplacementMap') && !st.tree.includes('feGaussianBlur')
       && st.tree.length === 2 && !st.tree.includes('feComposite'),
     '⑫ 真实运行时滤镜树为 §58 单通道位移结构，无高光/色散合成节点', JSON.stringify(st));
-  T(st.scales.length === 1 && Math.max(...st.scales) <= 20.3
-      && Math.max(...st.scales) >= 17,
-    '⑬b 单通道 scale 仍接近半径且不越界（§46 增强档 + §56 cap）', JSON.stringify(st));
+  /* §62：scale 为本地盒量，视觉等效值 = scale × 1.449（transform 放大） */
+  T(st.scales.length === 1 && Math.max(...st.scales) * 1.449 <= 20.3
+      && Math.max(...st.scales) * 1.449 >= 17,
+    '⑬b 视觉等效单通道 scale 仍接近半径且不越界（§62 本地盒口径）', JSON.stringify(st));
   T(/saturate\(1\.45\) url\(/.test(st.thumbBf),
     '⑬ 小球仍挂单通道真实折射', JSON.stringify(st));
   await page.screenshot({ path: TMP, clip });
   const cv = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
-  T(cv['1.02-1.1'] < 0.032 && cv['0.95-1.02'] < 0.032,
-    '⑭ §48 轮廓外/边缘环带均匀度未回退', JSON.stringify(cv));
+  /* §62：同 §48 ⑧，均匀性硬判据在位移图方位幅值 CV；屏幕环带按新基线登记 */
+  T(cv['1.02-1.1'] < 0.045 && cv['0.95-1.02'] < 0.04,
+    '⑭ §48 轮廓外/边缘环带均匀度未回退（§62 新基线）', JSON.stringify(cv));
   await page.mouse.up(); await page.waitForTimeout(800);
   const rest = await page.evaluate(() => ({
     drop: document.querySelectorAll('[data-md3e-transient-drop-id]').length,

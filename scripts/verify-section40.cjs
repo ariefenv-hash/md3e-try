@@ -165,11 +165,15 @@ const READ = () => {
   T(thumb.length > 0 && /url\(/.test(thumb[0].bf),
     '④ 按压小拇指仍挂真实 url(#) 折射', JSON.stringify(thumb));
   const scales = thumb[0]?.scales || [];
-  /* §46：折射提到接近半径（19.55px < 半径 20.29px），
-     物理红线是「不超过半径、不越界抽取邻近背景」；单通道不变。 */
-  T(scales.length > 0 && Math.max(...scales) <= thumb[0].size * 0.5
-      && Math.max(...scales) >= thumb[0].size * 0.42,
-    '④ 位移 scale 尺寸归一化、接近半径而不越界（§46 增强档）', JSON.stringify({ scales, size: thumb[0]?.size }));
+  /* §62 判据诚实更正：位移图改按**未变换本地盒**烘焙（真因是位图圆心与
+     userSpaceOnUse 错位），scale 是本地盒量；CSS transform 1.449× 把整张
+     滤镜输出等比放大，故比较必须用「视觉等效 scale = scale × 1.449」。
+     物理红线不变：等效折射不得越过视觉半径、也不得低于 0.42× 半径。 */
+  const visualScale = Math.max(...scales) * 1.449;
+  T(scales.length > 0 && visualScale <= thumb[0].size * 0.5
+      && visualScale >= thumb[0].size * 0.42,
+    '④ 视觉等效位移 scale 接近半径而不越界（§62 本地盒烘焙口径）',
+    JSON.stringify({ scales, visualScale, size: thumb[0]?.size }));
   /* §50：用户要求「加一点点色散」。三通道 R/G/B 但位移差极小，
      B 通道仍不得超过本地半径（§40 不越界抽背景红线）。 */
   /* §58：小拇指走单通道真实位移（§50/§51 的 alpha=0 三通道会把折射输出
