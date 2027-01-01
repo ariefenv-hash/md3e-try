@@ -33873,7 +33873,10 @@ void main() {
            spacing/2 与恒定 2.5px 上限；仅 rubber-band 对照场景显式回抄 §34 取证基准。 */
         /* §67：融合档 decay 段的分离度由场景 rAF 写到宿主的 CSS 变量，
            每次 sync 读取一次（命令式、零 React 重渲）；seam 是同窗口的
-           S 形接缝幅度。默认 0 时该字段完全等价于 §60 旧口径。 */
+           S 形接缝幅度。默认 0 时该字段完全等价于 §60 旧口径。
+           §67 接线修复：rAF 把变量写在场景根节点时会继承到宿主的 computed
+           style，但 host.style 只含 inline 属性 → 只查 inline 会让分离轴
+           永远读到 0。改为 inline 优先 + computed 兜底一次 getComputedStyle。 */
         restrained: {
           window: neckWindow,
           radius: neckRadius,
@@ -33881,14 +33884,14 @@ void main() {
           merge: neckMerge,
           separation: (() => Math.max(0, Math.min(
             1,
-            parseFloat(host.style.getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
+            parseFloat(window.getComputedStyle(host).getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
           )))(),
           /* §67：S 形接缝只在分离窗口内出现（4s(1-s) 峰在 s=0.5），
              稳定态 s=0 与断裂 s=1 都归零，§34/§61 颈几何逐值不变。 */
           seam: (() => {
             const s = Math.max(0, Math.min(
               1,
-              parseFloat(host.style.getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
+              parseFloat(window.getComputedStyle(host).getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
             ));
             return neckRadius * 0.12 * 4 * s * (1 - s);
           })()
@@ -34229,6 +34232,8 @@ void main() {
       this.tier = "control";
       this.tierAt = -1;
       this.tierActive = false;
+      /** §67：真实「分离事件」时点；-1 表示相接/静止，颈分离度为 0 */
+      this.sepAt = -1;
     }
     /** 按钮点击展开 / 收起小菜单（§62/§65 现有判据依赖此签名，保持原语义） */
     go(open, nowMs) {
@@ -34242,7 +34247,7 @@ void main() {
       this.ch.response = r;
       this.ch.damping = d;
       this.holdAt = open ? nowMs + UNION_PULSE.holdMs : -1;
-      this.tier = "control";
+      if (open) this.tier = "control";
     }
     /** §67：按事件分档触发有起止的过渡脉冲；稳定态结束无条件回落。 */
     goTier(tier, nowMs) {
@@ -34251,6 +34256,7 @@ void main() {
       this.tier = tier;
       this.tierAt = nowMs;
       this.tierActive = true;
+      this.sepAt = -1;
       if ("singleFrame" in t && t.singleFrame) {
         this.ch.value = UNION_PULSE.peak;
         this.ch.target = 0;
@@ -34268,12 +34274,18 @@ void main() {
     get activeTier() {
       return this.tier;
     }
-    /** 融合档后 0.34s 单调收敛到 1 的颈分离度（0=相接，1=断裂），断裂后不回弹 */
+    /** §67 口径更正：颈收细→断裂由**真实分离事件**驱动，不是相接脉冲的时间衰减。
+     *  官方 188.43→188.77 是「融合体断开」的 0.34s 连续过程；若绑在相接时刻，
+     *  相接后 760ms 颈会凭空消失，与「已融合滞留」画面直接矛盾。
+     *  与 value() 的 advance/off() 开关状态完全解耦（scene rAF 先调 value）。 */
+    beginSeparation(nowMs) {
+      this.sepAt = nowMs;
+      this.tier = "fusion";
+    }
+    /** 0=相接、1=断裂；340ms 单调收敛、断裂后不回弹，下一次相接归零 */
     separation(nowMs) {
-      if (this.tier !== "fusion" || !this.tierActive) return 0;
-      const t = PULSE_TIERS.fusion;
-      const start = this.tierAt + t.riseMs + t.holdMs;
-      const u = Math.max(0, Math.min(1, (nowMs - start) / PULSE_SEPARATION_MS));
+      if (this.sepAt < 0) return 0;
+      const u = Math.max(0, Math.min(1, (nowMs - this.sepAt) / PULSE_SEPARATION_MS));
       return u * u * (3 - 2 * u);
     }
     /** 全孔径涂抹量 0..1（脉冲上升期短暂越过稳定态中心清透契约，结束无条件回 0） */
@@ -35401,9 +35413,11 @@ void main() {
         host?.setAttribute("data-md3e-field-gaussian-live", v.toFixed(2));
         host?.setAttribute("data-md3e-field-pulse-aperture", aperture.toFixed(3));
         host?.setAttribute("data-md3e-field-pulse-separation", sep.toFixed(3));
+        host?.style.setProperty("--md3e-field-pulse-separation", sep.toFixed(3));
         if (sep >= 1) p.go(false, now);
       }
-      if (!p.settled || v > 0) pulseRafRef.current = requestAnimationFrame(pumpPulse);
+      const separating = p.activeTier === "fusion" && p.separation(now) < 1;
+      if (!p.settled || v > 0 || separating) pulseRafRef.current = requestAnimationFrame(pumpPulse);
       else {
         for (const k of [
           "--md3e-field-pulse-blur",
@@ -35413,7 +35427,10 @@ void main() {
           "--md3e-field-pulse-clarity",
           "--md3e-field-pulse-separation"
         ]) {
-          node?.style.setProperty(k, k.endsWith("-px") ? "0px" : "0");
+          const zero = k.endsWith("-px") ? "0px" : "0";
+          node?.style.setProperty(k, zero);
+          const h = node?.querySelector('[data-md3e-glass-field="container"]');
+          if (h) h.style.setProperty("--md3e-field-pulse-separation", zero);
         }
         pulseRafRef.current = 0;
       }
@@ -35437,7 +35454,10 @@ void main() {
       const prev = connectedRef.current;
       connectedRef.current = next.connectedPairs;
       if (next.connectedPairs > prev) firePulse(true, "fusion");
-      else if (prev > 0 && next.connectedPairs === 0) firePulse(false);
+      else if (prev > 0 && next.connectedPairs === 0) {
+        pulseRef.current.beginSeparation(performance.now());
+        firePulse(false);
+      }
       setStatus(next);
     }, [firePulse]);
     return /* @__PURE__ */ (0, import_jsx_runtime28.jsxs)("div", { ref: labRef, className: "space-y-4", "data-md3e-field-pulse": "0", children: [
