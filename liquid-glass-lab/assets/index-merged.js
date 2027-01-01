@@ -18924,7 +18924,7 @@ void main() {
     const s = Math.max(6, shortPx);
     const bezel = Math.max(3, Math.min(18, Math.round(s * EDGE_REFRACTION.bezelFraction)));
     const cap = Math.round(s * EDGE_REFRACTION.maxScaleFraction);
-    const refraction = Math.max(6, Math.min(cap, Math.round(s * EDGE_REFRACTION.scaleFraction)));
+    const refraction = Math.max(6, Math.min(cap, Math.round(bezel * 1.4)));
     return { bezel, refraction };
   }
 
@@ -20914,6 +20914,9 @@ void main() {
   // src/glass/GlassSurface.tsx
   var import_jsx_runtime3 = __toESM(require_jsx_runtime(), 1);
   var NestedGlassContext = (0, import_react4.createContext)(false);
+  function GlassPortalBoundary({ children }) {
+    return /* @__PURE__ */ (0, import_jsx_runtime3.jsx)(NestedGlassContext.Provider, { value: false, children });
+  }
   var surfaceTokenSeq = 0;
   var GlassSurface = import_react4.default.forwardRef(
     function GlassSurface2({
@@ -23232,6 +23235,9 @@ void main() {
       };
     }, [open, minWidth, options.length]);
     const triggerGlass = glass.frostedTrack(theme.surfaceContainerHigh, glass.isDark ? 0.36 : 0.44);
+    const popupEdge = edgeOptics(
+      Math.min(menuPos?.width ?? minWidth, Math.min(320, options.length * 46 + 16))
+    );
     return /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)("div", { ref: triggerRef, className: `relative inline-block ${className}`, style: { minWidth }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime9.jsxs)(
         AospRippleSurface,
@@ -23279,7 +23285,9 @@ void main() {
         }
       ),
       open && menuPos && typeof document !== "undefined" && (0, import_react_dom.createPortal)(
-        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
+        /* §64：portal 到 body 后 DOM 上并不嵌套在任何 GlassSurface 内，
+           重置 React 嵌套语义，让展开静止态即拿到 §39 常驻 url(#) 折射。 */
+        /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(GlassPortalBoundary, { children: /* @__PURE__ */ (0, import_jsx_runtime9.jsx)(
           "div",
           {
             ref: menuRef,
@@ -23297,6 +23305,10 @@ void main() {
                 material,
                 theme,
                 radius: SHAPE.large,
+                profile: EDGE_REFRACTION.profile,
+                dispersion: EDGE_REFRACTION.dispersion,
+                bezel: popupEdge.bezel,
+                refractionStrength: popupEdge.refraction,
                 refraction: "always",
                 frost: 0.32,
                 surfaceTint: hexWithAlpha(theme.surfaceContainer, theme.isDark ? 0.66 : 0.72),
@@ -23351,7 +23363,7 @@ void main() {
               }
             )
           }
-        ),
+        ) }),
         document.body
       )
     ] });
