@@ -4912,3 +4912,11 @@ restingFilterId = refraction === 'always' && ready && inViewport && !isRefractin
 
 - 1.50 与 0.50 系数是按当前 14×20 竖柄、34px 播放条与 thickness 1.15 标定的工程量，不是 Apple / AOSP token；换尺寸档需重标定。
 - 79.6% 的折射面积已贴近契约 80% 上限，若后续再加宽环带需同步重新审计统一边缘契约与 §63 的中心清透判据。
+
+### 65.6 部署终态
+
+- `glass-lab` 分支：`8638e3c → bfa9756 → 部署回填提交`，本地与跟踪引用零差异。
+- `gh-pages` 分支：`0e766596 → 9166c595`，按 Git Data API 以 `base_tree` 增量提交，**仅换 1 个 blob** `liquid-glass-lab/assets/index-merged.js`（`de69c982` / 2,029,753 B）；CSS 本轮未改（`5bbd7c27`）、`index.html` 保持 `2d822697`，其余 2,723 项站点文件一字未动。
+- 三件套 API 解码内容与本地部署产物**逐字节一致**；Pages `build_type=legacy`、source `gh-pages/`，构建状态 **built @ 9166c595**。
+- 全量编排 **31/31 步 · 红线 35/35 · 395.2s**，含 `package` 65 项全绿、`section65` 36/36。
+- 留口同 §61.10：本沙盒出口直抓 `ariefenv-hash.github.io` 静态资源返回 403（出口策略，非部署失败），线上终态以 Pages 构建状态 + Git Data API 逐字节核验为准。
