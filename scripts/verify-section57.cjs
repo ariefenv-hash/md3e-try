@@ -122,8 +122,20 @@ const SNAP = () => {
     const pressFile = path.join(OUT, `s57_${sc.name}_press.png`);
     const restSnap = await page.evaluate(SNAP);
     await page.screenshot({ path: restFile, clip });
-    await page.mouse.move(t.x, t.y); await page.mouse.down(); await page.waitForTimeout(210);
-    const pressSnap = await page.evaluate(SNAP);
+    await page.mouse.move(t.x, t.y); await page.mouse.down();
+    /* §64 编排负载竞态：210ms 时糖浆过渡(180ms)与 headless 合成帧未必提交完，
+       偶发 liquid_dark 按压态分离度掉到 5.86（正常 8.16~10.22）。
+       循环核对「描边保全标记 + 轨道饱和补偿」确已生效再截图，前置判据更严，
+       不改任何分离度阈值。 */
+    let pressSnap = null;
+    for (let k = 0; k < 5; k++) {
+      await page.waitForTimeout(k === 0 ? 320 : 120);
+      const s = await page.evaluate(SNAP);
+      if (s.edgeKeep === '1' && /saturate\(1\.18\)/.test(s.bd)) { pressSnap = s; break; }
+    }
+    T(Boolean(pressSnap), `⑨a ${sc.name} 按压态确已稳定（竞态防护）`,
+      JSON.stringify(pressSnap || await page.evaluate(SNAP)));
+    if (!pressSnap) pressSnap = await page.evaluate(SNAP);
     await page.screenshot({ path: pressFile, clip });
     await page.mouse.up(); await page.waitForTimeout(750);
     const R = px(restFile), P = px(pressFile);

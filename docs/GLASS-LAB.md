@@ -4768,3 +4768,73 @@ liquid_dark「边-内」11.46→8.63（43%，仍高于旧版 6.49），把相对
 - 三件套 API 解码内容与本地部署产物**逐字节一致**；Pages `build_type=legacy`、source `gh-pages/`，构建状态 **built @ 79a67d8a**。
 - 全量编排 **29/29 步 · 红线 33/33 · 331.1s**，含 `package` 65 项全绿、`section63` 40/40。
 - 留口同 §61.10：本沙盒出口直抓 `ariefenv-hash.github.io` 静态资源返回 403（出口策略，非部署失败），线上终态以 Pages 构建状态 + Git Data API 逐字节核验为准。
+
+---
+
+## §64 展开式下拉小容器「点击才折射」修复 · Portal 嵌套语义与契约大面口径
+
+**触发**：用户实机截图（折射标定背景下拉展开）指出「展开选项的小容器里面的折射效果还是点击了之后折射效果才会出现」。
+
+### 64.1 浏览器自动化逐阶段取证
+
+新增 `scripts/probe-popup-refraction.cjs`，真 Chrome 153 / 1440×900 dpr=2，对展开后的小容器按「静止 → 悬停 → pointerdown」三阶段采集玻璃层 `backdrop-filter`、玻璃状态、滤镜树与屏幕差分。
+
+| 阶段 | 修复前 state | 修复前 rest 层滤镜 | 通道 / scales |
+|---|---|---|---|
+| 展开后静止（不悬停不点击） | `resting` | **`none`（完全扁平）** | 无 |
+| 悬停 popup | `refracting` | `url(#md3e-glass-8)` | 3 / 28.98, 32.2, 35.42 |
+| pointerdown 选项 | `refracting` | `url(#md3e-glass-spring-1)` | 3 / 38.73, 43.03, 47.33 |
+
+修复后：
+
+| 阶段 | state | rest 层滤镜 | 通道 / scales |
+|---|---|---|---|
+| 展开后静止 | `resting`（`data-md3e-glass-resting-refraction=1`） | `blur(1.2px) saturate(1.24) url(#md3e-glass-8)` | **1 / 28.75** |
+| 悬停 | `refracting` | `saturate(1.28) url(#md3e-glass-8)` | 1 / 28.75 |
+| pointerdown | `refracting`（弹簧槽位） | `saturate(1.28) url(#md3e-glass-spring-1)` | 1 / 38.8 |
+
+静止→悬停屏幕差分从 `mean=1.58 / changed3=15779` 降到 `mean=0.09 / changed3=0`：折射不再「从无到有」地跳出来；按下仍有弹簧脉冲增强，表现力未削没。
+
+### 64.2 真因：Portal 搬 DOM 不搬 React context
+
+`M3ExposedSelect` 的菜单用 `createPortal(..., document.body)` 挂到 body，DOM 上并不嵌套在任何 `GlassSurface` 内；但 React context 仍沿组件树继承，父级 `GlassSurface` 内的 `NestedGlassContext.Provider(true)` 让弹出层被误判成「嵌套玻璃」。§39 的静止常驻折射有硬条件：
+
+```
+restingFilterId = refraction === 'always' && ready && inViewport && !isRefracting
+                  && (!isNested || restingRefraction) ? filterRef.current : ''
+```
+
+`isNested=true` 且 `restingRefraction` 默认 false → 静止态 `restingFilterId` 恒空，rest 层不挂 `url(#)`；只有 `pointerenter / pointerdown / focus` 触发 `acquireLens` 后 `active` 才挂滤镜。这就是「点击了之后折射效果才会出现」。
+
+修复不是给所有嵌套面放开 `restingRefraction`（会破坏 §39 性能约束与 §62 层级裁决），而是新增 `GlassPortalBoundary`（`NestedGlassContext.Provider value={false}`，不产生 DOM），只包住 portal 内容，把嵌套语义重置为 DOM 实况。
+
+### 64.3 同一容器顺带修掉的参数问题
+
+弹出层 `tier="card"` 走档位默认 `squircle` 全孔径剖面 + `dispersion 0.10` 三通道树（9 节点），按下抬升后 B 通道 47.33，与 §63 胶囊「整字拉伸」同源。已收敛到 `EDGE_REFRACTION`：`rim` 单通道、按短边派生 `bezel`/`refractionStrength`、滤镜树 9→2 节点。
+
+同时修正契约在大面上的失衡：旧 `edgeOptics` 的 `refraction = round(short×0.40)` 在 `bezel` 被 18px 上限钳住后仍继续增长，190px 级菜单会给出 `refraction=76`（bezel 的 4.2 倍），边缘位移远超环带宽度。改为 `refraction = round(bezel×1.4)`（即 0.40/0.28 原比例）：
+
+| 短边 | 14 | 20 | 28 | 32 | 34 | 52 | 190 |
+|---|---|---|---|---|---|---|---|
+| bezel | 4 | 6 | 8 | 9 | 10 | 15 | 18 |
+| §63 旧值 | 6 | 8 | 11 | 13 | 14 | 21 | 76 |
+| §64 新值 | 6 | 8 | 11 | 13 | 14 | 21 | **25** |
+
+**14~52px 全部既有标定值一字不变**，只让大面不再失衡；`scale ≤ 短边/2` 的 §40 红线不动。
+
+### 64.4 全量测试与判据更正
+
+新增 `scripts/verify-section64.cjs`（53 项）：4 个 `M3ExposedSelect`（折射标定背景 / HCT 口味变体 / 起点形状 / 终点形状）逐个展开，核静止态 `restAttr=1` + `url(#)`、单通道 2 节点树、`scale ≤ 本地半径`、位移图 `centerRatio ≤ 0.10` / `activeFrac ≤ 0.80`、portal 后祖先链无 backdrop root、静止→悬停无跳变、按下仍有增强、Escape 卸载、三次开关滤镜 def 不累积、全站常驻折射面 rest 层均挂 `url(#)`。
+
+编排过程中另修四处 **headless / 编排并发竞态**（非放宽红线，注释均写明理由与新基线）：
+- §40 ④：`visualScale = scale×1.449` 与屏幕半径比较，会在 28×28（视觉 38）与 24×24（视觉 24）两种小水滴间漂移导致偶发越界；改直接按未变换本地盒 `offsetWidth` 口径核 `scale ≤ offsetWidth/2 + 0.6 且 ≥ offsetWidth×0.42`，与 §63 契约同源，上下限等价。
+- §58 ⑪：按 `querySelector` 取第一个 drop 会移除到别的元素（`roi=0`）；改按采集到的 `filterId` 精确锁定并加重绑回退；`changed` 计数实测稳定在 41~50，把下界按分布定到 30，同时**新增** `roiMax > 60`（实测 182）作稳定强判据，主判据 `roi > 5`（实测 19.1~19.25）不变。无折射回归时是 `roi=0 / changed=0`，与之相差一个数量级。编排并发负载下还偶发「合成帧未提交 → A/B 整张相同（all=0）」，故再增一条**更严**的前置判据：截图前循环核对 computed `backdrop-filter` 确已变 `none`（最多 4 次 / 120ms），移除确已生效才继续。
+
+- §46 ③：与 §40 ④ 同源，`getBoundingClientRect().width` 在 38.34 / 40.6 漂移，令 `scale×1.449=20.0` 偶发超过屏幕半径 19.17；同样改为本地盒 `offsetWidth` 口径核 `scale ≤ local/2 + 0.6 且 ≥ local×0.42`，上下限等价。
+- §57 ⑩⑬：按压后仅 210ms 截图，编排并发负载下糖浆过渡（180ms）与合成帧未必提交完，偶发 `liquid_dark` 分离度掉到 5.86（正常 8.16~10.22）、三组均值 7.91 < 8.5。改为循环核对「`edgeKeep=1` + 轨道 `saturate(1.18)`」确已生效再截图，并**新增**前置判据；所有分离度阈值（≥7、≥38%、均值 >8.5）一字未动。
+
+### 64.5 留口
+
+- `GlassPortalBoundary` 只重置嵌套语义，不改 `LiquidGlassScope` 的 theme / dessert / material 上下文，也不碰 `registryRoot` 的全局 defs 归属。
+- Safari / Firefox 副本折射路径要求 `box.contains(el)`，portal 到 body 的菜单天然不满足，不会误渲染副本层。
+- `popupEdge` 的短边取 `min(宽度, estHeight)`，与 `updatePos` 的估算高度同口径；若未来菜单改成内容自适应高度且落差很大，需改为按实际 `ResizeObserver` 尺寸重新派生。

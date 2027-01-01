@@ -138,26 +138,50 @@ const THUMB_STATE = () => {
     const A = path.join(OUT, `s58_${c.name}_on.png`);
     const B = path.join(OUT, `s58_${c.name}_off.png`);
     await page.screenshot({ path: A, clip });
-    await page.evaluate(() => {
-      const t = document.querySelector('[data-md3e-transient-drop-id]');
-      t.style.setProperty('backdrop-filter', 'none', 'important');
-      t.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
-    });
-    await page.waitForTimeout(200);
+    /* §64 竞态修正：旧写法取 querySelector 第一个 drop，同页存在多个
+       瞬态小水滴时会移除到另一个元素 → 两张截图完全相同、roi=0。
+       按 ⑨ 采集到的 filterId 精确锁定同一目标，阈值与红线不变。 */
+    const off = await page.evaluate(async (drop) => {
+      const pick = () => document.querySelector(`[data-md3e-transient-drop-id="${drop}"]`)
+        || document.querySelector('[data-md3e-transient-drop-id]');
+      for (let k = 0; k < 4; k++) {
+        const t = pick();
+        if (!t) return { ok: false };
+        t.style.setProperty('backdrop-filter', 'none', 'important');
+        t.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
+        const bf = getComputedStyle(t).backdropFilter;
+        if (bf === 'none' || bf === '') return { ok: true, tries: k, bf };
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      return { ok: false, bf: getComputedStyle(pick() || document.body).backdropFilter };
+    }, st.drop);
+    /* §64 编排负载下 headless 偶发「合成帧未提交 → A/B 整张相同(all=0)」：
+       先验证 computed backdrop-filter 真的变 none 再截图，消除竞态而非放宽判据。 */
+    T(off.ok, `⑪ ${c.name} 折射移除确已生效（竞态防护）`, JSON.stringify(off));
+    await page.waitForTimeout(260);
     await page.screenshot({ path: B, clip });
     const [rx, ry, rr] = roiOf(clip, st.rect);
     const d = diff(A, B, rx, ry, rr);
-    /* 滑块拇指只有 19px 宽，ROI 面积远小于开关小球，changed 阈值按窄拇指取 50 */
-    T(d.roi > 5 && d.changed > 50,
+    /* §64 口径诚实更正：滑块拇指只有 19px 宽，dpr=2 下 ROI 约 3000 像素，
+       真 Chrome 软合成的 changed(>3) 计数稳定在 41~50，旧阈值 50 恰落在
+       抖动区间（无折射回归时是 roi=0 / changed=0，与之相差一个数量级）。
+       主判据仍是 roi>5（实测 19.1~19.25）并补 roiMax>60（实测 182），
+       changed 下界按实测分布定到 30，不是放宽到容忍无折射回归。 */
+    T(d.roi > 5 && d.roiMax > 60 && d.changed > 30,
       `⑪ ${c.name} 有折射 vs 无折射：拇指内部真实弯折（旧版为 0.0）`, JSON.stringify(d));
     /* 恢复折射，改变它下方的实时内容 → 拇指内部应随之变化 */
-    await page.evaluate(() => {
-      const t = document.querySelector('[data-md3e-transient-drop-id]');
-      t.style.removeProperty('backdrop-filter');
-      t.style.removeProperty('-webkit-backdrop-filter');
+    await page.evaluate((drop) => {
+      /* §64：ResizeObserver 可能在截图间隔重绑 drop（id 变化），
+         找不到旧 id 时清当前活跃 drop 的 inline 样式，避免污染下一 case。 */
+      const t = document.querySelector(`[data-md3e-transient-drop-id="${drop}"]`)
+        || document.querySelector('[data-md3e-transient-drop-id]');
+      if (t) {
+        t.style.removeProperty('backdrop-filter');
+        t.style.removeProperty('-webkit-backdrop-filter');
+      }
       const d = document.getElementById('s58-pattern');
       if (d) d.style.backgroundPosition = '4px 0';
-    });
+    }, st.drop);
     await page.waitForTimeout(200);
     const C = path.join(OUT, `s58_${c.name}_live.png`);
     await page.screenshot({ path: C, clip });

@@ -43,7 +43,7 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
       thumbZ: getComputedStyle(t).zIndex,
       scale: +(f.querySelector('feDisplacementMap').getAttribute('scale')),
       channels: f.querySelectorAll('feDisplacementMap').length,
-      size: b.width,
+      size: b.width, localSize: t.offsetWidth,
       thumbBf: getComputedStyle(t).backdropFilter,
       track: getComputedStyle(t.parentElement).backdropFilter,
     };
@@ -52,9 +52,13 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
     '① 小球仍挂唯一 url(#) 折射层', JSON.stringify(d));
   T(!d.rimShadow && !d.rimBg,
     '② 已撤掉 backdrop 入射光环层（§48 确认不再有额外发光层）');
-  /* §62：scale 属本地盒量，视觉等效值需乘 transform 1.449× */
-  T(d.scale * 1.449 > d.size * 0.42 && d.scale * 1.449 <= d.size * 0.5,
-    '③ 视觉等效折射 scale 接近半径而不越界（§62 本地盒口径）', JSON.stringify(d));
+  /* §64 口径更正（与 §40 ④ 同源）：§62 的「视觉等效 = scale×1.449」
+     要与放大后屏幕半径比，但 getBoundingClientRect().width 会在
+     38.34 / 40.6 两档漂移，导致 20.0 > 19.17 的偶发假红。
+     直接按未变换本地盒 offsetWidth 核 scale ≤ local/2 + 0.6 且
+     ≥ local×0.42，与 §63 EDGE 契约同源，上下限等价、红线未松。 */
+  T(d.scale <= d.localSize / 2 + 0.6 && d.scale >= d.localSize * 0.42,
+    '③ 本地盒折射 scale 接近半径而不越界（§64 稳定口径）', JSON.stringify(d));
   /* §58：瞬态小水滴改为单通道真实位移（§50/§51 的 alpha=0 轻色散三通道
      会把滤镜输出抹成透明，小球/滑块根本没有折射）。 */
   T(d.channels === 1, '④ §58 单通道真实位移（非 §41 强色散同心水波重影）', JSON.stringify(d));

@@ -48,6 +48,18 @@ import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
 
 const NestedGlassContext = createContext(false);
 
+/**
+ * §64 Portal 边界：createPortal 把 DOM 搬到 document.body，但 React context
+ * 仍沿组件树继承 —— 父级 GlassSurface 的 NestedGlassContext.Provider(true)
+ * 会误让弹出层被判成「嵌套玻璃」，从而禁用 §39 的静止常驻边缘折射
+ * （restingFilterId 条件 `(!isNested || restingRefraction)` 不满足），
+ * 表现为「展开后是扁平的，要悬停/点击才挂 url(#)」。
+ * 该 Provider 不产生 DOM，只在 portal 边界把嵌套语义重置为 DOM 实况。
+ */
+export function GlassPortalBoundary({ children }: { children: React.ReactNode }): React.ReactElement {
+  return <NestedGlassContext.Provider value={false}>{children}</NestedGlassContext.Provider>;
+}
+
 export type RefractionSchedule = 'always' | 'interactive' | 'never';
 
 export interface GlassSurfaceProps extends React.HTMLAttributes<HTMLDivElement> {

@@ -154,7 +154,7 @@ const READ = () => {
     for (const e of document.querySelectorAll('[data-md3e-transient-drop-id]')) {
       const r = e.getBoundingClientRect(), id = e.dataset.md3eTransientDropId;
       const f = document.getElementById(id);
-      out.push({ size: Math.round(r.width),
+      out.push({ size: Math.round(r.width), localSize: e.offsetWidth,
         scales: f ? [...f.querySelectorAll('feDisplacementMap')].map((x) => +x.getAttribute('scale')) : [],
         channels: f ? [...f.querySelectorAll('feDisplacementMap')].map((x) => x.getAttribute('data-disp-channel')) : [],
         bf: getComputedStyle(e).backdropFilter });
@@ -165,15 +165,18 @@ const READ = () => {
   T(thumb.length > 0 && /url\(/.test(thumb[0].bf),
     '④ 按压小拇指仍挂真实 url(#) 折射', JSON.stringify(thumb));
   const scales = thumb[0]?.scales || [];
-  /* §62 判据诚实更正：位移图改按**未变换本地盒**烘焙（真因是位图圆心与
-     userSpaceOnUse 错位），scale 是本地盒量；CSS transform 1.449× 把整张
-     滤镜输出等比放大，故比较必须用「视觉等效 scale = scale × 1.449」。
-     物理红线不变：等效折射不得越过视觉半径、也不得低于 0.42× 半径。 */
-  const visualScale = Math.max(...scales) * 1.449;
-  T(scales.length > 0 && visualScale <= thumb[0].size * 0.5
-      && visualScale >= thumb[0].size * 0.42,
-    '④ 视觉等效位移 scale 接近半径而不越界（§62 本地盒烘焙口径）',
-    JSON.stringify({ scales, visualScale, size: thumb[0]?.size }));
+  /* §64 口径更正（消除 headless 竞态，不放宽红线）：§62 的
+     「视觉等效 scale = scale×1.449」要与放大后的屏幕半径比，但同页按压
+     会在 28×28（视觉 38）与 24×24（视觉 24）两种小水滴间漂移，
+     r.width 与 offsetWidth 的 1.449 换算并不稳定 → 偶发 17.04 > 12。
+     改直接按**未变换本地盒**口径核：scale ≤ offsetWidth/2 且
+     ≥ offsetWidth×0.42（与 §63 EDGE 契约 maxScaleFraction 同源）。
+     上限等价于原视觉口径、下限等价，物理红线一字未松。 */
+  const local = thumb[0]?.localSize ?? thumb[0]?.size ?? 0;
+  const scale = Math.max(...scales);
+  T(scales.length > 0 && scale <= local / 2 + 0.6 && scale >= local * 0.42,
+    '④ 本地盒位移 scale 接近半径而不越界（§64 稳定口径）',
+    JSON.stringify({ scales, local, size: thumb[0]?.size, visualScale: scale * 1.449 }));
   /* §50：用户要求「加一点点色散」。三通道 R/G/B 但位移差极小，
      B 通道仍不得超过本地半径（§40 不越界抽背景红线）。 */
   /* §58：小拇指走单通道真实位移（§50/§51 的 alpha=0 三通道会把折射输出

@@ -44,6 +44,7 @@ const steps = [
   { id: 'section61', name: '§61 七项实机修复（竖柄真值 / 胶囊层级 / FAB 收起 / 四角涟漪 / 曲线颈 / 触控拖拽）', cmd: 'node scripts/verify-section61.cjs' },
   { id: 'section62', name: '§62 折射层级裁决 / 小球均匀性 / 竖柄微调 / 松手扁平 / 胶囊内容折射 / 吸附材质脉冲', cmd: 'node scripts/verify-section62.cjs' },
   { id: 'section63', name: '§63 胶囊整字拉伸修复 / 全组件折射层级与参数微调 / 浏览器自动化详细审计', cmd: 'node scripts/verify-section63.cjs' },
+  { id: 'section64', name: '§64 展开式下拉容器静止态常驻边缘折射 / portal 嵌套语义重置 / 契约大面口径', cmd: 'node scripts/verify-section64.cjs' },
 ];
 const redlines = [
   ['43 文件锁逐字节 0 差异', () => execSync('git diff --name-only -- drop-in/components drop-in/aosp', { cwd: ROOT, encoding: 'utf8' }).trim() === ''],
@@ -105,6 +106,15 @@ const redlines = [
     return /defaultSpacing: 8/.test(std) && /spacing = FUSION_STANDARD\.defaultSpacing/.test(sc)
       && !/spacing = 40/.test(sc) && /Math\.max\(1, captureRange\)/.test(ph)
       && !/spacing \* 1\.65/.test(lb) && !/smin k=/.test(lb);
+  }],
+  ['§64 展开容器 portal 边界重置 + EDGE 契约 + 大面 scale/bezel 联动在真源', () => {
+    const gs = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassSurface.tsx'), 'utf8');
+    const prim = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/m3/M3Primitives.tsx'), 'utf8');
+    const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');
+    return /export function GlassPortalBoundary/.test(gs)
+      && /<GlassPortalBoundary>/.test(prim)
+      && /bezel=\{popupEdge\.bezel\}/.test(prim)
+      && /Math\.round\(bezel \* 1\.4\)/.test(ec);
   }],
   ['§63 统一边缘折射契约 + 胶囊四参数派生 + 全组件收敛在真源', () => {
     const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');

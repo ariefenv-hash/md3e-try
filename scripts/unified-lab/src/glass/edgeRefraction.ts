@@ -56,7 +56,11 @@ export function edgeOptics(shortPx: number): { bezel: number; refraction: number
   const s = Math.max(6, shortPx);
   const bezel = Math.max(3, Math.min(18, Math.round(s * EDGE_REFRACTION.bezelFraction)));
   const cap = Math.round(s * EDGE_REFRACTION.maxScaleFraction);
-  const refraction = Math.max(6, Math.min(cap, Math.round(s * EDGE_REFRACTION.scaleFraction)));
+  /* §64：旧写法 round(short×0.40) 在 bezel 被 18px 上限钳住后仍继续增长，
+     对 190px 级的下拉菜单会给出 refraction=76（>bezel 的 4 倍），边缘位移
+     远超环带宽度、把选项文字整片推歪。改与 bezel 联动（×1.4，即 0.40/0.28
+     的原比例）：14/28/32/34/52px 各档取值与 §63 逐值完全一致，仅大面收敛。 */
+  const refraction = Math.max(6, Math.min(cap, Math.round(bezel * 1.4)));
   return { bezel, refraction };
 }
 

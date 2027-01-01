@@ -15,7 +15,8 @@ import { createPortal } from 'react-dom';
 import { hexToRgbaWave, hexWithAlpha, type M3ThemeTokens } from '../../aosp/dynamicColor';
 import type { AospRippleEngineMode } from '../../aosp/RippleEngine';
 import { M3_SPRING_STANDARD_FAST, stepSpring, type SpringState } from '../../aosp/spring';
-import { GlassSurface } from '../../glass/GlassSurface';
+import { GlassPortalBoundary, GlassSurface } from '../../glass/GlassSurface';
+import { EDGE_REFRACTION, edgeOptics } from '../../glass/edgeRefraction';
 import { useGlassControlStyle } from '../../glass/glassControlStyles';
 import type { GlassMaterial } from '../../glass/dessertTheme';
 import { Check, ChevronDown, X } from '../../icons';
@@ -393,6 +394,11 @@ export function M3ExposedSelect<T extends string>({
   }, [open, minWidth, options.length]);
 
   const triggerGlass = glass.frostedTrack(theme.surfaceContainerHigh, glass.isDark ? 0.36 : 0.44);
+  /* §64：菜单短边 = 宽度与估算高度取小（与 updatePos 的 estHeight 同口径），
+     派生出的 bezel / refraction 在展开期间保持稳定，不随 ResizeObserver 抖动。 */
+  const popupEdge = edgeOptics(
+    Math.min(menuPos?.width ?? minWidth, Math.min(320, options.length * 46 + 16)),
+  );
 
   return (
     <div ref={triggerRef} className={`relative inline-block ${className}`} style={{ minWidth }}>
@@ -444,6 +450,9 @@ export function M3ExposedSelect<T extends string>({
         menuPos &&
         typeof document !== 'undefined' &&
         createPortal(
+          /* §64：portal 到 body 后 DOM 上并不嵌套在任何 GlassSurface 内，
+             重置 React 嵌套语义，让展开静止态即拿到 §39 常驻 url(#) 折射。 */
+          <GlassPortalBoundary>
           <div
             ref={menuRef}
             style={{
@@ -459,6 +468,14 @@ export function M3ExposedSelect<T extends string>({
               material={material}
               theme={theme}
               radius={SHAPE.large}
+              /* §64 展开容器收敛到统一边缘契约：旧 tier=card 默认 squircle
+                 全孔径剖面 + dispersion 0.10 三通道树（实测 scales
+                 28.98/32.2/35.42，按下抬升到 47.33），选项文字整片弯折；
+                 改 rim 单通道 + 按短边派生，中心清透、只在边缘折射。 */
+              profile={EDGE_REFRACTION.profile}
+              dispersion={EDGE_REFRACTION.dispersion}
+              bezel={popupEdge.bezel}
+              refractionStrength={popupEdge.refraction}
               refraction="always"
               frost={0.32}
               surfaceTint={hexWithAlpha(theme.surfaceContainer, theme.isDark ? 0.66 : 0.72)}
@@ -512,7 +529,8 @@ export function M3ExposedSelect<T extends string>({
                 })}
               </div>
             </GlassSurface>
-          </div>,
+          </div>
+          </GlassPortalBoundary>,
           document.body,
         )}
     </div>
