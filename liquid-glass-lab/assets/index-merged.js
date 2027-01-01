@@ -17471,6 +17471,11 @@ void main() {
     const qy = Math.abs(py - (s.y + hy)) - (hy - r);
     return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
   }
+  function waistBell(t) {
+    const u = Math.max(0, Math.min(1, t));
+    const v = u * (1 - u);
+    return 16 * v * v;
+  }
   var NECK_WAIST = 0.72;
   var NECK_END_FLARE = 1.3;
   function neckRadiusAt(radius, t, separation = 0) {
@@ -17548,18 +17553,26 @@ void main() {
         const baseRadius = Math.min(cfg.radius, cfg.window * 0.4);
         const separation = Math.max(0, Math.min(1, cfg.separation ?? 0));
         const seam = (cfg.seam ?? 0) * (1 - separation);
+        const shortA = Math.min(a.w, a.h), shortB = Math.min(b.w, b.h);
+        const shortMin = Math.min(shortA, shortB);
+        const waist = merging ? shortMin * 0.5 * (cfg.waist ?? 0.62) * grow * (1 - separation) : 0;
+        const ext = waist > 0 ? shortMin * 0.42 : 0;
+        const from = exitA - ext, to = enterB + ext;
         out.push({
           i,
           j,
-          ax: cax + ux * exitA,
-          ay: cay + uy * exitA,
-          bx: cax + ux * enterB,
-          by: cay + uy * enterB,
+          ax: cax + ux * from,
+          ay: cay + uy * from,
+          bx: cax + ux * to,
+          by: cay + uy * to,
           gap,
           weight,
           radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight) * (1 - separation),
           joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight) * (1 - separation),
-          seam: seam > 0 ? seam : void 0
+          seam: seam > 0 ? seam : void 0,
+          waist: waist > 0 ? waist : void 0,
+          waistR: waist > 0 ? shortMin / 2 : void 0,
+          extend: ext > 0 ? ext : void 0
         });
       }
     }
@@ -17581,12 +17594,14 @@ void main() {
       d = smin(d, neck, n.joinK);
       const a = field.members[n.i], b = field.members[n.j];
       if (!a || !b || !field.restrained?.merge) continue;
-      const near = 1 - smoothstep(n.radius * 1.6, n.radius * 3.6, dist);
+      const waist = n.waist ?? 0;
+      const reach = Math.max(n.radius * 3.6, waist * 2.6);
+      const near = 1 - smoothstep(Math.max(n.radius * 1.6, waist * 1.1), reach, dist);
       if (near <= 0) continue;
       const local = smin(
         sdfRoundedRect(px, py, a),
         sdfRoundedRect(px, py, b),
-        Math.max(2, n.radius * 2.2)
+        Math.max(2, n.radius * 2.2, waist)
       );
       const merged = smin(local, neck, n.joinK);
       d += near * (merged - d);
@@ -17612,7 +17627,7 @@ void main() {
       field.members.length,
       field.spacing.toFixed(1),
       field.union ? "u" : "s",
-      field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK},s${(field.restrained.separation ?? 0).toFixed(2)},m${(field.restrained.seam ?? 0).toFixed(2)}` : "g",
+      field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK},s${(field.restrained.separation ?? 0).toFixed(2)},m${(field.restrained.seam ?? 0).toFixed(2)},w${(field.restrained.waist ?? 0).toFixed(2)}` : "g",
       ...field.members.map(
         (m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`
       )
@@ -17653,12 +17668,14 @@ void main() {
     if (n === 3) return Math.cbrt(u * u * u + v * v * v) - r;
     return Math.hypot(u, v) - r;
   }
-  function continuousRectPath(w, h, r, n = CONTINUOUS_CORNER_N) {
+  function continuousRectPath(w, h, r, n = CONTINUOUS_CORNER_N, ox = 0, oy = 0) {
     const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-    const f = (v) => v.toFixed(2);
-    if (rr <= 0) return `M 0 0 L ${f(w)} 0 L ${f(w)} ${f(h)} L 0 ${f(h)} Z`;
+    const fx = (v) => (v + ox).toFixed(2);
+    const fy = (v) => (v + oy).toFixed(2);
+    const f = fx;
+    if (rr <= 0) return `M ${fx(0)} ${fy(0)} L ${fx(w)} ${fy(0)} L ${fx(w)} ${fy(h)} L ${fx(0)} ${fy(h)} Z`;
     if (n !== CONTINUOUS_CORNER_N) {
-      return `M ${f(rr)} 0 L ${f(w - rr)} 0 A ${f(rr)} ${f(rr)} 0 0 1 ${f(w)} ${f(rr)} L ${f(w)} ${f(h - rr)} A ${f(rr)} ${f(rr)} 0 0 1 ${f(w - rr)} ${f(h)} L ${f(rr)} ${f(h)} A ${f(rr)} ${f(rr)} 0 0 1 0 ${f(h - rr)} L 0 ${f(rr)} A ${f(rr)} ${f(rr)} 0 0 1 ${f(rr)} 0 Z`;
+      return `M ${fx(rr)} ${fy(0)} L ${fx(w - rr)} ${fy(0)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(w)} ${fy(rr)} L ${fx(w)} ${fy(h - rr)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(w - rr)} ${fy(h)} L ${fx(rr)} ${fy(h)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(0)} ${fy(h - rr)} L ${fx(0)} ${fy(rr)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(rr)} ${fy(0)} Z`;
     }
     const corners = [
       [w - rr, rr, 1, -1, true],
@@ -17668,7 +17685,7 @@ void main() {
     ];
     const point = (cx, cy, sx, sy, k) => {
       const [x, y] = CORNER_SAMPLES[k];
-      return [cx + sx * rr * x, cy + sy * rr * y];
+      return [cx + sx * rr * x + ox, cy + sy * rr * y + oy];
     };
     const arc = (cx, cy, sx, sy, rev) => {
       const idx = rev ? Array.from({ length: CORNER_SAMPLES.length }, (_, i) => CORNER_SAMPLES.length - 1 - i) : Array.from({ length: CORNER_SAMPLES.length }, (_, i) => i);
@@ -17683,15 +17700,28 @@ void main() {
       }
       return out;
     };
-    let d = `M ${f(rr)} 0 L ${f(w - rr)} 0`;
+    let d = `M ${fx(rr)} ${fy(0)} L ${fx(w - rr)} ${fy(0)}`;
     d += arc(corners[0][0], corners[0][1], corners[0][2], corners[0][3], corners[0][4]);
-    d += ` L ${f(w)} ${f(h - rr)}`;
+    d += ` L ${fx(w)} ${fy(h - rr)}`;
     d += arc(corners[1][0], corners[1][1], corners[1][2], corners[1][3], corners[1][4]);
-    d += ` L ${f(rr)} ${f(h)}`;
+    d += ` L ${fx(rr)} ${fy(h)}`;
     d += arc(corners[2][0], corners[2][1], corners[2][2], corners[2][3], corners[2][4]);
-    d += ` L 0 ${f(rr)}`;
+    d += ` L ${fx(0)} ${fy(rr)}`;
     d += arc(corners[3][0], corners[3][1], corners[3][2], corners[3][3], corners[3][4]);
     return d + " Z";
+  }
+  function unionOutlinePath(shapes) {
+    return shapes.map((s) => {
+      const round = s.radius >= Math.min(s.w, s.h) / 2 - 0.5;
+      return continuousRectPath(
+        s.w,
+        s.h,
+        s.radius,
+        round ? 2 : CONTINUOUS_CORNER_N,
+        s.x,
+        s.y
+      );
+    }).join(" ");
   }
 
   // src/glass/liquidGlassKernel.ts
@@ -17862,7 +17892,8 @@ void main() {
         radius: (activeField.restrained?.radius ?? 2.5) * dispScale,
         joinK: (activeField.restrained?.joinK ?? 0) * dispScale,
         separation: activeField.restrained?.separation ?? 0,
-        seam: (activeField.restrained?.seam ?? 0) * dispScale
+        seam: (activeField.restrained?.seam ?? 0) * dispScale,
+        waist: activeField.restrained?.waist ?? 0
       },
       members: activeField.members.map((m) => ({
         x: m.x * dispScale,
@@ -18175,16 +18206,16 @@ void main() {
         height: s.h,
         rx: s.radius,
         ry: s.radius,
-        fill: "#fff"
-      }));
-      mask.appendChild(el("path", {
-        "data-md3e-continuous-corner-outline": "1",
-        d: continuousRectPath(s.w, s.h, s.radius, CONTINUOUS_CORNER_N),
-        transform: `translate(${s.x},${s.y})`,
-        fill: "#fff"
+        fill: "none"
       }));
     }
+    mask.appendChild(el("path", {
+      "data-md3e-field-union-outline": "1",
+      d: unionOutlinePath(shapes),
+      fill: "#fff"
+    }));
     void continuousCornerField;
+    void continuousRectPath;
     const smooth = (pts) => {
       const f = (v) => v.toFixed(2);
       let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
@@ -18225,6 +18256,42 @@ void main() {
       const d = `${smooth(top)} ${smooth(bot).replace(/^M/, "L")} Z`;
       mask.appendChild(el("path", { d, fill: "#fff" }));
     }
+    const f2 = (v) => v.toFixed(2);
+    for (const n of necks) {
+      const w = n.waist ?? 0;
+      if (w <= 0) continue;
+      const vx = n.bx - n.ax, vy = n.by - n.ay;
+      const L = Math.hypot(vx, vy);
+      if (L < 0.5) continue;
+      const ux = vx / L, uy = vy / L;
+      const nx = -uy, ny = ux;
+      const R = Math.max(
+        n.radius * 3,
+        n.waistR ?? Math.min(...shapes.map((s) => Math.min(s.w, s.h) / 2))
+      );
+      const outer = R * 2.2;
+      const STEPS = 16;
+      for (const sign of [1, -1]) {
+        const inner = [], edge2 = [];
+        for (let k = 0; k <= STEPS; k++) {
+          const t = k / STEPS;
+          const bell = waistBell(t);
+          const cx = n.ax + vx * t, cy = n.ay + vy * t;
+          const target = Math.max(n.radius * NECK_WAIST, R - w * bell);
+          const edgeR = R + (outer - R) * bell;
+          inner.push([cx + sign * nx * target, cy + sign * ny * target]);
+          edge2.push([cx + sign * nx * edgeR, cy + sign * ny * edgeR]);
+        }
+        const curve = smooth(inner);
+        const back = smooth(edge2.slice().reverse()).replace(/^M/, "L");
+        mask.appendChild(el("path", {
+          "data-md3e-field-waist-cut": String(sign),
+          d: `${curve} ${back} Z`,
+          fill: "#000"
+        }));
+      }
+    }
+    void f2;
     return FIELD_SYNC_MASK_ID;
   }
   function bakeMemberDisplacementMap(w, h, dpr, radius, profile, bezel) {
@@ -33894,7 +33961,10 @@ void main() {
               parseFloat(window.getComputedStyle(host).getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
             ));
             return neckRadius * 0.12 * 4 * s * (1 - s);
-          })()
+          })(),
+          /* §68：只有自由吸附（merge）通道开融合态内凹腰，其余场景 waist=0
+             逐值等价 §67 克制细颈口径；系数 0.62 是官方颈宽/球高 0.33~0.56 的工程量级。 */
+          waist: neckMerge ? 0.62 : 0
         }
       };
       const base = GLASS_TIERS[tier];
@@ -33921,7 +33991,9 @@ void main() {
             ay: n2.ay,
             bx: n2.bx,
             by: n2.by,
-            radius: n2.radius
+            radius: n2.radius,
+            waist: n2.waist ?? 0,
+            waistR: n2.waistR ?? 0
           }));
           const parent = shapes.map((_, i2) => i2);
           const find = (v) => {
