@@ -34,6 +34,8 @@ export class UnionPulse {
   private tier: PulseTierId = 'control';
   private tierAt = -1;
   private tierActive = false;
+  /** §67：真实「分离事件」时点；-1 表示相接/静止，颈分离度为 0 */
+  private sepAt = -1;
 
   /** 按钮点击展开 / 收起小菜单（§62/§65 现有判据依赖此签名，保持原语义） */
   go(open: boolean, nowMs: number): void {
@@ -46,7 +48,10 @@ export class UnionPulse {
     this.ch.response = r;
     this.ch.damping = d;
     this.holdAt = open ? nowMs + UNION_PULSE.holdMs : -1;
-    this.tier = 'control';
+    /* §67：go(open) 是旧签名，只在「展开」时切回 control 档；
+       「收起」不应打断正在跑的 fusion 分离轴（否则 separation 会被瞬间归零，
+       断裂过程丢失）。tierAt 保留供 separation/aperture 按时间收束。 */
+    if (open) this.tier = 'control';
   }
 
   /** §67：按事件分档触发有起止的过渡脉冲；稳定态结束无条件回落。 */
@@ -56,6 +61,8 @@ export class UnionPulse {
     this.tier = tier;
     this.tierAt = nowMs;
     this.tierActive = true;
+    /* 新一次相接脉冲：颈分离轴归零，颈部重新可见 */
+    this.sepAt = -1;
     if ('singleFrame' in t && t.singleFrame) {
       /* 单帧硬开关：立即到位、下一帧由 off() 收回，不做渐隐 */
       this.ch.value = UNION_PULSE.peak;
@@ -74,12 +81,18 @@ export class UnionPulse {
 
   /** 当前档位（供消费侧/验收读取，稳定态返回 'control'） */
   get activeTier(): PulseTierId { return this.tier; }
-  /** 融合档后 0.34s 单调收敛到 1 的颈分离度（0=相接，1=断裂），断裂后不回弹 */
+  /** §67 口径更正：颈收细→断裂由**真实分离事件**驱动，不是相接脉冲的时间衰减。
+   *  官方 188.43→188.77 是「融合体断开」的 0.34s 连续过程；若绑在相接时刻，
+   *  相接后 760ms 颈会凭空消失，与「已融合滞留」画面直接矛盾。
+   *  与 value() 的 advance/off() 开关状态完全解耦（scene rAF 先调 value）。 */
+  beginSeparation(nowMs: number): void {
+    this.sepAt = nowMs;
+    this.tier = 'fusion';
+  }
+  /** 0=相接、1=断裂；340ms 单调收敛、断裂后不回弹，下一次相接归零 */
   separation(nowMs: number): number {
-    if (this.tier !== 'fusion' || !this.tierActive) return 0;
-    const t = PULSE_TIERS.fusion;
-    const start = this.tierAt + t.riseMs + t.holdMs;
-    const u = Math.max(0, Math.min(1, (nowMs - start) / PULSE_SEPARATION_MS));
+    if (this.sepAt < 0) return 0;
+    const u = Math.max(0, Math.min(1, (nowMs - this.sepAt) / PULSE_SEPARATION_MS));
     return u * u * (3 - 2 * u);
   }
   /** 全孔径涂抹量 0..1（脉冲上升期短暂越过稳定态中心清透契约，结束无条件回 0） */

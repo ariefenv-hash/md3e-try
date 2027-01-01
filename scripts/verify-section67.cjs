@@ -87,9 +87,10 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   T(/firePulse\(true, 'fusion'\)/.test(lab) && /goTier\(tier, now\)/.test(lab)
     && /clarityAtRef\.current = now \+ PULSE_CLARITY_DELAY_MS/.test(lab),
     '⑨ 相接事件走 fusion 档，内容清晰恢复延迟 100ms');
-  T(/p\.separation\(now\)/.test(lab) && /sep >= 1\) p\.go\(false, now\)/.test(lab)
+  T(/beginSeparation\(performance\.now\(\)\)/.test(lab)
+    && /p\.separation\(now\)/.test(lab) && /sep >= 1\) p\.go\(false, now\)/.test(lab)
     && /--md3e-field-pulse-separation/.test(lab),
-    '⑨ 颈分离单调驱动到 1 后一次性收回脉冲（断裂后无回弹）');
+    '⑨ 颈分离由真实断开事件驱动，到 1 后收回脉冲（断裂后无回弹）');
 
   /* ---------------- ② 计算单测（esbuild 编真源码） ---------------- */
   const tmp = '/tmp/s67_up.mjs', tmp2 = '/tmp/s67_cf.mjs', tmp3 = '/tmp/s67_sc.mjs';
@@ -129,12 +130,16 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   const q = new U.UnionPulse();
   const t1 = 20000;
   q.goTier('fusion', t1);
-  const seps = [0, 100, 270, 420, 500, 600, 700, 760, 900].map((dt) => +q.separation(t1 + dt).toFixed(4));
-  T(seps[0] === 0 && seps[2] === 0 && seps[seps.length - 1] === 1
+  T(q.separation(t1 + 900) === 0 && q.aperture(t1 + 300) > 0 && q.aperture(t1 + 3000) === 0,
+    '⑫ 相接态颈分离度恒 0（融合滞留不该丢颈），脉冲有起止、结束无条件回落');
+  const sepStart = t1 + 420;
+  q.beginSeparation(sepStart);
+  const seps = [0, 50, 100, 170, 250, 340, 500].map((dt) => +q.separation(sepStart + dt).toFixed(4));
+  T(seps[0] === 0 && seps[seps.length - 1] === 1
     && seps.every((v, i) => i === 0 || v >= seps[i - 1]),
-    '⑫ 颈分离度在融合档 decay 后 340ms 单调收敛到 1、无回弹', JSON.stringify(seps));
-  T(q.aperture(t1 + 300) > 0 && q.aperture(t1 + 3000) === 0,
-    '⑫ fusion 档脉冲同样有起止、结束无条件回落');
+    '⑫ 分离事件后 340ms 单调收敛到 1、断裂后无回弹', JSON.stringify(seps));
+  q.goTier('fusion', sepStart + 900);
+  T(q.separation(sepStart + 900) === 0, '⑫ 下一次相接把分离轴归零，颈部重新可见');
 
   const r0 = C.neckRadiusAt(2.5, 0.5), rSame = C.neckRadiusAt(2.5, 0.5, 0);
   const nr = [0, 0.25, 0.5, 0.75, 1].map((s) => +C.neckRadiusAt(2.5, 0.5, s).toFixed(4));
@@ -211,26 +216,60 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   /* 触发交互帧 → 同步 SVG mask 建立 → 连续圆角 path 落地（骨架 rect 不丢） */
   const field = page.locator('[data-md3e-glass-field="container"]').first();
   await field.scrollIntoViewIfNeeded(); await page.waitForTimeout(350);
-  const drop = await page.evaluate(() => {
+  const drops = await page.evaluate(() => {
     const f = document.querySelector('[data-md3e-glass-field="container"]');
-    const e = [...f.querySelectorAll('div')].find((x) => {
+    return [...f.querySelectorAll('div')].filter((x) => {
       const r = x.getBoundingClientRect();
       return r.width > 60 && r.width < 100 && r.height > 60 && r.height < 100
         && x.className.toString().includes('rounded-full');
-    });
-    if (!e) return null;
-    const r = e.getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }).map((e) => { const r = e.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   });
-  if (drop) {
+  if (drops.length >= 3) {
+    const drop = drops[0];
     await page.mouse.move(drop.x, drop.y); await page.mouse.down();
     await page.mouse.move(drop.x + 55, drop.y, { steps: 6 });
     await page.waitForTimeout(180);
     const s = await snap();
-    await page.mouse.up();
+    /* §67 接线回归：颈分离必须由真实断开事件驱动，且 340ms 内单调到 1。
+       曾出现 rAF 提前停摆使 sep 卡在 0.853、以及 host.style 读不到继承变量
+       使场 scope 恒读 0 —— 两者都会让「收细→断裂」在真页面上完全失效。 */
+    await page.evaluate(() => {
+      window.__sepLog = [];
+      const tick = () => {
+        const f = document.querySelector('[data-md3e-glass-field="container"]');
+        window.__sepLog.push(+((f?.getAttribute('data-md3e-field-pulse-separation'))
+          ?? f?.style.getPropertyValue('--md3e-field-pulse-separation') ?? 0));
+        if (window.__sepLog.length < 400) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    /* A 拉到极左（2 处 → 1 处），再拖 C 到极右（1 处 → 0 处）触发断开 */
+    await page.mouse.move(drop.x - 260, drop.y, { steps: 10 });
+    await page.waitForTimeout(150); await page.mouse.up(); await page.waitForTimeout(150);
+    const d2 = await page.evaluate(() => {
+      const f = document.querySelector('[data-md3e-glass-field="container"]');
+      return [...f.querySelectorAll('div')].filter((x) => {
+        const r = x.getBoundingClientRect();
+        return r.width > 60 && r.width < 100 && r.height > 60 && r.height < 100
+          && x.className.toString().includes('rounded-full');
+      }).map((e) => { const r = e.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    });
+    await page.mouse.move(d2[2].x, d2[2].y); await page.mouse.down();
+    await page.mouse.move(d2[2].x + 260, d2[2].y, { steps: 10 });
+    await page.waitForTimeout(900); await page.mouse.up();
+    const sepSeq = await page.evaluate(() => window.__sepLog ?? []);
+    const nz = sepSeq.filter((v) => v > 0);
     T(s.maskRects > 0 && s.maskPaths >= s.maskRects,
       '⑰ 样式整改：每个成员挂连续圆角 path，骨架 rect 数量不减',
-      JSON.stringify({ rects: s.maskRects, paths: s.maskPaths, drop }));
+      JSON.stringify({ rects: s.maskRects, paths: s.maskPaths }));
+    T(Math.max(...sepSeq) >= 0.99 && nz.length > 2
+      && sepSeq.every((v, i) => i === 0 || v >= sepSeq[i - 1] - 1e-6),
+      '⑰ 数值修复接线：断开后真页面观测到颈分离度单调到 1（无回弹）',
+      JSON.stringify({ n: sepSeq.length, first: sepSeq[0], max: Math.max(...sepSeq),
+        last: sepSeq[sepSeq.length - 1],
+        sample: sepSeq.filter((_, i) => i % 10 === 0).map((v) => +v.toFixed(2)) }));
   } else {
     T(false, '⑰ 融合场景液滴未找到');
   }

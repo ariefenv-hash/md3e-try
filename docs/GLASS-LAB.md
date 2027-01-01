@@ -4940,9 +4940,10 @@ restingFilterId = refraction === 'always' && ready && inViewport && !isRefractin
 | lens | 单帧 `singleFrame` | 168.30 硬开关 |
 
 - `control` 的 +15.7% 过冲用轻欠阻尼 `on:[0.07,0.51]` 由现有解析解三分支自然产生，`value()` 的上限改为 `peak×(1+overshoot)`；其余档仍守 UNION=20。不另写缓动函数。
-- `aperture(now)` 归一化 0..1，`separation(now)` 在 fusion 档 decay 后 340ms 用 smoothstep 单调收敛到 1、断裂后不回弹。
+- `aperture(now)` 归一化 0..1；`beginSeparation(now)` + `separation(now)` 在真实**断开事件**后 340ms 用 smoothstep 单调收敛到 1、断裂后不回弹，下一次相接归零。
 - `PULSE_CLARITY_DELAY_MS=100`：内容清晰恢复滞后形状约 3 帧（13.70→13.80），由场景 rAF 的第二条延迟通道承担。
-- 相接事件改挂 `firePulse(true,'fusion')`，`sep>=1` 时一次性 `go(false)`；脉冲结束无条件回落，稳定态零开销。
+- 相接事件改挂 `firePulse(true,'fusion')`，断开事件（connectedPairs 由 >0 变 0）挂 `beginSeparation`；`sep>=1` 时一次性 `go(false)`；脉冲结束无条件回落，稳定态零开销。
+- **口径更正**：颈收细→断裂对应官方 188.43→188.77 的「融合体断开」过程，故由真实断开事件驱动，而不是相接脉冲的时间衰减 —— 若绑在相接时刻，相接 760ms 后颈会在「已融合滞留」画面里凭空消失。`go(false)` 不再重置活跃档位，避免分离轴被瞬间清零。
 
 **消费侧**：`GlassFieldScope` 的场层 filter 新增 `--md3e-field-pulse-aperture`(0..1) 与 `-aperture-px`(px) 两条变量，只在有起止的过渡窗口内短暂越过稳定态中心清透契约；稳定态变量缺省 0，与 §63 EDGE 契约逐值一致。`LiquidDropletFusionLab` 的 rAF 同步写 `--md3e-field-pulse-clarity` / `-separation` 与 `data-md3e-field-pulse-tier` / `-aperture` / `-separation`，供验收与调试观测。
 
@@ -4950,7 +4951,9 @@ restingFilterId = refraction === 'always' && ready && inViewport && !isRefractin
 
 `containerField.ts` 的 `neckRadiusAt(radius, t, separation=0)` 加第三参（默认 0，旧口径逐位不变）；`buildNeckPlan` 把 `restrained.separation` 折进 `radius` 与 `joinK`，使颈在 0.34s 内单调收细到 0。S 形接缝（188.30 腰回升 0.718）用模块级 **32 项 sin LUT** 的 `neckSeamAt(t, amp)` 给法线方向加低幅相位；`seam` 只在分离窗口内出现（`4s(1-s)` 峰在 s=0.5），稳定态与断裂完成都归零，不在 `fieldGradient` 热路径调三角函数。
 
-`liquidGlassKernel.ts` 的 `RestrainedNeck` 扩 `separation?/seam?`，`scaledField` 按 dispScale 传递，`fieldFingerprint` 纳入两项 → 改档不会复用旧位图；`GlassFieldScope` 从宿主命令式 CSS 变量读 separation（零 React 重渲）。
+`liquidGlassKernel.ts` 的 `RestrainedNeck` 扩 `separation?/seam?`，`scaledField` 按 dispScale 传递，`fieldFingerprint` 纳入两项 → 改档不会复用旧位图；`GlassFieldScope` 用 `getComputedStyle(host)` 读 separation（inline 优先 + 继承兜底，零 React 重渲）。
+
+**接线修复（真 Chrome 抓到）**：初版三处叠加会让分离轴在页面上完全不生效 —— ① `value()` 内部 `advance` 在 hold 到期调 `off()` 清掉 `tierActive`，而 `separation` 却依赖它；② rAF 把变量写在场景根节点、场 scope 只查 `host.style` inline 属性，读不到继承值；③ 断开事件时脉冲早已 settled，rAF 一帧后停摆，sep 卡在 0.853。分别改为「按档位与 sepAt 时间点判定」「computed 兜底 + 同帧写宿主 inline」「分离窗口内维持 rAF 至 sep=1」。修复后真页面观测 sep 从 0 单调到 1、无回弹。
 
 ### 67.3 样式整改：连续圆角形状真源
 
@@ -4962,7 +4965,7 @@ restingFilterId = refraction === 'always' && ready && inViewport && !isRefractin
 
 ### 67.4 验收与判据更正
 
-新增 `scripts/verify-section67.cjs`（**35 项全绿**）：静态红线 14 + esbuild 编真源码计算单测 12 + 真 Chrome 观测 9。计算单测覆盖四档合计时长、control 过冲 >20、aperture 起止、`separation` 单调收敛、`neckRadiusAt` 默认值不变、场指纹随 sep 变化、path 闭合与 32 段贝塞尔、角部场与 CSS 圆弧可测差异；真 Chrome 覆盖静止 aperture=0、**30 帧零漂移**、拖拽触发 sync mask 后连续圆角 path 与骨架 rect 数量、零 JS 错误 / 零 HTTP≥400。接入 `verify-package-suite.cjs` 的 `steps` 与 `redlines`（红线 36 条）。
+新增 `scripts/verify-section67.cjs`（**37 项全绿**）：静态红线 14 + esbuild 编真源码计算单测 13 + 真 Chrome 观测 10。计算单测覆盖四档合计时长、control 过冲 >20、aperture 起止、相接态 sep 恒 0、`beginSeparation` 后 340ms 单调到 1、再次相接归零、`neckRadiusAt` 默认值不变、场指纹随 sep 变化、path 闭合与 32 段贝塞尔、角部场与 CSS 圆弧可测差异；真 Chrome 覆盖静止 aperture=0、**30 帧零漂移**、拖拽触发 sync mask 后连续圆角 path 与骨架 rect 数量、**真实断开流程的 rAF sep 序列单调到 1**、零 JS 错误 / 零 HTTP≥400。接入 `verify-package-suite.cjs` 的 `steps` 与 `redlines`（红线 36 条）。
 
 按新口径诚实更正 4 处旧判据（都不是放宽实现红线）：
 - §40 ④ / §46 ③：EDGE 契约的 scale 由**短边**派生，胶囊视口 `offsetWidth=37` 但短边 24；旧判据按长边会在「放大已落位」采样时刻产生假红。

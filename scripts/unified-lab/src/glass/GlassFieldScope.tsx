@@ -216,15 +216,18 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
          spacing/2 与恒定 2.5px 上限；仅 rubber-band 对照场景显式回抄 §34 取证基准。 */
       /* §67：融合档 decay 段的分离度由场景 rAF 写到宿主的 CSS 变量，
          每次 sync 读取一次（命令式、零 React 重渲）；seam 是同窗口的
-         S 形接缝幅度。默认 0 时该字段完全等价于 §60 旧口径。 */
+         S 形接缝幅度。默认 0 时该字段完全等价于 §60 旧口径。
+         §67 接线修复：rAF 把变量写在场景根节点时会继承到宿主的 computed
+         style，但 host.style 只含 inline 属性 → 只查 inline 会让分离轴
+         永远读到 0。改为 inline 优先 + computed 兜底一次 getComputedStyle。 */
       restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK, merge: neckMerge,
         separation: (() => Math.max(0, Math.min(1,
-          parseFloat(host.style.getPropertyValue('--md3e-field-pulse-separation') || '0') || 0)))(),
+          parseFloat(window.getComputedStyle(host).getPropertyValue('--md3e-field-pulse-separation') || '0') || 0)))(),
         /* §67：S 形接缝只在分离窗口内出现（4s(1-s) 峰在 s=0.5），
            稳定态 s=0 与断裂 s=1 都归零，§34/§61 颈几何逐值不变。 */
         seam: (() => {
           const s = Math.max(0, Math.min(1,
-            parseFloat(host.style.getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
+            parseFloat(window.getComputedStyle(host).getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
           return neckRadius * 0.12 * 4 * s * (1 - s);
         })() },
     };

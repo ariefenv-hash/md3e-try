@@ -1357,15 +1357,24 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
       host?.setAttribute('data-md3e-field-gaussian-live', v.toFixed(2));
       host?.setAttribute('data-md3e-field-pulse-aperture', aperture.toFixed(3));
       host?.setAttribute('data-md3e-field-pulse-separation', sep.toFixed(3));
+      /* §67 接线：把分离度同时写到场宿主 inline，保证 build() 读同帧值 */
+      host?.style.setProperty('--md3e-field-pulse-separation', sep.toFixed(3));
       if (sep >= 1) p.go(false, now); // 断裂后无回弹：一次性收回脉冲
     }
-    if (!p.settled || v > 0) pulseRafRef.current = requestAnimationFrame(pumpPulse);
+    /* §67：断开事件只把弹簧收回（pulse 早已 settled），若按旧条件 rAF 会在
+       一帧后停摆，sep 卡在中途（实测 0.853）→ 颈永远收不到断裂。分离窗口
+       内必须维持 rAF，直到 sep 单调到 1 才归静止零开销。 */
+    const separating = p.activeTier === 'fusion' && p.separation(now) < 1;
+    if (!p.settled || v > 0 || separating) pulseRafRef.current = requestAnimationFrame(pumpPulse);
     else {
       /* 稳定态：全部脉冲变量归零（静止零开销、零漂移） */
       for (const k of ['--md3e-field-pulse-blur', '--md3e-field-pulse-sat',
         '--md3e-field-pulse-aperture', '--md3e-field-pulse-aperture-px',
         '--md3e-field-pulse-clarity', '--md3e-field-pulse-separation']) {
-        node?.style.setProperty(k, k.endsWith('-px') ? '0px' : '0');
+        const zero = k.endsWith('-px') ? '0px' : '0';
+        node?.style.setProperty(k, zero);
+        const h = node?.querySelector<HTMLElement>('[data-md3e-glass-field="container"]');
+        if (h) h.style.setProperty('--md3e-field-pulse-separation', zero);
       }
       pulseRafRef.current = 0;
     }
@@ -1389,7 +1398,11 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
     const prev = connectedRef.current;
     connectedRef.current = next.connectedPairs;
     if (next.connectedPairs > prev) firePulse(true, 'fusion');
-    else if (prev > 0 && next.connectedPairs === 0) firePulse(false);
+    else if (prev > 0 && next.connectedPairs === 0) {
+      /* §67：断开事件才是颈收细→断裂的起点（340ms 单调、无回弹） */
+      pulseRef.current.beginSeparation(performance.now());
+      firePulse(false);
+    }
     setStatus(next);
   }, [firePulse]);
 
