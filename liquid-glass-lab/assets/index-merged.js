@@ -17473,15 +17473,33 @@ void main() {
   }
   var NECK_WAIST = 0.72;
   var NECK_END_FLARE = 1.3;
-  function neckRadiusAt(radius, t) {
+  function neckRadiusAt(radius, t, separation = 0) {
     const u = Math.abs(2 * Math.max(0, Math.min(1, t)) - 1);
-    return radius * (NECK_WAIST + (NECK_END_FLARE - NECK_WAIST) * u * u);
+    return radius * (NECK_WAIST + (NECK_END_FLARE - NECK_WAIST) * u * u) * (1 - Math.max(0, Math.min(1, separation)));
+  }
+  var SIN_LUT_SIZE = 32;
+  var NECK_SIN_LUT = (() => {
+    const a = new Float32Array(SIN_LUT_SIZE);
+    for (let i = 0; i < SIN_LUT_SIZE; i++) a[i] = Math.sin(i / SIN_LUT_SIZE * Math.PI * 2);
+    return a;
+  })();
+  function neckSeamAt(t, amp) {
+    if (amp <= 0) return 0;
+    return amp * NECK_SIN_LUT[Math.max(0, Math.min(
+      SIN_LUT_SIZE - 1,
+      Math.round(Math.max(0, Math.min(1, t)) * (SIN_LUT_SIZE - 1))
+    ))];
   }
   function taperedNeckDist(px, py, n) {
     const vx = n.bx - n.ax, vy = n.by - n.ay;
     const len2 = vx * vx + vy * vy;
     const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2)) : 0;
-    const dist = Math.hypot(px - (n.ax + t * vx), py - (n.ay + t * vy));
+    const seam = n.seam ? neckSeamAt(t, n.seam) : 0;
+    const L = Math.sqrt(len2) || 1;
+    const dist = Math.hypot(
+      px - (n.ax + t * vx) - vy / L * seam,
+      py - (n.ay + t * vy) + vx / L * seam
+    );
     return { dist, t, radius: neckRadiusAt(n.radius, t) };
   }
   function boundaryAlong(shape, cx, cy, ux, uy, L, STEPS) {
@@ -17528,6 +17546,8 @@ void main() {
         if (weight < NECK_ONSET) continue;
         const grow = merging ? smoothstep(NECK_ONSET, 1, weight) : weight;
         const baseRadius = Math.min(cfg.radius, cfg.window * 0.4);
+        const separation = Math.max(0, Math.min(1, cfg.separation ?? 0));
+        const seam = (cfg.seam ?? 0) * (1 - separation);
         out.push({
           i,
           j,
@@ -17537,8 +17557,9 @@ void main() {
           by: cay + uy * enterB,
           gap,
           weight,
-          radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight),
-          joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight)
+          radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight) * (1 - separation),
+          joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight) * (1 - separation),
+          seam: seam > 0 ? seam : void 0
         });
       }
     }
@@ -17591,7 +17612,7 @@ void main() {
       field.members.length,
       field.spacing.toFixed(1),
       field.union ? "u" : "s",
-      field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK}` : "g",
+      field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK},s${(field.restrained.separation ?? 0).toFixed(2)},m${(field.restrained.seam ?? 0).toFixed(2)}` : "g",
       ...field.members.map(
         (m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`
       )
@@ -17610,6 +17631,68 @@ void main() {
     return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw };
   }
   var FIELD_MEMBER_CAP = 8;
+
+  // src/glass/supercircle.ts
+  var CONTINUOUS_CORNER_N = 3;
+  var CORNER_STEPS = 8;
+  var CORNER_SAMPLES = (() => {
+    const out = [];
+    for (let k = 0; k <= CORNER_STEPS; k++) {
+      const th = k / CORNER_STEPS * Math.PI / 2;
+      const c = Math.cos(th), s = Math.sin(th);
+      out.push([Math.cbrt(c * c), Math.cbrt(s * s)]);
+    }
+    return out;
+  })();
+  function continuousCornerField(px, py, shape, n = CONTINUOUS_CORNER_N) {
+    const hx = shape.w / 2, hy = shape.h / 2;
+    const r = Math.min(shape.radius, hx, hy);
+    const u = Math.abs(px - (shape.x + hx)) - (hx - r);
+    const v = Math.abs(py - (shape.y + hy)) - (hy - r);
+    if (u <= 0 || v <= 0) return Math.hypot(Math.max(u, 0), Math.max(v, 0)) + Math.min(Math.max(u, v), 0) - r;
+    if (n === 3) return Math.cbrt(u * u * u + v * v * v) - r;
+    return Math.hypot(u, v) - r;
+  }
+  function continuousRectPath(w, h, r, n = CONTINUOUS_CORNER_N) {
+    const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
+    const f = (v) => v.toFixed(2);
+    if (rr <= 0) return `M 0 0 L ${f(w)} 0 L ${f(w)} ${f(h)} L 0 ${f(h)} Z`;
+    if (n !== CONTINUOUS_CORNER_N) {
+      return `M ${f(rr)} 0 L ${f(w - rr)} 0 A ${f(rr)} ${f(rr)} 0 0 1 ${f(w)} ${f(rr)} L ${f(w)} ${f(h - rr)} A ${f(rr)} ${f(rr)} 0 0 1 ${f(w - rr)} ${f(h)} L ${f(rr)} ${f(h)} A ${f(rr)} ${f(rr)} 0 0 1 0 ${f(h - rr)} L 0 ${f(rr)} A ${f(rr)} ${f(rr)} 0 0 1 ${f(rr)} 0 Z`;
+    }
+    const corners = [
+      [w - rr, rr, 1, -1, true],
+      [w - rr, h - rr, 1, 1, false],
+      [rr, h - rr, -1, 1, true],
+      [rr, rr, -1, -1, false]
+    ];
+    const point = (cx, cy, sx, sy, k) => {
+      const [x, y] = CORNER_SAMPLES[k];
+      return [cx + sx * rr * x, cy + sy * rr * y];
+    };
+    const arc = (cx, cy, sx, sy, rev) => {
+      const idx = rev ? Array.from({ length: CORNER_SAMPLES.length }, (_, i) => CORNER_SAMPLES.length - 1 - i) : Array.from({ length: CORNER_SAMPLES.length }, (_, i) => i);
+      const pts = idx.map((k) => point(cx, cy, sx, sy, k));
+      let out = "";
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1];
+        const p3 = pts[Math.min(pts.length - 1, i + 2)];
+        const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+        const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+        out += ` C ${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(p2[0])} ${f(p2[1])}`;
+      }
+      return out;
+    };
+    let d = `M ${f(rr)} 0 L ${f(w - rr)} 0`;
+    d += arc(corners[0][0], corners[0][1], corners[0][2], corners[0][3], corners[0][4]);
+    d += ` L ${f(w)} ${f(h - rr)}`;
+    d += arc(corners[1][0], corners[1][1], corners[1][2], corners[1][3], corners[1][4]);
+    d += ` L ${f(rr)} ${f(h)}`;
+    d += arc(corners[2][0], corners[2][1], corners[2][2], corners[2][3], corners[2][4]);
+    d += ` L 0 ${f(rr)}`;
+    d += arc(corners[3][0], corners[3][1], corners[3][2], corners[3][3], corners[3][4]);
+    return d + " Z";
+  }
 
   // src/glass/liquidGlassKernel.ts
   var GLASS_TIERS = {
@@ -17636,7 +17719,10 @@ void main() {
     if (cached) return cached;
     const mag = new Float32Array(LUT_SIZE);
     const T = profile === "dome" ? 0.82 : 0.62;
-    const h = profile === "squircle" ? (t) => Math.pow(1 - Math.pow(1 - t, 4), 0.25) : profile === "convex" ? (t) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) : profile === "dome" ? (t) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t) * 0.92)) : (t) => 1 - (1 - t) * (1 - t);
+    const h = profile === "squircle" ? (t) => {
+      const u = 1 - t;
+      return Math.sqrt(Math.sqrt(u * u * u * u));
+    } : profile === "convex" ? (t) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) : profile === "dome" ? (t) => Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t) * 0.92)) : (t) => 1 - (1 - t) * (1 - t);
     const eps = 1 / 1024;
     let max = 0;
     for (let i = 0; i < LUT_SIZE; i++) {
@@ -17683,7 +17769,7 @@ void main() {
     } else if (qx > 0 && qy > 0) {
       const x3 = qx * qx * qx;
       const y3 = qy * qy * qy;
-      const q = Math.pow(qx * x3 + qy * y3, 0.25);
+      const q = Math.sqrt(Math.sqrt(qx * x3 + qy * y3));
       const len = Math.hypot(x3, y3) || 1;
       out.sd = (q - r) * q * q * q / len;
       out.nx = Math.sign(px) * x3 / len;
@@ -17757,7 +17843,7 @@ void main() {
     const isCapsule = g.radius >= halfShort - 0.5;
     const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
     const round = isCapsule || g.corner === "round";
-    const continuousCorner = g.corner === "capsule";
+    const continuousCorner = g.corner === "capsule" || g.corner === "continuous";
     const activeField = g.field && g.field.members.length > 0 ? g.field : void 0;
     const dispScale = w * h <= 5e4 ? safeDpr : 1;
     const dw = Math.max(2, Math.round(w * dispScale));
@@ -17774,7 +17860,9 @@ void main() {
       restrained: {
         window: (activeField.restrained?.window ?? 12) * dispScale,
         radius: (activeField.restrained?.radius ?? 2.5) * dispScale,
-        joinK: (activeField.restrained?.joinK ?? 0) * dispScale
+        joinK: (activeField.restrained?.joinK ?? 0) * dispScale,
+        separation: activeField.restrained?.separation ?? 0,
+        seam: (activeField.restrained?.seam ?? 0) * dispScale
       },
       members: activeField.members.map((m) => ({
         x: m.x * dispScale,
@@ -18089,7 +18177,14 @@ void main() {
         ry: s.radius,
         fill: "#fff"
       }));
+      mask.appendChild(el("path", {
+        "data-md3e-continuous-corner-outline": "1",
+        d: continuousRectPath(s.w, s.h, s.radius, CONTINUOUS_CORNER_N),
+        transform: `translate(${s.x},${s.y})`,
+        fill: "#fff"
+      }));
     }
+    void continuousCornerField;
     const smooth = (pts) => {
       const f = (v) => v.toFixed(2);
       let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
@@ -18927,7 +19022,10 @@ void main() {
     /** 验收判据：位移图有效折射面积占比上限 */
     activeFracLimit: 0.8,
     /** 按下才折射、松手回扁平 */
-    pressOnly: true
+    pressOnly: true,
+    /** §67 样式整改：角部形制走连续圆角（supercircle.ts），n≈3 为形状起点 */
+    corner: "continuous",
+    cornerN: 3
   };
   function edgeOptics(shortPx) {
     const s = Math.max(6, shortPx);
@@ -33773,7 +33871,28 @@ void main() {
         /* §40：颈部预算恒按 props 下发，与 kernel 的 scaledField 完全同口径。
            §60：自由吸附的放宽档（window=20 / radius=7 / joinK=4.5）已按真源收敛为
            spacing/2 与恒定 2.5px 上限；仅 rubber-band 对照场景显式回抄 §34 取证基准。 */
-        restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK, merge: neckMerge }
+        /* §67：融合档 decay 段的分离度由场景 rAF 写到宿主的 CSS 变量，
+           每次 sync 读取一次（命令式、零 React 重渲）；seam 是同窗口的
+           S 形接缝幅度。默认 0 时该字段完全等价于 §60 旧口径。 */
+        restrained: {
+          window: neckWindow,
+          radius: neckRadius,
+          joinK: neckJoinK,
+          merge: neckMerge,
+          separation: (() => Math.max(0, Math.min(
+            1,
+            parseFloat(host.style.getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
+          )))(),
+          /* §67：S 形接缝只在分离窗口内出现（4s(1-s) 峰在 s=0.5），
+             稳定态 s=0 与断裂 s=1 都归零，§34/§61 颈几何逐值不变。 */
+          seam: (() => {
+            const s = Math.max(0, Math.min(
+              1,
+              parseFloat(host.style.getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
+            ));
+            return neckRadius * 0.12 * 4 * s * (1 - s);
+          })()
+        }
       };
       const base = GLASS_TIERS[tier];
       const spec = {
@@ -34041,7 +34160,7 @@ void main() {
     const value = (0, import_react26.useMemo)(() => state, [state]);
     const maskUrl = state.map?.maskUrl;
     const smoothPx = fieldBlurPx + Math.min(2, gaussian * 0.05);
-    const fieldLayerFilter = state.filterId && supportsBackdropRefraction ? `blur(calc(${smoothPx}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0))) url(#${state.filterId})` : `blur(calc(${Math.max(4, smoothPx * 2)}px + var(--md3e-field-pulse-blur, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0)))`;
+    const fieldLayerFilter = state.filterId && supportsBackdropRefraction ? `blur(calc(${smoothPx}px + var(--md3e-field-pulse-blur, 0px) + var(--md3e-field-pulse-aperture-px, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0) + var(--md3e-field-pulse-aperture, 0))) url(#${state.filterId})` : `blur(calc(${Math.max(4, smoothPx * 2)}px + var(--md3e-field-pulse-blur, 0px) + var(--md3e-field-pulse-aperture-px, 0px))) saturate(calc(1.32 + var(--md3e-field-pulse-sat, 0) + var(--md3e-field-pulse-aperture, 0)))`;
     return /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(ActionsContext.Provider, { value: actions, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsx)(StateContext.Provider, { value, children: /* @__PURE__ */ (0, import_jsx_runtime27.jsxs)(
       "div",
       {
@@ -34050,6 +34169,7 @@ void main() {
         "data-md3e-glass-field-spacing": spacing,
         "data-md3e-glass-field-k": neckRadius.toFixed(1),
         "data-md3e-glass-field-gaussian": gaussian.toFixed(2),
+        "data-md3e-field-pulse-aperture": "0",
         "data-md3e-glass-field-restrained": "1",
         "data-md3e-glass-field-neck-window": restrained ? neckWindow : void 0,
         "data-md3e-glass-field-neck-radius": restrained ? neckRadius : void 0,
@@ -34106,8 +34226,11 @@ void main() {
       this.t = 0;
       this.started = false;
       this.holdAt = -1;
+      this.tier = "control";
+      this.tierAt = -1;
+      this.tierActive = false;
     }
-    /** 按钮点击展开 / 收起小菜单 */
+    /** 按钮点击展开 / 收起小菜单（§62/§65 现有判据依赖此签名，保持原语义） */
     go(open, nowMs) {
       if (!this.started) {
         this.started = true;
@@ -34119,8 +34242,48 @@ void main() {
       this.ch.response = r;
       this.ch.damping = d;
       this.holdAt = open ? nowMs + UNION_PULSE.holdMs : -1;
+      this.tier = "control";
+    }
+    /** §67：按事件分档触发有起止的过渡脉冲；稳定态结束无条件回落。 */
+    goTier(tier, nowMs) {
+      this.advance(nowMs);
+      const t = PULSE_TIERS[tier];
+      this.tier = tier;
+      this.tierAt = nowMs;
+      this.tierActive = true;
+      if ("singleFrame" in t && t.singleFrame) {
+        this.ch.value = UNION_PULSE.peak;
+        this.ch.target = 0;
+        this.ch.response = t.off[0];
+        this.ch.damping = t.off[1];
+        this.holdAt = nowMs;
+        return;
+      }
+      this.ch.target = UNION_PULSE.peak;
+      this.ch.response = t.on[0];
+      this.ch.damping = t.on[1];
+      this.holdAt = nowMs + t.riseMs + t.holdMs;
+    }
+    /** 当前档位（供消费侧/验收读取，稳定态返回 'control'） */
+    get activeTier() {
+      return this.tier;
+    }
+    /** 融合档后 0.34s 单调收敛到 1 的颈分离度（0=相接，1=断裂），断裂后不回弹 */
+    separation(nowMs) {
+      if (this.tier !== "fusion" || !this.tierActive) return 0;
+      const t = PULSE_TIERS.fusion;
+      const start = this.tierAt + t.riseMs + t.holdMs;
+      const u = Math.max(0, Math.min(1, (nowMs - start) / PULSE_SEPARATION_MS));
+      return u * u * (3 - 2 * u);
+    }
+    /** 全孔径涂抹量 0..1（脉冲上升期短暂越过稳定态中心清透契约，结束无条件回 0） */
+    aperture(nowMs) {
+      const v = this.value(nowMs);
+      if (v <= 0 || this.settled) return 0;
+      return Math.max(0, Math.min(1, v / UNION_PULSE.peak));
     }
     off() {
+      this.tierActive = false;
       this.ch.target = 0;
       this.ch.response = UNION_PULSE.off[0];
       this.ch.damping = UNION_PULSE.off[1];
@@ -34140,9 +34303,13 @@ void main() {
         stepInteractionChannel(this.ch, dt);
         if (this.holdAt >= 0 && this.t - remain * 1e3 >= this.holdAt) this.off();
       }
+      if (this.holdAt >= 0 && this.tierAt >= 0 && this.tier === "fusion" && nowMs >= this.tierAt + PULSE_TIERS.fusion.riseMs + PULSE_TIERS.fusion.holdMs + PULSE_TIERS.fusion.decayMs) {
+        this.off();
+      }
       if (this.settled) {
         this.ch.value = this.ch.target;
         this.ch.velocity = 0;
+        this.tierActive = false;
       }
     }
     get settled() {
@@ -34151,9 +34318,18 @@ void main() {
     /** 当前融合强度（0..peak），直接对应 gaussianRadius */
     value(nowMs = this.t) {
       this.advance(nowMs);
-      return Math.max(0, Math.min(UNION_PULSE.peak, this.ch.value));
+      const cap = UNION_PULSE.peak * (1 + (PULSE_TIERS[this.tier].overshoot ?? 0));
+      return Math.max(0, Math.min(cap, this.ch.value));
     }
   };
+  var PULSE_TIERS = {
+    control: { riseMs: 300, holdMs: 0, decayMs: 0, overshoot: 0.157, on: [0.07, 0.51], off: [0.42, 1] },
+    fusion: { riseMs: 270, holdMs: 150, decayMs: 700, overshoot: 0, on: [0.07, 1], off: [0.42, 1] },
+    materialize: { riseMs: 400, holdMs: 0, decayMs: 130, overshoot: 0, on: [0.06, 1], off: [0.32, 1] },
+    lens: { riseMs: 0, holdMs: 0, decayMs: 0, overshoot: 0, on: [0.07, 1], off: [0.42, 1], singleFrame: true }
+  };
+  var PULSE_CLARITY_DELAY_MS = 100;
+  var PULSE_SEPARATION_MS = 340;
 
   // src/components/LiquidDropletFusionLab.tsx
   var import_jsx_runtime28 = __toESM(require_jsx_runtime(), 1);
@@ -35200,22 +35376,56 @@ void main() {
     const pulseRef = (0, import_react27.useRef)(new UnionPulse());
     const pulseRafRef = (0, import_react27.useRef)(0);
     const connectedRef = (0, import_react27.useRef)(0);
+    const clarityAtRef = (0, import_react27.useRef)(0);
     const pumpPulse = (0, import_react27.useCallback)(() => {
       const p = pulseRef.current;
-      const v = p.value(performance.now());
+      const now = performance.now();
+      const v = p.value(now);
       const node = labRef.current;
       if (node) {
+        const aperture = p.aperture(now);
+        const clarity = now >= clarityAtRef.current ? 1 : 0;
+        const sep = p.separation(now);
         node.style.setProperty("--md3e-field-pulse-blur", `${Math.min(3.2, v * 0.16).toFixed(2)}px`);
         node.style.setProperty("--md3e-field-pulse-sat", Math.min(0.44, v * 0.022).toFixed(3));
+        node.style.setProperty("--md3e-field-pulse-aperture", aperture.toFixed(3));
+        node.style.setProperty("--md3e-field-pulse-aperture-px", `${(aperture * 2).toFixed(2)}px`);
+        node.style.setProperty("--md3e-field-pulse-clarity", String(clarity));
+        node.style.setProperty("--md3e-field-pulse-separation", sep.toFixed(3));
         node.setAttribute("data-md3e-field-pulse", v.toFixed(2));
+        node.setAttribute("data-md3e-field-pulse-tier", p.activeTier);
+        node.setAttribute("data-md3e-field-pulse-aperture", aperture.toFixed(3));
+        node.setAttribute("data-md3e-field-pulse-clarity", String(clarity));
+        node.setAttribute("data-md3e-field-pulse-separation", sep.toFixed(3));
         const host = node.querySelector('[data-md3e-glass-field="container"]');
         host?.setAttribute("data-md3e-field-gaussian-live", v.toFixed(2));
+        host?.setAttribute("data-md3e-field-pulse-aperture", aperture.toFixed(3));
+        host?.setAttribute("data-md3e-field-pulse-separation", sep.toFixed(3));
+        if (sep >= 1) p.go(false, now);
       }
       if (!p.settled || v > 0) pulseRafRef.current = requestAnimationFrame(pumpPulse);
-      else pulseRafRef.current = 0;
+      else {
+        for (const k of [
+          "--md3e-field-pulse-blur",
+          "--md3e-field-pulse-sat",
+          "--md3e-field-pulse-aperture",
+          "--md3e-field-pulse-aperture-px",
+          "--md3e-field-pulse-clarity",
+          "--md3e-field-pulse-separation"
+        ]) {
+          node?.style.setProperty(k, k.endsWith("-px") ? "0px" : "0");
+        }
+        pulseRafRef.current = 0;
+      }
     }, []);
-    const firePulse = (0, import_react27.useCallback)((on) => {
-      pulseRef.current.go(on, performance.now());
+    const firePulse = (0, import_react27.useCallback)((on, tier = "control") => {
+      const now = performance.now();
+      if (on) {
+        pulseRef.current.goTier(tier, now);
+        clarityAtRef.current = now + PULSE_CLARITY_DELAY_MS;
+      } else {
+        pulseRef.current.go(false, now);
+      }
       if (!pulseRafRef.current) pulseRafRef.current = requestAnimationFrame(pumpPulse);
     }, [pumpPulse]);
     (0, import_react27.useEffect)(() => () => {
@@ -35226,7 +35436,7 @@ void main() {
     const handleStatusChange = (0, import_react27.useCallback)((next) => {
       const prev = connectedRef.current;
       connectedRef.current = next.connectedPairs;
-      if (next.connectedPairs > prev) firePulse(true);
+      if (next.connectedPairs > prev) firePulse(true, "fusion");
       else if (prev > 0 && next.connectedPairs === 0) firePulse(false);
       setStatus(next);
     }, [firePulse]);
