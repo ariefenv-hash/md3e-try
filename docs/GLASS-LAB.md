@@ -4838,3 +4838,11 @@ restingFilterId = refraction === 'always' && ready && inViewport && !isRefractin
 - `GlassPortalBoundary` 只重置嵌套语义，不改 `LiquidGlassScope` 的 theme / dessert / material 上下文，也不碰 `registryRoot` 的全局 defs 归属。
 - Safari / Firefox 副本折射路径要求 `box.contains(el)`，portal 到 body 的菜单天然不满足，不会误渲染副本层。
 - `popupEdge` 的短边取 `min(宽度, estHeight)`，与 `updatePos` 的估算高度同口径；若未来菜单改成内容自适应高度且落差很大，需改为按实际 `ResizeObserver` 尺寸重新派生。
+
+### 64.6 部署终态
+
+- `glass-lab` 分支：`38a933e → 870c9b6 → 部署回填提交`，本地与跟踪引用零差异。
+- `gh-pages` 分支：`79a67d8a → 0e766596`，按 Git Data API 以 `base_tree` 增量提交，**仅换 1 个 blob** `liquid-glass-lab/assets/index-merged.js`（`d1034396` / 2,029,480 B）；CSS 本轮未改（`5bbd7c27`）、`index.html` 保持 `2d822697`，其余 2,723 项站点文件一字未动。
+- 三件套 API 解码内容与本地部署产物**逐字节一致**；Pages `build_type=legacy`、source `gh-pages/`，构建状态 **built @ 0e766596**。
+- 全量编排 **30/30 步 · 红线 34/34 · 370.6s**，含 `package` 65 项全绿、`section64` 53/53。
+- 留口同 §61.10：本沙盒出口直抓 `ariefenv-hash.github.io` 静态资源返回 403（出口策略，非部署失败），线上终态以 Pages 构建状态 + Git Data API 逐字节核验为准。
