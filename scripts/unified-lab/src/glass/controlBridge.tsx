@@ -51,6 +51,7 @@ import { CONTROL_THUMB_GLASS_SCALE, PLAYBACK_THUMB_GLASS_SCALE } from './motionT
 import { FLAT_TRACK_BACKDROP, PRESS_SATURATE } from './refractionLayering';
 import { EDGE_REFRACTION, edgeOptics } from './edgeRefraction';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
+import { rubberBand } from './dragPhysics';
 import { installLongDragGuard } from '../lib/longDragGuard';
 import { clearAllPressGlow, clearOrphanFollowGlow, releasePressGlow, updatePressGlow } from '../lib/pressGlow';
 
@@ -70,10 +71,24 @@ export const CONTROL_QUALITY_FULL = 'full';
 export const CONTROL_QUALITY_FROSTED = 'frosted';
 export const CONTROL_WARP_PREFIX = '--md3e-warp-';
 
+/** §66 胶囊透镜视口宽高比：参考仓 toggle.tsx:9 的 THUMB_W/THUMB_H=37/24 */
+export const LENS_ASPECT = 37 / 24;
+/** §66 框内内容相对滑移上限（CSS px），由 rubberBand 阻尼收束 */
+export const LENS_SHIFT_MAX = 9;
+/** §66 透镜视口尺寸 / 内容滑移 / 激活态的 CSS 变量与属性名 */
+export const LENS_W_VAR = '--md3e-lens-w';
+export const LENS_H_VAR = '--md3e-lens-h';
+export const LENS_SHIFT_VAR = '--md3e-lens-shift';
+export const LENS_ACTIVE_ATTR = 'data-md3e-lens';
+
 setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
 
 const activeControlLenses = new Set<string>();
 let tokenSeq = 0;
+/** §66：胶囊透镜「框留住、内容滑出」的 pointermove 命令式监听（不增 DOM 层）。
+ *  thumb 是 pointer-events:none，事件必须挂在 track 宿主上才能收到。 */
+const lensShiftHandlers = new WeakMap<HTMLElement,
+  { host: HTMLElement; handler: (ev: PointerEvent) => void }>();
 
 interface SizedEntry {
   id: string;
@@ -391,6 +406,38 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         : CONTROL_THUMB_GLASS_SCALE),
     );
     el.dataset.md3eTransientDropId = id;
+
+    /* §66 形状轴：按下抬起的独立胶囊透镜视口。
+       旧实现把位移图挂在 28×28 圆 thumb 本体上，折射环各向同性（方位 CV 0.054），
+       而官方是 37/24≈1.542 的连续圆角胶囊（方位 CV 0.15），形状差 1.7~2.0px RMS
+       正好落在 7px 折射带内 —— 这就是「参数都核过了还差点意思」的根因。
+       这里让玻璃视口按滤镜宽高变形（组件侧只消费 --md3e-lens-w/h 变量，
+       不写 inline width/height，React 重渲不会与命令式写值争抢），
+       AOSP 24→28dp 圆形 thumb 仍作为框内内容保留。 */
+    const isLensTarget = el.dataset.md3ePlaybackThumb !== '1'
+      && Boolean(el.closest('[role="switch"]'))
+      && isTransientControl(el);
+    const filterNode = document.getElementById(id);
+    const lensW = Number(filterNode?.getAttribute('width') ?? 0);
+    const lensH = Number(filterNode?.getAttribute('height') ?? 0);
+    if (isLensTarget && lensW > 0 && lensH > 0) {
+      el.style.setProperty(LENS_W_VAR, `${lensW}px`);
+      el.style.setProperty(LENS_H_VAR, `${lensH}px`);
+      el.setAttribute(LENS_ACTIVE_ATTR, '1');
+      /* 内容滑移：框留住、勾叉图标随手指在框内相对偏移，rubberBand 严格渐近
+         收束在 ±9px 内，不越界、不改位移图（setFilterScale 口径不受影响）。 */
+      const prev = lensShiftHandlers.get(el);
+      if (prev) prev.host.removeEventListener('pointermove', prev.handler);
+      const shiftHost = (el.closest('[role="switch"]') as HTMLElement | null) || el;
+      const onMove = (ev: PointerEvent) => {
+        const r = el.getBoundingClientRect();
+        const dx = ev.clientX - (r.x + r.width / 2);
+        el.style.setProperty(LENS_SHIFT_VAR,
+          `${rubberBand(dx, LENS_SHIFT_MAX).toFixed(2)}px`);
+      };
+      lensShiftHandlers.set(el, { host: shiftHost, handler: onMove });
+      shiftHost.addEventListener('pointermove', onMove);
+    }
     /* §48：不再追加任何轮廓光节点，滤镜树保持 disp → displacement 两跳 */
   }, []);
 
@@ -400,6 +447,16 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
     if (dropId) releaseGlassFilter(dropId);
     el.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
     el.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
+    /* §66：松手无条件回到扁平（不复活胶囊视口 / 内容滑移 / 常驻滤镜） */
+    el.style.removeProperty(LENS_W_VAR);
+    el.style.removeProperty(LENS_H_VAR);
+    el.style.removeProperty(LENS_SHIFT_VAR);
+    el.removeAttribute(LENS_ACTIVE_ATTR);
+    const shift = lensShiftHandlers.get(el);
+    if (shift) {
+      shift.host.removeEventListener('pointermove', shift.handler);
+      lensShiftHandlers.delete(el);
+    }
     delete el.dataset.md3eTrackEdgeKeep;
     delete el.dataset.md3eTransientDropId;
     if (isTransientControl(el)) {
@@ -490,6 +547,19 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          中心仍恒 0、单通道、scale ≤ 半径，只是边缘折射带更可辨；
          开关小球 / 滑块拇指的 §40~§46 逐档取证口径一字未动。 */
       const isPlaybackThumb = el.dataset.md3ePlaybackThumb === '1';
+      /* §66：按下抬起的独立胶囊透镜视口（用户「放大后没有任何折射」的形状轴根因）。
+         参考仓 toggle.tsx:9,54 的 THUMB_W=37/THUMB_H=24 与 LENS.lifted=[58,115/3]
+         给出 1.542 / 1.513 两个同量级宽高比；这里取 rest 的 37/24=1.5417，
+         短边仍等于 AOSP 本地盒短边，只把位移图/玻璃视口从圆改成连续圆角胶囊。
+         AOSP 24→28dp 圆形 thumb 真值不动（组件侧仅消费 --md3e-lens-* 变量）。
+         竖柄 isPlaybackThumb 与滑块拇指的 §40~§46 逐档口径一字未动。 */
+      const isLensTarget = !isPlaybackThumb
+        && Boolean(el.closest('[role="switch"]'))
+        && isTransientControl(el);
+      const lensW = Math.round(short * LENS_ASPECT);
+      const lensH = short;
+      const bw = isLensTarget ? lensW : w;
+      const bh = isLensTarget ? lensH : h;
       const bezel = Math.max(3, Math.min(18, Math.round(short * (isPlaybackThumb ? 0.50 : 0.42))));
       /* §41 真 Chrome 对照：三通道色散树（R/G/B 三份背景按 ±3.5% scale 叠加）
          在 41px 小拇指上会显成 3~4 圈同心水波重影，就是「按下放大很怪」的剩余主因。
@@ -506,7 +576,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          既有取证值一字未变。守 §40 不越界抽背景红线。 */
       const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
       const rad = Math.round(short / 2);
-      const key = `drop|${w}x${h}@${dpr}|${bezel}|${isPlaybackThumb ? 'playback' : 'liquid'}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
+      const key = `drop|${bw}x${bh}@${dpr}|${bezel}|${isPlaybackThumb ? 'playback' : isLensTarget ? 'lens' : 'liquid'}|${appearance?.cacheKey ?? 'liquid'}|${opts.thickness.toFixed(2)}`;
       const hit = dropEntries.current.get(key);
       if (hit) return hit;
 
@@ -518,7 +588,9 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
            它的 bezel 用 short*0.42 是 §40~§46 逐档取证值，不改数值口径；
            dispersion=0.02 靠 lightDispersion 显式强制单通道，非三通道树。 */
         profile: EDGE_REFRACTION.profile,
-        corner: 'round',
+        /* §66：胶囊透镜走连续圆角场，长边平直 + 两端曲率连续；
+           其余瞬态小水滴仍是 round（§40~§46 口径不变）。 */
+        corner: isLensTarget ? 'capsule' : 'round',
         finish: 'classic',
         bezel,
         refraction,
@@ -535,7 +607,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
         frostScale: 0.15,
         appearanceKey: appearance?.cacheKey ?? 'liquid',
       };
-      const map = bakeDisplacementMap(w, h, dpr, spec);
+      const map = bakeDisplacementMap(bw, bh, dpr, spec);
       if (!map.url) return null;
       const id = ensureGlassFilter(spec, map);
       if (!id) return null;

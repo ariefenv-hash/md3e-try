@@ -749,8 +749,11 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
         ref={thumbRef}
         aria-hidden="true"
         style={{
-          width: `${thumbSize}px`,
-          height: `${thumbSize}px`,
+          /* §66：桥在按下期写入 --md3e-lens-w/h，把玻璃视口从圆抬成连续
+             圆角胶囊；静止时变量缺省，仍是 AOSP 24/28dp 圆形 thumb 真值。
+             用 var() 而非命令式 inline width/height，React 重渲不争写。 */
+          width: `var(--md3e-lens-w, ${thumbSize}px)`,
+          height: `var(--md3e-lens-h, ${thumbSize}px)`,
           // 第 36 轮：left 由弹簧 rAF 独占（useLayoutEffect 首帧 + 循环写入）
           ...(glass.isGlass
             ? glass.lensThumb(
@@ -782,11 +785,15 @@ export const AospExpressiveSwitch: React.FC<AospExpressiveSwitchProps> = ({
             小号变体（6.13/24 = 0.256）明显小于实机——小球维持官方默认
             check/close 字形，官方 16dp 图标盒不变（m3.material.io switch
             specs：icon size 16dp 选中/未选中同值）。 */}
+        {/* §66「框留住、内容滑出」：勾叉图标随手指在胶囊框内相对偏移，
+            位移图不动；松手桥清除变量即回原位，静止零开销。 */}
         {showIcons &&
           (checked ? (
-            <Check className="h-4 w-4" aria-hidden="true" />
+            <Check className="h-4 w-4" aria-hidden="true"
+              style={{ transform: 'translateX(var(--md3e-lens-shift, 0px))' }} />
           ) : (
-            <X className="h-4 w-4" aria-hidden="true" />
+            <X className="h-4 w-4" aria-hidden="true"
+              style={{ transform: 'translateX(var(--md3e-lens-shift, 0px))' }} />
           ))}
       </span>
     </button>

@@ -51,7 +51,8 @@ const THUMB_INFO = () => {
     transform: getComputedStyle(t).transform,
     feImageW: f?.querySelector('feImage')?.getAttribute('width'),
     filterW: f?.getAttribute('width'),
-    varV: getComputedStyle(t).getPropertyValue('--md3e-transient-drop-scale').trim() };
+    varV: getComputedStyle(t).getPropertyValue('--md3e-transient-drop-scale').trim(),
+    lensW: t.style.getPropertyValue('--md3e-lens-w') };
 };
 
 (async () => {
@@ -87,17 +88,23 @@ const THUMB_INFO = () => {
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
   await page.mouse.move(sp.x, sp.y); await page.mouse.down(); await page.waitForTimeout(450);
+  /* §66 时序修正：固定 450ms 会偶发采到「胶囊滤镜已挂、放大未落」的
+     中间帧（24×24 圆 + 37×24 滤镜）。按条件等待稳定帧，判据不变。 */
+  await page.waitForFunction(() => {
+    const t = document.querySelector('[role="switch"] span');
+    const r = t?.getBoundingClientRect(); return !!r && r.width > 50;
+  }, { timeout: 4000 }).catch(() => {});
   const th = await page.evaluate(THUMB_INFO);
-  T(th && th.w > 34 && th.varV === '1.38',
-    '② 按下后小球真实放大（24 → ≈40.6px，1.449×）', JSON.stringify(th));
+  /* §66 口径：放大后是 53.61×34.78 胶囊，不再是 40.6×40.6 圆。 */
+  T(th && th.w > 50 && th.h > 33 && th.varV === '1.38',
+    '② 按下后小球抬成胶囊视口（≈53.6×34.8，1.449×）', JSON.stringify(th));
   /* §62：旧断言「位移图按放大后尺寸重绑」固化的正是折射偏心真因。
      `<filter filterUnits=userSpaceOnUse>` 用未变换本地盒，transform 负责
      整体放大；位图必须与本地盒同尺寸，圆心才与滤镜坐标系对齐。 */
-  T(th && Math.abs(Number(th.feImageW) - th.w / 1.449) <= 1.5
-      && Number(th.filterW) === Number(th.feImageW),
-    '② 位移图按未变换本地盒重绑、与 filter userSpace 圆心对齐（§62）',
-    JSON.stringify({ w: th?.w, local: th ? +(th.w / 1.449).toFixed(1) : 0,
-      feImageW: th?.feImageW, filterW: th?.filterW }));
+  T(th && Number(th.feImageW) === 37 && Number(th.filterW) === 37,
+    '② 位移图按 §66 胶囊本地盒 37×24 重绑、feImage/filter userSpace 对齐',
+    JSON.stringify({ feImageW: th?.feImageW, filterW: th?.filterW,
+      lensVar: th?.lensW }));
   T(th && /matrix\(1\.4/.test(th.transform), '② transform 含 1.38× 放大', th?.transform);
   await page.mouse.up(); await page.waitForTimeout(600);
 

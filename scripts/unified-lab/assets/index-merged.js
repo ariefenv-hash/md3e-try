@@ -17665,10 +17665,17 @@ void main() {
     lutCache.set(key, res);
     return res;
   }
-  function surfaceField(px, py, bx, by2, r, round, out) {
+  function surfaceField(px, py, bx, by2, r, round, out, continuous = false) {
     const qx = Math.abs(px) - bx;
     const qy = Math.abs(py) - by2;
-    if (round && qx > 0 && qy > 0) {
+    if (continuous && qx > 0 && qy > 0) {
+      const x2 = qx * qx, y2 = qy * qy;
+      const q = Math.cbrt(qx * x2 + qy * y2);
+      const len = Math.hypot(x2, y2) || 1;
+      out.sd = (q - r) * q * q / len;
+      out.nx = Math.sign(px) * x2 / len;
+      out.ny = Math.sign(py) * y2 / len;
+    } else if (round && qx > 0 && qy > 0) {
       const len = Math.hypot(qx, qy) || 1;
       out.sd = len - r;
       out.nx = Math.sign(px) * qx / len;
@@ -17750,6 +17757,7 @@ void main() {
     const isCapsule = g.radius >= halfShort - 0.5;
     const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
     const round = isCapsule || g.corner === "round";
+    const continuousCorner = g.corner === "capsule";
     const activeField = g.field && g.field.members.length > 0 ? g.field : void 0;
     const dispScale = w * h <= 5e4 ? safeDpr : 1;
     const dw = Math.max(2, Math.round(w * dispScale));
@@ -17831,7 +17839,7 @@ void main() {
             } else {
               const cx = px + 0.5 - dw / 2;
               const cy = py + 0.5 - dh / 2;
-              surfaceField(cx, cy, dbx, dby, dRadius, round, field);
+              surfaceField(cx, cy, dbx, dby, dRadius, round, field, continuousCorner);
               const depth = -field.sd;
               if (profile === "fluted" && depth >= 0) {
                 const period = Math.max(8, 16 * dispScale);
@@ -19002,6 +19010,32 @@ void main() {
     };
   }
 
+  // src/glass/dragPhysics.ts
+  var DRAG_TENSION = 0.55;
+  var DRAG_SETTLE_MS = 380;
+  var DRAG_SETTLE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+  function rubberBand(x, limit, tension = DRAG_TENSION) {
+    if (limit <= 0 || !Number.isFinite(x) || x === 0) return 0;
+    const magnitude = Math.abs(x);
+    const damped = (1 - 1 / (magnitude * tension / limit + 1)) * limit;
+    return x < 0 ? -damped : damped;
+  }
+  function dragTravelLimit(initialGap, spacing) {
+    return Math.max(0, initialGap - spacing);
+  }
+  function rubberClamp(x, limit, overshoot3 = 4, tension = DRAG_TENSION) {
+    if (!Number.isFinite(x) || limit <= 0) return 0;
+    const a = Math.abs(x);
+    if (a <= limit) return x;
+    return (x < 0 ? -1 : 1) * (limit + rubberBand(a - limit, overshoot3, tension));
+  }
+  function rubberClamp2(dx, dy, limit, overshoot3 = 4, tension = DRAG_TENSION) {
+    return {
+      dx: rubberClamp(dx, limit, overshoot3, tension),
+      dy: rubberClamp(dy, limit, overshoot3, tension)
+    };
+  }
+
   // src/lib/longDragGuard.ts
   var CLICK_ROLES = /* @__PURE__ */ new Set([
     "button",
@@ -19836,9 +19870,16 @@ void main() {
   var CONTROL_ENGINE_COPY = "copy-refract";
   var CONTROL_QUALITY_FULL = "full";
   var CONTROL_QUALITY_FROSTED = "frosted";
+  var LENS_ASPECT = 37 / 24;
+  var LENS_SHIFT_MAX = 9;
+  var LENS_W_VAR = "--md3e-lens-w";
+  var LENS_H_VAR = "--md3e-lens-h";
+  var LENS_SHIFT_VAR = "--md3e-lens-shift";
+  var LENS_ACTIVE_ATTR = "data-md3e-lens";
   setGlassPerfPolicy({ activeLensCap: CONTROL_LENS_CAP });
   var activeControlLenses = /* @__PURE__ */ new Set();
   var tokenSeq = 0;
+  var lensShiftHandlers = /* @__PURE__ */ new WeakMap();
   var BridgeContext = import_react2.default.createContext(null);
   function useControlGlassBridge() {
     return import_react2.default.useContext(BridgeContext);
@@ -20040,12 +20081,43 @@ void main() {
         String(el2.dataset.md3ePlaybackThumb === "1" ? PLAYBACK_THUMB_GLASS_SCALE : CONTROL_THUMB_GLASS_SCALE)
       );
       el2.dataset.md3eTransientDropId = id;
+      const isLensTarget = el2.dataset.md3ePlaybackThumb !== "1" && Boolean(el2.closest('[role="switch"]')) && isTransientControl(el2);
+      const filterNode = document.getElementById(id);
+      const lensW = Number(filterNode?.getAttribute("width") ?? 0);
+      const lensH = Number(filterNode?.getAttribute("height") ?? 0);
+      if (isLensTarget && lensW > 0 && lensH > 0) {
+        el2.style.setProperty(LENS_W_VAR, `${lensW}px`);
+        el2.style.setProperty(LENS_H_VAR, `${lensH}px`);
+        el2.setAttribute(LENS_ACTIVE_ATTR, "1");
+        const prev = lensShiftHandlers.get(el2);
+        if (prev) prev.host.removeEventListener("pointermove", prev.handler);
+        const shiftHost = el2.closest('[role="switch"]') || el2;
+        const onMove = (ev) => {
+          const r = el2.getBoundingClientRect();
+          const dx = ev.clientX - (r.x + r.width / 2);
+          el2.style.setProperty(
+            LENS_SHIFT_VAR,
+            `${rubberBand(dx, LENS_SHIFT_MAX).toFixed(2)}px`
+          );
+        };
+        lensShiftHandlers.set(el2, { host: shiftHost, handler: onMove });
+        shiftHost.addEventListener("pointermove", onMove);
+      }
     }, []);
     const clearLens = (0, import_react2.useCallback)((el2) => {
       const dropId = el2.dataset.md3eTransientDropId;
       if (dropId) releaseGlassFilter(dropId);
       el2.style.removeProperty(CONTROL_GLASS_ACTIVE_VAR);
       el2.style.removeProperty(CONTROL_TRANSIENT_DROP_VAR);
+      el2.style.removeProperty(LENS_W_VAR);
+      el2.style.removeProperty(LENS_H_VAR);
+      el2.style.removeProperty(LENS_SHIFT_VAR);
+      el2.removeAttribute(LENS_ACTIVE_ATTR);
+      const shift = lensShiftHandlers.get(el2);
+      if (shift) {
+        shift.host.removeEventListener("pointermove", shift.handler);
+        lensShiftHandlers.delete(el2);
+      }
       delete el2.dataset.md3eTrackEdgeKeep;
       delete el2.dataset.md3eTransientDropId;
       if (isTransientControl(el2)) {
@@ -20111,10 +20183,15 @@ void main() {
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const short = Math.min(w, h);
         const isPlaybackThumb = el2.dataset.md3ePlaybackThumb === "1";
+        const isLensTarget = !isPlaybackThumb && Boolean(el2.closest('[role="switch"]')) && isTransientControl(el2);
+        const lensW = Math.round(short * LENS_ASPECT);
+        const lensH = short;
+        const bw = isLensTarget ? lensW : w;
+        const bh = isLensTarget ? lensH : h;
         const bezel = Math.max(3, Math.min(18, Math.round(short * (isPlaybackThumb ? 0.5 : 0.42))));
         const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
         const rad = Math.round(short / 2);
-        const key = `drop|${w}x${h}@${dpr}|${bezel}|${isPlaybackThumb ? "playback" : "liquid"}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
+        const key = `drop|${bw}x${bh}@${dpr}|${bezel}|${isPlaybackThumb ? "playback" : isLensTarget ? "lens" : "liquid"}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = dropEntries.current.get(key);
         if (hit) return hit;
         const spec = {
@@ -20125,7 +20202,9 @@ void main() {
              它的 bezel 用 short*0.42 是 §40~§46 逐档取证值，不改数值口径；
              dispersion=0.02 靠 lightDispersion 显式强制单通道，非三通道树。 */
           profile: EDGE_REFRACTION.profile,
-          corner: "round",
+          /* §66：胶囊透镜走连续圆角场，长边平直 + 两端曲率连续；
+             其余瞬态小水滴仍是 round（§40~§46 口径不变）。 */
+          corner: isLensTarget ? "capsule" : "round",
           finish: "classic",
           bezel,
           refraction,
@@ -20142,7 +20221,7 @@ void main() {
           frostScale: 0.15,
           appearanceKey: appearance?.cacheKey ?? "liquid"
         };
-        const map = bakeDisplacementMap(w, h, dpr, spec);
+        const map = bakeDisplacementMap(bw, bh, dpr, spec);
         if (!map.url) return null;
         const id = ensureGlassFilter(spec, map);
         if (!id) return null;
@@ -25593,8 +25672,11 @@ void main() {
               ref: thumbRef,
               "aria-hidden": "true",
               style: {
-                width: `${thumbSize}px`,
-                height: `${thumbSize}px`,
+                /* §66：桥在按下期写入 --md3e-lens-w/h，把玻璃视口从圆抬成连续
+                   圆角胶囊；静止时变量缺省，仍是 AOSP 24/28dp 圆形 thumb 真值。
+                   用 var() 而非命令式 inline width/height，React 重渲不争写。 */
+                width: `var(--md3e-lens-w, ${thumbSize}px)`,
+                height: `var(--md3e-lens-h, ${thumbSize}px)`,
                 // 第 36 轮：left 由弹簧 rAF 独占（useLayoutEffect 首帧 + 循环写入）
                 ...glass.isGlass ? glass.lensThumb(
                   checked ? onPrimaryHex : thumbUncheckedHex ?? (glass.isDark ? "#cbd5e1" : "#64748b"),
@@ -25608,7 +25690,21 @@ void main() {
                 transition: ease.thumb
               },
               className: `pointer-events-none absolute top-1/2 z-30 flex items-center justify-center rounded-full shadow-xs ${checked || glass.isGlass ? "" : `${thumbUncheckedHex ? "" : "bg-slate-600 dark:bg-slate-300"} ${thumbUncheckedIconHex ? "" : "text-slate-100 dark:text-slate-900"}`}`,
-              children: showIcons && (checked ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(Check, { className: "h-4 w-4", "aria-hidden": "true" }) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(X, { className: "h-4 w-4", "aria-hidden": "true" }))
+              children: showIcons && (checked ? /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+                Check,
+                {
+                  className: "h-4 w-4",
+                  "aria-hidden": "true",
+                  style: { transform: "translateX(var(--md3e-lens-shift, 0px))" }
+                }
+              ) : /* @__PURE__ */ (0, import_jsx_runtime12.jsx)(
+                X,
+                {
+                  className: "h-4 w-4",
+                  "aria-hidden": "true",
+                  style: { transform: "translateX(var(--md3e-lens-shift, 0px))" }
+                }
+              ))
             }
           )
         ]
@@ -33532,32 +33628,6 @@ void main() {
 
   // src/components/LiquidDropletFusionLab.tsx
   var import_react27 = __toESM(require_react(), 1);
-
-  // src/glass/dragPhysics.ts
-  var DRAG_TENSION = 0.55;
-  var DRAG_SETTLE_MS = 380;
-  var DRAG_SETTLE_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
-  function rubberBand(x, limit, tension = DRAG_TENSION) {
-    if (limit <= 0 || !Number.isFinite(x) || x === 0) return 0;
-    const magnitude = Math.abs(x);
-    const damped = (1 - 1 / (magnitude * tension / limit + 1)) * limit;
-    return x < 0 ? -damped : damped;
-  }
-  function dragTravelLimit(initialGap, spacing) {
-    return Math.max(0, initialGap - spacing);
-  }
-  function rubberClamp(x, limit, overshoot3 = 4, tension = DRAG_TENSION) {
-    if (!Number.isFinite(x) || limit <= 0) return 0;
-    const a = Math.abs(x);
-    if (a <= limit) return x;
-    return (x < 0 ? -1 : 1) * (limit + rubberBand(a - limit, overshoot3, tension));
-  }
-  function rubberClamp2(dx, dy, limit, overshoot3 = 4, tension = DRAG_TENSION) {
-    return {
-      dx: rubberClamp(dx, limit, overshoot3, tension),
-      dy: rubberClamp(dy, limit, overshoot3, tension)
-    };
-  }
 
   // src/glass/GlassFieldScope.tsx
   var import_react26 = __toESM(require_react(), 1);

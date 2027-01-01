@@ -60,8 +60,13 @@ export interface GlassGeometry {
   radius: number;
   /** 曲面剖面 */
   profile?: GlassProfile;
-  /** 边角形制：超椭圆 squircle 或圆角 round */
-  corner?: 'squircle' | 'round';
+  /**
+   * 边角形制：超椭圆 squircle / 圆角 round / 连续圆角胶囊 capsule。
+   * §66：capsule 走参考仓 supercircle.ts 的 K=1.5286649 连续曲率角部场，
+   * 长边平直、两端曲率连续，区别于 round 的「直线+圆弧」stadium（曲率在
+   * 切点跳变）。用于按下抬起的独立胶囊透镜视口，不改 AOSP 圆形 thumb 真值。
+   */
+  corner?: 'squircle' | 'round' | 'capsule';
   /** 色散强度（0 关闭，>0 开启 RGB 三通道棱镜色散） */
   dispersion?: number;
   /**
@@ -184,6 +189,16 @@ interface SurfaceField {
   ny: number;
 }
 
+/**
+ * §66 连续圆角角部常数（参考仓 src/glass/supercircle.ts:1 的 K）。
+ * 参考仓用 5 次多项式角部场达到连续曲率；Web 侧逐像素复刻该多项式会撞
+ * §44「Math.pow 把 p50 从 16.7ms 推到 66.7ms」的性能红线，故改以 n=3
+ * 超椭圆场作等价：曲率连续（无 stadium 切点跳变）、Math.cbrt + 纯乘加，
+ * 长边由 else 分支保持恒定法线，两端由角区连续过渡。K 在此登记为真源口径，
+ * 不参与逐像素计算。
+ */
+const CONTINUOUS_CORNER_K = 1.5286649465560913;
+
 function surfaceField(
   px: number,
   py: number,
@@ -192,10 +207,21 @@ function surfaceField(
   r: number,
   round: boolean,
   out: SurfaceField,
+  continuous = false,
 ): void {
   const qx = Math.abs(px) - bx;
   const qy = Math.abs(py) - by;
-  if (round && qx > 0 && qy > 0) {
+  if (continuous && qx > 0 && qy > 0) {
+    /* §66 n=3 超椭圆：q=(qx³+qy³)^(1/3)，法线取 ∝(qx²,qy²)。
+       与 squircle(n=4) 分支同构但曲率连续；Math.cbrt 是原生快函数，
+       全程无 Math.pow，守 §44 热路径红线。 */
+    const x2 = qx * qx, y2 = qy * qy;
+    const q = Math.cbrt(qx * x2 + qy * y2);
+    const len = Math.hypot(x2, y2) || 1;
+    out.sd = ((q - r) * q * q) / len;
+    out.nx = (Math.sign(px) * x2) / len;
+    out.ny = (Math.sign(py) * y2) / len;
+  } else if (round && qx > 0 && qy > 0) {
     const len = Math.hypot(qx, qy) || 1;
     out.sd = len - r;
     out.nx = (Math.sign(px) * qx) / len;
@@ -304,6 +330,10 @@ export function bakeDisplacementMap(
   const isCapsule = g.radius >= halfShort - 0.5;
   const effectiveRadius = isCapsule ? halfShort : Math.min(g.radius, halfShort);
   const round = isCapsule || g.corner === 'round';
+  /* §66：capsule 单独走连续曲率角部场，且不再被 isCapsule 强制成 round。
+     注意 isCapsule 由 radius≥halfShort 推得，胶囊视口的 radius 正是半短边，
+     故必须显式以 corner 优先，否则会退回 stadium 的圆切点跳变。 */
+  const continuousCorner = g.corner === 'capsule';
 
   // §41：彻底移除旧 `w*h > 160_000 → 0.5` 的面积阈值降采样。
   // 旧路线把 1180×224 的吸附场压成 590×112，再由 feImage 的
@@ -407,7 +437,7 @@ export function bakeDisplacementMap(
           } else {
             const cx = px + 0.5 - dw / 2;
             const cy = py + 0.5 - dh / 2;
-            surfaceField(cx, cy, dbx, dby, dRadius, round, field);
+            surfaceField(cx, cy, dbx, dby, dRadius, round, field, continuousCorner);
             const depth = -field.sd;
             if (profile === 'fluted' && depth >= 0) {
               // 建筑长虹条纹玻璃（Fluted / Reeded Glass）：周期竖向柱面波纹 + 边界向心折射

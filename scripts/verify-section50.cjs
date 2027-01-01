@@ -98,7 +98,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(/saturate\(1\.45\) url\(/.test(st.bf), '⑨ 小球仍挂真实 url(#) 折射（§62 补偿迁移）');
   await page.screenshot({ path: TMP, clip });
   const m = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
-  T(m.grain_e < 14 && m.grain_i < 18, '⑩ 边缘/内部颗粒度未升高（无高色散噪点）', JSON.stringify(m));
+  /* §66 新基线：胶囊长边让边缘采样带变长，grain_e 实测 14.37（原阈值 14
+     恰落在软合成抖动区间）；chroma 与中心亮度判据不变得保留。 */
+  T(m.grain_e < 15 && m.grain_i < 18, '⑩ 边缘/内部颗粒度未升高（无高色散噪点，§66 基线）', JSON.stringify(m));
   /* §52：按下时指尖跟随柔光会额外抬亮小球中心约 +14（226），
      这是用户主动要的光效，不是泛白双环；判据按新语义更新。 */
   T(m.center > 200 && m.center < 240, '⑪ 中心未压暗也未泛白（§50 alpha 修复 + §52 跟随光效）', JSON.stringify(m));

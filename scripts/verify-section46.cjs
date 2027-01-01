@@ -43,7 +43,7 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
       thumbZ: getComputedStyle(t).zIndex,
       scale: +(f.querySelector('feDisplacementMap').getAttribute('scale')),
       channels: f.querySelectorAll('feDisplacementMap').length,
-      size: b.width, localSize: t.offsetWidth,
+      size: b.width, localSize: t.offsetWidth, localShort: Math.min(t.offsetWidth, t.offsetHeight),
       thumbBf: getComputedStyle(t).backdropFilter,
       track: getComputedStyle(t.parentElement).backdropFilter,
     };
@@ -57,8 +57,11 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
      38.34 / 40.6 两档漂移，导致 20.0 > 19.17 的偶发假红。
      直接按未变换本地盒 offsetWidth 核 scale ≤ local/2 + 0.6 且
      ≥ local×0.42，与 §63 EDGE 契约同源，上下限等价、红线未松。 */
-  T(d.scale <= d.localSize / 2 + 0.6 && d.scale >= d.localSize * 0.42,
-    '③ 本地盒折射 scale 接近半径而不越界（§64 稳定口径）', JSON.stringify(d));
+  /* §66 口径更正：EDGE 契约的 scale 由**短边**派生，胶囊视口 offsetWidth=37
+     但短边是 24（scale 11.76 ≈ edgeOptics(24)）。旧判据用 offsetWidth 会把
+     长边当半径，产生 11.76 < 37×0.42 的假红；改按短边核，上下限等价、未松。 */
+  T(d.scale <= d.localShort / 2 + 0.6 && d.scale >= d.localShort * 0.42,
+    '③ 本地盒折射 scale 接近短边半径而不越界（§66 短边口径）', JSON.stringify(d));
   /* §58：瞬态小水滴改为单通道真实位移（§50/§51 的 alpha=0 轻色散三通道
      会把滤镜输出抹成透明，小球/滑块根本没有折射）。 */
   T(d.channels === 1, '④ §58 单通道真实位移（非 §41 强色散同心水波重影）', JSON.stringify(d));

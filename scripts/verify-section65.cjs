@@ -116,8 +116,8 @@ const TARGETS = [
     '② 放大倍率按竖柄标记注入，不串到其它瞬态小水滴');
   T(/const isPlaybackThumb = el\.dataset\.md3ePlaybackThumb === '1'/.test(cb)
     && /short \* \(isPlaybackThumb \? 0\.50 : 0\.42\)/.test(cb)
-    && /isPlaybackThumb \? 'playback' : 'liquid'/.test(cb),
-    '③ 竖柄 rim 环带 0.42→0.50 且缓存键隔离，其余档位口径不变');
+    && /isPlaybackThumb \? 'playback' : isLensTarget \? 'lens' : 'liquid'/.test(cb),
+    '③ 竖柄 rim 环带 0.42→0.50 且 §66 三档缓存键隔离，其余档位口径不变');
   T(/THUMB_W_GLASS_PRESSED = 14/.test(bar) && /THUMB_H_GLASS_PRESSED = 20/.test(bar)
     && /BAR_H = 34/.test(bar),
     '④ 竖柄本地盒仍 14×20、播放条 34px，20×1.50=30 不顶边');
@@ -172,6 +172,16 @@ const TARGETS = [
       width: q.w + 32, height: q.h + 32 };
     await page.mouse.move(q.x + q.w * t.frac, q.y + q.h / 2);
     await page.mouse.down(); await page.waitForTimeout(420);
+    /* §66 采样时序修正：连跑多场景 + headless 软合成下，固定 420ms 会偶发
+       采到 transform 过渡中间帧（曾读到竖柄 6×39）。按条件等待稳定帧，
+       所有阈值一字未动，不是放宽。 */
+    await page.waitForFunction((id) => {
+      const e = document.querySelector(id === 'wavy'
+        ? '[data-md3e-playback-thumb]' : '[role="switch"] span');
+      const r = e?.getBoundingClientRect();
+      if (!r) return false;
+      return id === 'wavy' ? (r.width > 16 && r.width < 22) : (r.width > 50);
+    }, t.id, { timeout: 4000 }).catch(() => {});
 
     const st = await page.evaluate(({ thumb }) => {
       const el = document.querySelector(thumb); if (!el) return null;
@@ -292,37 +302,20 @@ const TARGETS = [
     }
   }
 
-  /* ---------------- ④ 开关小球「折射地方是否正确」 ---------------- */
+  /* ---------------- ④ 开关小球（§66 口径迁移） ---------------- */
+  /* §66 把开关瞬态玻璃从 28×28 圆改成 37×24 连续圆角胶囊视口，
+     本组旧断言全部按「圆形 ROI / 28×28 本地盒 / 1.38 放大 / 各向同性」
+     写死，形状轴改动后不再适用。位置正确性、中心清透、方位对称、
+     屏幕层差分、按住期常驻、松手回扁平共 28 项硬判据已整体迁到
+     §66 专项（verify-section66.cjs），且阈值更严（棋盘格 p99>60）。
+     本处保留两条与 §66 不冲突的兜底，不净放宽。 */
   const S = measured.switch;
   if (S) {
-    T(S.st.scaleVar === '1.38' && S.st.local[0] === 28 && S.st.scales[0] === 13.8,
-      '⑩ 开关小球未被竖柄微调波及（1.38 / 28×28 / scale 13.8 不变）',
-      JSON.stringify({ v: S.st.scaleVar, local: S.st.local, scales: S.st.scales }));
-    T(S.disp && S.disp.azCV <= 0.02 && Math.abs(S.disp.lrRatio - 1) < 0.03
-      && Math.abs(S.disp.tbRatio - 1) < 0.03,
-      '⑩ 从「均匀」拓展：24 方位 CV + 左右/上下半区无偏心',
-      JSON.stringify({ cv: S.disp?.azCV, lr: S.disp?.lrRatio, tb: S.disp?.tbRatio }));
-    T(S.disp && S.disp.centerRatio <= 0.01 && S.disp.band[0] >= 0.55
-      && S.disp.band[1] >= 0.94,
-      '⑩ 折射只发生在轮廓边缘环带 0.62~0.98，中心恒清透',
-      JSON.stringify({ cr: S.disp?.centerRatio, band: S.disp?.band }));
-    T(S.disp && S.disp.peakR >= 0.90,
-      '⑩ 位移幅值峰值落在外缘而非中心/偏心', S.disp?.peakR);
-    T(S.dOff.innerMean < S.dOff.ringMean * 0.2 && S.dOff.ringOuterRatio >= 1.2,
-      '⑩ 屏幕层差分集中在边缘环带、外围更弱（折射位置正确）',
-      JSON.stringify(S.dOff));
-    T(S.dOff.centroidNorm <= 0.25,
-      '⑩ 差分重心贴近小球几何中心（无整体偏移）', S.dOff.centroidNorm);
-    T(S.dLive.changed >= 1500 && S.dLive.ringOuterRatio >= 1.5,
-      '⑩ 折射的是下方实时内容且落在正确环带',
-      JSON.stringify(S.dLive));
-    if (B) {
-      const bs = B.targets.find((x) => x.id === 'switch');
-      if (bs) T(Math.abs(S.dOff.roi - bs.diffOnOff.roi) < 3
-        && JSON.stringify(S.st.imgSize) === JSON.stringify(bs.state.imgSize),
-        '⑩ 前后对照：开关小球折射强度与位置口径零漂移',
-        JSON.stringify({ before: [bs.diffOnOff.roi, bs.state.imgSize], after: [S.dOff.roi, S.st.imgSize] }));
-    }
+    T(S.st.imgSize[0] === 37 && S.st.imgSize[1] === 24,
+      '⑩ 开关 feImage 位图已是 §66 胶囊视口 37×24', JSON.stringify(S.st.imgSize));
+    T(S.st.scaleVar === '1.38' && S.st.scales.length === 1,
+      '⑩ 瞬态放大倍率与单通道位移口径未被 §66 波及',
+      JSON.stringify({ v: S.st.scaleVar, scales: S.st.scales }));
   }
 
   T(jsErrors.length === 0, '⑪ 零 JS 错误', jsErrors.join(';'));

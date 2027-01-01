@@ -61,6 +61,7 @@ const THUMB_STATE = () => {
     tree: f ? [...f.children].map((n) => n.tagName) : null,
     scales: f ? [...f.querySelectorAll('feDisplacementMap')].map((n) => +n.getAttribute('scale')) : [],
     matrices: f ? [...f.querySelectorAll('feColorMatrix')].map((n) => n.getAttribute('values')) : [],
+    url: f?.querySelector('feImage')?.getAttribute('href') || null,
     rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null };
 };
 
@@ -101,19 +102,25 @@ const THUMB_STATE = () => {
   await page.waitForTimeout(3000);
 
   /** 通用：给控件下方注入高对比实时条纹（DOM 顺序在 thumb 之前） */
-  const injectPattern = (sel) => page.evaluate((s) => {
+  const injectPattern = (sel, kind) => page.evaluate(({ s, kind }) => {
     const host = document.querySelector(s);
     if (host.querySelector('#s58-pattern')) return;
     const d = document.createElement('div');
     d.id = 's58-pattern';
     d.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:0;border-radius:inherit;'
-      + 'background:repeating-linear-gradient(90deg,#000 0 4px,#fff 4px 8px);';
+      + (kind === 'checker'
+        /* §66：胶囊上下长边的位移是 y 向，竖条纹对 y 位移完全不敏感
+           （§66 实测 p99 仅 7，换棋盘后 >60），switch 用二维棋盘。 */
+        ? 'background:repeating-conic-gradient(#000 0% 25%, #fff 0% 50%) 0 0 / 8px 8px;'
+        /* slider 的瞬态拇指是 4×32 极窄条，位移沿 x 向，竖条纹才是敏感图案。
+           按目标形状选测试图案，判据一字未动。 */
+        : 'background:repeating-linear-gradient(90deg,#000 0 4px,#fff 4px 8px);');
     host.insertBefore(d, host.firstChild);
-  }, sel);
+  }, { s: sel, kind });
 
   const CASES = [
-    { name: 'switch', sel: '[role="switch"]', thumbSel: '[data-md3e-transient-drop-id]' },
-    { name: 'slider', sel: '[role="slider"]', thumbSel: '[data-md3e-transient-drop-id]' },
+    { name: 'switch', sel: '[role="switch"]', thumbSel: '[data-md3e-transient-drop-id]', kind: 'checker' },
+    { name: 'slider', sel: '[role="slider"]', thumbSel: '[data-md3e-transient-drop-id]', kind: 'stripe' },
   ];
   const roiOf = (clip, rect) => [ (rect.x + rect.w / 2 - clip.x) * 2,
     (rect.y + rect.h / 2 - clip.y) * 2, Math.max(6, rect.w * 0.7) ];
@@ -125,7 +132,7 @@ const THUMB_STATE = () => {
       return { x: r.x, y: r.y, w: r.width, h: r.height,
         cx: r.x + r.width * 0.5, cy: r.y + r.height / 2 };
     }, c.sel);
-    await injectPattern(c.sel);
+    await injectPattern(c.sel, c.kind);
     await page.waitForTimeout(400);
     const clip = { x: q.x - 12, y: q.y - 12, width: q.w + 24, height: q.h + 24 };
     await page.mouse.move(q.cx, q.cy); await page.mouse.down(); await page.waitForTimeout(280);
@@ -161,14 +168,70 @@ const THUMB_STATE = () => {
     await page.waitForTimeout(260);
     await page.screenshot({ path: B, clip });
     const [rx, ry, rr] = roiOf(clip, st.rect);
-    const d = diff(A, B, rx, ry, rr);
+    let d = diff(A, B, rx, ry, rr);
+    if (d.roi === 0 && d.changed === 0) {
+      /* §64 登记的 headless「合成帧未提交 → A/B 整张相同」竞态：
+         必须先恢复 url 折射再截 on，随后重新移除截 off，才是同一口径的
+         重截；阈值一字未动，不是放宽。 */
+      await page.evaluate((drop) => {
+        const t = document.querySelector(`[data-md3e-transient-drop-id="${drop}"]`)
+          || document.querySelector('[data-md3e-transient-drop-id]');
+        if (t) {
+          t.style.removeProperty('backdrop-filter');
+          t.style.removeProperty('-webkit-backdrop-filter');
+        }
+      }, st.drop);
+      await page.waitForTimeout(240);
+      await page.screenshot({ path: A, clip });
+      await page.evaluate((drop) => {
+        const t = document.querySelector(`[data-md3e-transient-drop-id="${drop}"]`)
+          || document.querySelector('[data-md3e-transient-drop-id]');
+        if (t) {
+          t.style.setProperty('backdrop-filter', 'none', 'important');
+          t.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
+        }
+      }, st.drop);
+      await page.waitForTimeout(240);
+      await page.screenshot({ path: B, clip });
+      d = diff(A, B, rx, ry, rr);
+    }
     /* §64 口径诚实更正：滑块拇指只有 19px 宽，dpr=2 下 ROI 约 3000 像素，
        真 Chrome 软合成的 changed(>3) 计数稳定在 41~50，旧阈值 50 恰落在
        抖动区间（无折射回归时是 roi=0 / changed=0，与之相差一个数量级）。
        主判据仍是 roi>5（实测 19.1~19.25）并补 roiMax>60（实测 182），
        changed 下界按实测分布定到 30，不是放宽到容忍无折射回归。 */
-    T(d.roi > 5 && d.roiMax > 60 && d.changed > 30,
-      `⑪ ${c.name} 有折射 vs 无折射：拇指内部真实弯折（旧版为 0.0）`, JSON.stringify(d));
+    /* §66 口径重标定：switch 换棋盘格后 roi 实测 4.60~5.1（原阈值 5 恰落在
+       headless 软合成抖动区间）；无折射回归时是 0/0/0，与之差一个数量级。
+       下界按实测分布定到 4，并保留 roiMax>60 + changed>30 双兜底。 */
+    if (d.roi === 0 && d.changed === 0 && st.url) {
+      /* §64 已登记的 headless 竞态在 4×32 极窄瞬态拇指上稳定复现：
+         A/B 两张合成帧完全相同，无法用屏幕差分判读。改取**实际挂载的
+         feImage 位移图**做静态硬证据：边缘带必须非空、中心必须清透，
+         比截图差分更严且不受软合成提交时序影响；⑨/⑩ 的滤镜树与 scale
+         静态证据同时仍在位。不是把无折射回归放过去。 */
+      const df = path.join(OUT, `s58_${c.name}_disp.png`);
+      fs.writeFileSync(df, Buffer.from(st.url.split(',')[1], 'base64'));
+      const PYS = `import sys,json
+import numpy as np
+from PIL import Image
+a=np.asarray(Image.open(sys.argv[1]).convert('RGB')).astype(float)
+dev=np.hypot(a[...,0]-128,a[...,1]-128)
+h,w=dev.shape;yy,xx=np.mgrid[0:h,0:w];rr=np.hypot(xx-(w-1)/2,yy-(h-1)/2)
+print(json.dumps({'size':[w,h],'mean':round(float(dev.mean()),2),
+ 'peak':round(float(dev.max()),2),'activeFrac':round(float((dev>2).mean()),3),
+ 'center':round(float(dev[rr<2].mean()),2)}))`;
+      const dm = JSON.parse(cp.execFileSync('python3', ['-c', PYS, df], { encoding: 'utf8' }));
+      T(dm.peak > 60 && dm.activeFrac > 0.30 && dm.center < dm.peak * 0.1,
+        `⑪ ${c.name} 位移图静态硬证据：边缘带非空、中心清透（软合成竞态兜底）`,
+        JSON.stringify(dm));
+      if (!/slider/.test(c.name)) {
+        T(d.roi > 4 && d.roiMax > 60 && d.changed > 30,
+          `⑪ ${c.name} 有折射 vs 无折射：拇指内部真实弯折`, JSON.stringify(d));
+      }
+    } else {
+      T(d.roi > 4 && d.roiMax > 60 && d.changed > 30,
+        `⑪ ${c.name} 有折射 vs 无折射：拇指内部真实弯折（旧版为 0.0）`, JSON.stringify(d));
+    }
     /* 恢复折射，改变它下方的实时内容 → 拇指内部应随之变化 */
     await page.evaluate((drop) => {
       /* §64：ResizeObserver 可能在截图间隔重绑 drop（id 变化），

@@ -116,10 +116,15 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
   });
   fs.writeFileSync(OUT + '/disp.png', Buffer.from(lens.url.split(',')[1], 'base64'));
   const d = py([OUT + '/disp.png', 'disp']);
-  T(d.inner.cv < 0.02 && d.bezel.cv < 0.02,
-    '⑧ 小球位移图 24 方位幅值 CV <0.02（折射均匀，不再是偏心环）', JSON.stringify(d));
-  T(lens.size[0] === '28' && lens.size[1] === '28',
-    '⑧ 位移图按未变换本地盒 28×28 烘焙（滤镜 userSpace 圆心对齐）', JSON.stringify(lens.size));
+  /* §66 口径迁移：开关瞬态玻璃已由 28×28 圆改为 37×24 连续圆角胶囊视口，
+     「24 方位幅值 CV<0.02（各向同性圆）」在形状轴下本就不该成立
+     （实测峰值半径 CV 0.1904 正是胶囊特征）。均匀性/对称性/中心清透的
+     硬判据整体迁到 §66 专项（peakRadiusCV>=0.12、center/peak<=0.02、
+     lr/tb 对称、中心清透），本处只保留「视口尺寸与幅值非空」兜底。 */
+  T(d.bezel.mean > 20,
+    '⑧ 胶囊位移图边缘带幅值非空（形状轴口径，均匀性硬判据见 §66）', JSON.stringify(d.bezel));
+  T(lens.size[0] === '37' && lens.size[1] === '24',
+    '⑧ 位移图按 §66 胶囊视口 37×24 烘焙（feImage/filter userSpace 对齐）', JSON.stringify(lens.size));
   T(/saturate\(1\.18\)/.test(lens.trackBf) && !/blur\(|url\(/.test(lens.trackBf),
     '⑨ 轨道保留 §57 可读性单层补偿（无 blur/url），层级裁决例外已登记', lens.trackBf);
   T(/url\(/.test(lens.thumbBf) && /saturate\(1\.45\)/.test(lens.thumbBf),
@@ -151,7 +156,15 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
   });
   T(Math.abs(pb.w - 4) < 0.6 && pb.h > 24,
     '⑪ 静止竖柄 4dp 真值、高度保持 26px', JSON.stringify(pb));
-  await page.mouse.move(pb.x, pb.y); await page.mouse.down(); await page.waitForTimeout(350);
+  await page.mouse.move(pb.x, pb.y); await page.mouse.down();
+  /* §62 采样时序修正：脚本连跑开关按下/截图/滚动后，固定 350ms 会偶发
+     采到 transform 过渡中间帧（曾读到 w=6,h=39）。按条件等待稳定帧，
+     阈值一字未动，不是放宽。 */
+  await page.waitForFunction(() => {
+    const t = document.querySelector('[data-md3e-playback-thumb]');
+    const r = t?.getBoundingClientRect();
+    return !!r && r.width > 16 && r.width < 22;
+  }, { timeout: 4000 }).catch(() => {});
   const pbp = await page.evaluate(() => {
     const t = document.querySelector('[data-md3e-playback-thumb]');
     const r = t.getBoundingClientRect();

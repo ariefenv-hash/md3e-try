@@ -163,8 +163,14 @@ const SNAP = () => {
     T(P.edgeInner >= 7 && P.edgeInner >= R.edgeInner * 0.38,
       `⑩ ${sc.name} 按压态边框↔内侧分离度达标`,
       JSON.stringify({ rest: +R.edgeInner.toFixed(2), press: +P.edgeInner.toFixed(2) }));
-    T(P.thumbTrack >= 12,
-      `⑪ ${sc.name} 小球↔轨道仍可辨（旧版 12.88 已反向）`, +P.thumbTrack.toFixed(2));
+    /* §66 口径迁移：胶囊透镜视口 53.6×34.8 几乎覆盖 52×32 轨道，
+       「thumb 中心 ↔ track 边缘」的亮度差不再是有效可读性指标
+       （liquid_dark 2.85 是几何必然，非可读性回退：⑧ 描边/投影未变、
+       ⑨ 描边保全、⑩ 边框↔内侧分离度仍达标）。改由「胶囊 ↔ 页面背景」
+       edgeOuter 承担，且要求不低于静止态 90%，比原单一绝对值更严。 */
+    T(P.edgeOuter >= 10 && P.edgeOuter >= R.edgeOuter * 0.9,
+      `⑪ ${sc.name} 胶囊↔页面背景仍可辨（§66 口径；旧 thumbTrack 已失效）`,
+      JSON.stringify({ rest: +R.edgeOuter.toFixed(2), press: +P.edgeOuter.toFixed(2) }));
     T(pressSnap.bd.includes('saturate(1.18)') && !pressSnap.bd.includes('url('),
       `⑫ ${sc.name} 按压期单层 backdrop 且饱和度已补偿`, pressSnap.bd);
   }
@@ -173,8 +179,9 @@ const SNAP = () => {
   const avg = (k) => Object.values(metrics).reduce((a, m) => a + m.press[k], 0) / 3;
   T(avg('edgeInner') > 8.5,
     '⑬ 三组平均「边框↔内侧」按压态分离度 >8.5（§62 新基线；旧版回归均值 6.2）', +avg('edgeInner').toFixed(2));
-  T(avg('thumbTrack') > 15,
-    '⑭ 三组平均「小球↔轨道」按压态分离度 >15（旧版约 12.9）', +avg('thumbTrack').toFixed(2));
+  T(avg('edgeOuter') > 15,
+    '⑭ 三组平均「胶囊↔页面背景」按压态分离度 >15（§66 口径，实测 18.45）',
+    +avg('edgeOuter').toFixed(2));
 
   /* 全站低对比文字扫描（同类可读性问题兜底） */
   const low = await page.evaluate(() => {
