@@ -155,6 +155,44 @@ ok(facts.officialCopies >= 9, `官方副本仅 ${facts.officialCopies} 份`);
 ok(read('docs/reference/m3e-official/README.md').includes('androidx/androidx'),
    '官方副本未标注来源仓库');
 
+// ⑨ 第 55 轮组件施工（镜像真值 → drop-in → 可复跑浏览器验收）
+const COMP = 'drop-in/components/M3ExpressiveToolbars.tsx';
+const comp = read(COMP);
+ok(comp.length > 8000, `${COMP} 缺失或过短`);
+for (const k of ['M3_TOOLBAR_TOKENS', 'floatingHorizontalHeight: 64', 'floatingPadding: 8',
+                 'betweenSpace: 4', 'screenOffset: 16', 'fabSize: 56', 'fabIconSize: 24',
+                 'scrollDistanceThreshold: 40', 'fastSpatial', 'stepSpring',
+                 'HorizontalFloatingToolbarWithFabSample', 'exitAlwaysScrollBehavior',
+                 'res/values/values.xml', '腾讯云 Maven 镜像', '绝不使用官方 Web 版']) {
+  ok(comp.includes(k), `${COMP} 缺真值/出处：${k}`);
+}
+for (const k of ['M3FloatingToolbar', 'M3DockedToolbar', 'M3ToolbarFab',
+                 'M3ExpressiveToolbarsGallery']) {
+  ok(new RegExp('export (function|const) ' + k).test(comp), `${COMP} 缺导出：${k}`);
+}
+ok(read('drop-in/index.ts').includes("'./components/M3ExpressiveToolbars'"),
+   'index.ts 未聚合新组件');
+ok(read('drop-in/README.md').includes('27 个组件'), 'drop-in README 组件数未同步');
+ok(!/from\s*['"]@\//.test(comp), `${COMP} 残留 @/ 别名`);
+ok(!/https?:\/\/(?:cdn|unpkg|jsdelivr|fonts)/.test(comp.replace(/http:\/\/www\.w3\.org/g, '')),
+   `${COMP} 出现 CDN 运行时引用`);
+const HARNESS = 'docs/fixtures/toolbar-harness/main.tsx';
+const TV = 'docs/fixtures/verify-toolbar.mjs';
+ok(read(HARNESS).includes('M3ExpressiveToolbarsGallery') && read(HARNESS).includes('buildM3Theme'),
+   'harness 未接真实主题管线');
+ok(read('docs/fixtures/toolbar-harness/vite.config.ts').includes("jsx: 'automatic'"),
+   'harness 缺 automatic JSX 配置');
+ok(read(TV).includes('2 视口') && read(TV).includes('interrupt'), `${TV} 非第 55 轮版本`);
+ok(off.includes('第 55 轮施工') && off.includes('USTC'), '考证报告缺镜像通道实况');
+ok(read('MANIFEST.md').includes('第 55 轮'), 'MANIFEST 缺第 55 轮记录');
+ok(read('docs/reference/m3e-official/AAR-SHA256SUMS').includes('19e8fab43df6870'),
+   'AAR 镜像 sha256 凭据缺失');
+ok(read('docs/reference/m3e-official/mdc__values_toolbar.xml').includes('Base.Widget.Material3.DockedToolbar'),
+   'MDC AAR 抽取副本缺 DockedToolbar');
+ok(read('docs/reference/m3e-official/mdc__color_selectors.xml').includes('android:alpha="0.1"'),
+   'MDC 状态层 selector 副本缺 pressed 0.1');
+facts.constructionChecks = 30;
+
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
   errors.forEach((e) => console.error('     - ' + e));
@@ -162,5 +200,5 @@ if (errors.length) {
 }
 console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
-            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步交付 ${facts.fixtureChecks} 项齐 · ` +
+            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步 ${facts.fixtureChecks} 项 / 第55轮施工 ${facts.constructionChecks} 项齐 · ` +
             `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

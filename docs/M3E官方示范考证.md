@@ -120,7 +120,51 @@ buttons/chips、**floating toolbars**、wavy progress indicators、nested menu �
 4. **诚实边界**：官方「floating navigation bar 不存在」与「toolbar / navigation bar 不同时显示」
    必须写进任何讲解，别把概念图当规范组件。
 
-## 六、如实留口
+## 六、第 55 轮施工：镜像通道实况与组件落地
+
+**先说镜像拉了什么、什么拉不过来。**
+
+| 通道 | 结果 |
+|---|---|
+| 腾讯云 Maven 镜像 `material-1.14.0.aar` | ✅ **2,741,429 B**，sha256 `19e8fab4…08cd`；解包得 `res/values/values.xml`（974,138 B）与 10 份 `res/color/m3_*toolbar*_selector.xml` |
+| jsdelivr 源码镜像 `cdn.jsdelivr.net/gh/androidx/androidx@androidx-main/...` | ✅ `FloatingToolbarTokens.kt` **1,776 B 逐字节一致**于官方 GitHub 副本；同通道核对 `FloatingToolbar.kt` / `FloatingToolbarFabTokens.kt` / samples |
+| USTC AOSP 镜像 `platform/frameworks/support.git` | ⚠️ `info/refs` 与 `git ls-remote` 200，但 HEAD = `ce9f51fd` 停在 **2019-08-13** 的「Removing files from master branch」清理提交；`git archive --remote` 不支持；**取不到现代 androidx 源码** |
+| USTC `platform/manifest.git` | ✅ refs 可达（756,301 B），与本组件取值无关 |
+| BFSU / 清华 AOSP 镜像 | ❌ `info/refs` 403（沙盒出网限制，路径存在但拒绝） |
+| `dl.google.com` / `maven.google.com` / 阿里云 Google Maven | ❌ 403；腾讯镜像是唯一可用的 AAR 通道 |
+| `raw.gitmirror.com` / `ghproxy.net` | ❌ DNS 不可达 / 403 |
+
+**拉不过来的就直说**：USTC 的 androidx 源码镜像停更，BFSU/清华与 Google 系 Maven 全被拒；
+本轮**没有**从这些通道拿到 MDC 的 `classes.jar` 源码级 Java 文件（靠官方源码仓副本 +
+AAR 资源真值补齐）。也**自始至终没有使用官方 Web 版**：没引 `@material/web`、
+没用 m3.material.io 的 Web Components、没用 md3.io 的网页实现、没挂任何 CDN 运行时。
+
+**新增组件** `drop-in/components/M3ExpressiveToolbars.tsx`（`drop-in/index.ts` 聚合导出第 40 条），
+导出 `M3FloatingToolbar` / `M3DockedToolbar` / `M3ToolbarFab` / `M3ToolbarAction` /
+`M3ExpressiveToolbarsGallery` / `M3_TOOLBAR_TOKENS` / `toolbarColorVars` / `M3_TOOLBAR_CSS`：
+
+- 逐值取 AAR 的 64dp 容器、8dp padding、Corner.Full、Level3 高程、64dp/16dp docked、
+  standard/vibrant 角色映射、pressed 0.1 状态层；取 Compose 的 4dp 间距、16/24dp 外边距、
+  40dp 滚动阈值、56dp/16dp/24dp FAB、8dp FAB gap、`FastSpatial` 弹簧口径。
+- 颜色全部走 `buildM3Theme` 派生的 `M3ThemeTokens`，**不写死截图里的黄与橙**；
+  圆角/阴影复用 `m3GalleryShared` 的 `SHAPE` / `SHADOW` / `STATE_LAYER`（单一实现线）。
+- 折叠用 `stepSpring(800, 0.6)` 逐帧驱动，可从当前值改道；溢出菜单对应
+  `OverflowLinearLayout`；滚动折叠对应 `exitAlwaysScrollBehavior`；
+  48dp 触控目标、`aria-pressed`、`visibility:hidden` 收尾、reduced-motion 保留 opacity。
+
+**两处如实标注的取舍**：① `expanded=false` 在 Compose 是「收起 leading/trailing 操作」，
+本组件按 `CenteredHorizontalFloatingToolbarWithFabSample` 的 exitAlways 语义实现**整体隐藏**，
+二者不同，不冒充逐值一致；② `elevationSource` 同时保留 MDC 的 Level3 与
+Compose 的 Level0/带 FAB Level1 两套口径，默认 MDC，可切换，避免把第 54 轮发现的
+`TODO read from token` 差异抹平。CSS `box-shadow` 代 Android elevation 属既有 Web 适配标注。
+
+**验证**：`node drop-in/verify.mjs` → 44 文件 / 154 import / 40 导出 / 0 悬空 / 0 别名 / 0 孤岛；
+全 drop-in `tsc --noEmit --strict` 0 错误；`node docs/fixtures/verify-toolbar.mjs` →
+Vite 构建 harness + 本地 http + 真 Chrome 两视口 **57 断言全绿**（真值表 / 几何 / 角色色 /
+溢出菜单 / 选中态 / 横竖 / 高程口径 / interrupt 连点反向 / 弹簧收敛 / 滚动折叠、
+零 pageerror、零外链）。
+
+## 七、如实留口
 
 - 本轮只读官方仓库与官方文档页面，**未复现宣传片视频本身**；截图与示范的对应是靠
   组件形态（胶囊 + 圆角方 FAB）、配色角色与官方 sample 三方比对得出，不是逐帧取片。

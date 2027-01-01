@@ -325,3 +325,32 @@ md3e-try/（原 asset-drop）
 - `docs/verify-discipline.mjs` 新增第 ⑧ 项校验；三件套复跑全绿。
 - 本轮**只读官方仓库 + 新增文档/副本**，不动组件、取值、构建产物与 gh-pages。
 
+## 第 55 轮 · 补全 M3E 工具栏组件（2027-01-01 · 镜像真值施工）
+- **镜像优先，拉不过来的如实说**：腾讯云 Maven 镜像取到 `material-1.14.0.aar`
+  （2,741,429 B / `19e8fab4…08cd`），解出 `res/values/values.xml` 与 10 份 toolbar 颜色选择器；
+  jsdelivr 源码镜像 `FloatingToolbarTokens.kt` 与官方 GitHub 副本**逐字节一致**。
+  USTC `platform/frameworks/support.git` 只通到 `ls-remote`，HEAD 停在 2019 清理提交；
+  BFSU / 清华 AOSP 镜像、`dl.google.com` / `maven.google.com` / 阿里云 Google Maven、
+  `raw.gitmirror.com` / `ghproxy.net` 全 403 或 DNS 不可达。
+  **始终未使用官方 Web 版**（无 @material/web / m3.material.io Web Components / md3.io 实现 / CDN 运行时）。
+- 新增 `drop-in/components/M3ExpressiveToolbars.tsx`：`M3FloatingToolbar` /
+  `M3DockedToolbar` / `M3ToolbarFab` / `M3ToolbarAction` / `M3ExpressiveToolbarsGallery` /
+  `M3_TOOLBAR_TOKENS` / `toolbarColorVars` / `M3_TOOLBAR_CSS`；`drop-in/index.ts` 聚合（40 条导出）。
+  逐值取 MDC AAR（64dp、8dp padding、Corner.Full、Level3、docked 64dp/16dp、角色映射、
+  pressed 0.1）与 Compose tokens（4dp 间距、16/24dp 外边距、40dp 阈值、56dp FAB、
+  8dp gap、FastSpatial）；颜色全部走 `buildM3Theme` 派生的 `M3ThemeTokens`，不写死截图色。
+- 新增 `docs/fixtures/toolbar-harness/`（4 文件）与 `docs/fixtures/verify-toolbar.mjs`：
+  Vite 构建 + 本地 http + 真 Chrome 两视口 **57 断言全绿**（真值/几何/角色色/溢出/打断/滚动折叠，
+  零 pageerror、零外链）。
+- `docs/reference/m3e-official/` 新增 `mdc__values_toolbar.xml`（58 style + 92 dimen/macro 抽取）、
+  `mdc__color_selectors.xml`（10 份 selector 原样拼接）、`AAR-SHA256SUMS`；
+  SHA256SUMS 扩到 13 条目；`README.md` 说明抽取件非逐字节全文。
+- `docs/M3E官方示范考证.md` 补第六节「镜像通道实况与组件落地」；`drop-in/README.md`
+  组件数 26→27 并注明新组件零 Tailwind 依赖；`docs/verify-discipline.mjs` 新增第 ⑨ 项（30 项）。
+- 验证：`node drop-in/verify.mjs` 0（44 文件 / 154 import / 40 导出 / 0 悬空 / 0 别名 / 0 孤岛）·
+  全 drop-in `tsc --noEmit --strict` 0 · `node docs/verify-discipline.mjs` 0 ·
+  `node docs/fixtures/verify-fixture.mjs` 0 · `node docs/fixtures/verify-toolbar.mjs` 0。
+- **归档/部署口径**：main 是资源中转仓、不含完整 src 树，`archives/` 双包无法重建；
+  gh-pages 为旧静态导出且 **bundle 不含 drop-in**，线上产物逐位不变。按第 43 轮同类先例
+  （只改 `drop-in/` 与文档，双包与 gh-pages 沿用），如实标注为已声明取舍，不是漏部署。
+

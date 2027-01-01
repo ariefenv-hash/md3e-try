@@ -1,0 +1,474 @@
+<!-- MDC-Android 1.14.0 AAR (腾讯云 Maven 镜像) · res/values/values.xml 抽取：toolbar 相关 style / dimen / macro。
+     原 AAR sha256 19e8fab43df6870f8e4322059624384be0279da56dc910529ff591dc674008cd -->
+<resources>
+<style name="Base.Widget.Material3.CollapsingToolbar" parent="Widget.MaterialComponents.CollapsingToolbar">
+    <item name="collapsedTitleTextAppearance">@macro/m3_comp_app_bar_small_title_font</item>
+    <item name="collapsedSubtitleTextAppearance">?attr/textAppearanceTitleMedium</item>
+    <item name="collapsedTitleTextColor">@macro/m3_comp_app_bar_title_color</item>
+    <item name="collapsedSubtitleTextColor">@macro/m3_comp_app_bar_title_color</item>
+    <item name="expandedTitleTextColor">@macro/m3_comp_app_bar_title_color</item>
+    <item name="expandedSubtitleTextColor">@macro/m3_comp_app_bar_title_color</item>
+    <item name="expandedTitleMarginStart">@dimen/m3_appbar_expanded_title_margin_horizontal</item>
+    <item name="expandedTitleMarginEnd">@dimen/m3_appbar_expanded_title_margin_horizontal</item>
+    <item name="expandedTitleMarginBottom">@dimen/m3_appbar_expanded_title_margin_bottom</item>
+    <item name="extraMultilineHeightEnabled">true</item>
+    <item name="forceApplySystemWindowInsetTop">true</item>
+
+    
+    <item name="titleCollapseMode">fade</item>
+    <item name="statusBarScrim">@empty</item>
+    <item name="scrimAnimationDuration">?attr/motionDurationMedium2</item>
+    
+    <item name="android:clipToPadding">false</item>
+  </style>
+<style name="Base.Widget.Material3.DockedToolbar" parent="">
+    <item name="enforceMaterialTheme">true</item>
+    <item name="android:minHeight">@dimen/m3_comp_toolbar_docked_container_height</item>
+    <item name="backgroundTint">?attr/colorSurfaceContainer</item>
+    <item name="shapeAppearance">@style/ShapeAppearance.M3.Comp.Toolbar.Docked.Container.Shape</item>
+    <item name="android:paddingStart">@dimen/m3_comp_toolbar_docked_container_leading_space</item>
+    <item name="android:paddingEnd">@dimen/m3_comp_toolbar_docked_container_trailing_space</item>
+    <item name="android:fitsSystemWindows">true</item>
+  </style>
+<style name="Base.Widget.Material3.FloatingToolbar" parent="">
+    <item name="enforceMaterialTheme">true</item>
+    <item name="android:minHeight">@dimen/m3_comp_toolbar_floating_horizontal_container_height</item>
+    <item name="android:minWidth">@dimen/m3_comp_toolbar_floating_vertical_container_width</item>
+    <item name="backgroundTint">@macro/m3_comp_toolbar_standard_container_color</item>
+    <item name="shapeAppearance">@style/ShapeAppearance.M3.Comp.Toolbar.Floating.Container.Shape</item>
+    <item name="marginLeftSystemWindowInsets">true</item>
+    <item name="marginTopSystemWindowInsets">false</item>
+    <item name="marginRightSystemWindowInsets">true</item>
+    <item name="marginBottomSystemWindowInsets">true</item>
+    <item name="elevation">@dimen/m3_comp_toolbar_floating_container_elevation</item>
+  </style>
+<style name="ShapeAppearance.M3.Comp.Toolbar.Docked.Container.Shape" parent="ShapeAppearance.M3.Sys.Shape.Corner.None"/>
+    <style name="ShapeAppearance.M3.Comp.Toolbar.Floating.Container.Shape" parent="ShapeAppearance.M3.Sys.Shape.Corner.Full"/>
+    <style name="ShapeAppearance.M3.Sys.Shape.Corner.ExtraExtraLarge" parent="">
+    <item name="cornerFamily">?attr/shapeCornerFamily</item>
+    <item name="cornerSize">48dp</item>
+  </style>
+<style name="ShapeAppearance.M3.Comp.Toolbar.Floating.Container.Shape" parent="ShapeAppearance.M3.Sys.Shape.Corner.Full"/>
+    <style name="ShapeAppearance.M3.Sys.Shape.Corner.ExtraExtraLarge" parent="">
+    <item name="cornerFamily">?attr/shapeCornerFamily</item>
+    <item name="cornerSize">48dp</item>
+  </style>
+<style name="TextAppearance.Design.CollapsingToolbar.Expanded" parent="TextAppearance.AppCompat.Display1">
+    <item name="android:textColor">?android:attr/textColorPrimary</item>
+  </style>
+<style name="ThemeOverlay.Material3.DockedToolbar" parent="">
+    <item name="materialIconButtonStyle">@style/Widget.Material3.DockedToolbar.IconButton</item>
+    <item name="materialButtonStyle">@style/Widget.Material3.DockedToolbar.TextButton</item>
+    <item name="borderlessButtonStyle">@style/Widget.Material3.DockedToolbar.TextButton</item>
+  </style>
+<style name="ThemeOverlay.Material3.DockedToolbar.Vibrant">
+    <item name="materialIconButtonStyle">@style/Widget.Material3.DockedToolbar.IconButton.Vibrant</item>
+    <item name="materialButtonStyle">@style/Widget.Material3.DockedToolbar.Button.Vibrant</item>
+    <item name="borderlessButtonStyle">@style/Widget.Material3.DockedToolbar.TextButton.Vibrant</item>
+  </style>
+<style name="ThemeOverlay.Material3.FloatingToolbar" parent="">
+    <item name="materialIconButtonStyle">@style/Widget.Material3.FloatingToolbar.IconButton</item>
+    <item name="materialButtonStyle">@style/Widget.Material3.FloatingToolbar.Button</item>
+    <item name="borderlessButtonStyle">@style/Widget.Material3.FloatingToolbar.TextButton</item>
+  </style>
+<style name="ThemeOverlay.Material3.FloatingToolbar.Vibrant">
+    <item name="materialIconButtonStyle">@style/Widget.Material3.FloatingToolbar.IconButton.Vibrant</item>
+    <item name="materialButtonStyle">@style/Widget.Material3.FloatingToolbar.Button.Vibrant</item>
+    <item name="borderlessButtonStyle">@style/Widget.Material3.FloatingToolbar.TextButton.Vibrant</item>
+  </style>
+<style name="ThemeOverlay.Material3.Toolbar" parent="">
+    
+    <item name="selectableItemBackground">?attr/materialToolbarSelectableItemBackground</item>
+    <item name="android:selectableItemBackground">?attr/materialToolbarSelectableItemBackground</item>
+    <item name="selectableItemBackgroundBorderless">?attr/materialToolbarSelectableItemBackgroundBorderless</item>
+    <item name="android:selectableItemBackgroundBorderless">?attr/materialToolbarSelectableItemBackgroundBorderless</item>
+    <item name="actionBarItemBackground">?attr/materialToolbarActionBarItemBackground</item>
+    <item name="android:actionBarItemBackground">?attr/materialToolbarActionBarItemBackground</item>
+    <item name="controlBackground">?attr/materialToolbarActionBarItemBackground</item>
+  </style>
+<style name="ThemeOverlay.Material3.Toolbar.CircleNavigationButton" parent="">
+    <item name="toolbarNavigationButtonCircleColor">?attr/colorSurfaceContainer</item>
+    <item name="toolbarNavigationButtonStyle">@style/Widget.Material3.Toolbar.Button.Navigation.Circle</item>
+  </style>
+<style name="ThemeOverlay.Material3.Toolbar.Surface">
+    <item name="actionMenuTextColor">@macro/m3_comp_app_bar_trailing_icon_color</item>
+    <item name="colorControlNormal">@macro/m3_comp_app_bar_trailing_icon_color</item>
+  </style>
+<style name="ThemeOverlay.Material3Expressive.Toolbar.Surface" parent="ThemeOverlay.Material3.Toolbar.Surface"/>
+    <style name="ThemeOverlay.MaterialAlertDialog.Material3.Title.Icon" parent="">
+    <item name="colorControlNormal">?attr/colorSecondary</item>
+  </style>
+<style name="ThemeOverlay.MaterialComponents.Toolbar.Popup.Primary" parent="">
+    <item name="colorControlNormal">?attr/colorOnSurface</item>
+  </style>
+<style name="ThemeOverlay.MaterialComponents.Toolbar.Primary" parent="">
+    <item name="colorControlNormal">?attr/colorOnPrimary</item>
+    <item name="actionMenuTextColor">?attr/colorOnPrimary</item>
+  </style>
+<style name="ThemeOverlay.MaterialComponents.Toolbar.Surface" parent="">
+    <item name="colorControlNormal">@color/material_on_surface_emphasis_medium</item>
+    <item name="actionMenuTextColor">@color/material_on_surface_emphasis_medium</item>
+  </style>
+<style name="Widget.Design.CollapsingToolbar" parent="android:Widget">
+    <item name="expandedTitleMargin">32dp</item>
+    <item name="statusBarScrim">?attr/colorPrimaryDark</item>
+  </style>
+<style name="Widget.Material3.CollapsingToolbar" parent="Base.Widget.Material3.CollapsingToolbar">
+    <item name="scrimVisibleHeightTrigger">@dimen/m3_appbar_scrim_height_trigger</item>
+    <item name="expandedTitleTextAppearance">?attr/textAppearanceHeadlineSmall</item>
+    <item name="expandedSubtitleTextAppearance">?attr/textAppearanceTitleLarge</item>
+  </style>
+<style name="Widget.Material3.CollapsingToolbar.Large" parent="Base.Widget.Material3.CollapsingToolbar">
+    <item name="scrimVisibleHeightTrigger">@dimen/m3_appbar_scrim_height_trigger_large</item>
+    <item name="expandedTitleTextAppearance">@macro/m3_comp_app_bar_large_title_font</item>
+    <item name="expandedSubtitleTextAppearance">?attr/textAppearanceHeadlineSmall</item>
+  </style>
+<style name="Widget.Material3.CollapsingToolbar.Medium" parent="Base.Widget.Material3.CollapsingToolbar">
+    <item name="scrimVisibleHeightTrigger">@dimen/m3_appbar_scrim_height_trigger_medium</item>
+    <item name="expandedTitleTextAppearance">@macro/m3_comp_app_bar_medium_title_font</item>
+    <item name="expandedSubtitleTextAppearance">?attr/textAppearanceTitleLarge</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar" parent="Base.Widget.Material3.DockedToolbar">
+      <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.DockedToolbar</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar.Button" parent="Widget.Material3Expressive.Button">
+    <item name="backgroundTint">@color/m3_standard_toolbar_icon_button_container_color_selector</item>
+    <item name="android:textColor">@color/m3_standard_toolbar_button_text_color_selector</item>
+    <item name="iconTint">@color/m3_standard_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_standard_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar.Button.Vibrant">
+    <item name="android:textColor">@color/m3_vibrant_toolbar_button_text_color_selector</item>
+    <item name="backgroundTint">@color/m3_vibrant_toolbar_icon_button_container_color_selector</item>
+    <item name="iconTint">@color/m3_vibrant_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_vibrant_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar.IconButton" parent="Widget.Material3Expressive.Button.IconButton">
+    <item name="backgroundTint">@color/m3_standard_toolbar_icon_button_container_color_selector</item>
+    <item name="android:textColor">@color/m3_standard_toolbar_button_text_color_selector</item>
+    <item name="iconTint">@color/m3_standard_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_standard_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar.IconButton.Vibrant">
+    <item name="android:textColor">@color/m3_vibrant_toolbar_button_text_color_selector</item>
+    <item name="backgroundTint">@color/m3_vibrant_toolbar_icon_button_container_color_selector</item>
+    <item name="iconTint">@color/m3_vibrant_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_vibrant_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar.TextButton" parent="Widget.Material3Expressive.Button.TextButton">
+    <item name="backgroundTint">@color/m3_standard_toolbar_icon_button_container_color_selector</item>
+    <item name="android:textColor">@color/m3_standard_toolbar_button_text_color_selector</item>
+    <item name="iconTint">@color/m3_standard_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_standard_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar.TextButton.Vibrant">
+    <item name="android:textColor">@color/m3_vibrant_toolbar_button_text_color_selector</item>
+    <item name="backgroundTint">@color/m3_vibrant_toolbar_icon_button_container_color_selector</item>
+    <item name="iconTint">@color/m3_vibrant_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_vibrant_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.DockedToolbar.Vibrant">
+    <item name="backgroundTint">@macro/m3_comp_toolbar_vibrant_container_color</item>
+    <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.DockedToolbar.Vibrant</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar" parent="Base.Widget.Material3.FloatingToolbar">
+    <item name="android:paddingStart">@dimen/m3_comp_toolbar_floating_container_leading_space</item>
+    <item name="android:paddingEnd">@dimen/m3_comp_toolbar_floating_container_trailing_space</item>
+    <item name="android:paddingTop">@dimen/m3_comp_toolbar_floating_container_leading_space</item>
+    <item name="android:paddingBottom">@dimen/m3_comp_toolbar_floating_container_trailing_space</item>
+    <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.FloatingToolbar</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar.Button" parent="Widget.Material3Expressive.Button">
+    <item name="backgroundTint">@color/m3_standard_toolbar_icon_button_container_color_selector</item>
+    <item name="android:textColor">@color/m3_standard_toolbar_button_text_color_selector</item>
+    <item name="iconTint">@color/m3_standard_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_standard_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar.Button.Vibrant">
+    <item name="android:textColor">@color/m3_vibrant_toolbar_button_text_color_selector</item>
+    <item name="backgroundTint">@color/m3_vibrant_toolbar_icon_button_container_color_selector</item>
+    <item name="iconTint">@color/m3_vibrant_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_vibrant_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar.IconButton" parent="Widget.Material3Expressive.Button.IconButton.Tonal">
+    <item name="backgroundTint">@color/m3_standard_toolbar_icon_button_container_color_selector</item>
+    <item name="android:textColor">@color/m3_standard_toolbar_button_text_color_selector</item>
+    <item name="iconTint">@color/m3_standard_toolbar_icon_button_icon_color_selector</item>
+    <item name="shapeAppearance">@style/ShapeAppearance.M3.Comp.Button.Small.Container.Shape.Round</item>
+    <item name="rippleColor">@color/m3_standard_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar.IconButton.Vibrant">
+    <item name="android:textColor">@color/m3_vibrant_toolbar_button_text_color_selector</item>
+    <item name="backgroundTint">@color/m3_vibrant_toolbar_icon_button_container_color_selector</item>
+    <item name="iconTint">@color/m3_vibrant_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_vibrant_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar.TextButton" parent="Widget.Material3Expressive.Button.TextButton">
+    <item name="backgroundTint">@color/m3_standard_toolbar_icon_button_container_color_selector</item>
+    <item name="android:textColor">@color/m3_standard_toolbar_button_text_color_selector</item>
+    <item name="iconTint">@color/m3_standard_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_standard_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar.TextButton.Vibrant">
+    <item name="android:textColor">@color/m3_vibrant_toolbar_button_text_color_selector</item>
+    <item name="backgroundTint">@color/m3_vibrant_toolbar_icon_button_container_color_selector</item>
+    <item name="iconTint">@color/m3_vibrant_toolbar_icon_button_icon_color_selector</item>
+    <item name="rippleColor">@color/m3_vibrant_toolbar_icon_button_ripple_color_selector</item>
+  </style>
+<style name="Widget.Material3.FloatingToolbar.Vibrant">
+    <item name="backgroundTint">@macro/m3_comp_toolbar_vibrant_container_color</item>
+    <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.FloatingToolbar.Vibrant</item>
+  </style>
+<style name="Widget.Material3.Search.Toolbar.Button.Navigation" parent="Widget.Material3.Toolbar.Button.Navigation">
+    <item name="android:minWidth">@dimen/mtrl_min_touch_target_size</item>
+  </style>
+<style name="Widget.Material3.SearchView.Toolbar" parent="Widget.AppCompat.Toolbar">
+    
+    <item name="android:paddingLeft">0dp</item>
+    <item name="android:paddingStart">0dp</item>
+    <item name="android:paddingRight">0dp</item>
+    <item name="android:paddingEnd">0dp</item>
+    <item name="contentInsetStartWithNavigation">0dp</item>
+    <item name="navigationIcon">@drawable/ic_arrow_back_black_24</item>
+    <item name="navigationIconTint">?attr/colorOnSurface</item>
+    <item name="android:minHeight">@dimen/m3_searchview_height</item>
+    <item name="maxButtonHeight">@dimen/m3_searchview_height</item>
+  </style>
+<style name="Widget.Material3.Toolbar" parent="Widget.AppCompat.Toolbar">
+    <item name="titleTextAppearance">@macro/m3_comp_app_bar_small_title_font</item>
+    <item name="subtitleTextAppearance">?attr/textAppearanceTitleMedium</item>
+    <item name="contentInsetStartWithNavigation">0dp</item>
+    <item name="android:keyboardNavigationCluster" ns1:targetApi="o">false</item>
+    <item name="android:touchscreenBlocksFocus">false</item>
+    <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.Toolbar</item>
+
+    
+    <item name="android:outlineAmbientShadowColor" ns1:targetApi="p">@android:color/transparent</item>
+    <item name="android:outlineSpotShadowColor" ns1:targetApi="p">@android:color/transparent</item>
+  </style>
+<style name="Widget.Material3.Toolbar.Button.Navigation" parent="Widget.AppCompat.Toolbar.Button.Navigation"/>
+    <style name="Widget.Material3.Toolbar.Button.Navigation.Circle">
+    <item name="android:background">@drawable/m3_toolbar_navigation_circle_background</item>
+  </style>
+<style name="Widget.Material3.Toolbar.Button.Navigation.Circle">
+    <item name="android:background">@drawable/m3_toolbar_navigation_circle_background</item>
+  </style>
+<style name="Widget.Material3.Toolbar.OnSurface">
+    <item name="titleTextColor">@macro/m3_comp_app_bar_title_color</item>
+    <item name="subtitleTextColor">?attr/colorOnSurfaceVariant</item>
+    <item name="navigationIconTint">@macro/m3_comp_app_bar_leading_icon_color</item>
+    <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.Toolbar.Surface</item>
+  </style>
+<style name="Widget.Material3.Toolbar.Surface" parent="Widget.Material3.Toolbar.OnSurface">
+    <item name="android:background">@macro/m3_comp_app_bar_container_color</item>
+  </style>
+<style name="Widget.Material3Expressive.CollapsingToolbar" parent="Widget.Material3.CollapsingToolbar">
+    <item name="collapsedTitleTextAppearance">@macro/m3_comp_app_bar_small_title_font</item>
+    <item name="expandedTitleTextAppearance">@macro/m3_comp_app_bar_small_title_font</item>
+    <item name="collapsedSubtitleTextAppearance">@macro/m3_comp_app_bar_small_subtitle_font</item>
+    <item name="expandedSubtitleTextAppearance">@macro/m3_comp_app_bar_small_subtitle_font</item>
+    <item name="collapsedTitleTextColor">@macro/m3_comp_app_bar_title_color</item>
+    <item name="expandedTitleTextColor">@macro/m3_comp_app_bar_title_color</item>
+    <item name="collapsedSubtitleTextColor">@macro/m3_comp_app_bar_subtitle_color</item>
+    <item name="expandedSubtitleTextColor">@macro/m3_comp_app_bar_subtitle_color</item>
+    <item name="expandedTitleMarginTop">72dp</item>
+    <item name="expandedTitleMarginBottom">12dp</item>
+    <item name="collapsedTitleGravityMode">availableSpace</item>
+  </style>
+<style name="Widget.Material3Expressive.CollapsingToolbar.Large" parent="Widget.Material3Expressive.CollapsingToolbar">
+    <item name="expandedTitleTextAppearance">@macro/m3_comp_app_bar_large_flexible_title_font</item>
+    <item name="expandedSubtitleTextAppearance">@macro/m3_comp_app_bar_large_flexible_subtitle_font</item>
+    <item name="expandedTitleSpacing">8dp</item>
+    <item name="scrimVisibleHeightTrigger">@dimen/m3_comp_app_bar_large_flexible_container_height</item>
+  </style>
+<style name="Widget.Material3Expressive.CollapsingToolbar.Medium" parent="Widget.Material3Expressive.CollapsingToolbar">
+    <item name="expandedTitleTextAppearance">@macro/m3_comp_app_bar_medium_flexible_title_font</item>
+    <item name="expandedSubtitleTextAppearance">@macro/m3_comp_app_bar_medium_flexible_subtitle_font</item>
+    <item name="expandedTitleSpacing">4dp</item>
+    <item name="scrimVisibleHeightTrigger">@dimen/m3_comp_app_bar_medium_flexible_container_height</item>
+  </style>
+<style name="Widget.Material3Expressive.SearchView.Toolbar" parent="Widget.Material3.SearchView.Toolbar"/>
+    <style name="Widget.Material3Expressive.SearchView.Toolbar.AppBarWithSearch" parent="Widget.Material3Expressive.SearchView.Toolbar">
+    <item name="android:minHeight">@dimen/m3e_searchview_appbarwithsearch_toolbar_height</item>
+    <item name="maxButtonHeight">@dimen/m3e_searchview_appbarwithsearch_toolbar_height</item>
+    <item name="android:paddingStart">@dimen/m3_comp_search_bar_contained_leading_space</item>
+    <item name="android:paddingEnd">@dimen/m3_comp_search_bar_contained_trailing_space</item>
+    <item name="android:layout_marginStart">@dimen/m3_comp_search_view_contained_leading_margin</item>
+    <item name="android:layout_marginEnd">@dimen/m3_comp_search_view_contained_trailing_margin</item>
+    
+    <item name="android:layout_marginTop">4dp</item>
+    <item name="android:background">@macro/m3_comp_search_view_container_color</item>
+    <item name="shapeAppearance">?attr/shapeAppearanceMediumComponent</item>
+    <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Material3.SearchBar</item>
+  </style>
+<style name="Widget.Material3Expressive.SearchView.Toolbar.AppBarWithSearch" parent="Widget.Material3Expressive.SearchView.Toolbar">
+    <item name="android:minHeight">@dimen/m3e_searchview_appbarwithsearch_toolbar_height</item>
+    <item name="maxButtonHeight">@dimen/m3e_searchview_appbarwithsearch_toolbar_height</item>
+    <item name="android:paddingStart">@dimen/m3_comp_search_bar_contained_leading_space</item>
+    <item name="android:paddingEnd">@dimen/m3_comp_search_bar_contained_trailing_space</item>
+    <item name="android:layout_marginStart">@dimen/m3_comp_search_view_contained_leading_margin</item>
+    <item name="android:layout_marginEnd">@dimen/m3_comp_search_view_contained_trailing_margin</item>
+    
+    <item name="android:layout_marginTop">4dp</item>
+    <item name="android:background">@macro/m3_comp_search_view_container_color</item>
+    <item name="shapeAppearance">?attr/shapeAppearanceMediumComponent</item>
+    <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Material3.SearchBar</item>
+  </style>
+<style name="Widget.Material3Expressive.Toolbar" parent="Widget.Material3.Toolbar">
+    <item name="titleTextAppearance">@macro/m3_comp_app_bar_small_title_font</item>
+    <item name="subtitleTextAppearance">@macro/m3_comp_app_bar_small_subtitle_font</item>
+    <item name="android:layout_marginEnd">4dp</item>
+  </style>
+<style name="Widget.Material3Expressive.Toolbar.AppBarWithSearch">
+    <item name="buttonGravity">center_vertical</item>
+    <item name="android:layout_marginEnd">0dp</item>
+    <item name="layout_scrollFlags">scroll|snap|enterAlways</item>
+    <item name="materialThemeOverlay">@style/ThemeOverlay.Material3.Search</item>
+    <item name="android:touchscreenBlocksFocus">false</item>
+  </style>
+<style name="Widget.Material3Expressive.Toolbar.OnSurface" parent="Widget.Material3.Toolbar.OnSurface">
+    <item name="titleTextAppearance">@macro/m3_comp_app_bar_small_title_font</item>
+    <item name="subtitleTextAppearance">@macro/m3_comp_app_bar_small_subtitle_font</item>
+    <item name="android:layout_marginEnd">4dp</item>
+  </style>
+<style name="Widget.Material3Expressive.Toolbar.Surface" parent="Widget.Material3.Toolbar.Surface">
+    <item name="titleTextAppearance">@macro/m3_comp_app_bar_small_title_font</item>
+    <item name="subtitleTextAppearance">@macro/m3_comp_app_bar_small_subtitle_font</item>
+    <item name="android:layout_marginEnd">4dp</item>
+  </style>
+<style name="Widget.MaterialComponents.CollapsingToolbar" parent="Widget.Design.CollapsingToolbar"/>
+    <style name="Widget.MaterialComponents.CompoundButton.CheckBox" parent="Widget.AppCompat.CompoundButton.CheckBox">
+    <item name="enforceMaterialTheme">true</item>
+    <item name="useMaterialThemeColors">true</item>
+    <item name="android:minWidth">?attr/minTouchTargetSize</item>
+    <item name="android:minHeight">?attr/minTouchTargetSize</item>
+  </style>
+<style name="Widget.MaterialComponents.Toolbar" parent="Widget.AppCompat.Toolbar">
+    <item name="titleTextAppearance">?attr/textAppearanceHeadline6</item>
+    <item name="titleTextColor">?android:attr/textColorPrimary</item>
+    <item name="subtitleTextAppearance">?attr/textAppearanceSubtitle1</item>
+    <item name="subtitleTextColor">?android:attr/textColorSecondary</item>
+    
+    <item name="android:minHeight">@dimen/mtrl_toolbar_default_height</item>
+    <item name="maxButtonHeight">@dimen/mtrl_toolbar_default_height</item>
+    <item name="android:keyboardNavigationCluster" ns1:targetApi="o">false</item>
+    <item name="android:touchscreenBlocksFocus">false</item>
+  </style>
+<style name="Widget.MaterialComponents.Toolbar.Primary">
+    <item name="android:elevation">@dimen/design_appbar_elevation</item>
+    <item name="android:background">?attr/colorPrimary</item>
+    <item name="titleTextColor">?attr/colorOnPrimary</item>
+    <item name="subtitleTextColor">@color/material_on_primary_emphasis_medium</item>
+    
+    <item name="android:theme">@style/ThemeOverlay.MaterialComponents.Toolbar.Primary</item>
+    <item name="popupTheme">@style/ThemeOverlay.MaterialComponents.Toolbar.Popup.Primary</item>
+  </style>
+<style name="Widget.MaterialComponents.Toolbar.PrimarySurface" parent="Widget.MaterialComponents.Toolbar.Primary"/>
+    <style name="Widget.MaterialComponents.Toolbar.Surface">
+    <item name="android:background">?attr/colorSurface</item>
+    <item name="titleTextColor">@color/material_on_surface_emphasis_high_type</item>
+    <item name="subtitleTextColor">@color/material_on_surface_emphasis_medium</item>
+    
+    <item name="android:theme">@style/ThemeOverlay.MaterialComponents.Toolbar.Surface</item>
+  </style>
+<style name="Widget.MaterialComponents.Toolbar.Surface">
+    <item name="android:background">?attr/colorSurface</item>
+    <item name="titleTextColor">@color/material_on_surface_emphasis_high_type</item>
+    <item name="subtitleTextColor">@color/material_on_surface_emphasis_medium</item>
+    
+    <item name="android:theme">@style/ThemeOverlay.MaterialComponents.Toolbar.Surface</item>
+  </style>
+
+<dimen name="m3_comp_toolbar_docked_container_height">64dp</dimen>
+<dimen name="m3_comp_toolbar_docked_container_leading_space">16dp</dimen>
+<dimen name="m3_comp_toolbar_docked_container_trailing_space">16dp</dimen>
+<dimen name="m3_comp_toolbar_floating_container_elevation">@dimen/m3_sys_elevation_level3</dimen>
+<dimen name="m3_comp_toolbar_floating_container_leading_space">8dp</dimen>
+<dimen name="m3_comp_toolbar_floating_container_trailing_space">8dp</dimen>
+<dimen name="m3_comp_toolbar_floating_horizontal_container_height">64dp</dimen>
+<dimen name="m3_comp_toolbar_floating_vertical_container_width">64dp</dimen>
+<dimen name="m3_floatingtoolbar_min_height">64dp</dimen>
+<dimen name="m3_floatingtoolbar_min_width">64dp</dimen>
+<dimen name="m3_toolbar_button_circle_size">40dp</dimen>
+<dimen name="m3_toolbar_text_size_title">20dp</dimen>
+<dimen name="m3e_searchview_appbarwithsearch_toolbar_height">@dimen/m3_comp_search_view_contained_full_screen_bar_container_height</dimen>
+<dimen name="mtrl_badge_toolbar_action_menu_item_horizontal_offset">12dp</dimen>
+<dimen name="mtrl_badge_toolbar_action_menu_item_vertical_offset">12dp</dimen>
+<dimen name="mtrl_toolbar_default_height">56dp</dimen>
+<item name="toolbarStyle">@style/Widget.Material3Expressive.Toolbar</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3Expressive.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.Material3Expressive.Toolbar</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3Expressive.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.Material3Expressive.Toolbar</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3Expressive.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.Material3Expressive.Toolbar</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3Expressive.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.Material3.Toolbar</item>
+<item name="toolbarNavigationButtonStyle">@style/Widget.Material3.Toolbar.Button.Navigation</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.Material3.Toolbar</item>
+<item name="toolbarNavigationButtonStyle">@style/Widget.Material3.Toolbar.Button.Navigation</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.Material3.Toolbar</item>
+<item name="toolbarNavigationButtonStyle">@style/Widget.Material3.Toolbar.Button.Navigation</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.Material3.Toolbar</item>
+<item name="toolbarNavigationButtonStyle">@style/Widget.Material3.Toolbar.Button.Navigation</item>
+<item name="toolbarSurfaceStyle">@style/Widget.Material3.Toolbar.Surface</item>
+<item name="toolbarStyle">@style/Widget.MaterialComponents.Toolbar</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_default_control_background</item>
+<item name="toolbarStyle">@style/Widget.MaterialComponents.Toolbar</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_default_control_background</item>
+<item name="toolbarStyle">@style/Widget.MaterialComponents.Toolbar</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_default_control_background</item>
+<item name="toolbarStyle">@style/Widget.MaterialComponents.Toolbar</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_default_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_focus_ring_control_background</item>
+<item name="toolbarNavigationButtonBackground">@drawable/m3_default_control_background</item>
+<item name="toolbarNavigationButtonStyle">@style/Widget.Material3.BottomAppBar.Button.Navigation</item>
+<item name="toolbarNavigationButtonStyle">@style/Widget.Material3.Search.Toolbar.Button.Navigation</item>
+<item name="toolbarNavigationButtonCircleColor">?attr/colorSurfaceContainer</item>
+<item name="toolbarNavigationButtonStyle">@style/Widget.Material3.Toolbar.Button.Navigation.Circle</item>
+<item name="toolbarStyle">@style/Widget.Material3Expressive.Toolbar.AppBarWithSearch</item>
+</resources>

@@ -15,6 +15,14 @@
 `compose/material3/material3/api/current.txt` 中按 15 个关键组件名抽取前 6 条签名，
 并标注命中数，便于离线核对「官方有没有这个 API」，不是全文副本。
 
+第 55 轮从腾讯云 Maven 镜像的 `material-1.14.0.aar`（`AAR-SHA256SUMS` 记其 sha256 与来源）
+解出的**抽取件**：
+- `mdc__values_toolbar.xml`：`res/values/values.xml` 中 58 个 name 含 Toolbar 的 style 块 +
+  92 个 toolbar 相关 dimen/item/macro，按原顺序拼接；XML 合并产物本身有块内嵌套，
+  抽取件**不是逐字节全文**，全文以 AAR 的 sha256 为准。
+- `mdc__color_selectors.xml`：10 份 `res/color/m3_*toolbar*_selector.xml` 原样拼接
+  （含 `android:alpha="0.1"` pressed 状态层真值）。
+
 `SHA256SUMS` 可由 `node docs/verify-discipline.mjs` 第 ⑧ 项复跑校验。
 本目录属 A 层真源取证材料，优先级高于任何二手汇总或规范表；
 注意 `androidx-main` 是开发主干，发布版取值请以对应 tag 复核。

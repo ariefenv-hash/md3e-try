@@ -36,6 +36,7 @@ export * from './components/ExpressiveControlsGallery';
 export * from './components/InteractiveLab';
 export * from './components/LoadingIndicatorDemo';
 export * from './components/M3CoreComponentsGallery';
+export * from './components/M3ExpressiveToolbars';
 export * from './components/M3LoadingIndicator';
 export * from './components/M3StructuralComponentsGallery';
 export * from './components/MaterialButtonGroupDemo';

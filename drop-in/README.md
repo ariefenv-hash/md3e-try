@@ -9,7 +9,7 @@ your-project/
     └── drop-in/          ← 复制整个目录到这里（名字可改）
         ├── index.ts       ← 唯一入口，聚合导出
         ├── aosp/          ← 11 个引擎 / 设计令牌（零 npm 依赖）
-        ├── components/    ← 26 个组件（已去掉全部 @/ 别名）
+        ├── components/    ← 27 个组件（已去掉全部 @/ 别名；第 55 轮补 M3ExpressiveToolbars）
         ├── icons/         ← 官方 Material Symbols 内联 pathData（零 npm 图标包）
         └── lib/           ← 公共资源路径助手
 ```
@@ -34,6 +34,9 @@ import { M3LoadingIndicator, AospExpressiveSlider, VariableFontPlayground } from
 
 - **样式**：组件用 Tailwind 原子类表达布局/深浅色；宿主需提供 Tailwind（v4 亦可）。
   设计系统本体（色板、圆角、动效、SVG 路径）全部在 `aosp/` 里，与 Tailwind 解耦。
+  **例外**：第 55 轮新增的 `M3ExpressiveToolbars.tsx` 自带 `M3_TOOLBAR_CSS`（内联 `<style>`），
+  零 Tailwind 依赖即可运行；几何与状态层复用 `m3GalleryShared` 的单一实现线。
+  浏览器验证夹具在仓库 `docs/fixtures/toolbar-harness/`（不属于 drop-in 包）。
 - **`lib/publicPath.ts` 已宿主无关（第 51 轮）**：Vite 构建期读 `BASE_URL`，
   非 Vite 宿主自动退回 `<base href>` 再退回空前缀，webpack / esbuild / tsc 裸编译 /
   `file://` 均零改动，不再需要手工替换。
