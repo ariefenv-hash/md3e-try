@@ -17476,6 +17476,7 @@ void main() {
     const v = u * (1 - u);
     return 16 * v * v;
   }
+  var WAIST_DEPTH_SCALE = 0.8;
   var NECK_WAIST = 0.72;
   var NECK_END_FLARE = 1.3;
   function neckRadiusAt(radius, t, separation = 0) {
@@ -17610,6 +17611,17 @@ void main() {
       const merged = smin(local, neck, n.joinK);
       d += near * (merged - d);
     }
+    for (const n of segments) {
+      const w = n.waist ?? 0;
+      if (w <= 0) continue;
+      const vx = n.bx - n.ax, vy = n.by - n.ay;
+      const len2 = vx * vx + vy * vy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2)) : 0;
+      const bell = waistBell(t);
+      if (bell <= 0) continue;
+      const gate = 1 - smoothstep(w * 0.5, w * 1.6, -d);
+      d += WAIST_DEPTH_SCALE * w * bell * gate;
+    }
     return { d, raw, second };
   }
   var neckPlanCache = /* @__PURE__ */ new WeakMap();
@@ -17726,6 +17738,98 @@ void main() {
         s.y
       );
     }).join(" ");
+  }
+  function fusedOutlineSamples(shapes, necks, step = 1) {
+    const first = necks.find((n) => (n.waist ?? 0) > 0) ?? necks[0];
+    const vx = first ? first.bx - first.ax : 1;
+    const vy = first ? first.by - first.ay : 0;
+    const L = Math.hypot(vx, vy) || 1;
+    const ux = vx / L, uy = vy / L;
+    const nx = -uy, ny = ux;
+    const ox = first ? first.ax : 0, oy = first ? first.ay : 0;
+    const cs = shapes.map((s) => ({
+      s: (s.x + s.w / 2 - ox) * ux + (s.y + s.h / 2 - oy) * uy,
+      n: (s.x + s.w / 2 - ox) * nx + (s.y + s.h / 2 - oy) * ny,
+      r: Math.min(s.w, s.h) / 2
+    }));
+    const centerN = cs.length ? cs.reduce((a, c) => a + c.n, 0) / cs.length : 0;
+    let lo = Infinity, hi = -Infinity;
+    for (const c of cs) {
+      lo = Math.min(lo, c.s - c.r);
+      hi = Math.max(hi, c.s + c.r);
+    }
+    if (!Number.isFinite(lo)) return { ox, oy, ux, uy, nx, ny, centerN, pts: [] };
+    for (const n of necks) {
+      const a = (n.ax - ox) * ux + (n.ay - oy) * uy;
+      const b = (n.bx - ox) * ux + (n.by - oy) * uy;
+      lo = Math.min(lo, a);
+      hi = Math.max(hi, b);
+    }
+    const count = Math.max(8, Math.ceil((hi - lo) / step));
+    const top = [], bot = [];
+    for (let k = 0; k <= count; k++) {
+      const s = lo + (hi - lo) * k / count;
+      const kS = 0.3 * Math.max(1, ...necks.map((n) => n.waist ?? 0));
+      const smax = (a, b, k2) => {
+        const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (a - b) / k2));
+        return b + (a - b) * h + k2 * h * (1 - h);
+      };
+      let Hs = -1e9, covered = false;
+      for (const c of cs) {
+        const q = c.r * c.r - (s - c.s) * (s - c.s);
+        if (q > 0) {
+          const h = Math.sqrt(q);
+          Hs = covered ? smax(Hs, h, kS) : h;
+          covered = true;
+        }
+      }
+      if (!covered) Hs = 0;
+      let cut = 0, neckHere = false;
+      for (const n of necks) {
+        const a = (n.ax - ox) * ux + (n.ay - oy) * uy;
+        const b = (n.bx - ox) * ux + (n.by - oy) * uy;
+        if (s < a - 1e-3 || s > b + 1e-3 || b - a < 0.5) continue;
+        neckHere = true;
+        const w = n.waist ?? 0;
+        cut = Math.max(cut, w > 0 ? WAIST_DEPTH_SCALE * w * waistBell((s - a) / (b - a)) : 0);
+        if (!covered) Hs = Math.max(Hs, w > 0 ? n.waistR ?? n.radius * 3 : n.radius);
+      }
+      const H = Math.max(neckHere ? nRadiusFloor(necks) : 0, Hs - cut);
+      top.push([s, centerN - H]);
+      bot.push([s, centerN + H]);
+    }
+    const inU = [...top, ...bot.slice().reverse()];
+    let pts = inU.filter((p, i) => i === 0 || Math.hypot(p[0] - inU[i - 1][0], p[1] - inU[i - 1][1]) > 1e-6);
+    if (pts.length > 3 && Math.hypot(pts[pts.length - 1][0] - pts[0][0], pts[pts.length - 1][1] - pts[0][1]) < 0.05) {
+      pts = pts.slice(0, -1);
+    }
+    return { ox, oy, ux, uy, nx, ny, centerN, pts };
+  }
+  function fusedOutlinePath(shapes, necks) {
+    const smp = fusedOutlineSamples(shapes, necks);
+    const P = smp.pts;
+    if (P.length < 4) return unionOutlinePath(shapes);
+    const xy = (p) => [
+      smp.ox + smp.ux * p[0] + smp.nx * p[1],
+      smp.oy + smp.uy * p[0] + smp.ny * p[1]
+    ];
+    const f = (v) => v.toFixed(2);
+    const q = xy(P[0]);
+    let d = `M ${f(q[0])} ${f(q[1])}`;
+    const N = P.length;
+    for (let i = 0; i < N; i++) {
+      const p0 = xy(P[(i - 1 + N) % N]), p1 = xy(P[i]);
+      const p2 = xy(P[(i + 1) % N]), p3 = xy(P[(i + 2) % N]);
+      const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+      const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+      d += ` C ${f(c1x)} ${f(c1y)} ${f(c2x)} ${f(c2y)} ${f(p2[0])} ${f(p2[1])}`;
+    }
+    return d + " Z";
+  }
+  function nRadiusFloor(necks) {
+    let m = 0;
+    for (const n of necks) m = Math.max(m, 0.12 * (n.waistR ?? n.radius * 3));
+    return m;
   }
 
   // src/glass/liquidGlassKernel.ts
@@ -18220,9 +18324,11 @@ void main() {
         fill: "none"
       }));
     }
+    const fused = necks.some((n) => (n.waist ?? 0) > 0);
     mask.appendChild(el("path", {
       "data-md3e-field-union-outline": "1",
-      d: unionOutlinePath(shapes),
+      "data-md3e-field-fused": fused ? "1" : void 0,
+      d: fused ? fusedOutlinePath(shapes, necks) : unionOutlinePath(shapes),
       fill: "#fff"
     }));
     void continuousCornerField;
@@ -18246,7 +18352,7 @@ void main() {
         y1: n.ay,
         x2: n.bx,
         y2: n.by,
-        stroke: "#fff",
+        stroke: "none",
         "stroke-width": 2 * n.radius * NECK_WAIST,
         "stroke-linecap": "round"
       }));
@@ -18265,44 +18371,8 @@ void main() {
       }
       bot.reverse();
       const d = `${smooth(top)} ${smooth(bot).replace(/^M/, "L")} Z`;
-      mask.appendChild(el("path", { d, fill: "#fff" }));
+      mask.appendChild(el("path", { d, fill: "none" }));
     }
-    const f2 = (v) => v.toFixed(2);
-    for (const n of necks) {
-      const w = n.waist ?? 0;
-      if (w <= 0) continue;
-      const vx = n.bx - n.ax, vy = n.by - n.ay;
-      const L = Math.hypot(vx, vy);
-      if (L < 0.5) continue;
-      const ux = vx / L, uy = vy / L;
-      const nx = -uy, ny = ux;
-      const R = Math.max(
-        n.radius * 3,
-        n.waistR ?? Math.min(...shapes.map((s) => Math.min(s.w, s.h) / 2))
-      );
-      const outer = R * 2.2;
-      const STEPS = 16;
-      for (const sign of [1, -1]) {
-        const inner = [], edge2 = [];
-        for (let k = 0; k <= STEPS; k++) {
-          const t = k / STEPS;
-          const bell = waistBell(t);
-          const cx = n.ax + vx * t, cy = n.ay + vy * t;
-          const target = Math.max(n.radius * NECK_WAIST, R - w * bell);
-          const edgeR = R + (outer - R) * bell;
-          inner.push([cx + sign * nx * target, cy + sign * ny * target]);
-          edge2.push([cx + sign * nx * edgeR, cy + sign * ny * edgeR]);
-        }
-        const curve = smooth(inner);
-        const back = smooth(edge2.slice().reverse()).replace(/^M/, "L");
-        mask.appendChild(el("path", {
-          "data-md3e-field-waist-cut": String(sign),
-          d: `${curve} ${back} Z`,
-          fill: "#000"
-        }));
-      }
-    }
-    void f2;
     return FIELD_SYNC_MASK_ID;
   }
   function bakeMemberDisplacementMap(w, h, dpr, radius, profile, bezel) {
