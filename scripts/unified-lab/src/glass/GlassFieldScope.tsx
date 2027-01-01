@@ -229,7 +229,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
           const s = Math.max(0, Math.min(1,
             parseFloat(window.getComputedStyle(host).getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
           return neckRadius * 0.12 * 4 * s * (1 - s);
-        })() },
+        })(),
+        /* §68：只有自由吸附（merge）通道开融合态内凹腰，其余场景 waist=0
+           逐值等价 §67 克制细颈口径；系数 0.62 是官方颈宽/球高 0.33~0.56 的工程量级。 */
+        waist: neckMerge ? 0.62 : 0 },
     };
     const base = GLASS_TIERS[tier];
     const spec: GlassComponentSpec = {
@@ -258,6 +261,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         const necks = buildNeckPlan(field);
         const neckSpecs = necks.map((n) => ({
           ax: n.ax, ay: n.ay, bx: n.bx, by: n.by, radius: n.radius,
+          waist: n.waist ?? 0,
+          waistR: n.waistR ?? 0,
         }));
         /* §59：已相接（有颈部）的成员合并为一组，改挂**局部合并场位移图**，
            相接处不再出现各自独立的一圈 bezel 亮环；未相接成员仍是独立静图。

@@ -48,8 +48,20 @@ const steps = [
   { id: 'section65', name: '§65 竖柄按下放大微调 / 截图折射可见度 / 开关小球折射位置正确性', cmd: 'node scripts/verify-section65.cjs' },
   { id: 'section66', name: '§66 开关按下胶囊透镜视口（形状轴 / 时段 / 内容滑移）', cmd: 'node scripts/verify-section66.cjs' },
   { id: 'section67', name: '§67 吸附态数值修复（脉冲分档 / 颈分离轴）+ 样式整改（连续圆角）', cmd: 'node scripts/verify-section67.cjs' },
+  { id: 'section68', name: '§68 吸附边缘处理：官方波浪轮廓（内凹腰 / 圆形形制 / 单一联合轮廓）', cmd: 'node scripts/verify-section68.cjs' },
 ];
 const redlines = [
+  ['§68 吸附边缘：内凹腰 / 圆形形制 / 单一联合轮廓在真源，稳定态契约未放宽', () => {
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    const sc = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/supercircle.ts'), 'utf8');
+    const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');
+    return /export function waistBell/.test(cf) && /Math\.max\(2, n\.radius \* 2\.2, waist\)/.test(cf)
+      && /unionOutlinePath\(shapes\)/.test(k) && /data-md3e-field-waist-cut/.test(k)
+      && /round \? 2 : CONTINUOUS_CORNER_N/.test(sc)
+      && /centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec);
+  }],
+
   ['§67 吸附态数值分档与连续圆角样式整改在真源，稳定态契约未放宽', () => {
     const sc = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/supercircle.ts'), 'utf8');
     const up = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/unionPulse.ts'), 'utf8');

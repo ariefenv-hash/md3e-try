@@ -51,6 +51,22 @@ export interface NeckSegment {
   joinK: number;
   /** §67：S 形接缝相位幅度（px，0=直线颈；仅在断裂脉冲期短暂出现） */
   seam?: number;
+  /** §68：融合态外轮廓内凹腰深（px，0=退回 §34 克制细颈口径）。
+   *  官方相接态是「平滑并集 + 收腰」而非「硬并集 + 加细颈」，
+   *  腰深按成员短边派生；只在相接成员对的间隙邻域生效，背向侧不变。 */
+  waist?: number;
+  /** §68：该对成员较小半径（px），供 mask 凹口与成员外轮廓对齐 */
+  waistR?: number;
+  /** §68：中心线向两成员内部展开量（px），让腰成为有长度的 S 曲线而非一点 */
+  extend?: number;
+}
+
+/** §68 腰形剖面：t=0/1 两端与成员圆弧相切（值为 0），t=0.5 腰最深（值为 1）。
+ *  16t²(1-t)² 是 C1 钟形，纯乘无 Math.pow / 无三角函数，可在热路径调用。 */
+export function waistBell(t: number): number {
+  const u = Math.max(0, Math.min(1, t));
+  const v = u * (1 - u);
+  return 16 * v * v;
 }
 
 /** 点到线段距离（颈胶囊的核） */
@@ -175,14 +191,31 @@ export function buildNeckPlan(field: GlassField): NeckSegment[] {
          到 1 时颈消失、断裂后无回弹。默认 0，§34/§44/§61/§62 口径不变。 */
       const separation = Math.max(0, Math.min(1, cfg.separation ?? 0));
       const seam = (cfg.seam ?? 0) * (1 - separation);
+      /* §68：只有真正相接（merge 通道）才给外轮廓内凹腰；腰深按这对成员的
+         较小短边派生，系数 0.31 对应官方「颈宽 ≈ 球高 0.33~0.56」的工程量级。
+         分离轴进行中线性收细到 0，断裂后不回弹。默认 cfg.waist=0 时与 §67 逐值相同。 */
+      const shortA = Math.min(a.w, a.h), shortB = Math.min(b.w, b.h);
+      const shortMin = Math.min(shortA, shortB);
+      const waist = merging
+        ? shortMin * 0.5 * (cfg.waist ?? 0.62) * grow * (1 - separation)
+        : 0;
+      /* §68 展开轴：相接（甚至重叠）时 gap≈0，颈中心线只有一点，
+         凹口会退化成竖直黑带把成员侧边削平。官方收腰是从 A 的侧面
+         到 B 的侧面一整段 S 曲线，故向两成员内部各延伸 0.42×短边。
+         gap/weight 门控仍按真实边间隙，§60 触发距离口径不变。 */
+      const ext = waist > 0 ? shortMin * 0.42 : 0;
+      const from = exitA - ext, to = enterB + ext;
       out.push({
         i, j,
-        ax: cax + ux * exitA, ay: cay + uy * exitA,
-        bx: cax + ux * enterB, by: cay + uy * enterB,
+        ax: cax + ux * from, ay: cay + uy * from,
+        bx: cax + ux * to, by: cay + uy * to,
         gap, weight,
         radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight) * (1 - separation),
         joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight) * (1 - separation),
         seam: seam > 0 ? seam : undefined,
+        waist: waist > 0 ? waist : undefined,
+        waistR: waist > 0 ? shortMin / 2 : undefined,
+        extend: ext > 0 ? ext : undefined,
       });
     }
   }
@@ -221,10 +254,15 @@ export function mergedSdfWithRaw(
        轮廓完全不受影响，§34 否决的全局 smin 周边凸起不复活。 */
     const a = field.members[n.i], b = field.members[n.j];
     if (!a || !b || !field.restrained?.merge) continue;
-    const near = 1 - smoothstep(n.radius * 1.6, n.radius * 3.6, dist);
+    /* §68：局部平滑并集的 k 由「细颈半径」升级为「外轮廓腰深」，
+       门控范围同步放大到腰邻域。k 不再受 §60 的 2.5px 颈半径上限约束，
+       但 near 仍只在两成员之间的间隙带内非零 → §34「背向侧凸起恒为 0」不破。 */
+    const waist = n.waist ?? 0;
+    const reach = Math.max(n.radius * 3.6, waist * 2.6);
+    const near = 1 - smoothstep(Math.max(n.radius * 1.6, waist * 1.1), reach, dist);
     if (near <= 0) continue;
     const local = smin(sdfRoundedRect(px, py, a), sdfRoundedRect(px, py, b),
-      Math.max(2, n.radius * 2.2));
+      Math.max(2, n.radius * 2.2, waist));
     /* 必须把颈胶囊并回去：只拿两成员的 smin 会把间隙处的颈凸起
        抹回正值（§34 场景回归「靠近后中线出现细颈」实测 alpha=0）。 */
     const merged = smin(local, neck, n.joinK);
@@ -296,7 +334,8 @@ export function fieldFingerprint(field: GlassField | undefined): string {
     field.spacing.toFixed(1),
     field.union ? 'u' : 's',
     field.restrained ? `r${field.restrained.window},${field.restrained.radius},${field.restrained.joinK}`
-      + `,s${(field.restrained.separation ?? 0).toFixed(2)},m${(field.restrained.seam ?? 0).toFixed(2)}` : 'g',
+      + `,s${(field.restrained.separation ?? 0).toFixed(2)},m${(field.restrained.seam ?? 0).toFixed(2)}`
+      + `,w${(field.restrained.waist ?? 0).toFixed(2)}` : 'g',
     ...field.members.map(
       (m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`,
     ),

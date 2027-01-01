@@ -52,9 +52,9 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     && /centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec)
     && /pressOnly: true/.test(ec),
     '② 边缘契约新增连续圆角形制，稳定态三项硬判据一字未放宽');
-  T(/data-md3e-continuous-corner-outline/.test(k)
-    && /continuousRectPath\(s\.w, s\.h, s\.radius, CONTINUOUS_CORNER_N\)/.test(k),
-    '③ mask 叠加连续圆角 path，骨架 rect 保留（§40/§43/§45 同帧契约不破）');
+  T(/unionOutlinePath\(shapes\)/.test(k) && /data-md3e-field-union-outline/.test(k)
+    && /continuousRectPath/.test(read('scripts/unified-lab/src/glass/supercircle.ts')),
+    '③ mask 用单一联合轮廓表达成员（§68 口径：圆形走圆弧、矩形走连续角部），骨架 rect 保留');
   T(!/Math\.pow/.test(clean(k)) && /Math\.sqrt\(Math\.sqrt/.test(k),
     '③ squircle 角部 0.25 次幂改两次 sqrt，逐值等价且零 pow');
   T(/g\.corner === 'capsule' \|\| g\.corner === 'continuous'/.test(k),
@@ -193,6 +193,8 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
       hostAperture: f?.getAttribute('data-md3e-field-pulse-aperture') ?? '0',
       layerFilter: layer ? getComputedStyle(layer).backdropFilter : '',
       maskPaths: document.querySelectorAll('[data-md3e-continuous-corner-outline]').length,
+      unionPaths: document.querySelectorAll('[data-md3e-field-union-outline]').length,
+      waistCuts: document.querySelectorAll('[data-md3e-field-waist-cut]').length,
       maskRects: document.querySelectorAll('#md3e-glass-field-sync-mask rect').length,
       filters: document.querySelectorAll('filter').length,
     };
@@ -208,7 +210,7 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   for (let i = 0; i < 30; i++) {
     await page.waitForTimeout(33);
     const s = await snap();
-    drift.push(`${s.aperture}|${s.sep}|${s.filters}|${s.maskPaths}|${s.maskRects}`);
+    drift.push(`${s.aperture}|${s.sep}|${s.filters}|${s.maskPaths}|${s.unionPaths}|${s.maskRects}`);
   }
   T(new Set(drift).size === 1, '⑯ 稳定态 30 帧零漂移（脉冲有起止、无残留）',
     JSON.stringify([...new Set(drift)].slice(0, 3)));
@@ -261,9 +263,9 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     await page.waitForTimeout(900); await page.mouse.up();
     const sepSeq = await page.evaluate(() => window.__sepLog ?? []);
     const nz = sepSeq.filter((v) => v > 0);
-    T(s.maskRects > 0 && s.maskPaths >= s.maskRects,
-      '⑰ 样式整改：每个成员挂连续圆角 path，骨架 rect 数量不减',
-      JSON.stringify({ rects: s.maskRects, paths: s.maskPaths }));
+    T(s.maskRects > 0 && s.maskPaths === 0 && s.unionPaths >= 1,
+      '⑰ 样式整改：圆形不再叠超椭圆（防变方），白区由 1 条联合轮廓给出',
+      JSON.stringify({ rects: s.maskRects, cornerPaths: s.maskPaths, unionPaths: s.unionPaths }));
     T(Math.max(...sepSeq) >= 0.99 && nz.length > 2
       && sepSeq.every((v, i) => i === 0 || v >= sepSeq[i - 1] - 1e-6),
       '⑰ 数值修复接线：断开后真页面观测到颈分离度单调到 1（无回弹）',

@@ -53,16 +53,18 @@ export function continuousCornerField(px: number, py: number, shape: FieldShape,
  *  直边保持恒定法线，只有角区走连续曲率采样；供 ensureFieldMaskSync 的
  *  <path data-md3e-continuous-corner-outline> 使用。 */
 export function continuousRectPath(w: number, h: number, r: number,
-  n: number = CONTINUOUS_CORNER_N): string {
+  n: number = CONTINUOUS_CORNER_N, ox = 0, oy = 0): string {
   const rr = Math.max(0, Math.min(r, Math.min(w, h) / 2));
-  const f = (v: number) => v.toFixed(2);
-  if (rr <= 0) return `M 0 0 L ${f(w)} 0 L ${f(w)} ${f(h)} L 0 ${f(h)} Z`;
+  const fx = (v: number) => (v + ox).toFixed(2);
+  const fy = (v: number) => (v + oy).toFixed(2);
+  const f = fx;
+  if (rr <= 0) return `M ${fx(0)} ${fy(0)} L ${fx(w)} ${fy(0)} L ${fx(w)} ${fy(h)} L ${fx(0)} ${fy(h)} Z`;
   if (n !== CONTINUOUS_CORNER_N) {
     // 非标定档退化为 CSS 圆角矩形，不伪装成已标定
-    return `M ${f(rr)} 0 L ${f(w - rr)} 0 A ${f(rr)} ${f(rr)} 0 0 1 ${f(w)} ${f(rr)}`
-      + ` L ${f(w)} ${f(h - rr)} A ${f(rr)} ${f(rr)} 0 0 1 ${f(w - rr)} ${f(h)}`
-      + ` L ${f(rr)} ${f(h)} A ${f(rr)} ${f(rr)} 0 0 1 0 ${f(h - rr)}`
-      + ` L 0 ${f(rr)} A ${f(rr)} ${f(rr)} 0 0 1 ${f(rr)} 0 Z`;
+    return `M ${fx(rr)} ${fy(0)} L ${fx(w - rr)} ${fy(0)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(w)} ${fy(rr)}`
+      + ` L ${fx(w)} ${fy(h - rr)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(w - rr)} ${fy(h)}`
+      + ` L ${fx(rr)} ${fy(h)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(0)} ${fy(h - rr)}`
+      + ` L ${fx(0)} ${fy(rr)} A ${rr.toFixed(2)} ${rr.toFixed(2)} 0 0 1 ${fx(rr)} ${fy(0)} Z`;
   }
   // 四角：中心、符号、是否反向遍历采样表
   const corners: Array<[number, number, number, number, boolean]> = [
@@ -73,7 +75,7 @@ export function continuousRectPath(w: number, h: number, r: number,
   ];
   const point = (cx: number, cy: number, sx: number, sy: number, k: number): [number, number] => {
     const [x, y] = CORNER_SAMPLES[k];
-    return [cx + sx * rr * x, cy + sy * rr * y];
+    return [cx + sx * rr * x + ox, cy + sy * rr * y + oy];
   };
   const arc = (cx: number, cy: number, sx: number, sy: number, rev: boolean): string => {
     const idx = rev
@@ -91,13 +93,13 @@ export function continuousRectPath(w: number, h: number, r: number,
     }
     return out;
   };
-  let d = `M ${f(rr)} 0 L ${f(w - rr)} 0`;
+  let d = `M ${fx(rr)} ${fy(0)} L ${fx(w - rr)} ${fy(0)}`;
   d += arc(corners[0][0], corners[0][1], corners[0][2], corners[0][3], corners[0][4]);
-  d += ` L ${f(w)} ${f(h - rr)}`;
+  d += ` L ${fx(w)} ${fy(h - rr)}`;
   d += arc(corners[1][0], corners[1][1], corners[1][2], corners[1][3], corners[1][4]);
-  d += ` L ${f(rr)} ${f(h)}`;
+  d += ` L ${fx(rr)} ${fy(h)}`;
   d += arc(corners[2][0], corners[2][1], corners[2][2], corners[2][3], corners[2][4]);
-  d += ` L 0 ${f(rr)}`;
+  d += ` L ${fx(0)} ${fy(rr)}`;
   d += arc(corners[3][0], corners[3][1], corners[3][2], corners[3][3], corners[3][4]);
   return d + ' Z';
 }
@@ -106,4 +108,20 @@ export function supercircleContract() {
   return { n: CONTINUOUS_CORNER_N, k: CONTINUOUS_CORNER_K,
     profileId: CONTINUOUS_PROFILE_ID, cornerSteps: CORNER_STEPS,
     noMathPow: true, source: '14.00s 稳定菜单角部拟合（360p 形状量级，非官方 token）' };
+}
+
+
+/** §68：把全体成员轮廓拼成**一条** path（多 subpath，nonzero 并集）。
+ *  N 个 rect/path 各自叠加时，重叠处抗锯齿会叠出竖直接缝亮线；
+ *  单一 path 节点的并集由填充规则一次算出，边缘光带连续。
+ *  圆形/胶囊走圆弧（n=2），圆角矩形走连续圆角（n=3），与官方
+ *  ○ △ Done 的「球保持正圆、相接处才收腰」形制一致。 */
+export function unionOutlinePath(
+  shapes: ReadonlyArray<{ x: number; y: number; w: number; h: number; radius: number }>,
+): string {
+  return shapes.map((s) => {
+    const round = s.radius >= Math.min(s.w, s.h) / 2 - 0.5;
+    return continuousRectPath(s.w, s.h, s.radius,
+      round ? 2 : CONTINUOUS_CORNER_N, s.x, s.y);
+  }).join(' ');
 }

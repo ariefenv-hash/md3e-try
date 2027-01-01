@@ -13,8 +13,8 @@
  *  7. P4 零伪高光：不再烘焙法线高光 PNG 双图，也不叠加 inset 亮边。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
-import { buildNeckPlan, fieldFingerprint, fieldGradient, NECK_WAIST, neckRadiusAt, smoothstep } from './containerField';
-import { continuousRectPath, continuousCornerField, CONTINUOUS_CORNER_N } from './supercircle';
+import { buildNeckPlan, fieldFingerprint, fieldGradient, NECK_WAIST, neckRadiusAt, smoothstep, waistBell } from './containerField';
+import { continuousRectPath, continuousCornerField, unionOutlinePath, CONTINUOUS_CORNER_N } from './supercircle';
 import type { GlassTier } from './dessertTheme';
 
 export type GlassProfile = 'squircle' | 'convex' | 'rim' | 'dome' | 'fluted';
@@ -43,6 +43,8 @@ export interface RestrainedNeck {
   separation?: number;
   /** §67：S 形接缝幅度（px，0=直线颈） */
   seam?: number;
+  /** §68：融合态外轮廓内凹腰深系数（按成员短边半径派生，0=关闭） */
+  waist?: number;
 }
 
 /** 容器级共享平滑并集场配置 */
@@ -373,6 +375,7 @@ export function bakeDisplacementMap(
           joinK: (activeField.restrained?.joinK ?? 0) * dispScale,
           separation: activeField.restrained?.separation ?? 0,
           seam: (activeField.restrained?.seam ?? 0) * dispScale,
+          waist: activeField.restrained?.waist ?? 0,
         },
         members: activeField.members.map((m) => ({
           x: m.x * dispScale,
@@ -746,6 +749,10 @@ export interface FieldMaskShape {
 }
 export interface FieldMaskNeck {
   ax: number; ay: number; bx: number; by: number; radius: number;
+  /** §68：与 SDF 同一腰深（px），供 mask 挖出内凹轮廓 */
+  waist?: number;
+  /** §68：该对成员较小半径（px） */
+  waistR?: number;
 }
 
 export function ensureFieldMaskSync(
@@ -771,23 +778,27 @@ export function ensureFieldMaskSync(
   mask.setAttribute('height', String(height));
   while (mask.firstChild) mask.removeChild(mask.firstChild);
   for (const s of shapes) {
-    /* 骨架 rect 保留：§40/§43/§45 的同帧契约直接读它的数量与属性，不改节点类型。 */
+    /* §68：骨架 rect 改为 fill:none，只供 §40/§43/§45 同帧契约读数量与属性，
+       不再贡献白区。此前 N 个白 rect + N 个白 path 各自叠加，重叠处的抗锯齿
+       会叠成**竖直接缝亮线**（官方相接体没有接缝）。白区改由下面一条联合
+       path 一次算出，nonzero 并集、边缘连续、零叠加。 */
     mask.appendChild(el('rect', {
       x: s.x, y: s.y, width: s.w, height: s.h,
-      rx: s.radius, ry: s.radius, fill: '#fff',
-    }));
-    /* §67 样式整改：叠加连续圆角 superellipse(n≈3) 轮廓 path，白区取并集，
-       角部由圆弧升级为曲率连续；rect 是其内切骨架，不会让 mask 变窄。
-       直边恒定法线、角区连续曲率，与 surfaceField 的 n=3 角部场同口径。 */
-    mask.appendChild(el('path', {
-      'data-md3e-continuous-corner-outline': '1',
-      d: continuousRectPath(s.w, s.h, s.radius, CONTINUOUS_CORNER_N),
-      transform: `translate(${s.x},${s.y})`,
-      fill: '#fff',
+      rx: s.radius, ry: s.radius, fill: 'none',
     }));
   }
-  /* 角部场函数在此登记接线（纯函数、零 DOM；供验收静态核读与后续场景挂载） */
+  /* §68 形制回归：官方相接态的球是**正圆/胶囊**（○ △ Done）。
+     §67 对 radius ≥ 短边/2 的圆形也叠 superellipse，把球推成圆角方形、
+     并在成员外多出一圈「额外外框」——正是用户图里最刺眼的差别。
+     unionOutlinePath 对圆形走圆弧(n=2)、圆角矩形走连续角部(n=3)。 */
+  mask.appendChild(el('path', {
+    'data-md3e-field-union-outline': '1',
+    d: unionOutlinePath(shapes),
+    fill: '#fff',
+  }));
+  /* 角部场函数 / 单成员路径在此登记接线（纯函数、零 DOM；供验收静态核读） */
   void continuousCornerField;
+  void continuousRectPath;
   /* §61 曲线型液滴颈轮廓：不再用恒定 stroke-width 的直 <line> 画一根棒，
      而是沿连线按 `neckRadiusAt` 的腰身剖面生成闭合 <path>（与 SDF 同一剖面）。
      保留一条仅到腰身宽度的 <line> 作为可观测骨架（§40/§45 验收读 x1/x2/
@@ -827,6 +838,55 @@ export function ensureFieldMaskSync(
     const d = `${smooth(top)} ${smooth(bot).replace(/^M/, 'L')} Z`;
     mask.appendChild(el('path', { d, fill: '#fff' }));
   }
+  /* -------------------------------------------------------------------------
+   * §68 官方级「内凹腰」：白区是并集（只会更凸），而官方相接态的外轮廓
+   * 是**平滑并集 + 上下两道内凹 S 收腰**。这里用与 mergedSdfWithRaw 同一
+   * waistBell(t) 剖面挖出黑色月牙凹口，黑色在 mask 中盖掉白色并集。
+   * 凹口在 t=0/1 尖灭（bell=0），与成员圆弧相切、不啃进成员内部；
+   * 腰最窄处保留 ≥ 颈半宽，颈不会断。不新增 DOM 层，只在同一个 mask 内
+   * 增加几何节点；rect/line 骨架数量不变（§40/§43/§45 同帧契约照旧）。
+   * ----------------------------------------------------------------------- */
+  const f2 = (v: number) => v.toFixed(2);
+  for (const n of necks) {
+    const w = n.waist ?? 0;
+    if (w <= 0) continue;
+    const vx = n.bx - n.ax, vy = n.by - n.ay;
+    const L = Math.hypot(vx, vy);
+    if (L < 0.5) continue;
+    const ux = vx / L, uy = vy / L;
+    const nx = -uy, ny = ux;
+    /* R 必须取**这一对**成员的半径，不能取全场最小短边；否则大球侧边会被
+       按小球半径挖掉一圈。outer 覆盖白区最外沿即可。 */
+    const R = Math.max(n.radius * 3,
+      n.waistR ?? Math.min(...shapes.map((s) => Math.min(s.w, s.h) / 2)));
+    const outer = R * 2.2;
+    const STEPS = 16;
+    for (const sign of [1, -1]) {
+      /* 沿中心线的目标半高曲线：两端 R、腰部 R - waist*bell(t) */
+      const inner: number[][] = [], edge: number[][] = [];
+      for (let k = 0; k <= STEPS; k++) {
+        const t = k / STEPS;
+        const bell = waistBell(t);
+        const cx = n.ax + vx * t, cy = n.ay + vy * t;
+        const target = Math.max(n.radius * NECK_WAIST, R - w * bell);
+        /* §68 尖灭修正：外沿不能是恒定 outer，否则两端 bell=0 时凹口仍有
+           1.2R 宽 → 成员侧边被切出平顶/直角台阶（实测可见）。外沿随同一
+           bell 从 R 涨到 outer，两端与 inner 同为 R，面积严格归零。 */
+        const edgeR = R + (outer - R) * bell;
+        inner.push([cx + sign * nx * target, cy + sign * ny * target]);
+        edge.push([cx + sign * nx * edgeR, cy + sign * ny * edgeR]);
+      }
+      /* 凹口 = 外沿包络 ↔ 目标半高曲线之间；两端两线重合、面积归零 */
+      const curve = smooth(inner);
+      const back = smooth(edge.slice().reverse()).replace(/^M/, 'L');
+      mask.appendChild(el('path', {
+        'data-md3e-field-waist-cut': String(sign),
+        d: `${curve} ${back} Z`,
+        fill: '#000',
+      }));
+    }
+  }
+  void f2;
   return FIELD_SYNC_MASK_ID;
 }
 
