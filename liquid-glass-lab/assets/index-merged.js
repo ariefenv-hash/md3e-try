@@ -18874,6 +18874,7 @@ void main() {
   var MOTION_FIELD_MS = 380;
   var MOTION_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
   var CONTROL_THUMB_GLASS_SCALE = 1.38;
+  var PLAYBACK_THUMB_GLASS_SCALE = 1.5;
   function motionTransition(props, durationMs = MOTION_SHORT_MS, ease = MOTION_EASE) {
     return props.map((p) => `${p} ${durationMs}ms ${ease}`).join(", ");
   }
@@ -20034,7 +20035,10 @@ void main() {
       const v = `${soft}saturate(${PRESS_SATURATE}) url(#${id})`;
       el2.style.setProperty("backdrop-filter", v);
       el2.style.setProperty("-webkit-backdrop-filter", v);
-      el2.style.setProperty(CONTROL_TRANSIENT_DROP_VAR, String(CONTROL_THUMB_GLASS_SCALE));
+      el2.style.setProperty(
+        CONTROL_TRANSIENT_DROP_VAR,
+        String(el2.dataset.md3ePlaybackThumb === "1" ? PLAYBACK_THUMB_GLASS_SCALE : CONTROL_THUMB_GLASS_SCALE)
+      );
       el2.dataset.md3eTransientDropId = id;
     }, []);
     const clearLens = (0, import_react2.useCallback)((el2) => {
@@ -20106,10 +20110,11 @@ void main() {
         if (w < 6 || h < 6) return null;
         const dpr = Math.min(2, Math.max(1, typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
         const short = Math.min(w, h);
-        const bezel = Math.max(3, Math.min(18, Math.round(short * 0.42)));
+        const isPlaybackThumb = el2.dataset.md3ePlaybackThumb === "1";
+        const bezel = Math.max(3, Math.min(18, Math.round(short * (isPlaybackThumb ? 0.5 : 0.42))));
         const refraction = Math.max(6, Math.min(22, Math.round(short * 0.42)));
         const rad = Math.round(short / 2);
-        const key = `drop|${w}x${h}@${dpr}|${bezel}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
+        const key = `drop|${w}x${h}@${dpr}|${bezel}|${isPlaybackThumb ? "playback" : "liquid"}|${appearance?.cacheKey ?? "liquid"}|${opts.thickness.toFixed(2)}`;
         const hit = dropEntries.current.get(key);
         if (hit) return hit;
         const spec = {
