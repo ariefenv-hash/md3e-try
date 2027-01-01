@@ -135,6 +135,9 @@ export const supportsBackdropRefraction: boolean = (() => {
  * ② Snell 定律曲面高度剖面 LUT（squircle / convex / rim）
  * ------------------------------------------------------------------------- */
 const LUT_SIZE = 128;
+/** §69：相接区原成员内轮廓 rim 的淡出深度（0.94 → 只留 6% 极淡过渡）。
+ *  官方融合区折射边缘「几乎消失」而非绝对零，留一点避免与外轮廓硬接。 */
+const FUSION_RIM_FADE = 0.94;
 interface SurfaceLUTs {
   mag: Float32Array;
 }
@@ -434,6 +437,24 @@ export function bakeDisplacementMap(
                 Math.max(0.2, dBezel * 0.03),
                 Math.max(2.0, dBezel * 0.42),
                 bridge,
+              );
+              /* §69「融合区折射边缘几乎消失」：官方相接后，成员各自朝向
+                 对方的那段弧已不是外轮廓，其 bezel 折射应趋近中性；我们
+                 此前是三个完整圆环各描一圈（实测融合带位移幅值是外轮廓
+                 带的 2.2 倍）。bridge 只度量「平滑并集改造量」，在这些
+                 内侧弧上恒近 0，压不住；改用 second（第二小 SDF）——
+                 cover = -second > 0 即该点被至少两个成员覆盖，是融合区
+                 的纯几何判据，与 smin 参数、颈计划完全解耦。外轮廓 rim
+                 上 second 为正 → cover<0 → 淡出为 0，光带完整保留。 */
+              const cover = -q.second;
+              /* 阈值按覆盖深度本身取：cover 是「第二近成员的内部深度」，
+                 典型只几 px~十几 px，与 bezel(可达 28×dpr) 不同尺度。
+                 用 0.12×bezel 作上界，刚接触(cover≈0)时边缘自然保留、
+                 完全重叠时几乎归零，对应官方融合渐变过程。 */
+              mag *= 1 - FUSION_RIM_FADE * smoothstep(
+                0,
+                Math.max(1.5, dBezel * 0.12),
+                cover,
               );
               nx = q.nx;
               ny = q.ny;

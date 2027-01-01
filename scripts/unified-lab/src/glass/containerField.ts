@@ -228,11 +228,16 @@ export function mergedSdfWithRaw(
   py: number,
   field: GlassField,
   plan?: NeckSegment[],
-): { d: number; raw: number } {
+): { d: number; raw: number; second: number } {
+  /* §69：遍历时顺带求「第二小 SDF」。second < 0 表示该点同时落在至少两个
+     成员内部 —— 正是组件融合区；外轮廓 rim 上 second > 0（只在自己内部）。
+     零额外遍历，与求硬并集 min 同一循环，热路径成本可忽略。 */
   let raw = sdfRoundedRect(px, py, field.members[0]);
+  let second = Infinity;
   for (let i = 1; i < field.members.length; i++) {
     const sd = sdfRoundedRect(px, py, field.members[i]);
-    if (sd < raw) raw = sd;
+    if (sd < raw) { second = raw; raw = sd; }
+    else if (sd < second) second = sd;
   }
   // 【§35】生产路径统一走克制通道：plan 缺省时按场对象缓存自动 buildNeckPlan
   // （WeakMap 随场对象回收，绝不在像素循环里重复做 48 步边界扫描）；
@@ -268,7 +273,7 @@ export function mergedSdfWithRaw(
     const merged = smin(local, neck, n.joinK);
     d += near * (merged - d);
   }
-  return { d, raw };
+  return { d, raw, second };
 }
 
 /** 场级计划缓存：同一 GlassField 对象只扫描一次边界，随对象被 GC 回收 */
@@ -355,13 +360,13 @@ export function fieldGradient(
   field: GlassField,
   bezelPx: number,
   plan?: NeckSegment[],
-): { nx: number; ny: number; dist: number; raw: number } {
+): { nx: number; ny: number; dist: number; raw: number; second: number } {
   const eps = Math.max(1, Math.min(16, bezelPx * 0.3));
   const c = mergedSdfWithRaw(px, py, field, plan);
   const dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
   const dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
   const len = Math.hypot(dx, dy) || 1;
-  return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw };
+  return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw, second: c.second };
 }
 
 /** 融合组成员上限（与活动透镜 cap 独立计数） */

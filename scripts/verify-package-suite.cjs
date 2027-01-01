@@ -49,8 +49,19 @@ const steps = [
   { id: 'section66', name: '§66 开关按下胶囊透镜视口（形状轴 / 时段 / 内容滑移）', cmd: 'node scripts/verify-section66.cjs' },
   { id: 'section67', name: '§67 吸附态数值修复（脉冲分档 / 颈分离轴）+ 样式整改（连续圆角）', cmd: 'node scripts/verify-section67.cjs' },
   { id: 'section68', name: '§68 吸附边缘处理：官方波浪轮廓（内凹腰 / 圆形形制 / 单一联合轮廓）', cmd: 'node scripts/verify-section68.cjs' },
+  { id: 'section69', name: '§69 融合区折射边缘几乎消失（覆盖深度驱动 rim 淡出）', cmd: 'node scripts/verify-section69.cjs' },
 ];
 const redlines = [
+  ['§69 融合区 rim：第二小 SDF 覆盖深度判据 + 0.94 淡出，外轮廓与 EDGE 契约未放宽', () => {
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');
+    return /let second = Infinity/.test(cf) && /dist: c\.d, raw: c\.raw, second: c\.second/.test(cf)
+      && /const FUSION_RIM_FADE = 0\.94/.test(k) && /const cover = -q\.second/.test(k)
+      && /dBezel \* 0\.12/.test(k) && /dBezel \* 0\.42\)/.test(k)
+      && /centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec);
+  }],
+
   ['§68 吸附边缘：内凹腰 / 圆形形制 / 单一联合轮廓在真源，稳定态契约未放宽', () => {
     const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');

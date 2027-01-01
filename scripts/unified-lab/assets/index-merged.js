@@ -17580,9 +17580,13 @@ void main() {
   }
   function mergedSdfWithRaw(px, py, field, plan) {
     let raw = sdfRoundedRect(px, py, field.members[0]);
+    let second = Infinity;
     for (let i = 1; i < field.members.length; i++) {
       const sd = sdfRoundedRect(px, py, field.members[i]);
-      if (sd < raw) raw = sd;
+      if (sd < raw) {
+        second = raw;
+        raw = sd;
+      } else if (sd < second) second = sd;
     }
     const segments = resolveNeckPlan(field, plan);
     let d = raw;
@@ -17606,7 +17610,7 @@ void main() {
       const merged = smin(local, neck, n.joinK);
       d += near * (merged - d);
     }
-    return { d, raw };
+    return { d, raw, second };
   }
   var neckPlanCache = /* @__PURE__ */ new WeakMap();
   function resolveNeckPlan(field, plan) {
@@ -17643,7 +17647,7 @@ void main() {
     const dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
     const dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
     const len = Math.hypot(dx, dy) || 1;
-    return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw };
+    return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw, second: c.second };
   }
   var FIELD_MEMBER_CAP = 8;
 
@@ -17741,6 +17745,7 @@ void main() {
     return true;
   })();
   var LUT_SIZE = 128;
+  var FUSION_RIM_FADE = 0.94;
   var lutCache = /* @__PURE__ */ new Map();
   function surfaceLUTs(profile, ior = 1.5) {
     const safeIor = Math.max(1.05, Math.min(2.6, ior));
@@ -17944,6 +17949,12 @@ void main() {
                   Math.max(0.2, dBezel * 0.03),
                   Math.max(2, dBezel * 0.42),
                   bridge
+                );
+                const cover = -q.second;
+                mag *= 1 - FUSION_RIM_FADE * smoothstep(
+                  0,
+                  Math.max(1.5, dBezel * 0.12),
+                  cover
                 );
                 nx = q.nx;
                 ny = q.ny;
