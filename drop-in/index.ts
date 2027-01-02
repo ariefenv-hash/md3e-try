@@ -38,6 +38,7 @@ export * from './components/LoadingIndicatorDemo';
 export * from './components/M3CoreComponentsGallery';
 export * from './components/M3ExpressiveToolbars';
 export * from './components/M3FabMenu';
+export * from './components/M3NestedMenu';
 export * from './components/M3LoadingIndicator';
 export * from './components/M3StructuralComponentsGallery';
 export * from './components/MaterialButtonGroupDemo';

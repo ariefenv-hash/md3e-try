@@ -7,6 +7,27 @@
 独立仓库，与 `ariefenv-hash/md3` 完全隔离；md3 本侧已停工，不再改动任何文件与分支。
 **2026-11-28 起仓库更名：`ariefenv-hash/asset-drop` → `ariefenv-hash/md3e-try`**（GitHub 自动重定向旧地址；Pages 站点迁至 https://ariefenv-hash.github.io/md3e-try/ ，dist 已按 `/md3e-try` 前缀重新构建）。
 
+## 四层关系（第 64 轮收敛轮 · 权威源记账，长期有效）
+
+> 从 main clone 后请**先读本节**，避免把展示壳误判为权威树、把镜像误判为完整源码树。
+
+| 层 | 是什么 | 不是什么 |
+|---|---|---|
+| `main` | 纪律、考证、drop-in 组件与审计的**唯一权威树** | 不是线上展示页的构建产物 |
+| `gh-pages` | legacy 静态展示壳（`98490c14`，`assets/` bundle），自带 `glass-lab/` / `liquid-glass-lab/` 独立开发线，`docs/` 为 0 | 不是 main 的部署副本，不是漏部署/待合并分支 |
+| `inspect/` | 11 份引擎镜像 + 工程配置 | **不是完整 `src/` 树**；main 无 `src/`，不存在「全仓 tsc」这一项 |
+| `archives/` | 双包 `aosp-ripple-port-web-{src,dist}.zip` | 第 55 轮起声明**无法从 main 重建**，不整包覆盖 |
+
+配套机械口径（见 `docs/verify-discipline.mjs` 第 ⑲ 项）：
+**引用必写版本**（1.5.0 GA / 1.6.0-alpha03 / androidx-main / MDC 1.14.0 / AOSP r1·r2）；
+**A/B/C 分层裁决**（A 层真源逐值不受十项标准/`<300ms`/禁 ease-in 约束）；
+**文件状态 / 通道状态双表**（`求索失联清单.md`：文件已补齐但沙盒出口 403 仍为通道状态）。
+
+统一验收闸门见 [`docs/主分支后续升级计划.md`](docs/主分支后续升级计划.md) §五；
+历史轮次报告保留当时结论、只加更正指针，当前口径以本文件、MANIFEST 与
+`求索失联清单.md` 为准。所有已声明的取舍与留口汇总见
+[`docs/留口交付清单.md`](docs/留口交付清单.md)。
+
 ## 第 43 轮（2026-12-13）· 配色方案选择 4 → 10 变体（与 sandtrix-vite 第 11 轮同源）
 
 - **限制消除**：第 40/33 轮头注记「上游包 `STYLE_ORDER` 另有 rainbow/fruit_salad

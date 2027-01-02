@@ -4,10 +4,13 @@ import { createRoot } from 'react-dom/client';
 import { buildM3Theme } from '../../../drop-in/aosp/dynamicColor';
 import { AospRippleSurface } from '../../../drop-in/components/AospRippleSurface';
 import { SplitButtonDemo } from '../../../drop-in/components/SplitButtonDemo';
-import { MaterialButtonGroupDemo } from '../../../drop-in/components/MaterialButtonGroupDemo';
+import { MaterialButtonGroupDemo, M3_COMPOSE_BUTTON_GROUP_TOKENS } from '../../../drop-in/components/MaterialButtonGroupDemo';
 
 const theme = buildM3Theme('#6750A4', 'expressive', false);
-(window as unknown as { __R61_THEME__: typeof theme }).__R61_THEME__ = theme;
+Object.assign(window as unknown as Record<string, unknown>, {
+  __R61_THEME__: theme,
+  __COMPOSE_BG_TOKENS__: M3_COMPOSE_BUTTON_GROUP_TOKENS,
+});
 
 createRoot(document.getElementById('root')!).render(
   <div>

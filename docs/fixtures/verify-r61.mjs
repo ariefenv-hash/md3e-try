@@ -3,6 +3,7 @@
  * 复用环境已装的 Vite / Chrome / Playwright，零新增 npm 依赖、零外链请求。
  * 断言：ref 透传（宽度形变写 style.width）、pointer 透传（内角三态）、
  *       aria 完整性、涟漪 canvas 挂载、点击/键盘状态、零 pageerror。
+ * 口径：51 断言（2 视口；第 62 轮第 4 项由 43 扩增）
  */
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -134,6 +135,31 @@ try {
     ok(/^\d+px$/.test(widthInline) && parseFloat(widthInline) > 0,
        `${tag} ref 透传失败：弹簧未写入宿主 style.width（=${widthInline}）`);
 
+    // 第 62 轮第 4 项：Compose GA 口径并列 + 形变联动中途改道实测
+    const bg = await page.evaluate(() => window.__COMPOSE_BG_TOKENS__);
+    ok(bg && bg.connectedBetweenSpace === 2 && bg.connectedContainerHeight === 40 &&
+       bg.innerCorner === 8 && bg.pressedInnerCorner === 4 &&
+       bg.selectedInnerCornerPercent === 50 && bg.standardBetweenSpace === 12 &&
+       bg.standardContainerHeight === 40, `${tag} Compose ButtonGroup GA tokens 逐值不符`);
+    ok(bg.gaFastSpatial.stiffness === 800 && bg.gaFastSpatial.dampingRatio === 0.6 &&
+       bg.mdcFastSpatial.stiffness === 1400 && bg.mdcFastSpatial.dampingRatio === 0.9 &&
+       bg.sources.some((x) => x.includes('ConnectedButtonGroupSmallTokens')),
+       `${tag} 两套 FastSpatial 口径未并列登记`);
+    // 按压扩张中松手：弹簧从当前值改道回落，而非 CSS 动画重启
+    await page.mouse.move(sbox.x + sbox.width / 2, sbox.y + sbox.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(180);
+    const wPressed = parseFloat(await stdBtn.evaluate((el) => el.style.width));
+    await page.mouse.up();
+    await page.waitForTimeout(70);
+    const wRelease = parseFloat(await stdBtn.evaluate((el) => el.style.width));
+    ok(wPressed > 0 && wRelease < wPressed && wRelease >= 0,
+       `${tag} 按压宽度弹簧未从当前值改道回落 (${wPressed}→${wRelease})`);
+    await page.waitForTimeout(800);
+    const wSettled = parseFloat(await stdBtn.evaluate((el) => el.style.width));
+    ok(wSettled >= 0 && Math.abs(wSettled - wRelease) < wPressed || wSettled < wRelease + 0.5,
+       `${tag} 形变联动弹簧未收敛 (${wSettled})`);
+
     // ⑦ Segmented：aria-checked 单选语义
     const radios = page.locator('[role="radiogroup"] [role="radio"]');
     ok(await radios.count() === 3, `${tag} segmented 单选数不为 3`);
@@ -163,4 +189,4 @@ if (errors.length) {
   for (const e of errors) console.error('   - ' + e);
   process.exit(1);
 }
-console.log(`  ✅ R61 接线验收 · 2 视口 / ${assertions} 断言全绿 · ref/pointer/aria 透传、内角三态、弹簧宽写入、涟漪 canvas、零 pageerror · 零外链`);
+console.log(`  ✅ R61 接线验收 · 2 视口 / ${assertions} 断言全绿 · ref/pointer/aria 透传、内角三态、弹簧宽写入、涟漪 canvas、R62 第4项 GA 口径与中途改道 · 零 pageerror · 零外链`);

@@ -86,12 +86,56 @@
  * 4. OVERFLOW_MODE_MENU / OVERFLOW_MODE_WRAP 源码完整在盘（MaterialButtonGroup.java
  *    L138/144/380/394/498），本演示只走 OVERFLOW_MODE_NONE，属范围裁剪。
  * 5. (int) 截断与奇数补偿（n/2、(n+1)/2）按源码逐式保留。
+ *
+ * 【第 62 轮 R62 第 4 项 · Compose GA 口径并列核对（不改 MDC 实现线）】
+ *  ⑤ Compose Material 3 **1.5.0 稳定版 GA**：
+ *     `ga15__ConnectedButtonGroupSmallTokens.kt`（VERSION 14_1_0，`f3d275b1…`）、
+ *     `ga15__ButtonGroupSmallTokens.kt`（VERSION v0_11_0，`4b05b7ad…`）、
+ *     `ButtonGroup.kt` / `ToggleButton.kt`（`full-unpacked-MANIFEST.tsv` 索引定位）。
+ *     Connected：BetweenSpace=2dp、ContainerHeight=40dp、ContainerShape=CornerFull、
+ *       InnerCornerCornerSize=CornerValueSmall(8dp)、PressedInnerCornerCornerSize=
+ *       CornerValueExtraSmall(4dp)、SelectedInnerCornerCornerSizePercent=50%；
+ *       Standard(非 connected)：BetweenSpace=12dp、ContainerHeight=40dp。
+ *     `ButtonGroup.kt` L138 `defaultAnimationSpec = MotionSchemeKeyTokens.FastSpatial`
+ *       → **Expressive 方案 800/0.6**；L199-245 的 connectedButton*Shape 用上述逐角值；
+ *       L832-848 `Modifier.animateWidth(interactionSource)` 由 pressedAnimatable 驱动
+ *       「按压钮扩张 + 邻钮收缩」，L1034/1037 `animateTo(1f/0f, animationSpec)` 可中途改道。
+ *  **两套口径差异与取舍**：MDC 1.14.0 的挤压弹簧是
+ *     `Motion.Material3.Spring.Standard.Fast.Spatial` = **1400/0.9**（本文件现行实现），
+ *     Compose 1.5.0 GA 的 `FastSpatial` = **800/0.6**（aosp/spring.ts 的
+ *     `M3_SPRING_EXPRESSIVE_FAST`）。二者分属不同实现线，**不是同一弹簧**；
+ *     本文件维持 MDC 实现线与既有 1400/0.9，不因 GA 核对而改值；
+ *     GA 逐值只登记为 `M3_COMPOSE_BUTTON_GROUP_TOKENS` 供宿主/自检读取。
+ *  **第 4 项已具备项（R61 已落地，本轮复核不改）**：可中断弹簧由 `stepSpring` 逐帧驱动
+ *     `displayedWidthIncrease` 与 outer/inner 圆角（可从当前值改道，不重启 CSS 动画）；
+ *     统一涟漪已走 `AospRippleSurface` / `RippleEngine.ts`。
+ *  **未纳入**：Compose `Overflow` / `customItem` / `ToggleButton` 独立的 shape morph 重载，
+ *     属范围裁剪；两套弹簧口径并列登记而不互相替换。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ContentCopy, ContentCut, ContentPaste, MoreHorizontal, Share2, Star } from '../icons';
 import { hexToRgbaWave, type M3ThemeTokens } from '../aosp/dynamicColor';
 import { AospRippleSurface } from './AospRippleSurface';
 import { M3_SPRING_STANDARD_FAST, stepSpring, type SpringState } from '../aosp/spring';
+
+/** 第 62 轮第 4 项：Compose Material 3 1.5.0 GA · ButtonGroup 形变联动逐值（只读常量） */
+export const M3_COMPOSE_BUTTON_GROUP_TOKENS = {
+  connectedBetweenSpace: 2,            // ConnectedButtonGroupSmallTokens.BetweenSpace
+  connectedContainerHeight: 40,       // ContainerHeight
+  connectedCornerFull: true,           // ContainerShape = ShapeKeyTokens.CornerFull
+  innerCorner: 8,                      // InnerCornerCornerSize = CornerValueSmall
+  pressedInnerCorner: 4,               // PressedInnerCornerCornerSize = CornerValueExtraSmall
+  selectedInnerCornerPercent: 50,      // SelectedInnerCornerCornerSizePercent = 50.0f
+  standardBetweenSpace: 12,           // ButtonGroupSmallTokens.BetweenSpace
+  standardContainerHeight: 40,        // ButtonGroupSmallTokens.ContainerHeight
+  gaFastSpatial: { stiffness: 800, dampingRatio: 0.6 }, // ButtonGroup.kt L138 Expressive FastSpatial
+  mdcFastSpatial: { stiffness: 1400, dampingRatio: 0.9 }, // 本文件现行 MDC 1.14.0 实现线
+  sources: [
+    'ga15__ConnectedButtonGroupSmallTokens.kt (VERSION 14_1_0)',
+    'ga15__ButtonGroupSmallTokens.kt (VERSION v0_11_0)',
+    'ButtonGroup.kt L138/L199-245/L832-848/L1034-1037 (compose-material3-1.5.0-full-sources)',
+  ],
+} as const;
 
 /* ======================= 通用：M3 tonal 按钮（inset 结构） ======================= */
 /* Android 结构：view 盒（触达 40dp 高，inset 4dp）→ 背面 surface（视觉高 32dp）→ 内容行 */

@@ -5,6 +5,7 @@
  * 复用环境已装的 Vite / Chrome / Playwright，零新增 npm 依赖、零外链请求。
  * 流程：Vite 构建 harness → 本地 http 服务 → Playwright 几何/状态/打断断言。
  * 失败退出码 1。
+ * 口径：95 断言（2 视口；第 62 轮第 2 项由 63 扩增）
  */
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';

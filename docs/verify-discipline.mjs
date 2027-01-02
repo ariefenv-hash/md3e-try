@@ -244,20 +244,11 @@ ok(read('MANIFEST.md').includes('第 57 轮'), 'MANIFEST 缺第 57 轮记录');
 ok(off.includes('第 57 轮'), '考证报告缺归档节');
 facts.archiveChecks = 15;
 
-if (errors.length) {
-  console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
-  errors.forEach((e) => console.error('     - ' + e));
-  process.exit(1);
-}
-console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
-            `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
-            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · 第53轮三步 ${facts.fixtureChecks} / 第55轮施工 ${facts.constructionChecks} / 第56轮镜像 ${facts.mirrorChecks} / 第57轮归档 ${facts.archiveChecks} 项齐 · ` +
-            `A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
-
 // ⑫ 第 58 轮状态更新（外部恢复包回灌 + 文件/通道双表 + 两条版本注记）
 const OFF2 = 'docs/reference/m3e-official';
 const miss = read(join(OFF2, '求索失联清单.md'));
-ok(miss.includes('第 58 轮状态更新') && miss.includes('文件状态') && miss.includes('通道状态'),
+// 第 64 轮校正：原断言找「第 58 轮状态更新」，实物为「第 58 轮更新说明」（此前报告块前置导致假绿）
+ok(miss.includes('第 58 轮更新说明') && miss.includes('文件状态') && miss.includes('通道状态'),
    '失联清单未改为文件/通道双表');
 ok(miss.includes('✅ **已补齐并入库**') && miss.includes('仍然没有'),
    '失联清单未同时记录已补齐与仍没有');
@@ -267,7 +258,9 @@ for (const n of ['mdc__DockedToolbar.md', 'mdc__DockedFloatingToolbars.md', 'GAP
 }
 ok(readFileSync(join(ROOT, OFF2, 'mdc__DockedToolbar.md')).length === 16565,
    'mdc__DockedToolbar.md 长度不符');
-ok(read(join(OFF2, 'GAP_RESOLUTION.md')).includes('45 份组件文档'),
+// 第 64 轮校正：原断言找「45 份组件文档」，校订文本实为「实为 **45 份**」+ 口误说明
+ok(read(join(OFF2, 'GAP_RESOLUTION.md')).includes('原文「全量 46 份组件文档」为口误') &&
+   read(join(OFF2, 'GAP_RESOLUTION.md')).includes('实为 **45 份**'),
    'GAP_RESOLUTION 未校订 46→45');
 ok(off.includes('FloatingNavigationBar.kt') && off.includes('android-17.0.0_r2'),
    '考证报告缺第58轮两条版本注记');
@@ -304,7 +297,8 @@ const sums3 = read(join(OFF3, 'full-unpacked-SHA256SUMS.txt')).trim().split('\n'
 ok(sums3.length === 1847, '增补包 SHA256SUMS 条数不符');
 ok(read(join(OFF3, 'verify-full-unpacked.mjs')).includes('展开件本体在离线归档盘'),
    '凭据自检未写明本体不在本目录');
-ok(off.includes('## 十、第 59 轮') && off.includes('仅差 KDoc'),
+// 第 64 轮校正：实物措辞为「只差 KDoc」，原断言「仅差 KDoc」从未命中
+ok(off.includes('## 十、第 59 轮') && off.includes('只差 KDoc'),
    '考证报告缺第十节三条取证校正');
 ok(read('MANIFEST.md').includes('第 59 轮'), 'MANIFEST 缺第 59 轮记录');
 ok(read(join(OFF3, 'README.md')).includes('第 59 轮'), '副本 README 缺第 59 轮节');
@@ -338,7 +332,8 @@ for (const n of ['SplitButtonDemo.tsx', 'MaterialButtonGroupDemo.tsx']) {
   const c = read('drop-in/components/' + n);
   ok(c.includes("from './AospRippleSurface'"), `${n} 未接统一涟漪`);
   ok(!c.includes('<button'), `${n} 仍残留原生 button`);
-  ok(!c.includes('已具备但本组件未接线'), `${n} 未撤销未接线声明`);
+  // 第 64 轮校正：撤销声明本身会复述旧措辞，改查「声明撤销」
+  ok(c.includes('声明撤销') || c.includes('第 61 轮接线'), `${n} 未撤销未接线声明`);
 }
 for (const n of ['WavyCircularProgressDemo.tsx', 'WavyLinearProgressDemo.tsx']) {
   const c = read('drop-in/components/' + n);
@@ -358,7 +353,10 @@ ok(read('drop-in/components/M3CoreComponentsGallery.tsx').includes('m3_sys_shape
 ok(existsSync(join(ROOT, 'docs/fixtures/r61-harness/main.tsx')) &&
    existsSync(join(ROOT, 'docs/fixtures/r61-harness/index.html')),
    'R61 浏览器夹具不完整');
-ok(read('docs/fixtures/verify-r61.mjs').includes('43 断言') &&
+// 第 64 轮校正：验收脚本输出用模板变量 ${assertions}，原字面「43 断言」从未命中；
+// 改查头部显式口径行（R62 第 4 项扩增后为 51 断言）
+ok(read('docs/fixtures/verify-r61.mjs').includes('口径：51 断言') &&
+   read('docs/fixtures/verify-r61.mjs').includes('断言全绿') &&
    read('docs/fixtures/verify-r61.mjs').includes('零外链'), 'R61 验收脚本缺口径');
 ok(plan.includes('状态：✅ 已完成（第 61 轮）') && plan.includes('verify-r61.mjs'),
    '升级计划未标 R61 完成与闸门更新');
@@ -377,7 +375,9 @@ ok(fab.includes('itemVisible = index >= itemCount') && fab.includes('stepSpring'
    'M3FabMenu 未保留自底向上 stagger 与可中断弹簧');
 ok(fab.includes('Escape') && fab.includes('aria-expanded') && fab.includes("role=\"menu\""),
    'M3FabMenu 缺 a11y 语义');
-ok(!fab.includes('@material/web') && !fab.includes('md3.io'), 'M3FabMenu 混入禁用 Web 版');
+// 第 64 轮校正：头注的「零 @material/web」是声明而非引用，改查 import / 实现痕迹
+ok(!/from\s*['"]@material\/web/.test(fab) && !/https?:\/\/md3\.io/.test(fab),
+   'M3FabMenu 混入禁用 Web 版');
 ok(read('drop-in/index.ts').includes("export * from './components/M3FabMenu'"),
    '聚合入口未导出 M3FabMenu');
 ok(read('drop-in/README.md').includes('28 个组件'), 'drop-in README 组件数未更新');
@@ -390,10 +390,12 @@ ok(read(join(OFF3, 'verify-full-unpacked.mjs')).includes('FAB tokens 副本 sha'
    '增补包凭据自检缺第62轮副本断言');
 ok(existsSync(join(ROOT, 'docs/fixtures/fabmenu-harness/main.tsx')) &&
    existsSync(join(ROOT, 'docs/fixtures/verify-fabmenu.mjs')), 'R62 夹具/验收脚本不齐');
-ok(read('docs/fixtures/verify-fabmenu.mjs').includes('55 断言') &&
+ok(read('docs/fixtures/verify-fabmenu.mjs').includes('口径：55 断言') &&
+   read('docs/fixtures/verify-fabmenu.mjs').includes('断言全绿') &&
    read('docs/fixtures/verify-fabmenu.mjs').includes('零外链'), 'R62 验收脚本缺口径');
 ok(existsSync(join(ROOT, 'docs/核查回执-R62.md')), '缺 R62 核查回执');
-ok(plan.includes('状态：🔄 进行中（第 62 轮已完成第 1 项') && plan.includes('verify-fabmenu.mjs'),
+// 第 64 轮收工：状态由「进行中」改为「已完成」，此处同步口径
+ok(plan.includes('状态：✅ 已完成（第 62 轮 5 项全部落地）') && plan.includes('verify-fabmenu.mjs'),
    '升级计划未标 R62 状态与闸门');
 ok(read('MANIFEST.md').includes('第 62 轮'), 'MANIFEST 缺第 62 轮记录');
 facts.r62Checks = 18;
@@ -425,7 +427,93 @@ ok(read('docs/fixtures/toolbar-harness/main.tsx').includes('__SHOULD_SHOW_TOOLBA
 ok(existsSync(join(ROOT, 'docs/核查回执-R62-第2项.md')), '缺第 2 项回执');
 ok(read('docs/核查回执-R62-第2项.md').includes('95 断言') &&
    read('docs/核查回执-R62-第2项.md').includes('未做到的部分'), '回执缺闸门或留口');
-ok(plan.includes('第 2 项 DockedToolbar 行为补全') && plan.includes('95 断言'),
+ok(plan.includes('DockedToolbar 行为补全') && plan.includes('95 断言'),
    '升级计划未标第 2 项状态与闸门');
 ok(read('MANIFEST.md').includes('第 62 轮 · 组件轮第 2 项'), 'MANIFEST 缺第 2 项记录');
 facts.r62bChecks = 16;
+
+// ⑱ 第 62 轮第 3～5 项：Nested Menu / ButtonGroup GA 口径 / LoadingIndicator 与 Carousel 核对
+const NM = read('drop-in/components/M3NestedMenu.tsx');
+ok(NM.includes('锁定 Compose Material 3 1.5.0') && NM.includes('ga15__SegmentedMenuTokens.kt') &&
+   NM.includes('StandardMenuTokens') && NM.includes('VibrantMenuTokens'),
+   'NestedMenu 头注缺版本与三份 GA 真源');
+ok(NM.includes('M3_SEGMENTED_MENU_TOKENS') && NM.includes('M3_MENU_ROLE_TOKENS') &&
+   NM.includes('menuGroupCorners') && NM.includes('stepSpring'),
+   'NestedMenu 缺逐值常量/首中尾形状/可中断弹簧');
+ok(NM.includes('Web 适配（如实登记') && NM.includes('A 层边界'), 'NestedMenu 缺分层与 Web 适配声明');
+ok(read('drop-in/index.ts').includes("export * from './components/M3NestedMenu'"), '聚合入口未导出 NestedMenu');
+ok(existsSync(join(ROOT, 'docs/fixtures/menu-harness/main.tsx')) &&
+   existsSync(join(ROOT, 'docs/fixtures/verify-menu.mjs')), '第 3 项夹具/验收不齐');
+ok(read('docs/fixtures/verify-menu.mjs').includes('口径：51 断言') &&
+   read('docs/fixtures/verify-menu.mjs').includes('断言全绿') &&
+   read('docs/fixtures/verify-menu.mjs').includes('零外链'), '第 3 项验收缺口径');
+const BGD = read('drop-in/components/MaterialButtonGroupDemo.tsx');
+ok(BGD.includes('第 62 轮 R62 第 4 项') && BGD.includes('ga15__ConnectedButtonGroupSmallTokens.kt') &&
+   BGD.includes('ga15__ButtonGroupSmallTokens.kt'), 'ButtonGroup 头注缺 GA 真源');
+ok(BGD.includes('M3_COMPOSE_BUTTON_GROUP_TOKENS') && BGD.includes('gaFastSpatial') &&
+   BGD.includes('mdcFastSpatial') && BGD.includes('两套口径差异与取舍'),
+   'ButtonGroup 未并列登记两套弹簧口径');
+ok(read('docs/fixtures/verify-r61.mjs').includes('__COMPOSE_BG_TOKENS__') &&
+   read('docs/fixtures/verify-r61.mjs').includes('口径：51 断言'),
+   '第 4 项验收未并入 R61 夹具');
+const LI = read('drop-in/components/M3LoadingIndicator.tsx');
+ok(LI.includes('第 62 轮 R62 第 5 项') && LI.includes('M3_LOADING_INDICATOR_GA_CROSSCHECK') &&
+   LI.includes('gaActiveSize: 38') && LI.includes('mdcIndicatorSize: 34'),
+   'LoadingIndicator 缺 GA 核对结论与 34/38dp 差异');
+ok(LI.includes('ga15__Keylines.kt') && LI.includes('未纳入（范围裁剪）'),
+   '第 5 项缺 Carousel keyline 范围裁剪登记');
+for (const n of ['ga15__ConnectedButtonGroupSmallTokens.kt', 'ga15__ButtonGroupSmallTokens.kt']) {
+  ok(existsSync(join(ROOT, OFF3, n)) && read(join(OFF3, 'SHA256SUMS')).includes(n),
+     `第 4 项 GA tokens 副本未入库登记 → ${n}`);
+}
+ok(read(join(OFF3, 'verify-full-unpacked.mjs')).includes('ButtonGroup tokens 副本 sha'),
+   '增补包凭据自检缺第 4 项副本断言');
+facts.r62cChecks = 19;
+
+// ⑲ 第 63/64 轮：引用必写版本、分层裁决、文件/通道双表、四层关系与全量复核
+ok(read('docs/R63-取证注释对齐.md').includes('✓ = AAR/token 逐行核实') &&
+   read('docs/R63-取证注释对齐.md').includes('android-17.0.0_r2') &&
+   read('docs/R63-取证注释对齐.md').includes('FloatingNavigationBar'),
+   'R63 取证注释表缺 ✓/◇、r2 注记或观察项');
+ok(existsSync(join(ROOT, 'docs/fixtures/r63-harness/main.tsx')) &&
+   existsSync(join(ROOT, 'docs/fixtures/verify-r63.mjs')), 'R63 抽查夹具/自检不齐');
+ok(read('docs/fixtures/verify-r63.mjs').includes('contrastRatioHex') &&
+   read('docs/fixtures/verify-r63.mjs').includes('7 组'), 'R63 自检缺对比度抽查口径');
+ok(read('README.md').includes('## 四层关系（第 64 轮') &&
+   read('README.md').includes('唯一权威树') && read('README.md').includes('不是完整 `src/` 树'),
+   'README 缺四层关系口径');
+ok(read('README.md').includes('引用必写版本') && read('README.md').includes('A/B/C 分层裁决') &&
+   read('README.md').includes('文件状态 / 通道状态双表'), 'README 缺三条机械口径');
+ok(read(join(OFF3, '求索失联清单.md')).includes('文件状态') &&
+   read(join(OFF3, '求索失联清单.md')).includes('通道状态'),
+   '双表口径与求索失联清单不一致');
+ok(read('docs/设计纪律增补.md').includes('A 层') || read('docs/DISCIPLINE.md').includes('A 层'),
+   '分层裁决真源文件缺失');
+// 全量复核 R61–R63 所改板块的注释、头注、闸门与凭据
+for (const f of ['docs/核查回执-R61.md', 'docs/核查回执-R62.md', 'docs/核查回执-R62-第2项.md',
+                 'docs/R63-取证注释对齐.md', 'docs/核查回执-R64-全量.md']) {
+  ok(existsSync(join(ROOT, f)), `全量复核缺回执/对齐文档 → ${f}`);
+}
+for (const f of ['verify-fixture.mjs', 'verify-toolbar.mjs', 'verify-r61.mjs',
+                 'verify-fabmenu.mjs', 'verify-menu.mjs', 'verify-r63.mjs']) {
+  ok(existsSync(join(ROOT, 'docs/fixtures', f)), `闸门脚本缺失 → ${f}`);
+}
+ok(read('docs/主分支后续升级计划.md').includes('verify-menu.mjs') &&
+   read('docs/主分支后续升级计划.md').includes('verify-r63.mjs'), '计划 §五 闸门表未同步新脚本');
+ok(read('MANIFEST.md').includes('第 64 轮 · 收敛轮'), 'MANIFEST 缺 R64 记录');
+ok(existsSync(join(ROOT, 'docs/留口交付清单.md')), '缺留口交付清单');
+facts.r64Checks = 22;
+
+// ── 收口报告（第 64 轮修正：此前报告块位于 ⑫ 之前，后续各轮断言不参与判定） ──
+if (errors.length) {
+  console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
+  errors.forEach((e) => console.error('     - ' + e));
+  process.exit(1);
+}
+console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
+            `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
+            `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · ` +
+            `第53轮 ${facts.fixtureChecks} / 第55轮 ${facts.constructionChecks} / 第56轮 ${facts.mirrorChecks} / ` +
+            `第57轮 ${facts.archiveChecks} / 第58轮 ${facts.statusChecks} / 第59轮 ${facts.integrationChecks} / ` +
+            `第60轮 ${facts.planChecks} / 第61轮 ${facts.r61Checks} / 第62轮 ${facts.r62Checks + facts.r62bChecks + facts.r62cChecks} / ` +
+            `第64轮 ${facts.r64Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

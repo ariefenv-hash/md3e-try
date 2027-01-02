@@ -4,6 +4,7 @@
  * 从仓库根跑：node docs/fixtures/verify-fixture.mjs
  * 复用环境已装的 Chrome + Playwright，零新增 npm 依赖、零外链请求。
  * 2 视口 × 3 状态 + interrupt 三项；失败退出码 1。
+ * 口径：120 断言 + interrupt 3/3（6 组）
  */
 import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';

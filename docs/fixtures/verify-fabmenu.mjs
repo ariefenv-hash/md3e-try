@@ -3,6 +3,7 @@
  * 复用环境已装 Vite / Chrome / Playwright，零新增 npm 依赖、零外链请求。
  * 断言：GA tokens/springs 逐值、ToggleFAB 圆角/图标/颜色 lerp、stagger 自底向上、
  *       宽度与 alpha 弹簧、interrupt 中途反向、Escape、Tab 焦点接管、选择语义。
+ * 口径：55 断言（2 视口）
  */
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';

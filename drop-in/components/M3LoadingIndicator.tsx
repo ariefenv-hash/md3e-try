@@ -28,6 +28,28 @@
  *    Web 侧对应 prefers-reduced-motion: reduce —— 绘制同一矢量（resources/res/drawable/
  *    ic_mtrl_arrow_circle.xml pathData 原样），并同样以 indicatorColors[0] 着色。
  *  - 脉冲/暂停按钮为页面演示控制（对应 show()/hide() 的可见性开关语义），非组件本体样式。
+ *
+ * 【第 62 轮 R62 第 5 项 · Compose 1.5.0 GA 核对升级（只核对不改 MDC 实现线）】
+ *  真源：`compose-material3-1.5.0-full-sources/.../LoadingIndicator.kt`、
+ *  `MaterialShapes.kt`、`tokens/LoadingIndicatorTokens.kt`（`full-unpacked-MANIFEST.tsv`
+ *  索引定位，本体在离线归档盘）；`docs/reference/m3e-official/ga15__Keylines.kt` 供 Carousel 核对。
+ *  **同构项**：`LoadingIndicatorDefaults.IndeterminateIndicatorPolygons`（L541-550）七形序列
+ *    SoftBurst→Cookie9Sided→Pentagon→Pill→Sunny→Cookie4Sided→Oval 与本实现完全一致；
+ *    `MorphIntervalMillis=650L`（L681）、`spring(dampingRatio=0.6f, stiffness=200f,
+ *    visibilityThreshold=0.1f)`（L400-401）与 MDC `AnimatorDelegate` 的 650ms / 200 / 0.6 同值；
+ *    容器 48×48dp、CornerFull 亦同（LoadingIndicatorTokens.kt L36-43）。
+ *  **差异项（并列登记，本实现仍取 MDC 1.14.0 口径）**：
+ *    ① GA `ActiveSize=38dp`（L27-28）vs MDC `indicatorSize=34dp` → 本实现维持 34dp；
+ *    ② GA indeterminate 另有 `globalRotation` 每周期 360° 与 `morphRotationTargetAngle`
+ *       按 QuarterRotation(90°) 累加（L392-428），MDC 为 140°/形旋转公式；
+ *    ③ GA determinate 用 2 形 `Circle.rotateZ(360/20) → SoftBurst`（L560-566）且
+ *       `rotate(-progress*180)`（L330），本实现未接 determinate 形态；
+ *    ④ GA 用 `RoundedPolygon.normalized` + `Morph` 的 `morphSequence`，
+ *       本实现用 `aosp/materialShapes.ts` 的 `getLoadingIndicatorMorphCubics`（R38 起已接官方 Morph）。
+ *  **未纳入（范围裁剪）**：determinate / contained 变体、GA 的 globalRotation 复合旋转、
+ *    38dp 尺寸口径切换；Carousel 的 `ga15__Keylines.kt` 真实 keyline 算法
+ *    （`multiBrowseKeylineList` 的 targetSmallSize = targetLargeSize/3、0.58 焦点比与
+ *    Strategy 的大/中/小槽位插值）在 `M3StructuralComponentsGallery` 仍为演示近似，见留口交付清单。
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -51,6 +73,25 @@ const EXTRA_ROTATION_PER_SHAPE = 90;
 /** styles.xml Widget.Material3.LoadingIndicator：indicatorSize 34dp / 容器 48×48dp */
 export const LOADING_INDICATOR_DEFAULT_SIZE_DP = 34;
 export const LOADING_INDICATOR_DEFAULT_CONTAINER_DP = 48;
+
+/** 第 62 轮第 5 项：Compose 1.5.0 GA 与 MDC 1.14.0 的核对结论（只读，不改实现） */
+export const M3_LOADING_INDICATOR_GA_CROSSCHECK = {
+  same: {
+    polygonSequence: ['SoftBurst', 'Cookie9Sided', 'Pentagon', 'Pill', 'Sunny', 'Cookie4Sided', 'Oval'],
+    morphIntervalMillis: 650,
+    spring: { stiffness: 200, dampingRatio: 0.6 },
+    containerWidth: 48, containerHeight: 48, containerShape: 'CornerFull',
+  },
+  different: {
+    gaActiveSize: 38, mdcIndicatorSize: 34,
+    gaIndeterminateRotation: 'globalRotation 360°/cycle + QuarterRotation 90° 累加',
+    mdcRotation: '140°/形（50° 线性 + 90° 弹簧）',
+    gaDeterminatePolygons: ['Circle.rotateZ(360/20)', 'SoftBurst'],
+    gaDeterminateRotation: '-progress * 180',
+  },
+  implementationLine: 'MDC-Android 1.14.0（34dp / 7 形 / 140° 每形）',
+  notPorted: ['determinate 变体', 'contained 变体', 'GA globalRotation 复合旋转', '38dp 尺寸口径'],
+} as const;
 
 /** 静态降级矢量：resources/res/drawable/ic_mtrl_arrow_circle.xml（24×24 viewport，pathData 原样） */
 const STATIC_ARROW_CIRCLE_PATH =

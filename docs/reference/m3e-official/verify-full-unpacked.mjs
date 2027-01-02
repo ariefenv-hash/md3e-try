@@ -96,5 +96,17 @@ for (const [local, entry] of fabCopies) {
   if (r) ok(sha(local) === r[3], `FAB tokens 副本 sha 与清单不符 → ${local}`);
 }
 
-console.log(`全量解包增补包凭据自检 · ${pass} 项全绿 · MANIFEST 1844 行 / SHA256SUMS 1847 条 / 16 份入库副本逐位一致 · 展开件本体在离线归档盘、不在本目录 · 零联网`);
+
+// ⑥ 第 62 轮第 4 项：ButtonGroup 形变联动取材的 2 份 1.5.0 GA tokens 副本
+const bgCopies = [
+  ['ga15__ConnectedButtonGroupSmallTokens.kt', 'compose-material3-1.5.0-full-sources/commonMain/androidx/compose/material3/tokens/ConnectedButtonGroupSmallTokens.kt'],
+  ['ga15__ButtonGroupSmallTokens.kt', 'compose-material3-1.5.0-full-sources/commonMain/androidx/compose/material3/tokens/ButtonGroupSmallTokens.kt'],
+];
+for (const [local, entry] of bgCopies) {
+  const r = byPath.get(entry);
+  ok(!!r, '增补包 MANIFEST 缺 ButtonGroup tokens 条目 → ' + entry);
+  if (r) ok(sha(local) === r[3], `ButtonGroup tokens 副本 sha 与清单不符 → ${local}`);
+}
+
+console.log(`全量解包增补包凭据自检 · ${pass} 项全绿 · MANIFEST 1844 行 / SHA256SUMS 1847 条 / 18 份入库副本逐位一致 · 展开件本体在离线归档盘、不在本目录 · 零联网`);
 process.exit(fail === 0 ? 0 : 1);
