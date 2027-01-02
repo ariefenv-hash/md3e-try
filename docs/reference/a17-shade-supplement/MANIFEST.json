@@ -1,0 +1,26 @@
+{
+  "name": "md3e-a17-shade-and-liquid-glass-supplement",
+  "generatedAt": "2027-01-02T01:02:00Z",
+  "rootPrefix": "md3e-a17-shade-and-liquid-glass-2027-01-02/",
+  "remotePins": {
+    "repo": "ariefenv-hash/md3e-try",
+    "main": "5f7d9f1732e0775fd9096a03910988a6412321d9",
+    "tag": "drop-in-v1.0.0",
+    "glass_lab": "72b2aa59d32e3b4d8414dd9bfb02c518ed2361eb",
+    "gh_pages": "97f83e210f03bf1be38d27244b1aca2528fc01e1"
+  },
+  "immutableLegacyZips": {
+    "md3e-google-recovery-master.zip": "60ed135deb9bec5610bc64d16bc8db7ce19e1d28011d1f5732f0456f80c76175",
+    "md3e-full-unpacked-sources.zip": "1aef9785521807d3c617261106760c709d7945cf54bc1355d3d4dd2e00c4590e"
+  },
+  "anchors": {
+    "a17_r1_ShadeColors.kt": "b75ddf9a37ea5734bbd816015765cf79d0e65f40e68725da38f8ce5a2e82ec0e",
+    "a17_r2_ShadeColors.kt": "7a077ace55f1d1eff24d7222bbe68226446bc5c4209f49ecb30f60cf14cb5f7a",
+    "a17_r1_BlurUtils.kt": "2dad6fd51abc37b51883c8b7974483ea19d8098da56d5b496c9f0d0b8398ef03",
+    "a17_r2_BlurUtils.kt": "fbe0955b0a4031bb2d14d7b8af1f0db42e21a3b6878f2b12946497b065fa5b43"
+  },
+  "missingUnlocated": [
+    "BlurPanelColors.kt (android-17.0.0_r2, unlocated in 2 candidate paths)",
+    "DwellRippleShader.kt (android-17.0.0_r1, 404 in 4 candidate paths and LineageOS 23.2/24.0)"
+  ]
+}

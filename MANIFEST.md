@@ -616,3 +616,28 @@ md3e-try/（原 asset-drop）
   `sha256sum -c` OK · `tsc --strict` 全 0。
 - 留口：Release 资产上传未做（§4.9）、浏览器夹具未进 CI（§5.8）、R66 第 3 项与跨仓联动未启动。
 - 线上产物逐位不变，两份大包 sha 未动。**建议书 R65–R67 三轮收工。**
+
+## 第 68 轮 · A17 ShadeColors / Liquid Glass 增补与资产托管（2027-01-02 · R68）
+- 用户口径：「看一下，然后顺带着把压缩包提到的剩余的地方也做一下增补」，上传
+  `md3e-a17-shade-and-liquid-glass-supplement.zip`（94,787 B / 29 条目）。
+- **先取证**：包内 `sha256sum -c` 28/28 OK、`verify-supplement.mjs` 41/0；
+  `remotePins` 与远端实测一致（main `5f7d9f17` / glass-lab `72b2aa59` / gh-pages `97f83e21`）；
+  两份 zip 本体本地复算 = `MANIFEST.json` 完整 sha（**前缀已回填**）。
+- **整包入库** `docs/reference/a17-shade-supplement/` 29 份（报告 / 来源清单 / 3 diff /
+  20 份 A17 r1·r2 原字节源码 / 包内自检 / 校验和），相对路径与包内 SHA256SUMS 一致。
+- **资产托管完成**：Release `offline-archives-2027-01-01`（id `507223111`）实传 3 件
+  （12,259,719 B + 11,326,141 B + 195 B 清单）；`RELEASE-ASSETS.md` 改「已托管」，
+  包级清单入仓，`SHA256SUMS` 61→**62 条**、`verify-archive.mjs` 160→**162 项**。§4.9 关闭。
+- **口径纠偏**（报告 §一 明确「不再停在 98490c14」）：README / 计划 §一 / 留口清单 §4.2·§8
+  同步 `gh-pages 97f83e21`（§73 同步，取舍不变）；闸门数字补正
+  `verify-fabmenu 55→65`、`verify-carousel 68`、`verify-supplement 41`。
+- `docs/verify-discipline.mjs` 增**第 ㉓ 项**（30 断言：29 文件 / 28 清单 / 4 锚点 /
+  9 报告事实 / 完整 sha 三处一致 / 回执与计划记账）。
+- 验证：supplement 41 · 纪律自检 0 · 归档 162 · 交叉 42 · 凭据 1906 · carousel 68 ·
+  fabmenu 65 · toolbar 95 · r61 51 · menu 51 · r63 23 · fixture 120+3/3 ·
+  drop-in 0 · `sha256sum -c` OK · `tsc --strict` 全 0。
+- 留口：`glass-lab` P1/P2/P3（另一分支代码级，§6.4）、两个 D 层文件
+  （`BlurPanelColors.kt` / `DwellRippleShader.kt`，按「不强凑」）、浏览器夹具进 CI、
+  R66 第 3 项、跨仓联动，均如实登记未做。
+- 两份大包逐位不变；`gh-pages 97f83e21` 未被本轮改动；`drop-in-v1.0.0` 保留在 R67，
+  资产 Release 独立打标。

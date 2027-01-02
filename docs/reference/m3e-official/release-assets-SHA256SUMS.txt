@@ -1,0 +1,2 @@
+60ed135deb9bec5610bc64d16bc8db7ce19e1d28011d1f5732f0456f80c76175  md3e-google-recovery-master.zip
+1aef9785521807d3c617261106760c709d7945cf54bc1355d3d4dd2e00c4590e  md3e-full-unpacked-sources.zip

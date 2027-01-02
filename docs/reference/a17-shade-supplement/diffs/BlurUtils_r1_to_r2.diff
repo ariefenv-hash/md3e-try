@@ -1,0 +1,50 @@
+--- /tmp/a17_src/r1/BlurUtils.kt	2027-01-02 01:01:39.082938646 +0000
++++ /tmp/a17_src/r2/BlurUtils.kt	2027-01-02 01:01:39.085501248 +0000
+@@ -85,6 +85,7 @@
+     open fun createTransaction(): SurfaceControl.Transaction = SurfaceControl.Transaction()
+ 
+     /** Translates a ratio from 0 to 1 to a blur radius in pixels. */
++    @Deprecated("Will be removed once DepthControllerCleanup flag is launched.")
+     fun blurRadiusOfRatio(ratio: Float): Float {
+         if (ratio == 0f) {
+             return 0f
+@@ -96,6 +97,7 @@
+      * Translates a ratio from 0 to 1 to a blur radius in pixels for AOD. We use half of the
+      * maxBlurRadius for AOD wallpaper blur.
+      */
++    @Deprecated("Will be removed once DepthControllerCleanup flag is launched.")
+     fun blurRadiusOfRatioForAod(ratio: Float): Float {
+         if (ratio == 0f) {
+             return 0f
+@@ -104,6 +106,7 @@
+     }
+ 
+     /** Translates a blur radius in pixels to a ratio between 0 to 1. */
++    @Deprecated("Will be removed once DepthControllerCleanup flag is launched.")
+     fun ratioOfBlurRadius(blur: Float): Float {
+         if (blur == 0f) {
+             return 0f
+@@ -169,6 +172,23 @@
+         transactionApplier.scheduleApply(builder.build())
+     }
+ 
++    /**
++     * Applies throttling on the blur applied to a {@link ViewRootImpl}.
++     *
++     * @param viewRootImpl The window root.
++     * @param throttled whether blur is throttled.
++     */
++    fun applyBlurThrottling(viewRootImpl: ViewRootImpl?, throttled: Boolean) {
++        if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
++            return
++        }
++        updateTransactionApplier(viewRootImpl)
++        val builder =
++            SyncRtSurfaceTransactionApplier.SurfaceParams.Builder(viewRootImpl.surfaceControl)
++        builder.withBlurThrottlingTargetFps(if (throttled) 30 else 0)
++        transactionApplier.scheduleApply(builder.build())
++    }
++
+     private fun updateTransactionApplier(viewRootImpl: ViewRootImpl) {
+         if (lastTargetViewRootImpl == viewRootImpl) return
+         _transactionApplier = SyncRtSurfaceTransactionApplier(viewRootImpl.view)

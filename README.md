@@ -14,7 +14,7 @@
 | 层 | 是什么 | 不是什么 |
 |---|---|---|
 | `main` | 纪律、考证、drop-in 组件与审计的**唯一权威树** | 不是线上展示页的构建产物 |
-| `gh-pages` | legacy 静态展示壳（`98490c14`，`assets/` bundle），自带 `glass-lab/` / `liquid-glass-lab/` 独立开发线，`docs/` 为 0 | 不是 main 的部署副本，不是漏部署/待合并分支 |
+| `gh-pages` | legacy 静态展示壳（`97f83e21`，§73 已与 `glass-lab 72b2aa59` 同步；`assets/` bundle），自带 `glass-lab/` / `liquid-glass-lab/` 独立开发线，`docs/` 为 0 | 不是 main 的部署副本，不是漏部署/待合并分支 |
 | `inspect/` | 11 份引擎镜像 + 工程配置 | **不是完整 `src/` 树**；main 无 `src/`，不存在「全仓 tsc」这一项 |
 | `archives/` | 双包 `aosp-ripple-port-web-{src,dist}.zip` | 第 55 轮起声明**无法从 main 重建**，不整包覆盖 |
 

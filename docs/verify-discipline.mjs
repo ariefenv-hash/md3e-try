@@ -533,7 +533,8 @@ for (const [rel, name] of scriptFiles) {
 const planNum = new Map();
 for (const line of planBlock.split('\n')) {
   const mm = line.match(/(verify-[\w-]+\.mjs)\s+#\s*(\d+)\s*(断言|项)/);
-  if (mm) planNum.set(mm[1], Number(mm[2]));
+  // 第 68 轮：包内自检是独立闸门，无「口径：」头部行，由 ㉓ 项单独核查，不进本对账
+  if (mm && mm[1] !== 'verify-supplement.mjs') planNum.set(mm[1], Number(mm[2]));
 }
 for (const [name, n] of planNum) {
   ok65(headNum.has(name) && headNum.get(name) === n,
@@ -627,13 +628,71 @@ ok67(read('docs/fixtures/verify-r63.mjs').includes('口径：23 断言') &&
      read('docs/fixtures/verify-r63.mjs').includes('decorative'),
      '对比度矩阵口径/三类阈值不齐');
 const ra = read('docs/reference/m3e-official/RELEASE-ASSETS.md');
+// 第 68 轮：资产已托管，断言从「如实登记未执行」改为「已托管 + 包级清单入仓」
 ok67(ra.includes('60ed135deb9b') && ra.includes('1aef97855218') &&
-     ra.includes('未执行上传') && ra.includes('未本地复算'),
-     'Release 资产方案缺包级 sha 或如实登记');
+     ra.includes('已托管') && ra.includes('release-assets-SHA256SUMS.txt'),
+     'Release 资产凭据缺包级 sha 或托管登记');
 ok67(read('docs/核查回执-R67.md').includes('未上传') &&
      read('docs/核查回执-R67.md').includes('drop-in-v1.0.0'), 'R67 回执缺锚点或资产说明');
 ok67(plan.includes('## 九、后续轮次执行记录') && plan.includes('verify.yml'), '计划缺 R67 记账');
 facts.r67Checks = c67;
+
+
+
+// ㉓ 第 68 轮：A17 ShadeColors 增补包入库 + 双包 Release 托管凭据（结构级核查）
+let c68 = 0; const ok68 = (c, m) => { c68++; ok(c, m); };
+const SUP = 'docs/reference/a17-shade-supplement/';
+const supManifest = read(SUP + 'MANIFEST.json');
+const supSums = read(SUP + 'SHA256SUMS');
+const supTsv = read(SUP + 'SOURCES_MANIFEST.tsv');
+const supReport = read(SUP + 'REPORT_A17_SHADE_AND_LIQUID_GLASS.md');
+const supVerify = read(SUP + 'verify-supplement.mjs');
+const SHA_R = '60ed135deb9bec5610bc64d16bc8db7ce19e1d28011d1f5732f0456f80c76175';
+const SHA_U = '1aef9785521807d3c617261106760c709d7945cf54bc1355d3d4dd2e00c4590e';
+const anchors = [
+  'b75ddf9a37ea5734bbd816015765cf79d0e65f40e68725da38f8ce5a2e82ec0e',
+  '7a077ace55f1d1eff24d7222bbe68226446bc5c4209f49ecb30f60cf14cb5f7a',
+  '2dad6fd51abc37b51883c8b7974483ea19d8098da56d5b496c9f0d0b8398ef03',
+  'fbe0955b0a4031bb2d14d7b8af1f0db42e21a3b6878f2b12946497b065fa5b43',
+];
+ok68(existsSync(join(ROOT, SUP + 'verify-supplement.mjs')) &&
+     existsSync(join(ROOT, SUP + 'README.md')) &&
+     existsSync(join(ROOT, SUP + 'diffs/BlurUtils_r1_to_r2.diff')) &&
+     existsSync(join(ROOT, SUP + 'sources/a17_r2/sysui_dimens.xml')),
+     'A17 增补包关键文件未入库');
+ok68(supSums.trim().split('\n').filter((l) => /^[0-9a-f]{64}  /.test(l)).length === 28,
+     'A17 包内 SHA256SUMS 不是 28 条');
+ok68(anchors.every((a) => supManifest.includes(a) && supTsv.includes(a)),
+     'A17 四锚点未在 MANIFEST/SOURCES_MANIFEST 双向登记');
+ok68(supVerify.includes('SHA256SUMS') && supVerify.includes('ANCHOR MISMATCH') &&
+     supVerify.includes('REPORT MISSING'), '包内自检脚本缺三重校验');
+for (const needle of ['72b2aa59', '5f7d9f17', '97f83e21', 'saturate(1.8)', '34dp',
+                     'CASDFGlassHighlightEffect', 'vibrantColorMatrix',
+                     'DeviceOrientationEvent', 'Total Internal Reflection']) {
+  ok68(supReport.includes(needle), `A17 报告缺关键事实：${needle}`);
+}
+ok68(supManifest.includes(SHA_R) && supManifest.includes(SHA_U) &&
+     supReport.includes(SHA_R) && supReport.includes(SHA_U), '增补包未登记完整双包 sha');
+const RA = read('docs/reference/m3e-official/RELEASE-ASSETS.md');
+const RS = read('docs/reference/m3e-official/release-assets-SHA256SUMS.txt');
+ok68(RA.includes(SHA_R) && RA.includes(SHA_U) && RA.includes('已托管') &&
+     RA.includes('offline-archives-2027-01-01'), 'RELEASE-ASSETS.md 未回填完整 sha / 托管状态');
+ok68(!RA.includes('未执行上传') && !RA.includes('不完整、未本地复算'),
+     'RELEASE-ASSETS.md 仍残留第67轮未托管声明');
+ok68(RS.includes(SHA_R) && RS.includes(SHA_U) && RS.trim().split('\n').length === 2,
+     '包级 SHA256SUMS 清单不符');
+ok68(read('docs/核查回执-R68.md').includes('BlurPanelColors.kt') &&
+     read('docs/核查回执-R68.md').includes('P1') &&
+     read('docs/核查回执-R68.md').includes('drop-in-v1.0.0'), 'R68 回执缺 D 层留口/优先级/锚点说明');
+ok68(plan.includes('## 九、后续轮次执行记录') && plan.includes('verify-supplement.mjs'),
+     '计划缺 R68 记账或新闸门');
+ok68(read('docs/留口交付清单.md').includes('4.9 |') &&
+     read('docs/留口交付清单.md').includes('7.14'), '留口清单未登记 R68 关闭项');
+ok68(read('README.md').includes('97f83e21') &&
+     plan.includes('97f83e21') &&
+     read('docs/留口交付清单.md').includes('已关闭（→ 7.14）'),
+     '当前口径文件仍停在 98490c14 或 §4.9 未关闭');
+facts.r68Checks = c68;
 
 // ── 收口报告（第 64 轮修正：此前报告块位于 ⑫ 之前，后续各轮断言不参与判定） ──
 if (errors.length) {
@@ -647,4 +706,4 @@ console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标�
             `第53轮 ${facts.fixtureChecks} / 第55轮 ${facts.constructionChecks} / 第56轮 ${facts.mirrorChecks} / ` +
             `第57轮 ${facts.archiveChecks} / 第58轮 ${facts.statusChecks} / 第59轮 ${facts.integrationChecks} / ` +
             `第60轮 ${facts.planChecks} / 第61轮 ${facts.r61Checks} / 第62轮 ${facts.r62Checks + facts.r62bChecks + facts.r62cChecks} / ` +
-            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} / 第66轮 ${facts.r66Checks} / 第67轮 ${facts.r67Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
+            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} / 第66轮 ${facts.r66Checks} / 第67轮 ${facts.r67Checks} / 第68轮 ${facts.r68Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
