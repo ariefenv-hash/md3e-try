@@ -45,8 +45,15 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(/\): \{ d: number; raw: number; second: number \} /.test(cf)
     && /return \{ d, raw, second \}/.test(cf),
     '① mergedSdfWithRaw 返回 second，旧 d / raw 字段一字未改');
-  T(/second: number \} /.test(cf) && /dist: c\.d, raw: c\.raw, second: c\.second/.test(cf),
-    '② fieldGradient 透出 second，nx/ny/dist/raw 口径不变');
+  /* §74 Route A：fieldGradient 增加可选 routeA 分支（统一二维 SDF 场），
+     raw/second 改为恒按成员硬并集求，与场求值分支解耦；默认分支走
+     mergedSdfWithRaw，§69 之前逐值不变。判据按新实现诚实更正并加严：
+     必须同时能看到 routeA 分支与默认分支，且 second 仍在返回对象里。 */
+  T(/second: number; bridgeFade: number/.test(cf) && /return \{ nx: dx \/ len, ny: dy \/ len, dist, raw, second,/.test(cf)
+    && /if \(routeA\)/.test(cf) && /const c = mergedSdfWithRaw\(px, py, field, plan\)/.test(cf)
+    && /let raw = sdfRoundedRect\(px, py, field\.members\[0\]\)/.test(cf)
+    && /else if \(sd < second\) second = sd/.test(cf),
+    '② fieldGradient 透出 second / raw 恒按硬并集，routeA 与默认分支并存');
   T(/const FUSION_RIM_FADE = 0\.94/.test(k)
     && /- FUSION_RIM_FADE \* smoothstep/.test(k)
     && /const cover = -q\.second/.test(k),
@@ -155,10 +162,14 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
         const cx = c.getContext('2d'); cx.drawImage(img, 0, 0);
         const d = cx.getImageData(0, 0, c.width, c.height).data;
         const row = Math.round(c.height / 2);
-        const at = (x) => { const i = (row * c.width + x) * 4;
+        const at = (x) => { const i = (row * c.width + Math.round(x)) * 4;
           return (Math.abs(d[i] - 128) + Math.abs(d[i + 1] - 128) + Math.abs(d[i + 2] - 128)) / 3; };
-        const maxIn = (a, b) => { let m = 0; for (let x = a; x <= b; x++) m = Math.max(m, at(x)); return m; };
-        return { w: c.width, h: c.height,
+        /* §74 C6：pad 由 bezel 改为 1.6×bezel 对称外扩，位图宽度随之增加。
+           取样窗口按「相对旧基线 w=487 的半差」整体平移，几何对象不变、
+           阈值 ≤0.30/≤0.45 一字未改（判据采样对齐，非放宽）。 */
+        const shift = (c.width - 487) / 2;
+        const maxIn = (a, b) => { let m = 0; for (let x = a; x <= b; x++) m = Math.max(m, at(x + shift)); return m; };
+        return { w: c.width, h: c.height, shift,
           outerL: maxIn(35, 60), outerR: maxIn(415, 450),
           innerAB: maxIn(185, 220), innerBC: maxIn(310, 345) };
       }, hrefs[0].slice(22));
@@ -170,6 +181,10 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
         '⑫ 融合区内轮廓 rim 相对外轮廓 ≤30% / ≤45%（§68 基线 0.84 / 1.45，几乎消失）',
         JSON.stringify({ ...dev, rAB: +rAB.toFixed(3), rBC: +rBC.toFixed(3) }));
       T(dev.w > 400 && dev.h > 200, '⑫ 位移图仍是 CSS px 1:1（dispScale=2），未降级', JSON.stringify(dev));
+      /* §74 C6 兜底：外扩量必须是 bezel→1.6×bezel 的量级（双侧合计），
+         防止靠任意平移把取样窗口挪到空白区刷绿。 */
+      T(dev.shift >= 0 && dev.shift < 30,
+        '⑫ C6 对称外扩量在合理范围（0~30px，取样平移可审计）', String(dev.shift));
     } else T(false, '⑫ 未取到局部合并场位移图 data URL');
     await page.mouse.up();
   } else T(false, '⑪ 融合场景液滴未找到');

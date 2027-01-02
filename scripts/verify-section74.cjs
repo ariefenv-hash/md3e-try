@@ -42,8 +42,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '⑤ 每条借用带 [仓库@commit:文件:行号] 锚点，无「官方数值」包装');
   const app = read('scripts/unified-lab/src/App.tsx');
   const bench = read('scripts/unified-lab/src/components/UnifiedFieldBench.tsx');
-  T(!k.includes("from './unifiedField'") && /<UnifiedFieldBench theme=/.test(app),
-    '⑥ Pages 整合仅由展台消费 unifiedField，生产折射真源未切换（零回归承诺）');
+  const cf = read('scripts/unified-lab/src/glass/containerField.ts');
+  const scope = read('scripts/unified-lab/src/glass/GlassFieldScope.tsx');
+  T(/<UnifiedFieldBench theme=/.test(app)
+    && /routeAConfigFor/.test(cf) && /routeAField: neckMerge/.test(scope)
+    && /useMergedField,/.test(scope),
+    '⑥ §74 主切换：实验展台自由吸附通道已接统一场，展台对照仍在线');
   T(/<canvas/.test(bench) && !/linear-gradient|radial-gradient|conic-gradient/.test(bench),
     '⑥-b 展台用 Canvas 2D 可视化，零 CSS 渐变（玻璃层红线）');
 

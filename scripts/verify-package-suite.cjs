@@ -52,15 +52,18 @@ const steps = [
   { id: 'section69', name: '§69 融合区折射边缘几乎消失（覆盖深度驱动 rim 淡出）', cmd: 'node scripts/verify-section69.cjs' },
   { id: 'section70', name: '§70 融合态单一连续波浪轮廓（裁断 / 尖角 / 平顶根除）', cmd: 'node scripts/verify-section70.cjs' },
   { id: 'section74', name: '§74 Route A P1 削边消融四档 + 统一二维 SDF 场对照', cmd: 'node scripts/verify-section74.cjs' },
+  { id: 'routea-live', name: '§74 Route A 主切换 · 实验展台实渲染 A/B', cmd: 'node scripts/verify-routea-live.cjs' },
 ];
 const redlines = [
-  ['§74 Route A P1 统一二维 SDF 场仅由 Pages 展台消费，生产折射真源未切换', () => {
+  ['§74 Route A 主切换：实验展台自由吸附通道由统一二维 SDF 场求值，其余场景零回归', () => {
     const uf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/unifiedField.ts'), 'utf8');
-    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
+    const scope = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/GlassFieldScope.tsx'), 'utf8');
     /* 注释里引述 §44「Math.pow 把 p50…」会触发文本误报，故先剥离注释再扫代码。 */
     const code = uf.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
     return /export function unifiedSdf/.test(uf) && !/Math\.pow/.test(code)
-      && !k.includes("from './unifiedField'");
+      && /routeAConfigFor/.test(cf) && /routeAField: neckMerge/.test(scope)
+      && /useMergedField,/.test(scope);
   }],
   ['§71/§73 正圆形制回归 + meniscus 参数校准 + 清透默认值，胶囊视口已撤', () => {
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
@@ -88,8 +91,13 @@ const redlines = [
     const cf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/containerField.ts'), 'utf8');
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
     const ec = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/edgeRefraction.ts'), 'utf8');
-    return /let second = Infinity/.test(cf) && /dist: c\.d, raw: c\.raw, second: c\.second/.test(cf)
+    /* §74 主切换：fieldGradient 的 raw/second 恒按硬并集求，dist 可由 Route A
+       统一场或默认补丁路线给出；cover 判据与 EDGE 契约数值一字未放宽。 */
+    return /let second = Infinity/.test(cf)
+      && /return \{ nx: dx \/ len, ny: dy \/ len, dist, raw, second,/.test(cf)
+      && /routeAConfigFor/.test(cf) && /bridgeFadeAt\(/.test(cf)
       && /const FUSION_RIM_FADE = 0\.94/.test(k) && /const cover = -q\.second/.test(k)
+      && /if \(q\.bridgeFade > 0\) mag \*= 1 - FUSION_RIM_FADE \* q\.bridgeFade/.test(k)
       && /dBezel \* 0\.12/.test(k) && /dBezel \* 0\.42\)/.test(k)
       && /centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec);
   }],

@@ -17457,6 +17457,117 @@ void main() {
     dampingRatio: PREDICTIVE_BACK_AOSP17.BACK_ANIM_DAMPING
   };
 
+  // src/glass/unifiedField.ts
+  function uSmin(a, b, k) {
+    if (k <= 0) return Math.min(a, b);
+    const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
+    return b + (a - b) * h - k * h * (1 - h);
+  }
+  function sdRR(px, py, s, n = 2) {
+    const bx = s.w / 2 - s.radius;
+    const by2 = s.h / 2 - s.radius;
+    const qx = Math.abs(px - (s.x + s.w / 2)) - bx;
+    const qy = Math.abs(py - (s.y + s.h / 2)) - by2;
+    const ox = Math.max(qx, 0);
+    const oy = Math.max(qy, 0);
+    if (qx > 0 && qy > 0) {
+      if (n === 2) return Math.hypot(qx, qy) - s.radius;
+      const x3 = qx * qx * qx;
+      const y3 = qy * qy * qy;
+      const q = Math.cbrt(x3 + y3);
+      const len = Math.hypot(qx * qx, qy * qy) || 1;
+      return (q - s.radius) * q * q / len;
+    }
+    return Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - s.radius;
+  }
+  function noInvertLimit(dIn, minHalf) {
+    return Math.max(minHalf - dIn, 0) * 0.9 + 0.5;
+  }
+  function uWaistBell(t) {
+    const c = Math.max(0, Math.min(1, t));
+    return 16 * c * c * (1 - c) * (1 - c);
+  }
+  function buildBridges(shapes, cfg) {
+    const out = [];
+    for (let i = 0; i < shapes.length; i++) {
+      for (let j = i + 1; j < shapes.length; j++) {
+        const a = shapes[i], b = shapes[j];
+        const cax = a.x + a.w / 2, cay = a.y + a.h / 2;
+        const cbx = b.x + b.w / 2, cby = b.y + b.h / 2;
+        const dx = cbx - cax, dy = cby - cay;
+        const L = Math.hypot(dx, dy) || 1;
+        const ux = dx / L, uy = dy / L;
+        const reachA = Math.min(a.w, a.h) / 2;
+        const reachB = Math.min(b.w, b.h) / 2;
+        const gap = Math.max(0, L - reachA - reachB);
+        if (gap > cfg.window) continue;
+        const w = cfg.window > 0 ? Math.max(0, Math.min(1, 1 - gap / cfg.window)) : 1;
+        const bond = w * w * (3 - 2 * w);
+        out.push({
+          i,
+          j,
+          ax: cax + ux * reachA * 0.6,
+          ay: cay + uy * reachA * 0.6,
+          bx: cbx - ux * reachB * 0.6,
+          by: cby - uy * reachB * 0.6,
+          bond,
+          stretch: L / Math.max(1, reachA + reachB)
+        });
+      }
+    }
+    return out;
+  }
+  function unifiedSdf(px, py, shapes, cfg, bridges) {
+    if (!shapes.length) return 1e6;
+    const br = bridges ?? buildBridges(shapes, cfg);
+    const sd = new Array(shapes.length);
+    for (let i = 0; i < shapes.length; i++) sd[i] = sdRR(px, py, shapes[i]);
+    const parent = sd.map((_, i) => i);
+    const find = (v) => {
+      while (parent[v] !== v) {
+        parent[v] = parent[parent[v]];
+        v = parent[v];
+      }
+      return v;
+    };
+    const bondOf = /* @__PURE__ */ new Map();
+    for (const n of br) {
+      const ra = find(n.i), rb = find(n.j);
+      if (ra !== rb) parent[rb] = ra;
+    }
+    for (const n of br) {
+      const r = find(n.i);
+      bondOf.set(r, Math.max(bondOf.get(r) ?? 0, n.bond));
+    }
+    const groupSd = /* @__PURE__ */ new Map();
+    for (let i = 0; i < sd.length; i++) {
+      const r = find(i);
+      const k = cfg.blend * (bondOf.get(r) ?? 0);
+      groupSd.set(r, groupSd.has(r) ? uSmin(groupSd.get(r), sd[i], k) : sd[i]);
+    }
+    let d = Infinity;
+    for (const v of groupSd.values()) d = Math.min(d, v);
+    if (cfg.waist > 0) {
+      for (const n of br) {
+        const vx = n.bx - n.ax, vy = n.by - n.ay;
+        const len2 = vx * vx + vy * vy;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2)) : 0;
+        const bell = uWaistBell(t);
+        if (bell <= 0) continue;
+        const gate = 1 - Math.max(0, Math.min(1, -d / (cfg.waist * 1.6)));
+        d += cfg.waist * bell * gate * n.bond;
+      }
+    }
+    return d;
+  }
+  function unifiedGradient(px, py, shapes, cfg, bridges) {
+    const e = 0.5;
+    const dx = unifiedSdf(px + e, py, shapes, cfg, bridges) - unifiedSdf(px - e, py, shapes, cfg, bridges);
+    const dy = unifiedSdf(px, py + e, shapes, cfg, bridges) - unifiedSdf(px, py - e, shapes, cfg, bridges);
+    const len = Math.hypot(dx, dy) || 1;
+    return { nx: dx / len, ny: dy / len, dist: unifiedSdf(px, py, shapes, cfg, bridges) };
+  }
+
   // src/glass/containerField.ts
   function smin(a, b, k) {
     if (k <= 0) return Math.min(a, b);
@@ -17653,13 +17764,70 @@ void main() {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1)));
     return t * t * (3 - 2 * t);
   }
-  function fieldGradient(px, py, field, bezelPx, plan) {
+  function routeAConfigFor(field) {
+    const r = field.restrained;
+    if (!r || !r.merge) return void 0;
+    const shortMin = Math.min(...field.members.map((m) => Math.min(m.w, m.h)));
+    const separation = Math.max(0, Math.min(1, r.separation ?? 0));
+    const cfg = {
+      window: r.window,
+      /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
+         分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
+      blend: Math.max(2, r.radius * 2.2) * (1 - separation),
+      /* 腰深与 §70 单一轮廓同式：shortMin*0.5*waist*(1-separation)，
+         并乘 WAIST_DEPTH_SCALE(0.8) 与 fusedOutlineSamples 的 cut 同源；
+         不乘会让统一场腰深比 mask 轮廓深 25%，相接处多出一圈假 rim。 */
+      waist: shortMin * 0.5 * (r.waist ?? 0.62) * (1 - separation) * WAIST_DEPTH_SCALE
+    };
+    return { cfg, bridges: buildBridges(field.members, cfg) };
+  }
+  function fieldGradient(px, py, field, bezelPx, plan, routeA) {
     const eps = Math.max(1, Math.min(16, bezelPx * 0.3));
-    const c = mergedSdfWithRaw(px, py, field, plan);
-    const dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
-    const dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
+    let dist, dx, dy;
+    if (routeA) {
+      const f = (x, y) => unifiedSdf(x, y, field.members, routeA.cfg, routeA.bridges);
+      dist = f(px, py);
+      dx = f(px + eps, py) - f(px - eps, py);
+      dy = f(px, py + eps) - f(px, py - eps);
+    } else {
+      const c = mergedSdfWithRaw(px, py, field, plan);
+      dist = c.d;
+      dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
+      dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
+    }
     const len = Math.hypot(dx, dy) || 1;
-    return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw, second: c.second };
+    let raw = sdfRoundedRect(px, py, field.members[0]);
+    let second = Infinity;
+    for (let i = 1; i < field.members.length; i++) {
+      const sd = sdfRoundedRect(px, py, field.members[i]);
+      if (sd < raw) {
+        second = raw;
+        raw = sd;
+      } else if (sd < second) second = sd;
+    }
+    return {
+      nx: dx / len,
+      ny: dy / len,
+      dist,
+      raw,
+      second,
+      bridgeFade: routeA ? bridgeFadeAt(px, py, routeA.bridges ?? [], second) : 0
+    };
+  }
+  function bridgeFadeAt(px, py, bridges, second) {
+    if (bridges.length === 0) return 0;
+    let fade = 0;
+    for (const n of bridges) {
+      const vx = n.bx - n.ax, vy = n.by - n.ay;
+      const len2 = vx * vx + vy * vy;
+      if (len2 < 1) continue;
+      const t = Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2));
+      const radial = Math.hypot(px - (n.ax + vx * t), py - (n.ay + vy * t));
+      const reach = Math.max(4, len2 > 0 ? Math.sqrt(len2) * 0.22 : 4);
+      const local = 1 - smoothstep(reach * 0.35, reach, radial);
+      fade = Math.max(fade, n.bond * local);
+    }
+    return fade;
   }
   var FIELD_MEMBER_CAP = 8;
 
@@ -18005,6 +18173,9 @@ void main() {
         window: (activeField.restrained?.window ?? 12) * dispScale,
         radius: (activeField.restrained?.radius ?? 2.5) * dispScale,
         joinK: (activeField.restrained?.joinK ?? 0) * dispScale,
+        /* §74：merge 必须随场缩放一并透传；此前漏掉会让 routeAConfigFor
+           在整场烘焙分支恒返回 undefined，实验展台首帧仍走旧补丁场。 */
+        merge: activeField.restrained?.merge,
         separation: activeField.restrained?.separation ?? 0,
         seam: (activeField.restrained?.seam ?? 0) * dispScale,
         waist: activeField.restrained?.waist ?? 0
@@ -18018,6 +18189,7 @@ void main() {
       }))
     } : void 0;
     const neckPlan = scaledField ? buildNeckPlan(scaledField) : void 0;
+    const routeA = scaledField && g.routeAField ? routeAConfigFor(scaledField) : void 0;
     const dispCanvas = document.createElement("canvas");
     dispCanvas.width = dw;
     dispCanvas.height = dh;
@@ -18047,7 +18219,7 @@ void main() {
             let mag = 0;
             const i = ((py - y0) * dw + px) * 4;
             if (scaledField) {
-              const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel, neckPlan);
+              const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel, neckPlan, routeA);
               const depth = -q.dist;
               const d = depth / dBezel;
               if (d >= 0 && d < 1) {
@@ -18065,6 +18237,7 @@ void main() {
                   Math.max(1.5, dBezel * 0.12),
                   cover
                 );
+                if (q.bridgeFade > 0) mag *= 1 - FUSION_RIM_FADE * q.bridgeFade;
                 nx = q.nx;
                 ny = q.ny;
               }
@@ -18394,9 +18567,9 @@ void main() {
     return bakeDisplacementMap(w, h, dpr, spec).url;
   }
   var pairMapCache = /* @__PURE__ */ new Map();
-  function bakePairDisplacementMap(members, dpr, bezel, cfg, appearanceKey = "") {
+  function bakePairDisplacementMap(members, dpr, bezel, cfg, appearanceKey = "", routeAField = false) {
     const q = (n) => Math.round(n);
-    const pad = Math.max(6, Math.round(bezel));
+    const pad = Math.max(6, Math.round(bezel * 1.6));
     const exactX0 = Math.min(...members.map((m) => m.x)) - pad;
     const exactY0 = Math.min(...members.map((m) => m.y)) - pad;
     const matKey = appearanceKey.split("#").filter((s) => s && !s.startsWith("t61") && !s.includes(";")).join("#");
@@ -18408,6 +18581,7 @@ void main() {
       cfg?.radius,
       cfg?.joinK,
       cfg?.merge,
+      routeAField ? "routeA" : "legacy",
       ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)
     ].join("|");
     const hit = pairMapCache.get(cacheKey);
@@ -18431,6 +18605,7 @@ void main() {
       bezel,
       dispersion: 0,
       field: localField,
+      routeAField,
       /* §74 P0：localField 已是相对坐标，但 0.1px 指纹在亚像素拖拽时仍会让
          mapKey 恒变；改用 1px 量化相对坐标串，与 pairMapCache 同口径。 */
       appearanceKey: [
@@ -34053,7 +34228,9 @@ void main() {
         dispersion: dispersion ?? base.dispersion,
         appearanceKey: [appearanceKey ?? "", `g${gaussian.toFixed(2)}`, fieldFingerprint(field)].join("#"),
         refractionScale,
-        field
+        field,
+        /* §74：首次整场烘焙与后续 pair 位图同口径，避免首帧旧场、拖拽新场错拍。 */
+        routeAField: neckMerge
       };
       const fastPath = quality === "interactive" && syncMaskDuringDrag;
       let map = fastPath && filterRef.current ? void 0 : bakeDisplacementMap(box.width, box.height, dpr, spec, fastPath ? "final" : quality);
@@ -34100,7 +34277,11 @@ void main() {
                 dpr,
                 spec.bezel,
                 field.restrained,
-                typeof spec.appearanceKey === "string" ? spec.appearanceKey : ""
+                typeof spec.appearanceKey === "string" ? spec.appearanceKey : "",
+                /* §74 Route A 主切换：自由吸附 merge 通道的局部合并场改由
+                   unifiedField 单一二维 SDF 求值（轮廓/法线同源），
+                   其余三种展示场景仍走既有口径，零回归。 */
+                useMergedField
               );
               combined.push(pair.shape);
               urlByShape.set(pair.shape, pair.url);
@@ -40448,119 +40629,6 @@ Animatable.animateTo(target, spring(
 
   // src/components/UnifiedFieldBench.tsx
   var import_react35 = __toESM(require_react(), 1);
-
-  // src/glass/unifiedField.ts
-  function uSmin(a, b, k) {
-    if (k <= 0) return Math.min(a, b);
-    const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (b - a) / k));
-    return b + (a - b) * h - k * h * (1 - h);
-  }
-  function sdRR(px, py, s, n = 2) {
-    const bx = s.w / 2 - s.radius;
-    const by2 = s.h / 2 - s.radius;
-    const qx = Math.abs(px - (s.x + s.w / 2)) - bx;
-    const qy = Math.abs(py - (s.y + s.h / 2)) - by2;
-    const ox = Math.max(qx, 0);
-    const oy = Math.max(qy, 0);
-    if (qx > 0 && qy > 0) {
-      if (n === 2) return Math.hypot(qx, qy) - s.radius;
-      const x3 = qx * qx * qx;
-      const y3 = qy * qy * qy;
-      const q = Math.cbrt(x3 + y3);
-      const len = Math.hypot(qx * qx, qy * qy) || 1;
-      return (q - s.radius) * q * q / len;
-    }
-    return Math.hypot(ox, oy) + Math.min(Math.max(qx, qy), 0) - s.radius;
-  }
-  function noInvertLimit(dIn, minHalf) {
-    return Math.max(minHalf - dIn, 0) * 0.9 + 0.5;
-  }
-  function uWaistBell(t) {
-    const c = Math.max(0, Math.min(1, t));
-    return 16 * c * c * (1 - c) * (1 - c);
-  }
-  function buildBridges(shapes, cfg) {
-    const out = [];
-    for (let i = 0; i < shapes.length; i++) {
-      for (let j = i + 1; j < shapes.length; j++) {
-        const a = shapes[i], b = shapes[j];
-        const cax = a.x + a.w / 2, cay = a.y + a.h / 2;
-        const cbx = b.x + b.w / 2, cby = b.y + b.h / 2;
-        const dx = cbx - cax, dy = cby - cay;
-        const L = Math.hypot(dx, dy) || 1;
-        const ux = dx / L, uy = dy / L;
-        const reachA = Math.min(a.w, a.h) / 2;
-        const reachB = Math.min(b.w, b.h) / 2;
-        const gap = Math.max(0, L - reachA - reachB);
-        if (gap > cfg.window) continue;
-        const w = cfg.window > 0 ? Math.max(0, Math.min(1, 1 - gap / cfg.window)) : 1;
-        const bond = w * w * (3 - 2 * w);
-        out.push({
-          i,
-          j,
-          ax: cax + ux * reachA * 0.6,
-          ay: cay + uy * reachA * 0.6,
-          bx: cbx - ux * reachB * 0.6,
-          by: cby - uy * reachB * 0.6,
-          bond,
-          stretch: L / Math.max(1, reachA + reachB)
-        });
-      }
-    }
-    return out;
-  }
-  function unifiedSdf(px, py, shapes, cfg, bridges) {
-    if (!shapes.length) return 1e6;
-    const br = bridges ?? buildBridges(shapes, cfg);
-    const sd = new Array(shapes.length);
-    for (let i = 0; i < shapes.length; i++) sd[i] = sdRR(px, py, shapes[i]);
-    const parent = sd.map((_, i) => i);
-    const find = (v) => {
-      while (parent[v] !== v) {
-        parent[v] = parent[parent[v]];
-        v = parent[v];
-      }
-      return v;
-    };
-    const bondOf = /* @__PURE__ */ new Map();
-    for (const n of br) {
-      const ra = find(n.i), rb = find(n.j);
-      if (ra !== rb) parent[rb] = ra;
-    }
-    for (const n of br) {
-      const r = find(n.i);
-      bondOf.set(r, Math.max(bondOf.get(r) ?? 0, n.bond));
-    }
-    const groupSd = /* @__PURE__ */ new Map();
-    for (let i = 0; i < sd.length; i++) {
-      const r = find(i);
-      const k = cfg.blend * (bondOf.get(r) ?? 0);
-      groupSd.set(r, groupSd.has(r) ? uSmin(groupSd.get(r), sd[i], k) : sd[i]);
-    }
-    let d = Infinity;
-    for (const v of groupSd.values()) d = Math.min(d, v);
-    if (cfg.waist > 0) {
-      for (const n of br) {
-        const vx = n.bx - n.ax, vy = n.by - n.ay;
-        const len2 = vx * vx + vy * vy;
-        const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2)) : 0;
-        const bell = uWaistBell(t);
-        if (bell <= 0) continue;
-        const gate = 1 - Math.max(0, Math.min(1, -d / (cfg.waist * 1.6)));
-        d += cfg.waist * bell * gate * n.bond;
-      }
-    }
-    return d;
-  }
-  function unifiedGradient(px, py, shapes, cfg, bridges) {
-    const e = 0.5;
-    const dx = unifiedSdf(px + e, py, shapes, cfg, bridges) - unifiedSdf(px - e, py, shapes, cfg, bridges);
-    const dy = unifiedSdf(px, py + e, shapes, cfg, bridges) - unifiedSdf(px, py - e, shapes, cfg, bridges);
-    const len = Math.hypot(dx, dy) || 1;
-    return { nx: dx / len, ny: dy / len, dist: unifiedSdf(px, py, shapes, cfg, bridges) };
-  }
-
-  // src/components/UnifiedFieldBench.tsx
   var import_jsx_runtime36 = __toESM(require_jsx_runtime(), 1);
   var TIERS = [
     { id: 0, label: "\u6863 0 \xB7 \u8865\u4E01\u8DEF\u7EBF", note: "mergedSdf\uFF1A\u786C\u5E76\u96C6 + \u4E8B\u540E\u7EC6\u9888 + \u6316\u8170\u8865\u4E01\uFF08\u73B0\u72B6\uFF09" },

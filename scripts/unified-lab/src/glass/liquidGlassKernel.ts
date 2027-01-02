@@ -13,7 +13,7 @@
  *  7. P4 零伪高光：不再烘焙法线高光 PNG 双图，也不叠加 inset 亮边。
  */
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring } from '../aosp/spring';
-import { buildNeckPlan, fieldFingerprint, fieldGradient, NECK_WAIST, neckRadiusAt, smoothstep, waistBell } from './containerField';
+import { buildNeckPlan, fieldFingerprint, fieldGradient, NECK_WAIST, neckRadiusAt, routeAConfigFor, smoothstep, waistBell } from './containerField';
 import { continuousRectPath, continuousCornerField, unionOutlinePath, fusedOutlinePath,
   CONTINUOUS_CORNER_N } from './supercircle';
 import type { GlassTier } from './dessertTheme';
@@ -93,6 +93,12 @@ export interface GlassGeometry {
   frostScale?: number;
   /** 可选容器级平滑并集场 */
   field?: GlassField;
+  /**
+   * §74 Route A 主切换：该场的位移图改由 `unifiedField` 单一二维 SDF 求值
+   * （轮廓与法线同源），替代 §34 的「硬并集 + 事后细颈 + 挖腰补丁」。
+   * 仅由 GlassFieldScope 的自由吸附 merge 通道置位，其余场景逐值不变。
+   */
+  routeAField?: boolean;
   /**
    * §54 成员级组合专用：把「非边缘折射带」写成透明（alpha=0）。
    * 旧成员静图是整张矩形不透明中性灰，feMerge 的 source-over 会让
@@ -388,6 +394,9 @@ export function bakeDisplacementMap(
           window: (activeField.restrained?.window ?? 12) * dispScale,
           radius: (activeField.restrained?.radius ?? 2.5) * dispScale,
           joinK: (activeField.restrained?.joinK ?? 0) * dispScale,
+          /* §74：merge 必须随场缩放一并透传；此前漏掉会让 routeAConfigFor
+             在整场烘焙分支恒返回 undefined，实验展台首帧仍走旧补丁场。 */
+          merge: activeField.restrained?.merge,
           separation: activeField.restrained?.separation ?? 0,
           seam: (activeField.restrained?.seam ?? 0) * dispScale,
           waist: activeField.restrained?.waist ?? 0,
@@ -405,6 +414,8 @@ export function bakeDisplacementMap(
   // §34/§35 颈部几何预算：每次烘焙只算一次，像素循环复用（零逐像素重算）。
   // §35：恒生成 plan，不再存在「undefined → 全局 smin」的旧路线。
   const neckPlan = scaledField ? buildNeckPlan(scaledField) : undefined;
+  /* §74：Route A 配置每次烘焙只算一次（像素循环零重算），默认 undefined 旧口径。 */
+  const routeA = scaledField && g.routeAField ? routeAConfigFor(scaledField) : undefined;
 
   const dispCanvas = document.createElement('canvas');
   dispCanvas.width = dw;
@@ -436,7 +447,7 @@ export function bakeDisplacementMap(
           let mag = 0;
           const i = ((py - y0) * dw + px) * 4;
           if (scaledField) {
-            const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel, neckPlan);
+            const q = fieldGradient(px + 0.5, py + 0.5, scaledField, dBezel, neckPlan, routeA);
             const depth = -q.dist;
             const d = depth / dBezel;
             if (d >= 0 && d < 1) {
@@ -468,6 +479,10 @@ export function bakeDisplacementMap(
                 Math.max(1.5, dBezel * 0.12),
                 cover,
               );
+              /* §74 Route A：统一场的融合发生在两成员之间的间隙（second>0），
+                 §69 的 cover 淡出覆盖不到；按同一 0.94 深度对桥接间隙带
+                 再淡一次，内侧 rim 几乎消失、外轮廓 bond=0 恒不受影响。 */
+              if (q.bridgeFade > 0) mag *= 1 - FUSION_RIM_FADE * q.bridgeFade;
               nx = q.nx;
               ny = q.ny;
             }
@@ -944,19 +959,22 @@ export function bakePairDisplacementMap(
   bezel: number,
   cfg: RestrainedNeck | undefined,
   appearanceKey = '',
+  routeAField = false,
 ): PairBaked {
   /* §74 P0：原键拼入绝对坐标 + 0.1px fieldFingerprint 的 appearanceKey，
      整组平移也会恒 miss，每帧两次 PNG 编码（§44 长任务 Budget）。
      改为「相对包围盒原点的 1px 量化坐标 + 仅材质因子的外观键」：
      整组平移不再影响位图内容，同像素步内复用同一张，且 feImage 仍取精确几何。 */
   const q = (n: number) => Math.round(n);
-  const pad = Math.max(6, Math.round(bezel));
+  /* §74 C6：对称外扩余量覆盖 bezel / smin 外扩 / 位移 scale，
+     防止高折射在薄边处被 filter 边界裁断（建议书 C6 根因）。 */
+  const pad = Math.max(6, Math.round(bezel * 1.6));
   const exactX0 = Math.min(...members.map((m) => m.x)) - pad;
   const exactY0 = Math.min(...members.map((m) => m.y)) - pad;
   /* fieldFingerprint 以 't61' 打头、分号分隔且 0.1px 精度；只保留材质段。 */
   const matKey = appearanceKey.split('#')
     .filter((s) => s && !s.startsWith('t61') && !s.includes(';')).join('#');
-  const cacheKey = [dpr, bezel, matKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge,
+  const cacheKey = [dpr, bezel, matKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge, routeAField ? 'routeA' : 'legacy',
     ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)].join('|');
   /* 位图内容按量化键复用，但 feImage / mask <image> 的 x/y 仍取本帧精确
      几何 —— 图标 DOM 与玻璃底板继续同帧提交（§43 契约不因缓存被破坏）。 */
@@ -983,6 +1001,7 @@ export function bakePairDisplacementMap(
     bezel,
     dispersion: 0,
     field: localField,
+    routeAField,
     /* §74 P0：localField 已是相对坐标，但 0.1px 指纹在亚像素拖拽时仍会让
        mapKey 恒变；改用 1px 量化相对坐标串，与 pairMapCache 同口径。 */
     appearanceKey: [matKey, 'pair',

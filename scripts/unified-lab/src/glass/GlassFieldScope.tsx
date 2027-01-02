@@ -248,6 +248,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       appearanceKey: [appearanceKey ?? '', `g${gaussian.toFixed(2)}`, fieldFingerprint(field)].join('#'),
       refractionScale,
       field,
+      /* §74：首次整场烘焙与后续 pair 位图同口径，避免首帧旧场、拖拽新场错拍。 */
+      routeAField: neckMerge,
     };
     /* §44：默认吸附模式交互帧走成员级组合，不再整场重烘焙。
        首次仍需一张整场烘焙位图来建立 filter 树，之后只改 feImage 的位置属性。 */
@@ -299,6 +301,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
             const pair = bakePairDisplacementMap(
               g.map((k) => shapes[k]), dpr, spec.bezel, field.restrained,
               typeof spec.appearanceKey === 'string' ? spec.appearanceKey : '',
+              /* §74 Route A 主切换：自由吸附 merge 通道的局部合并场改由
+                 unifiedField 单一二维 SDF 求值（轮廓/法线同源），
+                 其余三种展示场景仍走既有口径，零回归。 */
+              useMergedField,
             );
             combined.push(pair.shape);
             urlByShape.set(pair.shape, pair.url);

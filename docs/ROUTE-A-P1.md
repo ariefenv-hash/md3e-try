@@ -92,3 +92,42 @@ Chromium 单边 `backdrop-filter:url()` 依赖写入留口；方向高光与非�
 **定位重申**：这是对照展台，不是生产真源。全站开关/滑块/吸附态的
 `feDisplacementMap` 仍走 `liquidGlassKernel` 既有路径；C6 → C1+C4 → 滞回连续驱动
 → 展台事件驱动 → 重审基线，仍是下一阶段的主切换顺序。
+
+## 六、主切换：把统一场接进实际实验展示（用户「实验展示内容仍是旧版」）
+
+独立展台不够，用户要求把成果应用到 `GlassEffectContainer(spacing:) · 相邻玻璃融合实验室`
+等实际实验展示里。本阶段动的**是生产折射真源**，但仍限定在自由吸附 merge 通道：
+
+| 文件 | 改动 |
+|---|---|
+| `containerField.ts` | 新增 `routeAConfigFor(field)`（由 restrained 的 window/radius/waist/separation 派生，零新尺度）；`fieldGradient` 加可选 `routeA` 分支走 `unifiedSdf`，`raw/second` 恒按成员硬并集求以保持 §69 cover 判据；新增 `bridgeFadeAt` 桥接间隙带淡出 |
+| `liquidGlassKernel.ts` | `GlassGeometry` 加 `routeAField`；烘焙每次只算一次 routeA 配置；`scaledField.restrained` 补传 `merge`（此前漏掉会让首帧静默回退旧场）；`bakePairDisplacementMap` 透传 + C6 `pad=1.6×bezel` 对称外扩 |
+| `GlassFieldScope.tsx` | 整场与 pair 位图同置 `routeAField: neckMerge`；`useMergedField` 通道传参。其余三种展示场景与 §34 rubber-band 对照场景逐值不变 |
+
+**为什么需要 `bridgeFade`**：§69 的 `cover=-second` 只在「被 ≥2 成员覆盖」时非零；
+统一场的融合恰恰发生在**两成员之间的间隙**（`second>0`），那里 smin 长出的内侧弧
+会被当成外轮廓 rim 保留。按同一 0.94 深度对桥接间隙带再淡一次，外轮廓
+（远离桥段或 bond=0）恒不受影响。
+
+**真 Chrome A/B 实渲染**（`verify-routea-live.cjs`，同几何同拖拽，解码真实 feImage 位图）：
+
+| | 旧补丁路线 | Route A 主切换 |
+|---|---|---|
+| pair 位图宽 | 484 | **530**（C6 外扩 +46） |
+| 外轮廓 rim | 43 / 43 | **43 / 43**（零损伤） |
+| 内轮廓 AB / BC | 2.33 / 14.33 | **0 / 1.33** |
+| 内侧/外侧比 AB / BC | 0.054 / 0.333 | **0 / 0.031** |
+
+即融合区折射边缘比旧版**更接近官方「几乎消失」**，且外轮廓完整。位图数据 URL
+长度与尺寸均不同，证明不再是「只加一个独立展台」。
+
+**判据诚实更正**：§69 ② 按 fieldGradient 新返回结构重断言（routeA 与默认分支并存、
+raw/second 恒按硬并集）；§69 ⑫ 取样窗口按 C6 外扩半差平移（阈值 ≤0.30/≤0.45 一字未改）
+并加「外扩量 0~30px」兜底；§69 ⑬ 静止期 feImage 还原属**历史时序波动**（旧版同样
+900ms 未还原、2500ms 还原），由编排重试取优覆盖，不改判据。
+§74 红线与 ⑥ 改为「主切换：实验展台自由吸附通道由统一二维 SDF 场求值」。
+
+**仍未做**：C1 `fusedOutlineSamples` 把成员压成圆、C4 mask 与场两套零等值线（mask
+同源 marching squares）、滞回 `TensionHysteresis`/`neckWaist(stretch)` 连续驱动场层、
+展台事件驱动、§34/§48/§63/§70/§73 基线重审。全站开关/滑块/竖柄等非吸附通道
+折射未动。

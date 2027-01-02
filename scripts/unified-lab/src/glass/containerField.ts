@@ -16,6 +16,7 @@
  * 仍不建引力/吸附状态机，符合 Apple 官方「形状靠近时路径开始相互混合」的定性语义。
  */
 import type { GlassField, FieldShape, RestrainedNeck } from './liquidGlassKernel';
+import { buildBridges, unifiedSdf, type UBridge, type UFieldConfig } from './unifiedField';
 
 /** IQ polynomial smooth minimum：C1 连续，间隙处自然生出液态融合颈部 */
 export function smin(a: number, b: number, k: number): number {
@@ -375,20 +376,95 @@ export function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** 宽 epsilon 中心差分梯度，避开中轴 1px 零折射线 */
+/** §74 Route A：单一二维 SDF 场的运行时配置（由 GlassFieldScope 按场景派生） */
+export interface RouteAConfig {
+  cfg: UFieldConfig;
+  bridges?: UBridge[];
+}
+
+/**
+ * 由生产场 + restrained 配置派生 Route A 参数。全部为工程量级，逐项对齐
+ * buildNeckPlan 的既有尺度（window / radius / waist / separation），不新造第二套数值。
+ */
+export function routeAConfigFor(field: GlassField): RouteAConfig | undefined {
+  const r = field.restrained;
+  if (!r || !r.merge) return undefined;
+  const shortMin = Math.min(...field.members.map((m) => Math.min(m.w, m.h)));
+  const separation = Math.max(0, Math.min(1, r.separation ?? 0));
+  const cfg: UFieldConfig = {
+    window: r.window,
+    /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
+       分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
+    blend: Math.max(2, r.radius * 2.2) * (1 - separation),
+    /* 腰深与 §70 单一轮廓同式：shortMin*0.5*waist*(1-separation)，
+       并乘 WAIST_DEPTH_SCALE(0.8) 与 fusedOutlineSamples 的 cut 同源；
+       不乘会让统一场腰深比 mask 轮廓深 25%，相接处多出一圈假 rim。 */
+    waist: shortMin * 0.5 * (r.waist ?? 0.62) * (1 - separation) * WAIST_DEPTH_SCALE,
+  };
+  return { cfg, bridges: buildBridges(field.members, cfg) };
+}
+
+/** 宽 epsilon 中心差分梯度，避开中轴 1px 零折射线
+ *  routeA 传入时走 unifiedField 单一二维 SDF 场（轮廓与法线同源），
+ *  其余场景与 §74 之前逐值一致（默认分支一字未改）。 */
 export function fieldGradient(
   px: number,
   py: number,
   field: GlassField,
   bezelPx: number,
   plan?: NeckSegment[],
-): { nx: number; ny: number; dist: number; raw: number; second: number } {
+  routeA?: RouteAConfig,
+): { nx: number; ny: number; dist: number; raw: number; second: number; bridgeFade: number } {
   const eps = Math.max(1, Math.min(16, bezelPx * 0.3));
-  const c = mergedSdfWithRaw(px, py, field, plan);
-  const dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
-  const dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
+  let dist: number, dx: number, dy: number;
+  if (routeA) {
+    const f = (x: number, y: number) => unifiedSdf(x, y, field.members, routeA.cfg, routeA.bridges);
+    dist = f(px, py);
+    dx = f(px + eps, py) - f(px - eps, py);
+    dy = f(px, py + eps) - f(px, py - eps);
+  } else {
+    const c = mergedSdfWithRaw(px, py, field, plan);
+    dist = c.d;
+    dx = mergedSdfWithRaw(px + eps, py, field, plan).d - mergedSdfWithRaw(px - eps, py, field, plan).d;
+    dy = mergedSdfWithRaw(px, py + eps, field, plan).d - mergedSdfWithRaw(px, py - eps, field, plan).d;
+  }
   const len = Math.hypot(dx, dy) || 1;
-  return { nx: dx / len, ny: dy / len, dist: c.d, raw: c.raw, second: c.second };
+  /* raw / second 恒按成员硬并集求，与场求值分支解耦：§69「融合区折射边缘
+     几乎消失」的 cover 淡出判据在 Route A 下继续生效，口径逐值不变。 */
+  let raw = sdfRoundedRect(px, py, field.members[0]);
+  let second = Infinity;
+  for (let i = 1; i < field.members.length; i++) {
+    const sd = sdfRoundedRect(px, py, field.members[i]);
+    if (sd < raw) { second = raw; raw = sd; }
+    else if (sd < second) second = sd;
+  }
+  return { nx: dx / len, ny: dy / len, dist, raw, second,
+    bridgeFade: routeA ? bridgeFadeAt(px, py, routeA.bridges ?? [], second) : 0 };
+}
+
+/**
+ * §74 Route A：融合间隙带的折射淡出量（0..1）。
+ * §69 的 cover=-second 只在「被≥2 成员覆盖」时非零；而统一场的融合恰恰
+ * 发生在**两成员之间的间隙**（second>0、尚未覆盖），那里若长出一圈 smin
+ * 梯度就会被当成外轮廓 rim 保留 —— 实测 BC 段内轮廓/外轮廓 0.659。
+ * 这里按点到桥中心线的径向距离与连续 bond 给出同源淡出，外轮廓（远离
+ * 桥段或 bond=0）恒为 0，与 §69 判据互补而非替代。
+ */
+function bridgeFadeAt(px: number, py: number, bridges: readonly UBridge[], second: number): number {
+  if (bridges.length === 0) return 0;
+  let fade = 0;
+  for (const n of bridges) {
+    const vx = n.bx - n.ax, vy = n.by - n.ay;
+    const len2 = vx * vx + vy * vy;
+    if (len2 < 1) continue;
+    const t = Math.max(0, Math.min(1, ((px - n.ax) * vx + (py - n.ay) * vy) / len2));
+    const radial = Math.hypot(px - (n.ax + vx * t), py - (n.ay + vy * t));
+    /* 桥段两端深入成员内部，间隙带的径向尺度取 bond 对应的捕获窗口 */
+    const reach = Math.max(4, len2 > 0 ? Math.sqrt(len2) * 0.22 : 4);
+    const local = 1 - smoothstep(reach * 0.35, reach, radial);
+    fade = Math.max(fade, n.bond * local);
+  }
+  return fade;
 }
 
 /** 融合组成员上限（与活动透镜 cap 独立计数） */
