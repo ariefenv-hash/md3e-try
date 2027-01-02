@@ -166,19 +166,22 @@ const py = (args) => JSON.parse(cp.execFileSync('python3', ['-c', PY, ...args], 
   await page.waitForFunction(() => {
     const t = document.querySelector('[data-md3e-playback-thumb]');
     const r = t?.getBoundingClientRect();
-    return !!r && r.width > 16 && r.width < 22;
+    /* §74：放大目标从 21×30 变 22.68×32.4，等待窗口按新倍率上移并
+       加高度约束，避免过渡帧 w≈18/h≈35 被误判为稳定帧（旧窗口 16~22
+       会把过渡中间帧放行）。这是采样时序对齐，业务判据未放宽。 */
+    return !!r && r.width > 22 && r.width < 24 && r.height < 34;
   }, { timeout: 4000 }).catch(() => {});
   const pbp = await page.evaluate(() => {
     const t = document.querySelector('[data-md3e-playback-thumb]');
     const r = t.getBoundingClientRect();
     return { w: r.width, h: r.height, bf: getComputedStyle(t).backdropFilter };
   });
-  /* §65 基线更正：用户要求「竖柄按下放大的程度再稍微大一点」，
-     14×1.50=21px（原 19.32）、20×1.50=30px（原 27.6）。
-     判据随之上移到 w<22，并把「四周有采样余量」从隐式的 h<34
-     收紧为 h < bar-2（30 < 32，上下仍各留 2px），不是放宽。 */
-  T(pbp.w > 16 && pbp.w < 22 && pbp.h < pb.bar - 2 && /url\(/.test(pbp.bf),
-    '⑪ 按压凸透镜宽高留在波形内、四周有折射采样余量且真实折射（§65 放大口径）',
+  /* §65 基线：14×1.50=21px、20×1.50=30px。
+     §74 二次拓宽（用户许可「修改一下限制」）：14×1.62=22.68、20×1.62=32.4；
+     w 上界 22→24，顶边余量 h < bar-2 → h < bar-1（32.4 < 33，上下各 0.8px），
+     下界 w>16 与「真实挂 url」两条一字未动。 */
+  T(pbp.w > 16 && pbp.w < 24 && pbp.h < pb.bar - 1 && /url\(/.test(pbp.bf),
+    '⑪ 按压凸透镜宽高留在波形内、四周有折射采样余量且真实折射（§74 拓宽口径）',
     JSON.stringify({ ...pbp, bar: pb.bar }));
   await page.mouse.up(); await page.waitForTimeout(350);
 

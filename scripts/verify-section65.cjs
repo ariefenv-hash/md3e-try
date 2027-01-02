@@ -108,10 +108,10 @@ const TARGETS = [
   const cb = read('scripts/unified-lab/src/glass/controlBridge.tsx');
   const bar = read('scripts/unified-lab/src/components/WavyPlaybackBar.tsx');
   const ec = read('scripts/unified-lab/src/glass/edgeRefraction.ts');
-  T(/export const PLAYBACK_THUMB_GLASS_SCALE = 1\.50/.test(mt)
+  T(/export const PLAYBACK_THUMB_GLASS_SCALE = 1\.62/.test(mt)
     && /export const CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt)
     && /playbackThumbGlassScale/.test(mt),
-    '① 竖柄专属放大 1.50，开关/滑块 1.38 不变，且纳入 motionTokens');
+    '① 竖柄专属放大 1.62（§74 二次拓宽），开关/滑块 1.38 不变，且纳入 motionTokens');
   T(/el\.dataset\.md3ePlaybackThumb === '1'\s*\n\s*\? PLAYBACK_THUMB_GLASS_SCALE\s*\n\s*: CONTROL_THUMB_GLASS_SCALE/.test(cb),
     '② 放大倍率按竖柄标记注入，不串到其它瞬态小水滴');
   T(/const isPlaybackThumb = el\.dataset\.md3ePlaybackThumb === '1'/.test(cb)
@@ -120,7 +120,7 @@ const TARGETS = [
     '③ 竖柄 0.50 保持；开关改 meniscus 参数档（缓存键分档隔离），滑块口径不变');
   T(/THUMB_W_GLASS_PRESSED = 14/.test(bar) && /THUMB_H_GLASS_PRESSED = 20/.test(bar)
     && /BAR_H = 34/.test(bar),
-    '④ 竖柄本地盒仍 14×20、播放条 34px，20×1.50=30 不顶边');
+    '④ 竖柄本地盒仍 14×20、播放条 34px，20×1.62=32.4 不顶边');
   T(/centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec)
     && /maxScaleFraction: 0\.5/.test(ec),
     '⑤ 统一边缘契约判据未被本轮微调放宽');
@@ -180,7 +180,7 @@ const TARGETS = [
         ? '[data-md3e-playback-thumb]' : '[role="switch"] span');
       const r = e?.getBoundingClientRect();
       if (!r) return false;
-      return id === 'wavy' ? (r.width > 16 && r.width < 22) : (r.width > 50);
+      return id === 'wavy' ? (r.width > 16 && r.width < 24) : (r.width > 50);
     }, t.id, { timeout: 4000 }).catch(() => {});
 
     const st = await page.evaluate(({ thumb }) => {
@@ -266,15 +266,18 @@ const TARGETS = [
   /* ---------------- ③ 竖柄微调专项 ---------------- */
   const W = measured.wavy;
   if (W) {
-    T(parseFloat(W.st.scaleVar) === 1.5 && W.st.rect.w >= 20.5 && W.st.rect.w <= 21.5
-      && W.st.rect.h >= 29.5 && W.st.rect.h <= 30.5,
-      '⑧ 竖柄按下放大 1.50 → 实测 21×30px（原 19.32×27.6）',
+    T(parseFloat(W.st.scaleVar) === 1.62 && W.st.rect.w >= 22.2 && W.st.rect.w <= 23.2
+      && W.st.rect.h >= 31.9 && W.st.rect.h <= 32.9,
+      '⑧ 竖柄按下放大 1.62 → 实测 22.68×32.4px（§65 原 21×30 / §61 原 19.32×27.6）',
       JSON.stringify({ v: W.st.scaleVar, w: W.st.rect.w, h: W.st.rect.h }));
-    T(W.st.rect.h < 34 - 3 && W.st.rect.h > 27.6,
-      '⑧ 放大后仍不顶 34px 播放条边缘、且确实比原来大',
+    /* §74 用户许可「修改一下限制」：顶边余量从 h < bar-2 改为 h < bar-1，
+       换取左右填充块进入折射采样范围；同时下界抬到 30（§65 旧放大高），
+       保证确实比上一版更大，并加 C6 外扩防裁断兜底（见 ⑨ / §69）。 */
+    T(W.st.rect.h < 34 - 1 && W.st.rect.h > 30,
+      '⑧ 放大后仍不顶 34px 播放条边缘（余量 ≥1px）、且确实比 §65 更大',
       JSON.stringify({ h: W.st.rect.h }));
-    T(W.visual > 10 && W.visual <= 7 * 1.5 + 0.6,
-      '⑧ 视觉等效位移 scale 10.35（原 9.52），未越本地半径×放大', +W.visual.toFixed(2));
+    T(W.visual > 10.35 && W.visual <= 7 * 1.62 + 0.6,
+      '⑧ 视觉等效位移 scale ≈11.11（§65 10.35 / §61 9.52），未越本地半径×放大', +W.visual.toFixed(2));
     T(W.disp && W.disp.band[0] <= 0.64 && W.disp.activeFrac >= 0.78,
       '⑧ rim 环带 0.66→0.62 起、折射面积 72.5%→79.6%（仍仅边缘）',
       JSON.stringify({ band: W.disp?.band, af: W.disp?.activeFrac }));

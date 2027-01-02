@@ -76,10 +76,15 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(/mode === 'liquid' \? 0\.04 : 0\.08/.test(cb)
     && /isDessert \? 0\.08 : 0\.04/.test(gs),
     '③ §73 瞬态表面填充再降一档，白雾减半、下方纹理清透');
+  /* §74：用户许可「修改一下限制，再次拓宽按下普通竖柄」，竖柄专属倍率
+     1.50 → 1.62；EDGE 契约（centerRatio / activeFrac / pressOnly）与
+     开关/滑块 1.38 一字未动。判据按真源诚实更正并加严：倍率必须为
+     1.62，且顶边余量限制须在注释中登记为 bar-1（可审计，不是悄悄放宽）。 */
   T(/centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec)
-    && /pressOnly: true/.test(ec) && /PLAYBACK_THUMB_GLASS_SCALE = 1\.50/.test(mt)
-    && /CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt),
-    '④ EDGE 契约与 §65 竖柄倍率未放宽、未变更');
+    && /pressOnly: true/.test(ec) && /PLAYBACK_THUMB_GLASS_SCALE = 1\.62/.test(mt)
+    && /CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt)
+    && /h < bar-1/.test(mt),
+    '④ EDGE 契约未放宽；§74 竖柄倍率按用户许可 1.50→1.62 且余量限制已登记');
 
   /* ---------------- ② 真 Chrome ---------------- */
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
@@ -126,6 +131,14 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const box = await swLoc.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down(); await page.waitForTimeout(450);
+  /* §74 编排高负载采样时序加固：固定 450ms 曾采到 transform 过渡中间帧，
+     按条件等待正圆稳定帧；阈值 40.6±1.2 一字未动，不是放宽。 */
+  await page.waitForFunction(() => {
+    const s = document.querySelector('[role="switch"]');
+    const t = s && [...s.querySelectorAll('*')].find((x) => x.dataset.md3eTransientDropId);
+    const r = t?.getBoundingClientRect();
+    return !!r && r.width > 39 && r.width < 42;
+  }, { timeout: 4000 }).catch(() => {});
   const down = await snap();
   T(down.ratio === 1 && Math.abs(down.w - 40.6) < 1.2 && Math.abs(down.h - 40.6) < 1.2,
     '⑥ 按下放大态仍是正圆（40.6×40.6，1.449×transform），非胶囊/超椭圆', JSON.stringify(down));
@@ -172,6 +185,13 @@ print(round(float(d.mean()),3), round(float(np.percentile(d,99)),3), int((d>8).s
   await page.evaluate(() => { const x = document.getElementById('s71-stripes'); if (x) x.remove(); });
 
   await page.mouse.up(); await page.waitForTimeout(500);
+  /* §74：编排高负载下松手 500ms 偶发滤镜尚未撤销（实测 backdrop 仍带 url），
+     按条件等待「回扁平」稳定帧再取样；⑩ 判据阈值一字未动。 */
+  await page.waitForFunction(() => {
+    const s = document.querySelector('[role="switch"]');
+    const t = s && [...s.querySelectorAll('*')].find((x) => x.dataset.md3eTransientDropId);
+    return !t || !/url\(/.test(getComputedStyle(t).backdropFilter);
+  }, { timeout: 4000 }).catch(() => {});
   const up = await snap();
   T((up.backdrop === 'none' || up.backdrop === '') && up.lensNodes === 0 && !up.lensW && !up.shift,
     '⑩ 松手无条件回扁平，无滤镜 / 无透镜残留', JSON.stringify(up));

@@ -53,6 +53,7 @@ const steps = [
   { id: 'section70', name: '§70 融合态单一连续波浪轮廓（裁断 / 尖角 / 平顶根除）', cmd: 'node scripts/verify-section70.cjs' },
   { id: 'section74', name: '§74 Route A P1 削边消融四档 + 统一二维 SDF 场对照', cmd: 'node scripts/verify-section74.cjs' },
   { id: 'routea-live', name: '§74 Route A 主切换 · 实验展台实渲染 A/B', cmd: 'node scripts/verify-routea-live.cjs' },
+  { id: 'thumb-sides', name: '§74 竖柄二次拓宽 · 两侧填充块折射 A/B', cmd: 'node scripts/verify-thumb-sides.cjs' },
 ];
 const redlines = [
   ['§74 Route A 主切换：实验展台自由吸附通道由统一二维 SDF 场求值，其余场景零回归', () => {
@@ -186,12 +187,12 @@ const redlines = [
       && !/spacing = 40/.test(sc) && /Math\.max\(1, captureRange\)/.test(ph)
       && !/spacing \* 1\.65/.test(lb) && !/smin k=/.test(lb);
   }],
-  ['§65 竖柄专属放大 1.50 + 环带 0.50 + §71 正圆 drop 分档在真源', () => {
+  ['§65/§74 竖柄专属放大 1.62（二次拓宽）+ 环带 0.50 + §71 正圆 drop 分档在真源', () => {
     const mt = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/motionTransitions.ts'), 'utf8');
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     /* §66 口径：缓存键由 playback/liquid 两档扩成 playback/lens/liquid 三档，
        开关胶囊视口是登记例外；竖柄与通用倍率、环带系数一字未动。 */
-    return /export const PLAYBACK_THUMB_GLASS_SCALE = 1\.50/.test(mt)
+    return /export const PLAYBACK_THUMB_GLASS_SCALE = 1\.62/.test(mt)
       && /export const CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt)
       && /PLAYBACK_THUMB_GLASS_SCALE/.test(cb)
       && /isPlaybackThumb \? 0\.50 : usesMeniscus \? 0\.44 : 0\.42/.test(cb)

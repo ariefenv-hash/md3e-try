@@ -19301,7 +19301,7 @@ void main() {
   var MOTION_FIELD_MS = 380;
   var MOTION_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
   var CONTROL_THUMB_GLASS_SCALE = 1.38;
-  var PLAYBACK_THUMB_GLASS_SCALE = 1.5;
+  var PLAYBACK_THUMB_GLASS_SCALE = 1.62;
   function motionTransition(props, durationMs = MOTION_SHORT_MS, ease = MOTION_EASE) {
     return props.map((p) => `${p} ${durationMs}ms ${ease}`).join(", ");
   }
