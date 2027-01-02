@@ -66,8 +66,9 @@ function parseRgb(s) {
      OpticalMediumBench.tsx / ExpressiveAdvancedSliders.tsx），当时未同步本断言，
      属第 40 轮明令禁止的「代码改了但闸门没跟」半截状态。按当前真源改为 77。 */
   /* §67 样式整改新增 glass/supercircle.ts（形状真源），79 → 80；
-     数量按真源码目录实测更正，其余齐备性判据不变。 */
-  T(srcFiles.length === 80, '① 新真源 src/ 80 文件齐备（§67 连续圆角形状真源 +1）', srcFiles.length);
+     §74 Route A P1 地基新增 glass/unifiedField.ts（单一二维 SDF 场，仅 A/B
+     对照、未接生产），80 → 81；数量按真源码目录实测更正，其余齐备性判据不变。 */
+  T(srcFiles.length === 81, '① 新真源 src/ 81 文件齐备（§74 统一场对照 +1）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');

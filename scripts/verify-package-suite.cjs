@@ -51,8 +51,17 @@ const steps = [
   { id: 'section68', name: '§68 吸附边缘处理：官方波浪轮廓（内凹腰 / 圆形形制 / 单一联合轮廓）', cmd: 'node scripts/verify-section68.cjs' },
   { id: 'section69', name: '§69 融合区折射边缘几乎消失（覆盖深度驱动 rim 淡出）', cmd: 'node scripts/verify-section69.cjs' },
   { id: 'section70', name: '§70 融合态单一连续波浪轮廓（裁断 / 尖角 / 平顶根除）', cmd: 'node scripts/verify-section70.cjs' },
+  { id: 'section74', name: '§74 Route A P1 削边消融四档 + 统一二维 SDF 场对照', cmd: 'node scripts/verify-section74.cjs' },
 ];
 const redlines = [
+  ['§74 Route A P1 统一二维 SDF 场仅作 A/B 对照，生产路径未切换', () => {
+    const uf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/unifiedField.ts'), 'utf8');
+    const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
+    /* 注释里引述 §44「Math.pow 把 p50…」会触发文本误报，故先剥离注释再扫代码。 */
+    const code = uf.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    return /export function unifiedSdf/.test(uf) && !/Math\.pow/.test(code)
+      && !k.includes("from './unifiedField'");
+  }],
   ['§71/§73 正圆形制回归 + meniscus 参数校准 + 清透默认值，胶囊视口已撤', () => {
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
