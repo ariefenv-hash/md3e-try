@@ -4,6 +4,7 @@
  *    buildM3Theme 角色名的一致性（字符串级交叉，不改实现）
  * ② 浏览器实跑：buildM3Theme 派生角色的 WCAG 对比度抽查（复用环境 Vite / Chrome / Playwright）
  * 零新增 npm 依赖、零外链请求。失败退出码 1。
+ * 口径：15 断言（MotionScheme/a16 角色一致性 + 7 组对比度抽查）
  */
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';

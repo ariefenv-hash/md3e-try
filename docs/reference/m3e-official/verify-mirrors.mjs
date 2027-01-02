@@ -6,6 +6,7 @@
  * 「jsdelivr 源码镜像的 MDC 仓库原文件」逐项比对，确认两条独立通道
  * 给出的 toolbar 真值一致；再核对 sources.jar 解出的 Java 源码副本。
  * 失败退出码 1。
+ * 口径：42 项（零联网三通道交叉核验）
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';

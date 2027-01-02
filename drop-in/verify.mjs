@@ -5,6 +5,7 @@
  *   node src/drop-in/verify.mjs
  * 只检查「复制过来的这个目录」自身是否闭合，不依赖仓库其它文件、不依赖 npm 包。
  * 失败退出码 1。
+ * 口径：46 文件 / 164 import / 42 导出（0 悬空 / 0 别名 / 0 孤岛）
  */
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { dirname, resolve, join, relative } from 'node:path';

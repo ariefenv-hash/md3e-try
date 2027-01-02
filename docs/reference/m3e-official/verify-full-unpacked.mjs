@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+// 口径：1906 项（零联网增补包凭据自检）
 
 const root = path.dirname(new URL(import.meta.url).pathname);
 const R = (p) => fs.readFileSync(path.join(root, p), 'utf8');

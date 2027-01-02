@@ -7,6 +7,7 @@
  * 分层裁决（docs/设计纪律增补.md 第一节）：
  * 本脚本不检查 A 层（AOSP/MDC 真源移植层）动画的时长与缓动，
  * 也不检查真源 HEX；通用品味规则没有权限覆盖真源逐值。
+ * 口径：非数字型（纪律 / 副本 sha / 各轮断言汇总，失败数必须为 0）
  */
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -504,6 +505,52 @@ ok(read('MANIFEST.md').includes('第 64 轮 · 收敛轮'), 'MANIFEST 缺 R64 �
 ok(existsSync(join(ROOT, 'docs/留口交付清单.md')), '缺留口交付清单');
 facts.r64Checks = 22;
 
+
+
+// ⑳ 第 65 轮：口径数字语义对账 + 组件名 ↔ token 配对
+//    修 R64 之后仍存在的「自动化盲区」：只查文件存在/关键字，不查写得对不对。
+let c65 = 0; const ok65 = (c, m) => { c65++; ok(c, m); };
+const planBlock = plan.slice(plan.indexOf('## 五、'), plan.indexOf('## 六、'));
+const offDir65 = join(ROOT, 'docs/reference/m3e-official');
+const scriptFiles = [
+  ...readdirSync(join(ROOT, 'docs/fixtures')).filter((f) => /^verify-.*\.mjs$/.test(f))
+    .map((f) => ['docs/fixtures/' + f, f]),
+  ...readdirSync(offDir65).filter((f) => /^verify-.*\.mjs$/.test(f))
+    .map((f) => ['docs/reference/m3e-official/' + f, f]),
+  ['docs/verify-discipline.mjs', 'verify-discipline.mjs'],
+  ['drop-in/verify.mjs', 'verify.mjs'],
+];
+const headNum = new Map();
+for (const [rel, name] of scriptFiles) {
+  const head = read(rel).split('\n').slice(0, 25).join('\n');
+  ok65(head.includes('口径：'), `${name} 缺头部口径行`);
+  const m = head.match(/口径：(\d+)\s*(断言|项)/);
+  if (m) headNum.set(name, Number(m[1]));
+}
+const planNum = new Map();
+for (const line of planBlock.split('\n')) {
+  const mm = line.match(/(verify-[\w-]+\.mjs)\s+#\s*(\d+)\s*(断言|项)/);
+  if (mm) planNum.set(mm[1], Number(mm[2]));
+}
+for (const [name, n] of planNum) {
+  ok65(headNum.has(name) && headNum.get(name) === n,
+       `计划 §五 ${name}=${n} 与脚本口径行不符（脚本=${headNum.get(name) ?? '缺'}）`);
+}
+for (const [name, n] of headNum) {
+  ok65(planNum.has(name) && planNum.get(name) === n, `脚本 ${name}=${n} 未登记进计划 §五 或数字不符`);
+}
+ok65(planNum.size >= 9, `计划 §五 数字登记不足：${planNum.size}`);
+// 组件名 ↔ token 语义配对（R63 表 Dialog 曾被整行写成 Snackbar）
+const r63 = read('docs/R63-取证注释对齐.md');
+const row = (label) => (r63.split('\n').find((l) => l.startsWith(`| **${label}**`)) || '');
+ok65(row('Dialog').includes('surfaceContainerHigh') && !row('Dialog').includes('inverseSurface'),
+   'R63 Dialog 行仍与 Snackbar 取值张冠李戴');
+ok65(row('Snackbar').includes('inverseSurface') && row('Snackbar').includes('SnackbarTokens.kt') &&
+   row('Snackbar').includes('◇ 保留'), 'R63 Snackbar 行缺并列登记或误升 ✓');
+ok65(r63.includes('七类组件') && r63.includes('第 65 轮校正记录'), 'R65 校正记录缺失');
+ok65(read('docs/主分支后续升级计划.md').includes('# 51 断言（R61 接线专项'), '计划 §五 r61 数字未同步 51');
+facts.r65Checks = c65;
+
 // ── 收口报告（第 64 轮修正：此前报告块位于 ⑫ 之前，后续各轮断言不参与判定） ──
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
@@ -516,4 +563,4 @@ console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标�
             `第53轮 ${facts.fixtureChecks} / 第55轮 ${facts.constructionChecks} / 第56轮 ${facts.mirrorChecks} / ` +
             `第57轮 ${facts.archiveChecks} / 第58轮 ${facts.statusChecks} / 第59轮 ${facts.integrationChecks} / ` +
             `第60轮 ${facts.planChecks} / 第61轮 ${facts.r61Checks} / 第62轮 ${facts.r62Checks + facts.r62bChecks + facts.r62cChecks} / ` +
-            `第64轮 ${facts.r64Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
+            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
