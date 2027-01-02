@@ -3,7 +3,7 @@
 > 依据：四项已锁定裁决、`GLASS_LAB_ROUTE_A_AND_OSS_RESEARCH_PROPOSAL.md`、
 > `docs/research/液态玻璃六库与官方证据深度核验.md`。
 > 本阶段产物：`src/glass/unifiedField.ts`、`scripts/verify-section74.cjs`、本施工单。
-> **本阶段只建地基与量化判据，未切换生产真源、未改任何渲染行为。**
+> **P1 地基 + Pages 展台整合已完成；生产折射真源未切换（全站组件视觉零回归）。**
 
 ## 一、本阶段做了什么
 
@@ -72,3 +72,23 @@ Chromium 单边 `backdrop-filter:url()` 依赖写入留口；方向高光与非�
 - 四档实验的「法线跳变数」度量对圆边界法线翻转不区分，故主判据采用
   「不劣于 + 融合带一阶导 p95 量化登记」，不包装成「已根治」。
 - `bun.lock` 未随 P0 package.json 清理重生成（构建走 esbuild，不读它），非阻断。
+
+## 五、Pages 整合（本阶段增补）
+
+按「整合到 pages」的要求，把消融四档从纯脚本变成 **gh-pages 线上可见展台**：
+
+- 新增 `src/components/UnifiedFieldBench.tsx`，挂到 `App.tsx` 的 `#field-lab` section，
+  导航加「统一 SDF 场」一项。展台用 Canvas 2D 逐像素画：轮廓折射带按位移法线着色、
+  淡黄短线画稀疏法线、虚线框是成员真实几何（用来核「盒体是否被削边」）；
+  四档按钮可实时切换，并显示融合带一阶导 p95。
+- 文字/按钮配色走 `theme.onSurface` / `onSurfaceVariant` / `outline`，
+  浅色与深色主题都可读；**零 CSS 渐变**（Canvas 绘制不算）。
+- 真 Chrome 实测：9 section · `#field-lab` 在线 · canvas 1 · 4 档按钮 ·
+  切档零 JS 错误 · 零 HTTP≥400 · p95 显示 0.0028 rad。
+- 判据按新真源诚实更正并**加严**：§33 文件数 81→82、section 8→9 且 9 个 id
+  逐个精确断言、§37 加严要求展台 canvas 与 4 档按钮在线；红线改为「仅由 Pages
+  展台消费 unifiedField，生产折射真源未切换」。
+
+**定位重申**：这是对照展台，不是生产真源。全站开关/滑块/吸附态的
+`feDisplacementMap` 仍走 `liquidGlassKernel` 既有路径；C6 → C1+C4 → 滞回连续驱动
+→ 展台事件驱动 → 重审基线，仍是下一阶段的主切换顺序。

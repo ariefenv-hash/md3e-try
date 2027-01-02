@@ -54,7 +54,7 @@ const steps = [
   { id: 'section74', name: '§74 Route A P1 削边消融四档 + 统一二维 SDF 场对照', cmd: 'node scripts/verify-section74.cjs' },
 ];
 const redlines = [
-  ['§74 Route A P1 统一二维 SDF 场仅作 A/B 对照，生产路径未切换', () => {
+  ['§74 Route A P1 统一二维 SDF 场仅由 Pages 展台消费，生产折射真源未切换', () => {
     const uf = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/unifiedField.ts'), 'utf8');
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
     /* 注释里引述 §44「Math.pow 把 p50…」会触发文本误报，故先剥离注释再扫代码。 */

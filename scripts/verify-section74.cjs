@@ -40,8 +40,12 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(/\[C\] lzq20121022-tech|Amir-Abushanab/.test(uf)
     && !/官方数值|Apple 值|官方常数/.test(uf.split('硬边界')[0]),
     '⑤ 每条借用带 [仓库@commit:文件:行号] 锚点，无「官方数值」包装');
-  T(!/from '\.\/unifiedField'/.test(k),
-    '⑥ 当前仅作 A/B 对照，生产路径未擅自切换（零回归承诺）');
+  const app = read('scripts/unified-lab/src/App.tsx');
+  const bench = read('scripts/unified-lab/src/components/UnifiedFieldBench.tsx');
+  T(!k.includes("from './unifiedField'") && /<UnifiedFieldBench theme=/.test(app),
+    '⑥ Pages 整合仅由展台消费 unifiedField，生产折射真源未切换（零回归承诺）');
+  T(/<canvas/.test(bench) && !/linear-gradient|radial-gradient|conic-gradient/.test(bench),
+    '⑥-b 展台用 Canvas 2D 可视化，零 CSS 渐变（玻璃层红线）');
 
   /* ---------------- ② 四档计算单测 ---------------- */
   const outC = '/tmp/s74_cf.mjs', outU = '/tmp/s74_uf.mjs';
@@ -179,8 +183,14 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     sections: document.querySelectorAll('section').length,
     text: document.body.innerText.length,
     filters: document.querySelectorAll('filter').length,
+    fieldLab: !!document.getElementById('field-lab'),
+    benchCanvas: document.querySelectorAll('#field-lab canvas').length,
+    benchButtons: document.querySelectorAll('#field-lab button').length,
   }));
-  T(info.sections === 8 && info.text > 5000, '⑮ 真 Chrome 页面完整渲染', JSON.stringify(info));
+  /* §74 Pages 整合：新增 1 个展台 section，8 → 9；按真源码诚实更正。 */
+  T(info.sections === 9 && info.text > 5000 && info.fieldLab
+    && info.benchCanvas === 1 && info.benchButtons === 4,
+    '⑮ 真 Chrome 页面完整渲染 + 统一场展台在线（9 section / 4 档按钮）', JSON.stringify(info));
   T(jsErrors.length === 0, '⑯ 零 JS 错误', jsErrors.join(';'));
   T(bad.length === 0, '⑰ 零 HTTP≥400', bad.slice(0, 3).join(';'));
 

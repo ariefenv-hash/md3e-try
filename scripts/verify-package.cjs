@@ -67,8 +67,9 @@ function parseRgb(s) {
      属第 40 轮明令禁止的「代码改了但闸门没跟」半截状态。按当前真源改为 77。 */
   /* §67 样式整改新增 glass/supercircle.ts（形状真源），79 → 80；
      §74 Route A P1 地基新增 glass/unifiedField.ts（单一二维 SDF 场，仅 A/B
-     对照、未接生产），80 → 81；数量按真源码目录实测更正，其余齐备性判据不变。 */
-  T(srcFiles.length === 81, '① 新真源 src/ 81 文件齐备（§74 统一场对照 +1）', srcFiles.length);
+     对照、未接生产），80 → 81；Pages 整合新增 components/UnifiedFieldBench.tsx
+     （线上可见展台），81 → 82。数量按真源码目录实测更正，其余判据不变。 */
+  T(srcFiles.length === 82, '① 新真源 src/ 82 文件齐备（§74 Pages 展台 +1）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');
@@ -166,9 +167,11 @@ function parseRgb(s) {
   });
   T(base.title === 'MD3e × Liquid Glass Lab' && base.text > 5000, '③ 子路径页面完整渲染',
     `${base.title}/${base.text}`);
-  T(base.sections.length === 8 && ['stage', 'optics', 'materials', 'components', 'lab', 'curves',
-    'material-shapes', 'architecture'].every((s) => base.sections.includes(s)),
-  '③ 8 个 section 齐备（§59 净增量 #optics 光谱台）', base.sections.join(','));
+  /* §74 Pages 整合诚实更正：新增 #field-lab 统一场对照展台，8 → 9。
+     加严兜底：9 个 id 逐个精确断言，不允许靠数量蒙混。 */
+  T(base.sections.length === 9 && ['stage', 'optics', 'materials', 'components', 'lab', 'curves',
+    'material-shapes', 'field-lab', 'architecture'].every((s) => base.sections.includes(s)),
+  '③ 9 个 section 齐备（§74 新增 #field-lab 统一场展台）', base.sections.join(','));
   T(base.url <= 8 && base.restingRefraction <= 6 && base.filters <= 16,
     '③ 常驻折射限定光学舞台 always 面、不泛滥；filter 树按档共享不新增 def',
     `url=${base.url} resting=${base.restingRefraction} filters=${base.filters}`);

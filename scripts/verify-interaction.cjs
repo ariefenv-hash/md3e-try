@@ -170,8 +170,12 @@ const server = http.createServer((req, res) => {
       sections: document.querySelectorAll('section').length,
       text: (document.body.innerText || '').length,
     }));
-    /* §59 净增量：新增 #optics 光谱台 section */
-    T(kinds.sections === 8 && kinds.text > 5000, '③ 子路径页面完整渲染（含 #optics）', JSON.stringify(kinds));
+    /* §59 净增量 #optics；§74 Pages 整合新增 #field-lab 展台，8 → 9。
+       按真源诚实更正，并加严：展台 canvas 与 4 档按钮必须在线。 */
+    T(kinds.sections === 9 && kinds.text > 5000
+      && await page.evaluate(() => document.querySelectorAll('#field-lab canvas').length === 1
+        && document.querySelectorAll('#field-lab button').length === 4),
+    '③ 子路径页面完整渲染（含 #optics / #field-lab 9 section）', JSON.stringify(kinds));
     T(kinds.nativeRange === 0 && kinds.nativeSelect === 0, '③ 零原生 range/select，全站组件填充', JSON.stringify(kinds));
     T(kinds.switches >= 2 && kinds.sliders >= 10 && kinds.buttons >= 50,
       '③ 组件清单齐备（switch/slider/button）', JSON.stringify(kinds));
