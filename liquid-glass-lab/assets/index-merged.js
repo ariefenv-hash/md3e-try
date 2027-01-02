@@ -18200,6 +18200,8 @@ void main() {
     const dispScale = w * h <= 5e4 ? safeDpr : 1;
     const dw = Math.max(2, Math.round(w * dispScale));
     const dh = Math.max(2, Math.round(h * dispScale));
+    const invHx2 = 2 / dw;
+    const invHy2 = 2 / dh;
     const dBezel = Math.max(1, g.bezel * dispScale);
     const dRadius = effectiveRadius * dispScale;
     const dbx = dw / 2 - dRadius;
@@ -18278,6 +18280,11 @@ void main() {
                   cover
                 );
                 if (q.bridgeFade > 0) mag *= 1 - FUSION_RIM_FADE * q.bridgeFade;
+                if (g.chromaticBleed && mag > 0) {
+                  const cxD = px + 0.5 - dw / 2;
+                  const cyD = py + 0.5 - dh / 2;
+                  mag *= cornerDispersionWeight(cxD * invHx2, cyD * invHy2, 1, 1);
+                }
                 nx = q.nx;
                 ny = q.ny;
               }
@@ -18361,6 +18368,13 @@ void main() {
   var SVG_NS = "http://www.w3.org/2000/svg";
   var CHROMATIC_BLEED_GAIN = 1.45;
   var CHROMATIC_BLEED_MIX = 0.38;
+  var CORNER_DISPERSION_FLOOR = 0.94;
+  var CORNER_DISPERSION_GAIN = 0.24;
+  function cornerDispersionWeight(cx, cy, hx, hy) {
+    const u = Math.abs(cx) / Math.max(1, hx);
+    const v = Math.abs(cy) / Math.max(1, hy);
+    return CORNER_DISPERSION_FLOOR + CORNER_DISPERSION_GAIN * Math.min(1, u * v);
+  }
   function chromaGainMatrix(gain) {
     const g = Math.max(1, Math.min(3, gain));
     const d = 1 - g;
@@ -18668,7 +18682,7 @@ void main() {
       cfg?.radius,
       cfg?.joinK,
       cfg?.merge,
-      routeAField ? "routeA" : "legacy",
+      routeAField ? "routeA-bleedCorner" : "legacy",
       ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)
     ].join("|");
     const hit = pairMapCache.get(cacheKey);
@@ -18693,6 +18707,8 @@ void main() {
       dispersion: 0,
       field: localField,
       routeAField,
+      /* §75 P1：局部合并场位图与整场烘焙同口径，接角部调制（cacheKey 已分档）。 */
+      chromaticBleed: routeAField,
       /* §74 P0：localField 已是相对坐标，但 0.1px 指纹在亚像素拖拽时仍会让
          mapKey 恒变；改用 1px 量化相对坐标串，与 pairMapCache 同口径。 */
       appearanceKey: [
