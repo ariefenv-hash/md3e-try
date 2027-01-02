@@ -18359,6 +18359,35 @@ void main() {
   var rootSvg = null;
   var seq = 0;
   var SVG_NS = "http://www.w3.org/2000/svg";
+  var CHROMATIC_BLEED_GAIN = 1.45;
+  var CHROMATIC_BLEED_MIX = 0.38;
+  function chromaGainMatrix(gain) {
+    const g = Math.max(1, Math.min(3, gain));
+    const d = 1 - g;
+    const n = (v) => v.toFixed(5);
+    return [
+      n(g + d * 0.2126),
+      n(d * 0.7152),
+      n(d * 0.0722),
+      "0",
+      "0",
+      n(d * 0.2126),
+      n(g + d * 0.7152),
+      n(d * 0.0722),
+      "0",
+      "0",
+      n(d * 0.2126),
+      n(d * 0.7152),
+      n(g + d * 0.0722),
+      "0",
+      "0",
+      "0",
+      "0",
+      "0",
+      "1",
+      "0"
+    ].join(" ");
+  }
   var ISOLATE_RGB = {
     R: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0",
     G: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0",
@@ -18408,7 +18437,7 @@ void main() {
       map.cssHeight
     ].join("|");
   }
-  function buildFilterTree(id, map, baseScale, dispersion, lightDispersion = false, channelScales) {
+  function buildFilterTree(id, map, baseScale, dispersion, lightDispersion = false, channelScales, chromaticBleed) {
     const filter = el("filter", {
       id,
       x: 0,
@@ -18439,6 +18468,22 @@ void main() {
           "data-disp-channel": "G"
         })
       );
+    } else if (chromaticBleed) {
+      filter.appendChild(el("feDisplacementMap", {
+        in: "SourceGraphic",
+        in2: "dispmap",
+        scale: baseScale,
+        xChannelSelector: "R",
+        yChannelSelector: "G",
+        "data-disp-channel": "G",
+        result: "dispMono"
+      }));
+      filter.appendChild(el("feColorMatrix", {
+        in: "dispMono",
+        type: "matrix",
+        values: chromaGainMatrix(1 + (chromaticBleed.gain - 1) * chromaticBleed.mix),
+        "data-md3e-chromatic-bleed": "1"
+      }));
     } else if (dispersion > 0.01) {
       const [sR, sG, sB] = channelScales ?? [1 - dispersion, 1, 1 + dispersion];
       filter.appendChild(
@@ -18728,17 +18773,12 @@ void main() {
     if (filter.getAttribute("data-md3e-field-members") !== "1") {
       filter.querySelectorAll("feImage").forEach((n) => n.remove());
       const frag = document.createDocumentFragment();
-      frag.appendChild(el("feFlood", {
-        "flood-color": "rgb(128,128,128)",
-        result: "field-neutral"
-      }));
       shapes.forEach((_, i) => frag.appendChild(el("feImage", {
         "data-md3e-field-member": String(i),
         preserveAspectRatio: "none",
         result: `field-m${i}`
       })));
       const merge2 = el("feMerge", { result: "dispmap" });
-      merge2.appendChild(el("feMergeNode", { in: "field-neutral" }));
       shapes.forEach((_, i) => merge2.appendChild(el("feMergeNode", { in: `field-m${i}` })));
       frag.appendChild(merge2);
       filter.insertBefore(frag, filter.firstChild);
@@ -18841,7 +18881,15 @@ void main() {
     if (!defs || !map.url) return "";
     const scale = g.refraction * (g.refractionScale ?? 1);
     const dispersion = g.dispersion ?? 0;
-    const key = ["field", g.bezel, Math.round(scale), Math.round(dispersion * 100), g.appearanceKey ?? ""].join("|");
+    const bleed = g.chromaticBleed ? { gain: CHROMATIC_BLEED_GAIN, mix: CHROMATIC_BLEED_MIX } : void 0;
+    const key = [
+      "field",
+      g.bezel,
+      Math.round(scale),
+      Math.round(dispersion * 100),
+      bleed ? "bleed" : "prism",
+      g.appearanceKey ?? ""
+    ].join("|");
     const hit = filterRegistry.get(key);
     if (hit) {
       hit.refs += 1;
@@ -18849,7 +18897,7 @@ void main() {
       return hit.id;
     }
     const id = `md3e-glass-field-${++seq}`;
-    const node = buildFilterTree(id, map, scale, dispersion);
+    const node = buildFilterTree(id, map, scale, dispersion, false, void 0, bleed);
     defs.appendChild(node);
     baseScales.set(id, { scale, dispersion, channelScales: g.channelScales });
     filterRegistry.set(key, { id, node, refs: 1, baseScale: scale, dispersion, channelScales: g.channelScales });
@@ -18904,6 +18952,16 @@ void main() {
   }
   function getFilterBaseScale(filterId) {
     return baseScales.get(filterId)?.scale ?? 0;
+  }
+  function setChromaticBleedGain(filterId, pulse) {
+    if (!filterId || typeof document === "undefined") return false;
+    const filter = document.getElementById(filterId);
+    const cm = filter?.querySelector('feColorMatrix[data-md3e-chromatic-bleed="1"]');
+    if (!cm) return false;
+    const w = Math.max(0, Math.min(1, pulse));
+    const v = chromaGainMatrix(1 + (CHROMATIC_BLEED_GAIN - 1) * CHROMATIC_BLEED_MIX * w);
+    if (cm.getAttribute("values") !== v) cm.setAttribute("values", v);
+    return true;
   }
   function setFilterScale(filterId, scale, cap) {
     if (!filterId || typeof document === "undefined") return false;
@@ -34230,10 +34288,21 @@ void main() {
         });
       }
       if (!shapes.length) return;
+      const hostStyle = window.getComputedStyle(host);
       const separationPulse = Math.max(0, Math.min(
         1,
-        parseFloat(window.getComputedStyle(host).getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
+        parseFloat(hostStyle.getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
       ));
+      const bleedPulse = Math.max(separationPulse, Math.max(0, Math.min(
+        1,
+        parseFloat(hostStyle.getPropertyValue("--md3e-field-pulse-aperture") || "0") || 0
+      )));
+      if (filterRef.current) {
+        setChromaticBleedGain(
+          filterRef.current,
+          quality === "interactive" ? 1 : bleedPulse
+        );
+      }
       const field = {
         members: shapes,
         spacing,
@@ -34273,7 +34342,10 @@ void main() {
         refractionScale,
         field,
         /* §74：首次整场烘焙与后续 pair 位图同口径，避免首帧旧场、拖拽新场错拍。 */
-        routeAField: neckMerge
+        routeAField: neckMerge,
+        /* §74 映色色散：仅自由吸附合并场走单次几何位移 + 周围内容色调制；
+           其余场景及光学台/介质台大面的三通道棱镜色散逐值不变。 */
+        chromaticBleed: neckMerge
       };
       const fastPath = quality === "interactive" && syncMaskDuringDrag;
       let map = fastPath && filterRef.current ? void 0 : bakeDisplacementMap(box.width, box.height, dpr, spec, fastPath ? "final" : quality);
