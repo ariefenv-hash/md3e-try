@@ -40,6 +40,7 @@ import {
 import { GlassFieldScope, useGlassFieldActions } from '../glass/GlassFieldScope';
 import { FUSION_STANDARD, fusionParamsFor, fusionTierLabel } from '../glass/fusionStandards';
 import { prefersReducedMotion } from '../glass/liquidGlassKernel';
+import { FusionPhaseState } from '../glass/fusionState';
 import { MOTION_FIELD_MS } from '../glass/motionTransitions';
 import { UNION_PULSE, UnionPulse, PULSE_CLARITY_DELAY_MS, PULSE_TIERS,
   type PulseTierId } from '../glass/unionPulse';
@@ -209,6 +210,9 @@ const FreeTensionDroplets: React.FC<{
   const nodeRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const springsRef = useRef<Record<string, DropletSpring>>({});
   const tensionRef = useRef(new TensionHysteresis());
+  /* §75 P2 裁决 ①：四相状态机，把 TensionHysteresis 的 connect/snap 事件
+     与 neckWaist(stretch) 的连续颈宽接进场层（撤 NECK_ONSET 阶跃）。 */
+  const fusionStateRef = useRef(new FusionPhaseState());
   const dragRef = useRef<{
     id: string;
     pointerId: number;
@@ -251,6 +255,7 @@ const FreeTensionDroplets: React.FC<{
     (allowImpulse: boolean) => {
       let nearestStretch = Infinity;
       let nearestSumR = 1;
+      let tensionEvent: 'none' | 'connect' | 'snap' = 'none';
       for (let i = 0; i < FREE_DROPLETS.length; i++) {
         for (let j = i + 1; j < FREE_DROPLETS.length; j++) {
           const da = FREE_DROPLETS[i];
@@ -263,6 +268,9 @@ const FreeTensionDroplets: React.FC<{
             nearestSumR = da.radius + db.radius;
           }
           const res = tensionRef.current.update(da.id, db.id, st);
+          /* 多对并存时取强事件：断开优先于相接，避免同帧互相抵消 */
+          if (res.event === 'snap') tensionEvent = 'snap';
+          else if (res.event === 'connect' && tensionEvent !== 'snap') tensionEvent = 'connect';
 
           if (allowImpulse && !prefersReducedMotion() && res.event !== 'none') {
             const dx = sb.x.value - sa.x.value;
@@ -290,6 +298,15 @@ const FreeTensionDroplets: React.FC<{
           }
         }
       }
+
+      /* §75 P2：每帧把四相状态机的连续 bond 写到场景根节点（CSS 变量由
+         GlassFieldScope 的 host computed style 继承读取），并留 data 属性供验收。
+         bond=0 时场层等价于旧「未达到 onset」，无硬阈值跳变、无位图降采样。 */
+      const snapState = fusionStateRef.current.update(nearestStretch, tensionEvent, performance.now());
+      const lab = containerRef.current?.closest<HTMLElement>('[data-md3e-field-pulse]');
+      lab?.style.setProperty('--md3e-field-pulse-bond', snapState.bond.toFixed(3));
+      lab?.setAttribute('data-md3e-field-fusion-phase', snapState.phase);
+      lab?.setAttribute('data-md3e-field-fusion-bond', snapState.bond.toFixed(3));
 
       const count = tensionRef.current.connectedCount();
       if (count > 0 && nearestStretch >= 1.14) {

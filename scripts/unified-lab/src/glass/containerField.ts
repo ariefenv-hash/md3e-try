@@ -189,9 +189,17 @@ export function buildNeckPlan(field: GlassField): NeckSegment[] {
          mask 里就是一条 <1px 的「细线」。改为「靠近到一定程度才出现，
          一出现就有可见腰身」：门控 + 起步 0.58 倍半径，随后平滑加粗。 */
       const merging = Boolean(cfg.merge);
-      const NECK_ONSET = merging ? 0.34 : 0;
+      /* §75 P2 裁决 ①「改事件驱动」：状态机给出连续 bond 时，撤掉
+         NECK_ONSET=0.34 阶跃与 0.58 起步，颈宽由 neckWaist(stretch) 经
+         四相状态机连续驱动；bond=0 时该对不生成颈（等价于旧门控的
+         「未达到 onset」，但无硬阈值跳变）。默认 undefined 走旧口径零回归。 */
+      const bond = cfg.bond;
+      const continuous = bond !== undefined && merging;
+      const NECK_ONSET = continuous ? 0 : (merging ? 0.34 : 0);
       if (weight < NECK_ONSET) continue;
-      const grow = merging ? smoothstep(NECK_ONSET, 1, weight) : weight;
+      const grow = continuous
+        ? Math.max(0, Math.min(1, bond))
+        : (merging ? smoothstep(NECK_ONSET, 1, weight) : weight);
       const baseRadius = Math.min(cfg.radius, cfg.window * 0.4);
       /* §67：分离度由融合档 decay 段单调驱动（0→1），折进颈半径；
          到 1 时颈消失、断裂后无回弹。默认 0，§34/§44/§61/§62 口径不变。 */
@@ -216,8 +224,8 @@ export function buildNeckPlan(field: GlassField): NeckSegment[] {
         ax: cax + ux * from, ay: cay + uy * from,
         bx: cax + ux * to, by: cay + uy * to,
         gap, weight,
-        radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight) * (1 - separation),
-        joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight) * (1 - separation),
+        radius: baseRadius * (continuous ? grow : (merging ? 0.58 + 0.42 * grow : weight)) * (1 - separation),
+        joinK: cfg.joinK * (continuous ? grow : (merging ? 0.35 + 0.65 * grow : weight)) * (1 - separation),
         seam: seam > 0 ? seam : undefined,
         waist: waist > 0 ? waist : undefined,
         waistR: waist > 0 ? shortMin / 2 : undefined,
@@ -406,7 +414,9 @@ export function routeAConfigFor(field: GlassField): RouteAConfig | undefined {
     window: r.window,
     /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
        分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
-    blend: Math.max(2, r.radius * 2.2) * (1 - separation),
+    /* §75 P2：状态机连续 bond 驱动平滑并集宽度，缺省 1 = 旧口径零回归。 */
+    blend: Math.max(2, r.radius * 2.2) * (1 - separation)
+      * (r.bond === undefined ? 1 : Math.max(0, Math.min(1, r.bond))),
     /* 档 2：waist 恒 0 —— 轮廓只由分组 smin 的场零等值线决定。
        档 3 口径保留在下方注释，供 A/B 回退比对：
        shortMin*0.5*(r.waist??0.62)*(1-separation)*WAIST_DEPTH_SCALE。 */

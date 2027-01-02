@@ -46,6 +46,9 @@ export interface RestrainedNeck {
   seam?: number;
   /** §68：融合态外轮廓内凹腰深系数（按成员短边半径派生，0=关闭） */
   waist?: number;
+  /** §75 P2：四相状态机的连续颈宽系数 0..1（由 neckWaist(stretch) 归一化）。
+      缺省 undefined = 旧口径（NECK_ONSET 阶跃 + 0.58 起步），零回归。 */
+  bond?: number;
 }
 
 /** 容器级共享平滑并集场配置 */
@@ -1078,8 +1081,11 @@ export function bakePairDisplacementMap(
   /* fieldFingerprint 以 't61' 打头、分号分隔且 0.1px 精度；只保留材质段。 */
   const matKey = appearanceKey.split('#')
     .filter((s) => s && !s.startsWith('t61') && !s.includes(';')).join('#');
+  /* §75 P2：连续 bond 按 0.05 量化入键（20 档），既不恒 miss 重编码、
+     又不会让不同颈宽的帧复用同一张位图；缺省 '-' 与旧口径同键。 */
+  const bondQ = cfg?.bond === undefined ? '-' : Math.round(Math.max(0, Math.min(1, cfg.bond)) * 20);
   const cacheKey = [dpr, bezel, matKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge,
-    routeAField ? 'routeA-bleedCorner' : 'legacy',
+    bondQ, routeAField ? 'routeA-bleedCorner' : 'legacy',
     ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)].join('|');
   /* 位图内容按量化键复用，但 feImage / mask <image> 的 x/y 仍取本帧精确
      几何 —— 图标 DOM 与玻璃底板继续同帧提交（§43 契约不因缓存被破坏）。 */

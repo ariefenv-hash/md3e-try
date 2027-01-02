@@ -69,7 +69,10 @@ function parseRgb(s) {
      §74 Route A P1 地基新增 glass/unifiedField.ts（单一二维 SDF 场），80 → 81；
      独立消融展台 UnifiedFieldBench.tsx 因与实际实验展台重复、且视觉基调不符，
      已撤销；主切换只改既有模块，不新增文件。数量按真源码目录实测，其余判据不变。 */
-  T(srcFiles.length === 81, '① 新真源 src/ 81 文件齐备（§74 重复展台已撤销）', srcFiles.length);
+  /* §75 P2 判据诚实更正：新增 glass/fusionState.ts（四相状态机），81 → 82；
+     其余 81 个文件逐项仍在，且新增模块只由自由吸附展台消费（附下界与存在性兜底）。 */
+  T(srcFiles.length === 82 && fs.existsSync(path.join(UL, 'src/glass/fusionState.ts')),
+    '① 新真源 src/ 82 文件齐备（§75 P2 四相状态机 + §74 重复展台已撤销）', srcFiles.length);
   T(fs.existsSync(path.join(UL, 'assets/index-merged.js')) &&
     fs.existsSync(path.join(UL, 'assets/index-merged.css')) &&
     fs.existsSync(path.join(UL, 'index.html')), '① 部署真源三件套齐备');

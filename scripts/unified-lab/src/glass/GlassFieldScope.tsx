@@ -224,6 +224,12 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
        syncField 每次 build 都跑（interactive 每帧 + final 一次），
        含松手后 220ms 兜底 final，故稳定态必然归零。
        只改一个 feColorMatrix 的 values，不重烘焙位图。 */
+    /* §75 P2：四相状态机的连续颈宽系数。变量未设置时必须保持 undefined
+       （旧 NECK_ONSET 口径），绝不能默认 0 把颈全抹掉；只在场景 rAF 写了
+       该变量时才进入连续驱动分支。 */
+    const bondRaw = hostStyle.getPropertyValue('--md3e-field-pulse-bond');
+    const bondPulse = bondRaw.trim() === '' ? undefined
+      : Math.max(0, Math.min(1, parseFloat(bondRaw) || 0));
     const bleedPulse = Math.max(separationPulse, Math.max(0, Math.min(1,
       parseFloat(hostStyle.getPropertyValue('--md3e-field-pulse-aperture') || '0') || 0)));
     if (filterRef.current) {
@@ -250,7 +256,8 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         seam: neckRadius * 0.12 * 4 * separationPulse * (1 - separationPulse),
         /* §68：只有自由吸附（merge）通道开融合态内凹腰，其余场景 waist=0
            逐值等价 §67 克制细颈口径；系数 0.62 是官方颈宽/球高 0.33~0.56 的工程量级。 */
-        waist: neckMerge ? 0.62 : 0 },
+        waist: neckMerge ? 0.62 : 0,
+        bond: bondPulse },
     };
     const base = GLASS_TIERS[tier];
     const spec: GlassComponentSpec = {

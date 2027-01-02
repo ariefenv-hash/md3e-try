@@ -17649,9 +17649,11 @@ void main() {
         if (gap > cfg.window) continue;
         const weight = smoothstep(cfg.window, 0, gap);
         const merging = Boolean(cfg.merge);
-        const NECK_ONSET = merging ? 0.34 : 0;
+        const bond = cfg.bond;
+        const continuous = bond !== void 0 && merging;
+        const NECK_ONSET = continuous ? 0 : merging ? 0.34 : 0;
         if (weight < NECK_ONSET) continue;
-        const grow = merging ? smoothstep(NECK_ONSET, 1, weight) : weight;
+        const grow = continuous ? Math.max(0, Math.min(1, bond)) : merging ? smoothstep(NECK_ONSET, 1, weight) : weight;
         const baseRadius = Math.min(cfg.radius, cfg.window * 0.4);
         const separation = Math.max(0, Math.min(1, cfg.separation ?? 0));
         const seam = (cfg.seam ?? 0) * (1 - separation);
@@ -17669,8 +17671,8 @@ void main() {
           by: cay + uy * to,
           gap,
           weight,
-          radius: baseRadius * (merging ? 0.58 + 0.42 * grow : weight) * (1 - separation),
-          joinK: cfg.joinK * (merging ? 0.35 + 0.65 * grow : weight) * (1 - separation),
+          radius: baseRadius * (continuous ? grow : merging ? 0.58 + 0.42 * grow : weight) * (1 - separation),
+          joinK: cfg.joinK * (continuous ? grow : merging ? 0.35 + 0.65 * grow : weight) * (1 - separation),
           seam: seam > 0 ? seam : void 0,
           waist: waist > 0 ? waist : void 0,
           waistR: waist > 0 ? shortMin / 2 : void 0,
@@ -17764,7 +17766,8 @@ void main() {
       window: r.window,
       /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
          分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
-      blend: Math.max(2, r.radius * 2.2) * (1 - separation),
+      /* §75 P2：状态机连续 bond 驱动平滑并集宽度，缺省 1 = 旧口径零回归。 */
+      blend: Math.max(2, r.radius * 2.2) * (1 - separation) * (r.bond === void 0 ? 1 : Math.max(0, Math.min(1, r.bond))),
       /* 档 2：waist 恒 0 —— 轮廓只由分组 smin 的场零等值线决定。
          档 3 口径保留在下方注释，供 A/B 回退比对：
          shortMin*0.5*(r.waist??0.62)*(1-separation)*WAIST_DEPTH_SCALE。 */
@@ -18674,6 +18677,7 @@ void main() {
     const exactX0 = Math.min(...members.map((m) => m.x)) - pad;
     const exactY0 = Math.min(...members.map((m) => m.y)) - pad;
     const matKey = appearanceKey.split("#").filter((s) => s && !s.startsWith("t61") && !s.includes(";")).join("#");
+    const bondQ = cfg?.bond === void 0 ? "-" : Math.round(Math.max(0, Math.min(1, cfg.bond)) * 20);
     const cacheKey = [
       dpr,
       bezel,
@@ -18682,6 +18686,7 @@ void main() {
       cfg?.radius,
       cfg?.joinK,
       cfg?.merge,
+      bondQ,
       routeAField ? "routeA-bleedCorner" : "legacy",
       ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)
     ].join("|");
@@ -19281,6 +19286,12 @@ void main() {
   }
   var CONNECT_STRETCH = 1.02;
   var SNAP_STRETCH = 1.3;
+  var MIN_WAIST_FACTOR = 0.6;
+  var BASE_WAIST = 0.55;
+  function neckWaist(stretch) {
+    const t = clamp((SNAP_STRETCH - stretch) / 0.35, MIN_WAIST_FACTOR, 1);
+    return BASE_WAIST * t;
+  }
   function dropletStretch(ax, ay, ar, bx, by2, br) {
     const sumR = Math.max(1, ar + br);
     return Math.hypot(bx - ax, by2 - ay) / sumR;
@@ -34309,6 +34320,8 @@ void main() {
         1,
         parseFloat(hostStyle.getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
       ));
+      const bondRaw = hostStyle.getPropertyValue("--md3e-field-pulse-bond");
+      const bondPulse = bondRaw.trim() === "" ? void 0 : Math.max(0, Math.min(1, parseFloat(bondRaw) || 0));
       const bleedPulse = Math.max(separationPulse, Math.max(0, Math.min(
         1,
         parseFloat(hostStyle.getPropertyValue("--md3e-field-pulse-aperture") || "0") || 0
@@ -34343,7 +34356,8 @@ void main() {
           seam: neckRadius * 0.12 * 4 * separationPulse * (1 - separationPulse),
           /* §68：只有自由吸附（merge）通道开融合态内凹腰，其余场景 waist=0
              逐值等价 §67 克制细颈口径；系数 0.62 是官方颈宽/球高 0.33~0.56 的工程量级。 */
-          waist: neckMerge ? 0.62 : 0
+          waist: neckMerge ? 0.62 : 0,
+          bond: bondPulse
         }
       };
       const base = GLASS_TIERS[tier];
@@ -34683,6 +34697,66 @@ void main() {
     ) }) });
   };
 
+  // src/glass/fusionState.ts
+  var COOL_MS = 340;
+  var BOND_MS = 340;
+  var JOIN_STRETCH = 0.86;
+  var clamp012 = (v) => Math.max(0, Math.min(1, v));
+  function continuousBond(stretch) {
+    return clamp012(neckWaist(stretch) / BASE_WAIST);
+  }
+  var FusionPhaseState = class {
+    constructor() {
+      this.phase = "still";
+      this.phaseAt = -1;
+      this.connected = false;
+    }
+    /**
+     * 每帧推进。`tensionEvent` 来自 `TensionHysteresis.update` 的 connect/snap。
+     * 返回纯数值快照，消费侧自行写 CSS 变量 / 场配置。
+     */
+    update(stretch, tensionEvent, nowMs) {
+      if (tensionEvent === "connect" && this.phase !== "cool") {
+        this.connected = true;
+        this.phase = "bond";
+        this.phaseAt = nowMs;
+      } else if (tensionEvent === "snap") {
+        this.connected = false;
+        this.phase = "cool";
+        this.phaseAt = nowMs;
+      }
+      const elapsed = this.phaseAt < 0 ? Infinity : nowMs - this.phaseAt;
+      if (this.phase === "bond" && elapsed >= BOND_MS) {
+        this.phase = stretch <= JOIN_STRETCH ? "joined" : "still";
+        this.phaseAt = nowMs;
+      } else if (this.phase === "cool" && elapsed >= COOL_MS) {
+        this.phase = "still";
+        this.phaseAt = nowMs;
+      }
+      const cool = this.phase === "cool" ? 1 - clamp012(elapsed / COOL_MS) : 0;
+      const bond = this.phase === "cool" ? 0 : this.connected || this.phase === "joined" ? continuousBond(stretch) : 0;
+      return { phase: this.phase, bond, cool };
+    }
+    get current() {
+      return this.phase;
+    }
+    get isConnected() {
+      return this.connected;
+    }
+    /** 暴露给验收的只读口径（与 FUSION_STANDARD 同源，不自造） */
+    static contract() {
+      return {
+        connectStretch: CONNECT_STRETCH,
+        snapStretch: SNAP_STRETCH,
+        joinStretch: JOIN_STRETCH,
+        bondMs: BOND_MS,
+        coolMs: COOL_MS,
+        phases: ["bond", "still", "cool", "joined"],
+        source: "TensionHysteresis \u4E8B\u4EF6 + neckWaist(stretch) \u8FDE\u7EED\u9A71\u52A8\uFF08[C] \u5DE5\u7A0B\u91CF\u7EA7\uFF09"
+      };
+    }
+  };
+
   // src/glass/unionPulse.ts
   var UNION_PULSE = {
     /** 融合强度峰值（参考仓 MenuMorph 的 UNION 常量） */
@@ -34911,6 +34985,7 @@ void main() {
     const nodeRefs = (0, import_react27.useRef)({});
     const springsRef = (0, import_react27.useRef)({});
     const tensionRef = (0, import_react27.useRef)(new TensionHysteresis());
+    const fusionStateRef = (0, import_react27.useRef)(new FusionPhaseState());
     const dragRef = (0, import_react27.useRef)(null);
     const rafRef = (0, import_react27.useRef)(0);
     const stillRef = (0, import_react27.useRef)(0);
@@ -34940,6 +35015,7 @@ void main() {
       (allowImpulse) => {
         let nearestStretch = Infinity;
         let nearestSumR = 1;
+        let tensionEvent = "none";
         for (let i = 0; i < FREE_DROPLETS.length; i++) {
           for (let j = i + 1; j < FREE_DROPLETS.length; j++) {
             const da = FREE_DROPLETS[i];
@@ -34952,6 +35028,8 @@ void main() {
               nearestSumR = da.radius + db.radius;
             }
             const res = tensionRef.current.update(da.id, db.id, st);
+            if (res.event === "snap") tensionEvent = "snap";
+            else if (res.event === "connect" && tensionEvent !== "snap") tensionEvent = "connect";
             if (allowImpulse && !prefersReducedMotion() && res.event !== "none") {
               const dx = sb.x.value - sa.x.value;
               const dy = sb.y.value - sa.y.value;
@@ -34978,6 +35056,11 @@ void main() {
             }
           }
         }
+        const snapState = fusionStateRef.current.update(nearestStretch, tensionEvent, performance.now());
+        const lab = containerRef.current?.closest("[data-md3e-field-pulse]");
+        lab?.style.setProperty("--md3e-field-pulse-bond", snapState.bond.toFixed(3));
+        lab?.setAttribute("data-md3e-field-fusion-phase", snapState.phase);
+        lab?.setAttribute("data-md3e-field-fusion-bond", snapState.bond.toFixed(3));
         const count = tensionRef.current.connectedCount();
         if (count > 0 && nearestStretch >= 1.14) {
           reportStatus(count, `\u9888\u90E8\u9ECF\u8FDE\u7275\u62C9 (${nearestStretch.toFixed(2)}\xD7 / ${SNAP_STRETCH}\xD7 \u65AD\u5F00)`);

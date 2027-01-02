@@ -5336,3 +5336,30 @@ P1 指定回归 §48/§50/§51/§57/§65/§66/§73 + `verify-chromatic-bleed`/`v
 **一处构建链核验**：首轮编排 `package` ② 逐字节可复现失败，查明是只重打包了 `_site`
 而没同步回 `scripts/unified-lab/assets/index-merged.js`，非实现回归；补齐后单步 65/65、
 全量复跑全绿。判据一字未改。
+
+## §75 P2 四相状态机 + 连续 bond 驱动（撤 NECK_ONSET 阶跃）
+
+**已读索引 v4**。执行裁决 ①「改事件驱动」的**场层 machinery**；展台两结局交互改造留本阶段后半。
+
+**新增** `scripts/unified-lab/src/glass/fusionState.ts`（82 文件）：
+`FusionPhaseState` 四相 `{bond, still, cool, joined}`，消费既有 `TensionHysteresis` 的
+connect/snap 事件与 `neckWaist(stretch)`，输出连续 `bond` 与 `cool`；
+`continuousBond(stretch) = neckWaist(stretch)/BASE_WAIST` ∈[0,1] 单调无阶跃，
+`BOND_MS=COOL_MS=340`、`JOIN_STRETCH=0.86` 均标 **[C] 工程量级**。
+瞬态液桥结束按 stretch 分「合体单胶囊 / 独立控件」两结局，不留常驻「多圆+颈」。
+
+**场层接线**：`RestrainedNeck.bond` 可选（缺省 `undefined` = 旧口径零回归）；
+`buildNeckPlan` 在连续模式下把 `NECK_ONSET=0.34` 门控与 `0.58/0.35` 起步换成 `grow=bond`，
+`routeAConfigFor` 的 blend 乘 bond；`bakePairDisplacementMap` 的 cacheKey 按 **0.05 量化 bond（20 档）**
+入键，既不恒 miss 重编码、也不让不同颈宽复用同一张位图；
+`GlassFieldScope` 读 `--md3e-field-pulse-bond` 且**变量未设时保持 undefined**（否则会把颈全抹掉）；
+自由吸附展台每帧由状态机写变量与 `data-md3e-field-fusion-phase/-bond` 供核验。
+
+**专项抓到一个真 bug**：冷却窗口内收到 connect 会立刻切回 bond、bond 跳 0.857，
+断裂动画被打断（违反「拉断冷却弹回」）；已在状态机里拦掉 cool 期 connect 并重打包验证。
+
+**验证**：新增 `scripts/verify-section75p2.cjs`（23 项）接入总编排，含 esbuild 编状态机做
+计算单测（bond 单调 / 相位推进 / 冷却不重粘 / contract 同源常数）与真 Chrome 相接帧读数
+（`phase=joined`、`bond=1.000`、场景变量与场宿主 computed 同步、成员级位图在线）。
+`verify-package.cjs` ① 文件数 81→82 按真值诚实更正并附存在性兜底，其余判据一字未改。
+相接相关 §69/§70/tier2-smin/chromatic-bleed/§75 P1 专项逐项复跑全绿。

@@ -57,6 +57,7 @@ const steps = [
   { id: 'tier2-smin', name: '§74 档2 smin 场同源轮廓 + 滑块数柄拓展', cmd: 'node scripts/verify-tier2-smin.cjs' },
   { id: 'chromatic-bleed', name: '§74 映色色散（单次位移 + 保色相 vibrancy）', cmd: 'node scripts/verify-chromatic-bleed.cjs' },
   { id: 'section75', name: '§75 P1 单体真值口径三态表 + 7 通道色散角部调制（对照 A/B 可证伪）', cmd: 'node scripts/verify-section75.cjs' },
+  { id: 'section75p2', name: '§75 P2 四相状态机 + 连续 bond 驱动（撤 NECK_ONSET 阶跃）', cmd: 'node scripts/verify-section75p2.cjs' },
 ];
 const redlines = [
   ['§74 Route A 主切换：实验展台自由吸附通道由统一二维 SDF 场求值，其余场景零回归', () => {
