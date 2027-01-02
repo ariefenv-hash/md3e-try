@@ -20160,11 +20160,11 @@ void main() {
     if (t.dataset.md3eTransientRestShadow === void 0) {
       t.dataset.md3eTransientRestShadow = t.style.boxShadow;
     }
-    const alpha = mode === "liquid" ? 0.08 : 0.16;
+    const alpha = mode === "liquid" ? 0.04 : 0.08;
     const translucent = toTranslucent(src, alpha);
     if (translucent) t.style.backgroundColor = translucent;
     t.style.border = `1px solid ${isDark ? "rgba(255,255,255,0.34)" : "rgba(255,255,255,0.68)"}`;
-    t.style.boxShadow = isDark ? "0 0 10px 2px rgba(0,0,0,0.30)" : "0 0 10px 2px rgba(0,0,0,0.10)";
+    t.style.boxShadow = isDark ? "0 0 6px 1px rgba(0,0,0,0.20)" : "0 0 6px 1px rgba(0,0,0,0.06)";
   }
   function restoreTransientBody(t) {
     if (t.dataset.md3eTransientRestBg !== void 0) {
@@ -20550,7 +20550,7 @@ void main() {
           return;
         }
         const ownDropIds = [];
-        const dropCapFor = (_targetEl, d) => d.spec.profile === "meniscus" ? Math.max(1, d.spec.radius * 1.85) : Math.max(1, d.spec.radius);
+        const dropCapFor = (_targetEl, d) => d.spec.profile === "meniscus" ? Math.max(1, d.spec.radius * 1.4) : Math.max(1, d.spec.radius);
         const ownDropCaps = {
           [slotId]: Math.max(1, entry.spec.radius)
         };
@@ -21655,7 +21655,7 @@ void main() {
       if (!isGlass) return { backgroundColor: baseHex };
       const pressed = Boolean(opts?.pressed);
       const isChecked = opts?.isChecked ?? true;
-      const body = pressed ? hexWithAlpha(baseHex, isDessert ? 0.16 : 0.08) : isChecked ? baseHex : baseHex;
+      const body = pressed ? hexWithAlpha(baseHex, isDessert ? 0.08 : 0.04) : isChecked ? baseHex : baseHex;
       return {
         [CONTROL_GLASS_ATTR]: "1",
         [CONTROL_GLASS_TRANSIENT_VAR]: "1",
@@ -21666,7 +21666,7 @@ void main() {
         /* §47：按下态投影改无偏移接触影。
            方向性投影（向下 4px）会让小球轮廓外一圈沿方位明暗不均；
            参考实现的方向性交给独立 specular 层，投影本身只做接触阴影。 */
-        boxShadow: pressed ? `0 0 10px 2px rgba(0,0,0,${isDark ? 0.3 : 0.1})` : "0 1px 3px rgba(0,0,0,0.16)"
+        boxShadow: pressed ? `0 0 6px 1px rgba(0,0,0,${isDark ? 0.2 : 0.06})` : "0 1px 3px rgba(0,0,0,0.16)"
       };
     };
     return {
