@@ -151,6 +151,10 @@ export function fusedOutlineSamples(
   shapes: ReadonlyArray<{ x: number; y: number; w: number; h: number; radius: number }>,
   necks: ReadonlyArray<FusedOutlineNeck>,
   step = 1.0,
+  /** §74 C4：传入统一二维 SDF 场求值器（整场 CSS 坐标）时，轮廓改由
+      场的**零等值线**扫描得到，与位移图同源；默认 undefined 走 §70
+      一维半高公式，纯计算单测逐值零回归。 */
+  fieldSd?: (x: number, y: number) => number,
 ): { ox: number; oy: number; ux: number; uy: number; nx: number; ny: number;
      centerN: number; pts: number[][] } {
   const first = necks.find((n) => (n.waist ?? 0) > 0) ?? necks[0];
@@ -174,6 +178,64 @@ export function fusedOutlineSamples(
     const a = (n.ax - ox) * ux + (n.ay - oy) * uy;
     const b = (n.bx - ox) * ux + (n.by - oy) * uy;
     lo = Math.min(lo, a); hi = Math.max(hi, b);
+  }
+  /* §74 C4 主修复：mask 白区改由**场本身的零等值线**生成。
+     旧一维 H(s) 把三个不同尺寸的成员都投影到单一 centerN 中心线，
+     上/下缘强行对称 → 大圆被削平顶、相接处出现 V 尖角与竖直切口；
+     又与 unifiedField 位移图的零等值线不是同一形状，折射光带在 mask
+     边缘被硬裁断（用户：『被裁切、变形的很严重』）。
+     这里逐主轴列沿法向扫描 SDF 符号，二分求零点，得到与位图同源的
+     上下边界；bell/waist/bridge 全部由场自己决定，不再二次构造。 */
+  if (fieldSd) {
+    const maxR = Math.max(1, ...cs.map((c) => c.r)) * 1.35
+      + Math.max(1, ...necks.map((n) => n.waist ?? 0)) * 0.5;
+    const at = (s: number, n: number): number =>
+      fieldSd(ox + ux * s + nx * n, oy + uy * s + ny * n);
+    const count2 = Math.max(8, Math.ceil((hi - lo) / step));
+    const top2: number[][] = [], bot2: number[][] = [];
+    const scanStep = 3;
+    const zero = (s: number, nInside: number, nOutside: number): number => {
+      // 已知 at(s,nInside)<0、at(s,nOutside)>=0，二分求零点（返回 n）
+      let a = nInside, b = nOutside;
+      for (let k = 0; k < 9; k++) {
+        const m = (a + b) / 2;
+        if (at(s, m) < 0) a = m; else b = m;
+      }
+      return (a + b) / 2;
+    };
+    for (let k = 0; k <= count2; k++) {
+      const s = lo + ((hi - lo) * k) / count2;
+      let nTop = Infinity, nBot = -Infinity;
+      let prevN = centerN - maxR, prevV = at(s, prevN);
+      for (let n = centerN - maxR + scanStep; n <= centerN + maxR; n += scanStep) {
+        const v = at(s, n);
+        if (prevV < 0 && v >= 0) {
+          // 内部 → 外部：下边界
+          const z = zero(s, prevN, n);
+          nBot = Math.max(nBot, z);
+        } else if (prevV >= 0 && v < 0) {
+          // 外部 → 内部：上边界
+          const z = zero(s, n, prevN);
+          nTop = Math.min(nTop, z);
+        }
+        prevN = n; prevV = v;
+      }
+      if (!Number.isFinite(nTop) || !Number.isFinite(nBot) || nBot <= nTop) {
+        // 该列无场内部（成员极点/间隙外），退化为零宽点，轮廓自然收尖
+        top2.push([s, centerN]); bot2.push([s, centerN]);
+      } else {
+        top2.push([s, nTop]); bot2.push([s, nBot]);
+      }
+    }
+    const inU2 = [...top2, ...bot2.slice().reverse()];
+    let pts2 = inU2.filter((p, i) => i === 0
+      || Math.hypot(p[0] - inU2[i - 1][0], p[1] - inU2[i - 1][1]) > 1e-6);
+    if (pts2.length > 3
+      && Math.hypot(pts2[pts2.length - 1][0] - pts2[0][0],
+        pts2[pts2.length - 1][1] - pts2[0][1]) < 0.05) {
+      pts2 = pts2.slice(0, -1);
+    }
+    return { ox, oy, ux, uy, nx, ny, centerN, pts: pts2 };
   }
   const count = Math.max(8, Math.ceil((hi - lo) / step));
   const top: number[][] = [], bot: number[][] = [];
@@ -232,8 +294,10 @@ export function fusedOutlineSamples(
 export function fusedOutlinePath(
   shapes: ReadonlyArray<{ x: number; y: number; w: number; h: number; radius: number }>,
   necks: ReadonlyArray<FusedOutlineNeck>,
+  /** §74 档 2：场同源零等值线（CSS 坐标求值器），与位移图同形 */
+  fieldSd?: (x: number, y: number) => number,
 ): string {
-  const smp = fusedOutlineSamples(shapes, necks);
+  const smp = fusedOutlineSamples(shapes, necks, 1.0, fieldSd);
   const P = smp.pts;
   if (P.length < 4) return unionOutlinePath(shapes);
   const xy = (p: number[]): [number, number] => [

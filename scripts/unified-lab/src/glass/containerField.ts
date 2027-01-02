@@ -386,6 +386,17 @@ export interface RouteAConfig {
  * 由生产场 + restrained 配置派生 Route A 参数。全部为工程量级，逐项对齐
  * buildNeckPlan 的既有尺度（window / radius / waist / separation），不新造第二套数值。
  */
+/**
+ * §74 档位开关：用户「先试试你之前提到的档二 smin，当时我看的时候感觉
+ * 这个还可以」。档 2 = unifiedSdf + 分组 smin（blend 有效、**waist=0**），
+ * 即削边消融四档里法线一阶导 p95 0.0028、性能 p95 约为档 0 的 0.5~0.7×
+ * 那一档；不启用 §70 内凹腰 / noInvert 补偿（档 3）。
+ * 关闭内凹腰后，mask 改由**同一场零等值线**生成（见 ensureFieldMaskSync
+ * 的 fieldSd 分支），从根上消掉一维 H(s) 把不同尺寸成员压到单一中心线
+ * 造成的削平顶 / V 尖角 / 竖直裁断。
+ */
+export const ROUTE_A_TIER2_SMIN = true;
+
 export function routeAConfigFor(field: GlassField): RouteAConfig | undefined {
   const r = field.restrained;
   if (!r || !r.merge) return undefined;
@@ -396,10 +407,12 @@ export function routeAConfigFor(field: GlassField): RouteAConfig | undefined {
     /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
        分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
     blend: Math.max(2, r.radius * 2.2) * (1 - separation),
-    /* 腰深与 §70 单一轮廓同式：shortMin*0.5*waist*(1-separation)，
-       并乘 WAIST_DEPTH_SCALE(0.8) 与 fusedOutlineSamples 的 cut 同源；
-       不乘会让统一场腰深比 mask 轮廓深 25%，相接处多出一圈假 rim。 */
-    waist: shortMin * 0.5 * (r.waist ?? 0.62) * (1 - separation) * WAIST_DEPTH_SCALE,
+    /* 档 2：waist 恒 0 —— 轮廓只由分组 smin 的场零等值线决定。
+       档 3 口径保留在下方注释，供 A/B 回退比对：
+       shortMin*0.5*(r.waist??0.62)*(1-separation)*WAIST_DEPTH_SCALE。 */
+    waist: ROUTE_A_TIER2_SMIN
+      ? 0
+      : shortMin * 0.5 * (r.waist ?? 0.62) * (1 - separation) * WAIST_DEPTH_SCALE,
   };
   return { cfg, bridges: buildBridges(field.members, cfg) };
 }

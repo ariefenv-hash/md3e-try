@@ -37,6 +37,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const cf = read('scripts/unified-lab/src/glass/containerField.ts');
   const k = read('scripts/unified-lab/src/glass/liquidGlassKernel.ts');
   const ec = read('scripts/unified-lab/src/glass/edgeRefraction.ts');
+  const sp = read('scripts/unified-lab/src/glass/GlassFieldScope.tsx');
 
   T(/export function fusedOutlineSamples/.test(sc) && /export function fusedOutlinePath/.test(sc)
     && /export interface FusedOutlineNeck/.test(sc),
@@ -54,10 +55,15 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(/const H = Math\.max\(neckHere \? nRadiusFloor\(necks\) : 0, Hs - cut\)/.test(sc)
     && /let Hs = -1e9, covered = false/.test(sc),
     '⑤ 半高单一公式「平滑并集 − 各颈腰深」，无 min 折点、有颈区最低半高兜底');
+  /* §74 档 2：相接态 mask 改由同一个二维 SDF 的零等值线生成；无场求值器
+     时仍保留 §70 一维轮廓 / §68 并集轮廓的零回归分支。按真源诚实更正，
+     并加严：场求值器须由 routeAConfigFor 的 CSS 坐标配置构造。 */
   T(/const fused = necks\.some\(\(n\) => \(n\.waist \?\? 0\) > 0\)/.test(k)
-    && /d: fused \? fusedOutlinePath\(shapes, necks\) : unionOutlinePath\(shapes\)/.test(k)
-    && /'data-md3e-field-fused'/.test(k),
-    '⑥ mask 只在相接态切融合轮廓，非融合场景逐值零回归');
+    && /fieldSd\s*\n\s*\? fusedOutlinePath\(shapes, necks, fieldSd\)/.test(k)
+    && /: \(fused \? fusedOutlinePath\(shapes, necks\) : unionOutlinePath\(shapes\)\)/.test(k)
+    && /'data-md3e-field-fused'/.test(k)
+    && /unifiedSdf\(x, y, shapes, routeACss\.cfg, routeACss\.bridges\)/.test(sp),
+    '⑥ mask 相接态走场零等值线，非融合场景逐值零回归（§74 档2）');
   T(!/data-md3e-field-waist-cut/.test(k) && !/fill: '#000'/.test(k)
     && /stroke: 'none'/.test(k) && /mask\.appendChild\(el\('path', \{ d, fill: 'none' \}\)\)/.test(k),
     '⑦ 黑挖口 / 白色颈 path / line 白描边全部退役，骨架属性保留供同帧契约读');

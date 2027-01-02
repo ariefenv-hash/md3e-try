@@ -54,6 +54,7 @@ const steps = [
   { id: 'section74', name: '§74 Route A P1 削边消融四档 + 统一二维 SDF 场对照', cmd: 'node scripts/verify-section74.cjs' },
   { id: 'routea-live', name: '§74 Route A 主切换 · 实验展台实渲染 A/B', cmd: 'node scripts/verify-routea-live.cjs' },
   { id: 'thumb-sides', name: '§74 竖柄二次拓宽 · 两侧填充块折射 A/B', cmd: 'node scripts/verify-thumb-sides.cjs' },
+  { id: 'tier2-smin', name: '§74 档2 smin 场同源轮廓 + 滑块数柄拓展', cmd: 'node scripts/verify-tier2-smin.cjs' },
 ];
 const redlines = [
   ['§74 Route A 主切换：实验展台自由吸附通道由统一二维 SDF 场求值，其余场景零回归', () => {

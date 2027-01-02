@@ -47,7 +47,7 @@ import {
   type BakedMap,
   type GlassComponentSpec,
 } from './liquidGlassKernel';
-import { CONTROL_THUMB_GLASS_SCALE, PLAYBACK_THUMB_GLASS_SCALE } from './motionTransitions';
+import { CONTROL_THUMB_GLASS_SCALE, PLAYBACK_THUMB_GLASS_SCALE, SLIDER_THUMB_GLASS_SCALE } from './motionTransitions';
 import { FLAT_TRACK_BACKDROP, PRESS_SATURATE } from './refractionLayering';
 import { EDGE_REFRACTION, edgeOptics } from './edgeRefraction';
 import { createOpticalSpring, type OpticalSpringHandle } from './opticsSpring';
@@ -372,7 +372,14 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
       CONTROL_TRANSIENT_DROP_VAR,
       String(el.dataset.md3ePlaybackThumb === '1'
         ? PLAYBACK_THUMB_GLASS_SCALE
-        : CONTROL_THUMB_GLASS_SCALE),
+        /* §74：普通滑块拇指专属拓展倍率；判定口径与 dropEntryFor 的
+           isSliderThumb 一致（非竖柄、非开关、属 slider 轨道控件）。 */
+        : (el.dataset.md3ePlaybackThumb !== '1'
+            && !el.closest('[role="switch"]')
+            && Boolean(el.closest('[role="slider"],[data-md3e-track-control="1"]'))
+            && isTransientControl(el))
+          ? SLIDER_THUMB_GLASS_SCALE
+          : CONTROL_THUMB_GLASS_SCALE),
     );
     el.dataset.md3eTransientDropId = id;
   }, []);

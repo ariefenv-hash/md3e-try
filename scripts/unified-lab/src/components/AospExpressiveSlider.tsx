@@ -108,7 +108,10 @@ const SIZE_TOKENS: Record<
 
 const THUMB_WIDTH_REST = 4;
 const THUMB_WIDTH_PRESSED = 2;
-const THUMB_WIDTH_GLASS_PRESSED = 14;
+/* §74：玻璃拇指宽 14 → 18（用户「普通滑块数柄……折射仍然不太明显」）。
+   short=18 派生 bezel/refraction 6→8px，再乘 1.55 专属放大倍率；
+   静止 4dp 真值、按压 2dp 真源宽度一字未动，属登记的展示偏离。 */
+const THUMB_WIDTH_GLASS_PRESSED = 18;
 const THUMB_TRACK_GAP = 6;
 const STOP_INDICATOR_SIZE = 4;
 

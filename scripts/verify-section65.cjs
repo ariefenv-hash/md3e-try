@@ -111,9 +111,15 @@ const TARGETS = [
   T(/export const PLAYBACK_THUMB_GLASS_SCALE = 1\.62/.test(mt)
     && /export const CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt)
     && /playbackThumbGlassScale/.test(mt),
-    '① 竖柄专属放大 1.62（§74 二次拓宽），开关/滑块 1.38 不变，且纳入 motionTokens');
-  T(/el\.dataset\.md3ePlaybackThumb === '1'\s*\n\s*\? PLAYBACK_THUMB_GLASS_SCALE\s*\n\s*: CONTROL_THUMB_GLASS_SCALE/.test(cb),
-    '② 放大倍率按竖柄标记注入，不串到其它瞬态小水滴');
+    '① 竖柄专属放大 1.62（§74 二次拓宽），开关 1.38 不变，且纳入 motionTokens');
+  /* §74 滑块拓展：倍率按「竖柄 / 普通滑块 / 其它」三档注入，开关仍 1.38。
+     旧判据按二档写死，按真源诚实更正并加严：必须存在 SLIDER_ 分支且
+     其判定与 dropEntryFor 的 isSliderThumb 同口径，不串到开关小球。 */
+  T(/el\.dataset\.md3ePlaybackThumb === '1'\s*\n\s*\? PLAYBACK_THUMB_GLASS_SCALE/.test(cb)
+    && /\? SLIDER_THUMB_GLASS_SCALE\s*\n\s*: CONTROL_THUMB_GLASS_SCALE/.test(cb)
+    && /SLIDER_THUMB_GLASS_SCALE/.test(mt)
+    && /!el\.closest\('\[role="switch"\]'\)/.test(cb),
+    '② 倍率按竖柄/滑块/其它三档注入，不串到开关小球（§74 滑块拓展）');
   T(/const isPlaybackThumb = el\.dataset\.md3ePlaybackThumb === '1'/.test(cb)
     && /isPlaybackThumb \? 0\.50 : usesMeniscus \? 0\.44 : 0\.42/.test(cb)
     && /'switch-circle'/.test(cb) && /const usesMeniscus = isSwitchThumb;/.test(cb),

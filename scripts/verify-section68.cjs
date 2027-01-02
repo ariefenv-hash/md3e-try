@@ -67,11 +67,15 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
     '⑤ 联合轮廓：圆形/胶囊走圆弧(n=2)，圆角矩形走连续角部(n=3)');
   T(/A \$\{rr\.toFixed\(2\)\} \$\{rr\.toFixed\(2\)\}/.test(sc),
     '⑤ 圆弧半径不带坐标偏移（防 ox 把半径放大成圆角方形）');
+  /* §74 档 2：mask 白区仍只有 1 条轮廓 path，但改由**场零等值线**扫描
+     （fusedOutlinePath(shapes,necks,fieldSd)）；旧判据按一维融合轮廓写死，
+     按真源诚实更正并加严：必须存在场同源标记与求值器透传。 */
   T(/data-md3e-field-union-outline/.test(k)
-    && /d: fused \? fusedOutlinePath\(shapes, necks\) : unionOutlinePath\(shapes\)/.test(k)
+    && /fusedOutlinePath\(shapes, necks, fieldSd\)/.test(k)
+    && /'data-md3e-field-sd-outline': fieldSd \? '1' : undefined/.test(k)
     && /data-md3e-field-fused/.test(k)
     && /rx: s\.radius, ry: s\.radius, fill: 'none'/.test(k),
-    '⑥ 白区由 1 条轮廓 path 一次算出（§70 相接态走融合轮廓），骨架 rect fill:none 不叠加');
+    '⑥ 白区由 1 条场同源轮廓 path 一次算出（§74 档2），骨架 rect fill:none 不叠加');
   T(!/data-md3e-field-waist-cut/.test(k) && /fusedOutlinePath/.test(k)
     && /export function fusedOutlinePath/.test(sc)
     && /WAIST_DEPTH_SCALE \* w \* waistBell/.test(sc)

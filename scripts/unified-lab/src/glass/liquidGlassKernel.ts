@@ -808,6 +808,10 @@ export function ensureFieldMaskSync(
   height: number,
   shapes: FieldMaskShape[],
   necks: FieldMaskNeck[],
+  /** §74 档 2：传入与位移图同源的二维 SDF 求值器（CSS 坐标）时，
+      联合轮廓改由**场零等值线**扫描得到，mask 与折射位图同一形状；
+      不再用一维 H(s) 把不同尺寸成员压到单一 centerN 中心线。 */
+  fieldSd?: (x: number, y: number) => number,
 ): string {
   const defs = registryRoot()?.querySelector('defs');
   if (!defs || !shapes.length) return '';
@@ -844,10 +848,15 @@ export function ensureFieldMaskSync(
      腰深用同一 waistBell 剖面，SDF 侧也已同步 → 不再有裁断 / 平顶 / 尖角。
      非融合场景（necks 无 waist）仍走 unionOutlinePath，逐值零回归。 */
   const fused = necks.some((n) => (n.waist ?? 0) > 0);
+  /* §74 档 2：场同源轮廓优先；无场求值器时维持 §70 / §68 旧口径零回归。 */
+  const d = fieldSd
+    ? fusedOutlinePath(shapes, necks, fieldSd)
+    : (fused ? fusedOutlinePath(shapes, necks) : unionOutlinePath(shapes));
   mask.appendChild(el('path', {
     'data-md3e-field-union-outline': '1',
     'data-md3e-field-fused': fused ? '1' : undefined,
-    d: fused ? fusedOutlinePath(shapes, necks) : unionOutlinePath(shapes),
+    'data-md3e-field-sd-outline': fieldSd ? '1' : undefined,
+    d,
     fill: '#fff',
   }));
   /* 角部场函数 / 单成员路径在此登记接线（纯函数、零 DOM；供验收静态核读） */

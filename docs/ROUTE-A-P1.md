@@ -153,3 +153,26 @@ raw/second 恒按硬并集）；§69 ⑫ 取样窗口按 C6 外扩半差平移�
 - 消融四档不因撤销展台而丢失：纯计算 + 真 Chrome 加载核验仍在
   `verify-section74.cjs`；实际实验展台的新旧 A/B 在 `verify-routea-live.cjs`。
 - 本轮同时补完上一轮未跑完的推送与 Pages 发布。
+
+## 八、档 2 smin 试验（用户裁决「先试试档二」）
+
+用户认为削边消融四档里的**档 2（场 + 分组 smin）**观感更合适，并指出
+无头渲染的拖拽相接 / 松手滞留仍「被裁切、变形的很严重」。本阶段：
+
+- `ROUTE_A_TIER2_SMIN = true` → `routeAConfigFor` 的 `waist` 恒 0，只保留
+  `blend=max(2,radius*2.2)*(1-separation)` 的分组平滑并集；档 3 口径保留
+  在注释里，可一键回退比对。
+- **mask 同源**：`ensureFieldMaskSync` 新增 CSS 坐标的二维 SDF 求值器参数，
+  `fusedOutlineSamples`/`fusedOutlinePath` 新增场零等值线扫描分支
+  （逐列沿法向求符号变化 + 二分，再走已有 Catmull-Rom C1 闭合路径）。
+  这从根上消掉一维 `H(s)` 把不同尺寸成员压到单一 `centerN` 中心线造成的
+  削平顶 / V 尖角 / 竖直裁断，也让 mask 与位移图严格同形。
+- 实测（真 Chrome 拖拽相接帧）：轮廓相对真圆并集最大内缩 **18.9 → 0.15px**、
+  平均绝对偏差 **4.0 → 0.21px**，相接处保留 2.60px 平滑颈部外扩。
+- 顺带完成上轮「普通滑块数柄拓展」：玻璃拇指 `14→18`、专属倍率
+  `SLIDER_THUMB_GLASS_SCALE=1.55`、`setDropLens` 改三档注入；按下实测
+  `27.9×49.6 / feImage 18 / 位移 8.82`，静态条纹 A/B 里两侧填充块条纹被弯折。
+
+判据按真源诚实更正且加严（§68 ⑥ / §70 ⑥ / §65 ② / package ⑤，后者还修了
+`!undefined` 恒真的失效判据），新增 `verify-tier2-smin.cjs` 12 项接入编排。
+全量 **40/40 步 · 红线 41/41** 全绿。详见 `档2smin试验说明.md` 与证据包。

@@ -28,6 +28,17 @@ export const CONTROL_THUMB_GLASS_SCALE = 1.38;
  */
 export const PLAYBACK_THUMB_GLASS_SCALE = 1.62;
 
+/**
+ * §74 普通滑块拇指（数柄）按压放大倍率。
+ * 用户：「普通的滑块数柄请进行查看，也把它们进行一定的拓展……查看的过程中
+ * 显示折射仍然不太明显」。原先与开关共用 1.38，且玻璃拇指宽仅 14px →
+ * short=14 派生 bezel/refraction=6px，两侧填充块几乎采不到折射。
+ * 改为 1.55（介于开关 1.38 与竖柄 1.62 之间）：配合玻璃拇指宽 14→18，
+ * 环带 6→8px，左右两侧紫色填充块进入折射采样范围；高度按有效 handle
+ * 高度等比放大，不新增 DOM 层、不改 EDGE 契约与开关/竖柄口径。
+ */
+export const SLIDER_THUMB_GLASS_SCALE = 1.55;
+
 /** 仅拼接受控属性的 CSS transition 字符串 */
 export function motionTransition(
   props: readonly string[],

@@ -248,18 +248,29 @@ function parseRgb(s) {
   await page.mouse.down(); await page.waitForTimeout(420);
   const press = await page.evaluate(() => {
     const x = document.querySelector('[role="slider"]');
-    const t = [...x.querySelectorAll('*')].find((e) => e.style.width === '14px' || getComputedStyle(e).width === '14px');
-    return { thumb14: Boolean(t), bf: t ? getComputedStyle(t).backdropFilter : '', filters: document.querySelectorAll('filter').length };
+    /* §74 滑块数柄拓展：玻璃拇指 14 → 18px（short 派生 bezel/refraction
+       6→8px，倍率 1.55），旧判据按 14px 写死，按真源诚实更正并加严：
+       必须挂 url(#) 折射、位移图本地盒 18、专属倍率 1.55。 */
+    const t = [...x.querySelectorAll('*')].find((e) => e.dataset.md3eTransientDropId);
+    const f = t ? document.getElementById(t.dataset.md3eTransientDropId) : null;
+    return { thumb18: !!t && (t.style.width === '18px' || getComputedStyle(t).width === '18px'),
+      bf: t ? getComputedStyle(t).backdropFilter : '',
+      scale: t ? getComputedStyle(t).getPropertyValue('--md3e-transient-drop-scale').trim() : '',
+      feW: f?.querySelector('feImage')?.getAttribute('width') ?? '',
+      filters: document.querySelectorAll('filter').length };
   });
-  T(press.thumb14 && /url\(/.test(press.bf), '⑤ 滑块按压展开 14px 清透镜 + 真实 url(#) 折射',
-    `${press.thumb14}/${press.bf}`);
+  T(press.thumb18 && /url\(/.test(press.bf) && press.feW === '18' && press.scale === '1.55',
+    '⑤ 滑块按压展开 18px 清透镜 + 真实 url(#) 折射 + 1.55 专属倍率（§74 拓展）',
+    JSON.stringify(press));
   await page.mouse.up(); await page.waitForTimeout(400);
   const release = await page.evaluate(() => {
     const x = document.querySelector('[role="slider"]');
-    const t = [...x.querySelectorAll('*')].find((e) => e.style.width === '14px');
-    return { thumb14: Boolean(t) };
+    const t = [...x.querySelectorAll('*')].find((e) => e.dataset.md3eTransientDropId);
+    /* §74 诚实更正：旧对象字段名 thumb14 已不存在，`!undefined` 会让判据
+       恒真。改为显式「无瞬态透镜」断言，语义不变且可证伪。 */
+    return { noTransient: !t };
   });
-  T(!release.thumb14, '⑤ 松手瞬态透镜收回（静止 crisp）');
+  T(release.noTransient === true, '⑤ 松手瞬态透镜收回（静止 crisp）', JSON.stringify(release));
 
   for (const t of ['FAB 液态萌发', 'ToolbarItemGroup', '连通按钮组', '自由吸附 / 橡皮擦↔铅笔']) {
     const ok = await page.evaluate((x) => {

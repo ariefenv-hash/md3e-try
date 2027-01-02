@@ -9,7 +9,8 @@
  * 距离档位与派生口径统一见 fusionStandards.ts。
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { FIELD_MEMBER_CAP, buildNeckPlan, fieldFingerprint } from './containerField';
+import { FIELD_MEMBER_CAP, buildNeckPlan, fieldFingerprint, routeAConfigFor } from './containerField';
+import { unifiedSdf } from './unifiedField';
 import { FUSION_STANDARD } from './fusionStandards';
 import type { FieldMaskShape } from './liquidGlassKernel';
 import {
@@ -322,7 +323,14 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
         }
         rebindFieldMembers(id, box.width, box.height, combined,
           (sh) => urlByShape.get(sh) ?? '');
-        ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs);
+        /* §74 档 2 smin：mask 轮廓与局部合并场位移图取**同一个二维 SDF**
+           （CSS 坐标；位图侧为 dispScale 线性缩放，形状等价），扫描其零
+           等值线生成闭合路径。消掉一维 H(s) 造成的削平顶 / V 尖角 / 裁断。 */
+        const routeACss = routeAConfigFor(field);
+        const fieldSd = routeACss
+          ? (x: number, y: number) => unifiedSdf(x, y, shapes, routeACss.cfg, routeACss.bridges)
+          : undefined;
+        ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs, fieldSd);
         /* §59：联合场位移图已含颈部梯度，不再叠 §45 的独立颈部图
            （否则又多出一条边缘折射，破坏「融为一体」）。 */
         rebindFieldNecks(id, hasPair ? [] : neckSpecs, dpr);

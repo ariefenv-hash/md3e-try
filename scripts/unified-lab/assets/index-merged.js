@@ -17754,6 +17754,7 @@ void main() {
     const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0 || 1)));
     return t * t * (3 - 2 * t);
   }
+  var ROUTE_A_TIER2_SMIN = true;
   function routeAConfigFor(field) {
     const r = field.restrained;
     if (!r || !r.merge) return void 0;
@@ -17764,10 +17765,10 @@ void main() {
       /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
          分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
       blend: Math.max(2, r.radius * 2.2) * (1 - separation),
-      /* 腰深与 §70 单一轮廓同式：shortMin*0.5*waist*(1-separation)，
-         并乘 WAIST_DEPTH_SCALE(0.8) 与 fusedOutlineSamples 的 cut 同源；
-         不乘会让统一场腰深比 mask 轮廓深 25%，相接处多出一圈假 rim。 */
-      waist: shortMin * 0.5 * (r.waist ?? 0.62) * (1 - separation) * WAIST_DEPTH_SCALE
+      /* 档 2：waist 恒 0 —— 轮廓只由分组 smin 的场零等值线决定。
+         档 3 口径保留在下方注释，供 A/B 回退比对：
+         shortMin*0.5*(r.waist??0.62)*(1-separation)*WAIST_DEPTH_SCALE。 */
+      waist: ROUTE_A_TIER2_SMIN ? 0 : shortMin * 0.5 * (r.waist ?? 0.62) * (1 - separation) * WAIST_DEPTH_SCALE
     };
     return { cfg, bridges: buildBridges(field.members, cfg) };
   }
@@ -17897,7 +17898,7 @@ void main() {
       );
     }).join(" ");
   }
-  function fusedOutlineSamples(shapes, necks, step = 1) {
+  function fusedOutlineSamples(shapes, necks, step = 1, fieldSd) {
     const first = necks.find((n) => (n.waist ?? 0) > 0) ?? necks[0];
     const vx = first ? first.bx - first.ax : 1;
     const vy = first ? first.by - first.ay : 0;
@@ -17922,6 +17923,55 @@ void main() {
       const b = (n.bx - ox) * ux + (n.by - oy) * uy;
       lo = Math.min(lo, a);
       hi = Math.max(hi, b);
+    }
+    if (fieldSd) {
+      const maxR = Math.max(1, ...cs.map((c) => c.r)) * 1.35 + Math.max(1, ...necks.map((n) => n.waist ?? 0)) * 0.5;
+      const at = (s, n) => fieldSd(ox + ux * s + nx * n, oy + uy * s + ny * n);
+      const count2 = Math.max(8, Math.ceil((hi - lo) / step));
+      const top2 = [], bot2 = [];
+      const scanStep = 3;
+      const zero = (s, nInside, nOutside) => {
+        let a = nInside, b = nOutside;
+        for (let k = 0; k < 9; k++) {
+          const m = (a + b) / 2;
+          if (at(s, m) < 0) a = m;
+          else b = m;
+        }
+        return (a + b) / 2;
+      };
+      for (let k = 0; k <= count2; k++) {
+        const s = lo + (hi - lo) * k / count2;
+        let nTop = Infinity, nBot = -Infinity;
+        let prevN = centerN - maxR, prevV = at(s, prevN);
+        for (let n = centerN - maxR + scanStep; n <= centerN + maxR; n += scanStep) {
+          const v = at(s, n);
+          if (prevV < 0 && v >= 0) {
+            const z = zero(s, prevN, n);
+            nBot = Math.max(nBot, z);
+          } else if (prevV >= 0 && v < 0) {
+            const z = zero(s, n, prevN);
+            nTop = Math.min(nTop, z);
+          }
+          prevN = n;
+          prevV = v;
+        }
+        if (!Number.isFinite(nTop) || !Number.isFinite(nBot) || nBot <= nTop) {
+          top2.push([s, centerN]);
+          bot2.push([s, centerN]);
+        } else {
+          top2.push([s, nTop]);
+          bot2.push([s, nBot]);
+        }
+      }
+      const inU2 = [...top2, ...bot2.slice().reverse()];
+      let pts2 = inU2.filter((p, i) => i === 0 || Math.hypot(p[0] - inU2[i - 1][0], p[1] - inU2[i - 1][1]) > 1e-6);
+      if (pts2.length > 3 && Math.hypot(
+        pts2[pts2.length - 1][0] - pts2[0][0],
+        pts2[pts2.length - 1][1] - pts2[0][1]
+      ) < 0.05) {
+        pts2 = pts2.slice(0, -1);
+      }
+      return { ox, oy, ux, uy, nx, ny, centerN, pts: pts2 };
     }
     const count = Math.max(8, Math.ceil((hi - lo) / step));
     const top = [], bot = [];
@@ -17963,8 +18013,8 @@ void main() {
     }
     return { ox, oy, ux, uy, nx, ny, centerN, pts };
   }
-  function fusedOutlinePath(shapes, necks) {
-    const smp = fusedOutlineSamples(shapes, necks);
+  function fusedOutlinePath(shapes, necks, fieldSd) {
+    const smp = fusedOutlineSamples(shapes, necks, 1, fieldSd);
     const P = smp.pts;
     if (P.length < 4) return unionOutlinePath(shapes);
     const xy = (p) => [
@@ -18461,7 +18511,7 @@ void main() {
     return filter;
   }
   var FIELD_SYNC_MASK_ID = "md3e-glass-field-sync-mask";
-  function ensureFieldMaskSync(width, height, shapes, necks) {
+  function ensureFieldMaskSync(width, height, shapes, necks, fieldSd) {
     const defs = registryRoot()?.querySelector("defs");
     if (!defs || !shapes.length) return "";
     let mask = defs.querySelector(`#${FIELD_SYNC_MASK_ID}`);
@@ -18493,24 +18543,26 @@ void main() {
       }));
     }
     const fused = necks.some((n) => (n.waist ?? 0) > 0);
+    const d = fieldSd ? fusedOutlinePath(shapes, necks, fieldSd) : fused ? fusedOutlinePath(shapes, necks) : unionOutlinePath(shapes);
     mask.appendChild(el("path", {
       "data-md3e-field-union-outline": "1",
       "data-md3e-field-fused": fused ? "1" : void 0,
-      d: fused ? fusedOutlinePath(shapes, necks) : unionOutlinePath(shapes),
+      "data-md3e-field-sd-outline": fieldSd ? "1" : void 0,
+      d,
       fill: "#fff"
     }));
     void continuousCornerField;
     void continuousRectPath;
     const smooth = (pts) => {
       const f = (v) => v.toFixed(2);
-      let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
+      let d2 = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
       for (let k = 1; k < pts.length - 1; k++) {
         const mx = (pts[k][0] + pts[k + 1][0]) / 2;
         const my = (pts[k][1] + pts[k + 1][1]) / 2;
-        d += ` Q ${f(pts[k][0])} ${f(pts[k][1])} ${f(mx)} ${f(my)}`;
+        d2 += ` Q ${f(pts[k][0])} ${f(pts[k][1])} ${f(mx)} ${f(my)}`;
       }
       const last = pts[pts.length - 1];
-      return d + ` L ${f(last[0])} ${f(last[1])}`;
+      return d2 + ` L ${f(last[0])} ${f(last[1])}`;
     };
     const NECK_PATH_STEPS = 12;
     for (const n of necks) {
@@ -18538,8 +18590,8 @@ void main() {
         bot.push([cx - nx * r, cy - ny * r]);
       }
       bot.reverse();
-      const d = `${smooth(top)} ${smooth(bot).replace(/^M/, "L")} Z`;
-      mask.appendChild(el("path", { d, fill: "none" }));
+      const d2 = `${smooth(top)} ${smooth(bot).replace(/^M/, "L")} Z`;
+      mask.appendChild(el("path", { d: d2, fill: "none" }));
     }
     return FIELD_SYNC_MASK_ID;
   }
@@ -19302,6 +19354,7 @@ void main() {
   var MOTION_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
   var CONTROL_THUMB_GLASS_SCALE = 1.38;
   var PLAYBACK_THUMB_GLASS_SCALE = 1.62;
+  var SLIDER_THUMB_GLASS_SCALE = 1.55;
   function motionTransition(props, durationMs = MOTION_SHORT_MS, ease = MOTION_EASE) {
     return props.map((p) => `${p} ${durationMs}ms ${ease}`).join(", ");
   }
@@ -20483,7 +20536,7 @@ void main() {
       el2.style.setProperty("-webkit-backdrop-filter", v);
       el2.style.setProperty(
         CONTROL_TRANSIENT_DROP_VAR,
-        String(el2.dataset.md3ePlaybackThumb === "1" ? PLAYBACK_THUMB_GLASS_SCALE : CONTROL_THUMB_GLASS_SCALE)
+        String(el2.dataset.md3ePlaybackThumb === "1" ? PLAYBACK_THUMB_GLASS_SCALE : el2.dataset.md3ePlaybackThumb !== "1" && !el2.closest('[role="switch"]') && Boolean(el2.closest('[role="slider"],[data-md3e-track-control="1"]')) && isTransientControl(el2) ? SLIDER_THUMB_GLASS_SCALE : CONTROL_THUMB_GLASS_SCALE)
       );
       el2.dataset.md3eTransientDropId = id;
     }, []);
@@ -22473,7 +22526,7 @@ void main() {
   };
   var THUMB_WIDTH_REST = 4;
   var THUMB_WIDTH_PRESSED = 2;
-  var THUMB_WIDTH_GLASS_PRESSED = 14;
+  var THUMB_WIDTH_GLASS_PRESSED = 18;
   var THUMB_TRACK_GAP = 6;
   var STOP_INDICATOR_SIZE = 4;
   var LABEL_IN_EASING = "linear(0 0%, 0.0975 5%, 0.19 10%, 0.2775 15%, 0.36 20%, 0.4375 25%, 0.51 30%, 0.5775 35%, 0.64 40%, 0.6975 45%, 0.75 50%, 0.7975 55%, 0.84 60%, 0.8775 65%, 0.91 70%, 0.9375 75%, 0.96 80%, 0.9775 85%, 0.99 90%, 0.9975 95%, 1 100%)";
@@ -34298,7 +34351,9 @@ void main() {
             combined,
             (sh) => urlByShape.get(sh) ?? ""
           );
-          ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs);
+          const routeACss = routeAConfigFor(field);
+          const fieldSd = routeACss ? (x, y) => unifiedSdf(x, y, shapes, routeACss.cfg, routeACss.bridges) : void 0;
+          ensureFieldMaskSync(box.width, box.height, shapes, neckSpecs, fieldSd);
           rebindFieldNecks(id, hasPair ? [] : neckSpecs, dpr);
           const layer3 = host.querySelector('[data-md3e-glass-field-layer="merged"]');
           if (layer3) {
