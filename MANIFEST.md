@@ -595,3 +595,24 @@ md3e-try/（原 asset-drop）
 - 留口：第 3 项 LoadingIndicator GA 口径开关未做（避免"半接 determinate"制造新错位，转 §3.10）；
   hero/uncontained keyline、Strategy 滚动态插值与 mask 过渡未移植；`1dp=1px` 为既有 Web 适配。
 - 线上产物逐位不变，两份大包 sha 未动。
+
+## 第 67 轮 · 防线升级与资产托管（2027-01-02 · R67）
+- 用户口径：继续（按修订版建议书 R67「拆两步」）。
+- **路径探测抽象**：新增 `docs/fixtures/_env.mjs` 收敛 `locate()` / `chromeExecutable()`；
+  7 个 `verify-*.mjs` 与 **6 份 `vite.config.ts`**（评审后实测新增发现）去掉沙盒硬编码路径。
+- **对比度矩阵**：`verify-r63.mjs` 15→**23 断言**，`light+dark × expressive/vibrant/tonal_spot
+  × 4 极端种子 = 24 组 × 9 对 = 216 值`；分正文 4.5:1 / UI 边界 3:1 /
+  装饰线仅记录三类（`outlineVariant` 不承担 3:1 职责，初版误判 24 项红后按 M3 语义修正）。
+  命名纠正：`tonalSpot` → 仓内 **`tonal_spot`**。
+- **CI**：新增 `.github/workflows/verify.yml`（push/PR 挂 5 套静态零联网闸门 + `sha256sum -c`
+  + 6 个 harness 的 `tsc --strict`）；浏览器夹具不挂，理由写进 workflow 注释。
+- **资产托管未上传**：两个 `.zip` 本体不在沙盒，只新建 `RELEASE-ASSETS.md` 登记包级 sha 前缀
+  （不完整、未复算）与四步方案，明确「未执行上传、不编造 Release」。
+- **`drop-in-v1.0.0` 轻量 tag 已打**于本轮收工 commit，作跨仓同步母版锚点（不含大二进制）。
+- `SHA256SUMS` 60→**61 条**；`verify-archive.mjs` 口径 158→**160 项**；
+  `docs/verify-discipline.mjs` 增第 ㉒ 项（20 断言）。
+- 验证：纪律自检 0 · 归档 160 · 交叉 42 · 凭据 1906 · carousel 68 · fabmenu 65 ·
+  toolbar 95 · r61 51 · menu 51 · r63 23 · fixture 120+3/3 · drop-in 0 ·
+  `sha256sum -c` OK · `tsc --strict` 全 0。
+- 留口：Release 资产上传未做（§4.9）、浏览器夹具未进 CI（§5.8）、R66 第 3 项与跨仓联动未启动。
+- 线上产物逐位不变，两份大包 sha 未动。**建议书 R65–R67 三轮收工。**

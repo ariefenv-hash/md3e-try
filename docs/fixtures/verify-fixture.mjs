@@ -6,21 +6,16 @@
  * 2 视口 × 3 状态 + interrupt 三项；失败退出码 1。
  * 口径：120 断言 + interrupt 3/3（6 组）
  */
-import { createRequire } from 'node:module';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { locate, chromeExecutable } from './_env.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..', '..');
 const HTML = pathToFileURL(resolve(HERE, 'worst-case.html')).href;
 
-// playwright 在沙盒里是全局安装，不在项目 node_modules 中；按候选路径定位
-const req = createRequire(import.meta.url);
-let pw = null;
-for (const p of ['playwright', '/opt/yb/runtimes/node/24/lib/node_modules/playwright',
-                 '/usr/local/lib/node_modules/playwright']) {
-  try { pw = req(p); break; } catch { /* 继续找 */ }
-}
+// playwright 在沙盒里是全局安装；候选路径统一由 _env.mjs 探测（第 67 轮）
+const pw = locate('playwright');
 if (!pw) {
   console.error('  ❌ 未找到 playwright 模块（本脚本零新增依赖，复用环境已装版本）');
   process.exit(1);
@@ -31,7 +26,7 @@ const facts = { suites: 0, assertions: 0, interrupt: {} };
 const ok = (c, msg) => { if (!c) errors.push(msg); };
 
 const browser = await pw.chromium.launch({
-  executablePath: '/usr/bin/google-chrome',
+  executablePath: chromeExecutable(),
   args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking'],
   headless: true,
 });

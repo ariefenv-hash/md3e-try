@@ -7,7 +7,7 @@
  * 本脚本验证它们没有损坏、能离线解出全部真源、且与已入库的抽取件/副本逐位一致。
  * 用 Node 内置 zlib 解析 ZIP（AAR / sources.jar 都是 ZIP 容器），不装任何包。
  * 失败退出码 1。
- * 口径：158 项（零联网归档总核验）
+ * 口径：160 项（零联网归档总核验）
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';

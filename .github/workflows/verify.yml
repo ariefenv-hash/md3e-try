@@ -1,0 +1,32 @@
+name: verify
+# 第 67 轮：把静态零联网闸门挂到 push / PR，每次推送自动防假绿。
+# 口径：checkout / setup-node / npm install 属平台 setup 阶段；
+#       下面所有「业务验证脚本」全程零外网请求、不依赖 Google 镜像或任何 CDN 运行时。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 静态自检（业务脚本零外网）
+        run: |
+          node drop-in/verify.mjs
+          node docs/verify-discipline.mjs
+          node docs/reference/m3e-official/verify-archive.mjs
+          node docs/reference/m3e-official/verify-mirrors.mjs
+          node docs/reference/m3e-official/verify-full-unpacked.mjs
+          (cd docs/reference/m3e-official && sha256sum -c SHA256SUMS)
+      - name: harness tsc --noEmit --strict（口径限定，非全仓 tsc）
+        run: |
+          npm install --no-save --no-audit --no-fund typescript @types/react @types/react-dom react react-dom
+          for d in docs/fixtures/*-harness; do npx tsc --noEmit --strict -p "$d/tsconfig.json"; done
+      # 浏览器夹具（verify-{toolbar,r61,fabmenu,menu,r63,carousel,fixture}.mjs）
+      # 不挂本 job：标准 runner 无沙盒全局模块与 /usr/bin/google-chrome，
+      # 挂上需额外安装 Playwright/Chrome，与「业务验证零外网」口径冲突。

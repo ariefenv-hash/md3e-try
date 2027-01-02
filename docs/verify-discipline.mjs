@@ -123,7 +123,8 @@ ok(/<script>alert\(1\)<\\\/script>/.test(html), `${HTML} 内联脚本闭合转�
 // 数据里的长 URL 是 CATALOG 条目内容，不算外链请求；只禁真实的资源引用
 ok(!/<link[^>]+href=["']https?:|<(?:img|script|iframe)[^>]+src=["']https?:|fetch\s*\(|XMLHttpRequest/.test(html),
    `${HTML} 含外部资源引用`);
-ok(vfy.includes('2 视口 × 3 状态') && vfy.includes('createRequire'), `${VFY} 非第 53 轮版本`);
+// 第 67 轮：原断言查 createRequire，路径抽象后改查 _env.mjs
+ok(vfy.includes('2 视口 × 3 状态') && vfy.includes('_env.mjs'), `${VFY} 非第 53 轮版本`);
 ok(notes.includes('动画术语统一口径') && notes.includes('Sliding tab indicator'),
    `${NOTES} 缺术语表`);
 ok(fix.includes('verify-fixture.mjs') && aug.includes('最坏数据与布局位移夹具.md'),
@@ -479,7 +480,9 @@ ok(read('docs/R63-取证注释对齐.md').includes('✓ = AAR/token 逐行核实
 ok(existsSync(join(ROOT, 'docs/fixtures/r63-harness/main.tsx')) &&
    existsSync(join(ROOT, 'docs/fixtures/verify-r63.mjs')), 'R63 抽查夹具/自检不齐');
 ok(read('docs/fixtures/verify-r63.mjs').includes('contrastRatioHex') &&
-   read('docs/fixtures/verify-r63.mjs').includes('7 组'), 'R63 自检缺对比度抽查口径');
+   read('docs/fixtures/verify-r63.mjs').includes('216') &&
+   read('docs/fixtures/verify-r63.mjs').includes('outlineVariant'),
+   'R63 自检缺第67轮对比度矩阵口径');
 ok(read('README.md').includes('## 四层关系（第 64 轮') &&
    read('README.md').includes('唯一权威树') && read('README.md').includes('不是完整 `src/` 树'),
    'README 缺四层关系口径');
@@ -590,6 +593,48 @@ ok66(plan.includes('## 九、后续轮次执行记录') && plan.includes('verify
      '计划缺 R66 记账或新闸门');
 facts.r66Checks = c66;
 
+
+
+// ㉒ 第 67 轮：运行环境抽象、对比度矩阵、CI workflow 与资产托管口径
+let c67 = 0; const ok67 = (c, m) => { c67++; ok(c, m); };
+const env = read('docs/fixtures/_env.mjs');
+ok67(env.includes('chromeExecutable') && env.includes('locate') &&
+     env.includes('/opt/yb/runtimes/node/24/lib/node_modules/') &&
+     env.includes("process.env.CHROME_PATH"), '_env.mjs 缺多候选探测或环境变量回退');
+const fixtureScripts = readdirSync(join(ROOT, 'docs/fixtures'))
+  .filter((f) => /^verify-.*\.mjs$/.test(f));
+for (const f of fixtureScripts) {
+  const body = read('docs/fixtures/' + f);
+  ok67(body.includes("from './_env.mjs'") &&
+       !body.includes("/opt/yb/runtimes/node/24/lib/node_modules/") &&
+       !body.includes("executablePath: '/usr/bin/google-chrome'"),
+       `${f} 仍残留沙盒硬编码路径或未接 _env.mjs`);
+}
+const vites = readdirSync(join(ROOT, 'docs/fixtures'))
+  .filter((f) => f.endsWith('-harness'));
+for (const d of vites) {
+  const body = read(`docs/fixtures/${d}/vite.config.ts`);
+  ok67(body.includes('existsSync') && body.includes('MODULES ?') &&
+       !body.includes("const MODULES = '/opt/yb"), `${d}/vite.config.ts 未做路径探测`);
+}
+const wf = read('.github/workflows/verify.yml');
+ok67(wf.includes('actions/checkout') && wf.includes('verify-discipline.mjs') &&
+     wf.includes('verify-full-unpacked.mjs') && wf.includes('sha256sum -c SHA256SUMS') &&
+     wf.includes('tsc --noEmit --strict'), 'CI workflow 缺静态闸门或 tsc 口径');
+ok67(!wf.includes('verify-toolbar.mjs'), 'CI 不应直接挂需 Chrome 的浏览器夹具');
+ok67(read('docs/fixtures/verify-r63.mjs').includes('口径：23 断言') &&
+     read('docs/fixtures/verify-r63.mjs').includes('216') &&
+     read('docs/fixtures/verify-r63.mjs').includes('decorative'),
+     '对比度矩阵口径/三类阈值不齐');
+const ra = read('docs/reference/m3e-official/RELEASE-ASSETS.md');
+ok67(ra.includes('60ed135deb9b') && ra.includes('1aef97855218') &&
+     ra.includes('未执行上传') && ra.includes('未本地复算'),
+     'Release 资产方案缺包级 sha 或如实登记');
+ok67(read('docs/核查回执-R67.md').includes('未上传') &&
+     read('docs/核查回执-R67.md').includes('drop-in-v1.0.0'), 'R67 回执缺锚点或资产说明');
+ok67(plan.includes('## 九、后续轮次执行记录') && plan.includes('verify.yml'), '计划缺 R67 记账');
+facts.r67Checks = c67;
+
 // ── 收口报告（第 64 轮修正：此前报告块位于 ⑫ 之前，后续各轮断言不参与判定） ──
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
@@ -602,4 +647,4 @@ console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标�
             `第53轮 ${facts.fixtureChecks} / 第55轮 ${facts.constructionChecks} / 第56轮 ${facts.mirrorChecks} / ` +
             `第57轮 ${facts.archiveChecks} / 第58轮 ${facts.statusChecks} / 第59轮 ${facts.integrationChecks} / ` +
             `第60轮 ${facts.planChecks} / 第61轮 ${facts.r61Checks} / 第62轮 ${facts.r62Checks + facts.r62bChecks + facts.r62cChecks} / ` +
-            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} / 第66轮 ${facts.r66Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
+            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} / 第66轮 ${facts.r66Checks} / 第67轮 ${facts.r67Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

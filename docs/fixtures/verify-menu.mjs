@@ -11,17 +11,11 @@ import { createServer } from 'node:http';
 import { readFileSync, existsSync, rmSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { locate, chromeExecutable } from './_env.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HARNESS = resolve(HERE, 'menu-harness');
 const DIST = resolve(HARNESS, 'dist');
-const req = createRequire(import.meta.url);
-function locate(name) {
-  for (const p of [name, '/opt/yb/runtimes/node/24/lib/node_modules/' + name]) {
-    try { return req(p); } catch { /* 继续找 */ }
-  }
-  return null;
-}
 const vite = locate('vite'), pw = locate('playwright');
 if (!vite || !pw) { console.error('  ❌ 未找到 vite / playwright'); process.exit(1); }
 
@@ -46,7 +40,7 @@ const rgb = (hex) => { const n = parseInt(hex.replace('#', ''), 16); return `rgb
 let browser;
 try {
   browser = await pw.chromium.launch({
-    executablePath: '/usr/bin/google-chrome', headless: true,
+    executablePath: chromeExecutable(), headless: true,
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking'],
   });
   for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {

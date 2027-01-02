@@ -1,3 +1,22 @@
-{ "compilerOptions": { "jsx": "react-jsx", "module": "esnext", "moduleResolution": "bundler",
-  "target": "es2020", "lib": ["es2020","dom"], "skipLibCheck": true, "strict": true,
-  "noEmit": true, "types": ["react","react-dom"] } }
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "es2020",
+    "lib": [
+      "es2020",
+      "dom"
+    ],
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "types": [
+      "react",
+      "react-dom"
+    ]
+  },
+  "include": [
+    "main.tsx"
+  ]
+}

@@ -5,6 +5,7 @@ import { buildM3Theme, contrastRatioHex, hexWithAlpha } from '../../../drop-in/a
 const theme = buildM3Theme('#6750A4', 'expressive', false);
 Object.assign(window as unknown as Record<string, unknown>, {
   __R63_THEME__: theme,
+  __R63_BUILD__: buildM3Theme,
   __R63_CONTRAST__: contrastRatioHex,
   __R63_HEX_ALPHA__: hexWithAlpha,
 });
