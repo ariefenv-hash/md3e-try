@@ -17931,12 +17931,15 @@ void main() {
   var MAP_CACHE_LIMIT = 64;
   var mapCache = /* @__PURE__ */ new Map();
   var interactiveMap = /* @__PURE__ */ new Map();
-  function mapKey(w, h, dpr, g, quality) {
+  function mapKey(w, h, dpr, g, quality, skipMaskEncode = false) {
     return [
       w,
       h,
       dpr,
       quality === "interactive" ? "i" : "f",
+      /* §74 P0：跳过 mask 编码的位图与主路径缓存键必须隔离，
+         否则 skip 版命中主路径缓存会丢 maskUrl（GlassFieldScope 消费它）。 */
+      skipMaskEncode ? "S" : "M",
       g.bezel,
       g.radius,
       g.profile ?? "squircle",
@@ -17964,11 +17967,11 @@ void main() {
       mapCache.delete(oldest);
     }
   }
-  function bakeDisplacementMap(cssWidth, cssHeight, dpr, g, quality = "final") {
+  function bakeDisplacementMap(cssWidth, cssHeight, dpr, g, quality = "final", skipMaskEncode = false) {
     const w = Math.max(2, Math.round(cssWidth));
     const h = Math.max(2, Math.round(cssHeight));
     const safeDpr = Math.min(2, Math.max(1, dpr));
-    const key = mapKey(w, h, safeDpr, g, quality);
+    const key = mapKey(w, h, safeDpr, g, quality, skipMaskEncode);
     if (quality === "interactive") {
       const ih = interactiveMap.get(key);
       if (ih) return ih;
@@ -18019,7 +18022,7 @@ void main() {
     dispCanvas.width = dw;
     dispCanvas.height = dh;
     const dispCtx = dispCanvas.getContext("2d");
-    const maskCanvas = scaledField ? document.createElement("canvas") : null;
+    const maskCanvas = scaledField && !skipMaskEncode ? document.createElement("canvas") : null;
     if (maskCanvas) {
       maskCanvas.width = dw;
       maskCanvas.height = dh;
@@ -18393,19 +18396,20 @@ void main() {
   var pairMapCache = /* @__PURE__ */ new Map();
   function bakePairDisplacementMap(members, dpr, bezel, cfg, appearanceKey = "") {
     const q = (n) => Math.round(n);
+    const pad = Math.max(6, Math.round(bezel));
+    const exactX0 = Math.min(...members.map((m) => m.x)) - pad;
+    const exactY0 = Math.min(...members.map((m) => m.y)) - pad;
+    const matKey = appearanceKey.split("#").filter((s) => s && !s.startsWith("t61") && !s.includes(";")).join("#");
     const cacheKey = [
       dpr,
       bezel,
-      appearanceKey,
+      matKey,
       cfg?.window,
       cfg?.radius,
       cfg?.joinK,
       cfg?.merge,
-      ...members.map((m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`)
+      ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)
     ].join("|");
-    const pad = Math.max(6, Math.round(bezel));
-    const exactX0 = Math.min(...members.map((m) => m.x)) - pad;
-    const exactY0 = Math.min(...members.map((m) => m.y)) - pad;
     const hit = pairMapCache.get(cacheKey);
     if (hit) return { ...hit, shape: { ...hit.shape, x: exactX0, y: exactY0 } };
     const x0 = Math.min(...members.map((m) => m.x)) - pad;
@@ -18427,12 +18431,17 @@ void main() {
       bezel,
       dispersion: 0,
       field: localField,
-      appearanceKey: [appearanceKey, "pair", fieldFingerprint(localField)].join("#")
+      /* §74 P0：localField 已是相对坐标，但 0.1px 指纹在亚像素拖拽时仍会让
+         mapKey 恒变；改用 1px 量化相对坐标串，与 pairMapCache 同口径。 */
+      appearanceKey: [
+        matKey,
+        "pair",
+        localField.members.map((m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`).join(";")
+      ].join("#")
     };
-    const baked = bakeDisplacementMap(w, h, dpr, spec, "final");
+    const baked = bakeDisplacementMap(w, h, dpr, spec, "final", true);
     const out = {
       url: baked.url,
-      maskUrl: baked.maskUrl,
       shape: { x: x0, y: y0, w, h, radius: Math.min(w, h) / 2 }
     };
     pairMapCache.delete(cacheKey);
@@ -21044,7 +21053,10 @@ void main() {
       htmlInCanvas: Boolean(gpu) && "requestPaint" in proto && "updateElementGeometry" in proto && "onpaint" in proto,
       webgpu: Boolean(gpu),
       drawElementImageToTexture: typeof queue.drawElementImageToTexture === "function",
-      svgBackdropFilter: css && (CSS.supports("backdrop-filter", 'url("#f")') || CSS.supports("backdrop-filter", "blur(2px)")),
+      /* §74 P0：普通 blur() 支持不代表 SVG url() 滤镜可用（Safari/Firefox 会被误报为
+         true，进而走不互操作的 backdrop-filter:url() 路径）。W3C svgwg#1142 明确该能力
+         尚无互操作标准；只认 url() 语法探测，其余内核自然回落 css 档。 */
+      svgBackdropFilter: css && CSS.supports("backdrop-filter", 'url("#f")'),
       timestampQuery: css && CSS.supports("backdrop-filter", "blur(2px)")
     };
   }
@@ -33964,6 +33976,7 @@ void main() {
     const fastCapableRef = (0, import_react26.useRef)(false);
     const settleSeq = (0, import_react26.useRef)(0);
     const settleRafRef = (0, import_react26.useRef)(0);
+    const idleFinalRef = (0, import_react26.useRef)(null);
     fastCapableRef.current = live && syncMaskDuringDrag;
     const [state, setState] = (0, import_react26.useState)({
       filterId: "",
@@ -33999,6 +34012,10 @@ void main() {
         });
       }
       if (!shapes.length) return;
+      const separationPulse = Math.max(0, Math.min(
+        1,
+        parseFloat(window.getComputedStyle(host).getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
+      ));
       const field = {
         members: shapes,
         spacing,
@@ -34017,19 +34034,10 @@ void main() {
           radius: neckRadius,
           joinK: neckJoinK,
           merge: neckMerge,
-          separation: (() => Math.max(0, Math.min(
-            1,
-            parseFloat(window.getComputedStyle(host).getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
-          )))(),
+          separation: separationPulse,
           /* §67：S 形接缝只在分离窗口内出现（4s(1-s) 峰在 s=0.5），
              稳定态 s=0 与断裂 s=1 都归零，§34/§61 颈几何逐值不变。 */
-          seam: (() => {
-            const s = Math.max(0, Math.min(
-              1,
-              parseFloat(window.getComputedStyle(host).getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
-            ));
-            return neckRadius * 0.12 * 4 * s * (1 - s);
-          })(),
+          seam: neckRadius * 0.12 * 4 * separationPulse * (1 - separationPulse),
           /* §68：只有自由吸附（merge）通道开融合态内凹腰，其余场景 waist=0
              逐值等价 §67 克制细颈口径；系数 0.62 是官方颈宽/球高 0.33~0.56 的工程量级。 */
           waist: neckMerge ? 0.62 : 0
@@ -34233,6 +34241,13 @@ void main() {
               cancelAnimationFrame(settleRafRef.current);
               settleRafRef.current = 0;
             }
+            if (idleFinalRef.current !== null) window.clearTimeout(idleFinalRef.current);
+            const seq2 = settleSeq.current;
+            idleFinalRef.current = window.setTimeout(() => {
+              idleFinalRef.current = null;
+              if (seq2 !== settleSeq.current) return;
+              buildRef.current("final");
+            }, 220);
           }
           buildRef.current(interactive ? "interactive" : "final", onCommit, predicted);
         },
@@ -34251,7 +34266,7 @@ void main() {
             const tick = () => {
               if (seq2 !== settleSeq.current) return;
               buildRef.current("interactive");
-              const f = document.querySelector('filter[data-md3e-field-members="1"]');
+              const f = filterRef.current ? document.getElementById(filterRef.current) : null;
               const key = f ? [...f.querySelectorAll("feImage[data-md3e-field-member]")].map((n) => `${n.getAttribute("x")},${n.getAttribute("y")},${n.getAttribute("width")},${n.getAttribute("height")}`).join("|") : "";
               stable = key && key === last ? stable + 1 : 0;
               last = key;
@@ -34292,6 +34307,10 @@ void main() {
         if (settleRafRef.current) {
           cancelAnimationFrame(settleRafRef.current);
           settleRafRef.current = 0;
+        }
+        if (idleFinalRef.current !== null) {
+          window.clearTimeout(idleFinalRef.current);
+          idleFinalRef.current = null;
         }
         if (filterRef.current) {
           releaseGlassFilter(filterRef.current);
