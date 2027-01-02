@@ -100,6 +100,12 @@ export interface GlassGeometry {
    */
   routeAField?: boolean;
   /**
+   * §74 映色色散：容器联合场滤镜改走「单次几何位移 + 由周围内容色调制的
+   * 保色相色度响应」，取代 R/G/B 三通道棱镜色散。仅 GlassFieldScope 的
+   * 自由吸附 merge 通道置位；光学台/介质台/大面的三通道色散逐值不变。
+   */
+  chromaticBleed?: boolean;
+  /**
    * §54 成员级组合专用：把「非边缘折射带」写成透明（alpha=0）。
    * 旧成员静图是整张矩形不透明中性灰，feMerge 的 source-over 会让
    * 后一个成员的矩形灰覆盖前一个成员的边缘带 —— 液滴重叠时拖动侧
@@ -604,6 +610,41 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
      saturate，三份 alpha=1 相加会把它压暗约 0.6 倍（真 Chrome 实测
      小球中心 208 → 122），置 0 后回到 208~212，色散才可轻量启用。
    §50 曾一刀切把全站置 0，是按小球单点证据误判为通用 bug，本轮更正。 */
+/* ---------------------------------------------------------------------------
+ * §74 映色色散（chromatic bleed）——与普通三通道色散本质不同
+ * ===========================================================================
+ * 发布会 `vid/demo.mp4` 与 65 张高清转载截图的量化结论（见
+ * docs/发布会高级效果细节 与 r73/发布会高级效果细节.md）：
+ *   #28–30 蓝色滑块：蓝轨道色相 206.1~206.5° → 白竖柄内缘浅蓝带 209.5~211.3°；
+ *   #22–26 绿色开关：绿内容 121~124° → 玻璃框内缘细绿线 124.9~143.9°；
+ *   #27 稳定态绿线 206 像素 vs 瞬态 854~2666 像素 → 映色是**过渡/按压窗口**效应。
+ * 即边缘带的颜色**继承邻近内容的真实主色相**，不是 R/G/B 三份几何错位相加
+ * 出来的彩虹边。对应参考仓 `highlight.ts` 的 `vibrantColorMatrixSourceOver`
+ * 与 `material/shader.ts` 的 bleed 色彩矩阵（第三方逆向，非官方数值）。
+ *
+ * 我们的落地限制：SVG 单通道滤镜树不能二次采样 backdrop 做梯度位移，
+ * 也不允许叠加高光 DOM 层（§48 / §61 月牙根因）。故用**保色相的 YCC
+ * vibrancy 近似矩阵**作用在「单次位移之后」的图像上：被弯折进边缘带的
+ * 像素本来就来自周围内容，对其做色度增益 → 边缘带自然映上周围色，
+ * 色相逐值不变、不拆 RGB、无彩边、无第二圈弧。
+ * 增益由过渡脉冲驱动，稳定态 gain=1 → 矩阵恒等、零映色、零常驻开销。
+ */
+export const CHROMATIC_BLEED_GAIN = 1.45;
+export const CHROMATIC_BLEED_MIX = 0.38;
+
+/** YCC vibrancy 近似：R' = Y + g(R−Y)，亮度与色相守恒，只放大色度 */
+export function chromaGainMatrix(gain: number): string {
+  const g = Math.max(1, Math.min(3, gain));
+  const d = 1 - g;
+  const n = (v: number) => v.toFixed(5);
+  return [
+    n(g + d * 0.2126), n(d * 0.7152), n(d * 0.0722), '0', '0',
+    n(d * 0.2126), n(g + d * 0.7152), n(d * 0.0722), '0', '0',
+    n(d * 0.2126), n(d * 0.7152), n(g + d * 0.0722), '0', '0',
+    '0', '0', '0', '1', '0',
+  ].join(' ');
+}
+
 const ISOLATE_RGB = {
   R: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0',
   G: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0',
@@ -664,6 +705,9 @@ function buildFilterTree(
   dispersion: number,
   lightDispersion = false,
   channelScales?: [number, number, number],
+  /** §74 映色色散：容器联合场专用。启用时几何只位移一次（消除三份通道
+      错位在融合处形成的重叠痕迹），末端接「由周围内容色调制的色度响应」。 */
+  chromaticBleed?: { gain: number; mix: number },
 ): SVGElement {
   const filter = el('filter', {
     id,
@@ -707,6 +751,29 @@ function buildFilterTree(
         'data-disp-channel': 'G',
       }),
     );
+  } else if (chromaticBleed) {
+    /* §74 映色色散：单次几何位移 + 保色相色度增益（边缘映周围色）。
+       ① 只有一份 feDisplacementMap → 融合处不再是 R/G/B 三条略错位轮廓
+          相加，用户说的「边缘看上去仍然有重叠的痕迹」由此根除；
+       ② feColorMatrix 作用在**位移结果**上：边缘带像素本就采自邻近内容，
+          增益只放大其色度、色相严格守恒，不产生彩虹边；
+       ③ feComposite arithmetic 按 mix 权重与原折射相加，增益恒 1 时
+          feColorMatrix 退化为恒等矩阵 → 稳定态零映色（#27 证据）。 */
+    filter.appendChild(el('feDisplacementMap', {
+      in: 'SourceGraphic', in2: 'dispmap', scale: baseScale,
+      xChannelSelector: 'R', yChannelSelector: 'G',
+      'data-disp-channel': 'G', result: 'dispMono',
+    }));
+    /* 混合权重折进矩阵本身：V(g)=I+(g−1)P 对 g 线性，故
+       mix·V(gain)+(1−mix)·I = V(1+(gain−1)·mix)，无需 feComposite。
+       真 Chrome 实测 `feComposite arithmetic` 会让 backdrop-filter:url(#)
+       的整份结果被丢弃（§50 同因），折射全无；单 feColorMatrix 的 alpha
+       行保 1，Chromium 正常消费。 */
+    filter.appendChild(el('feColorMatrix', {
+      in: 'dispMono', type: 'matrix',
+      values: chromaGainMatrix(1 + (chromaticBleed.gain - 1) * chromaticBleed.mix),
+      'data-md3e-chromatic-bleed': '1',
+    }));
   } else if (dispersion > 0.01) {
     const [sR, sG, sB] = channelScales ?? [1 - dispersion, 1, 1 + dispersion];
     filter.appendChild(
@@ -1087,7 +1154,19 @@ export function rebindFieldNecks(
   return horiz.length;
 }
 
-/** 交互帧：把容器 filter 的 in2 组装成「中性灰 + 成员静图」，只更新位置属性 */
+/**
+ * 交互帧：把容器 filter 的 in2 组装成「成员静图」，只更新位置属性。
+ *
+ * §74 Chromium 实测更正：原先的 `feFlood(result=field-neutral)` 中性灰打底
+ * 会让 `backdrop-filter: url(#...)` 的**整份 feMerge 位移输入失效** ——
+ * 把 feDisplacementMap 的 scale 从 32 改到 0 或与 none 对照，真截图逐像素
+ * 差 0.0（折射完全没被消费）；去掉 feFlood 后同帧差 3.465 mean / 10696 个
+ * 显著像素、条纹在球内被明显弯折。这是 §50 feComposite 同类的 Chromium
+ * backdrop-filter SVG 子集限制。
+ * 不再需要打底：位移图位图覆盖整个相接组 + pad，而 SVG mask 把可见区域
+ * 裁到成员轮廓内；位图之外透明产生的常量偏移落在 mask 外，不可见。
+ * 真渲染 A/B 与轮廓契约见 verify-chromatic-bleed.cjs / verify-section54.cjs。
+ */
 export function rebindFieldMembers(
   filterId: string,
   width: number,
@@ -1101,18 +1180,15 @@ export function rebindFieldMembers(
   filter.setAttribute('height', String(height));
 
   if (filter.getAttribute('data-md3e-field-members') !== '1') {
-    /* 首次：把单 feImage 换成「flood + N feImage + feMerge(result=dispmap)」 */
+    /* 首次：把单 feImage 换成「N feImage + feMerge(result=dispmap)」。
+       不建 feFlood 中性灰打底（§74 Chromium backdrop-filter 限制，见上）。 */
     filter.querySelectorAll('feImage').forEach((n) => n.remove());
     const frag = document.createDocumentFragment();
-    frag.appendChild(el('feFlood', {
-      'flood-color': 'rgb(128,128,128)', result: 'field-neutral',
-    }));
     shapes.forEach((_, i) => frag.appendChild(el('feImage', {
       'data-md3e-field-member': String(i),
       preserveAspectRatio: 'none', result: `field-m${i}`,
     })));
     const merge = el('feMerge', { result: 'dispmap' });
-    merge.appendChild(el('feMergeNode', { in: 'field-neutral' }));
     shapes.forEach((_, i) => merge.appendChild(el('feMergeNode', { in: `field-m${i}` })));
     frag.appendChild(merge);
     filter.insertBefore(frag, filter.firstChild);
@@ -1223,7 +1299,11 @@ export function ensureContainerFilter(g: GlassGeometry, map: BakedMap): string {
   if (!defs || !map.url) return '';
   const scale = g.refraction * (g.refractionScale ?? 1);
   const dispersion = g.dispersion ?? 0;
-  const key = ['field', g.bezel, Math.round(scale), Math.round(dispersion * 100), g.appearanceKey ?? ''].join('|');
+  const bleed = g.chromaticBleed
+    ? { gain: CHROMATIC_BLEED_GAIN, mix: CHROMATIC_BLEED_MIX }
+    : undefined;
+  const key = ['field', g.bezel, Math.round(scale), Math.round(dispersion * 100),
+    bleed ? 'bleed' : 'prism', g.appearanceKey ?? ''].join('|');
   const hit = filterRegistry.get(key);
   if (hit) {
     hit.refs += 1;
@@ -1231,7 +1311,7 @@ export function ensureContainerFilter(g: GlassGeometry, map: BakedMap): string {
     return hit.id;
   }
   const id = `md3e-glass-field-${++seq}`;
-  const node = buildFilterTree(id, map, scale, dispersion);
+  const node = buildFilterTree(id, map, scale, dispersion, false, undefined, bleed);
   defs.appendChild(node);
   baseScales.set(id, { scale, dispersion, channelScales: g.channelScales });
   filterRegistry.set(key, { id, node, refs: 1, baseScale: scale, dispersion, channelScales: g.channelScales });
@@ -1305,6 +1385,22 @@ export function releaseSpringSlot(id: string): void {
 
 export function getFilterBaseScale(filterId: string): number {
   return baseScales.get(filterId)?.scale ?? 0;
+}
+
+/**
+ * §74 映色脉冲：只改一个 feColorMatrix 的 values，零位图重烘焙、零 DOM 增删。
+ * gain=1 时 chromaGainMatrix 退化为恒等矩阵 → 稳定态零映色，对应发布会
+ * #27「稳定态绿细线 206 px vs 瞬态 854~2666 px」与 pressOnly 裁决。
+ */
+export function setChromaticBleedGain(filterId: string, pulse: number): boolean {
+  if (!filterId || typeof document === 'undefined') return false;
+  const filter = document.getElementById(filterId);
+  const cm = filter?.querySelector<SVGElement>('feColorMatrix[data-md3e-chromatic-bleed="1"]');
+  if (!cm) return false;
+  const w = Math.max(0, Math.min(1, pulse));
+  const v = chromaGainMatrix(1 + (CHROMATIC_BLEED_GAIN - 1) * CHROMATIC_BLEED_MIX * w);
+  if (cm.getAttribute('values') !== v) cm.setAttribute('values', v);
+  return true;
 }
 
 export function setFilterScale(filterId: string, scale: number, cap?: number): boolean {

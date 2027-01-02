@@ -244,6 +244,11 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   for (let i = 0; i < 30; i++) { await page.waitForTimeout(33); const s = await snap();
     drift.push(`${s.rects}|${s.union}|${s.fused}|${s.cuts}|${s.filters}`); }
   T(new Set(drift).size === 1, '⑰ 稳定态 30 帧零漂移', JSON.stringify([...new Set(drift)].slice(0, 3)));
+  /* §74 采样时序加固：编排高负载下 900ms 偶发 restoreFieldBitmap 未提交，
+     条件等待「成员级 feImage 已还原」稳定帧；阈值 fe===0 一字未动。 */
+  await page.waitForFunction(() =>
+    document.querySelectorAll('filter feImage[data-md3e-field-member]').length === 0,
+  { timeout: 4000 }).catch(() => {});
   T((await snap()).fe === 0, '⑰ 静止期成员级 feImage 已还原');
   T(jsErrors.length === 0, '⑱ 零 JS 错误', jsErrors.join(';'));
   T(bad.length === 0, '⑱ 零 HTTP≥400', bad.slice(0, 3).join(';'));

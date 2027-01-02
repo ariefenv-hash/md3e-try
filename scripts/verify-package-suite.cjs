@@ -55,6 +55,7 @@ const steps = [
   { id: 'routea-live', name: '§74 Route A 主切换 · 实验展台实渲染 A/B', cmd: 'node scripts/verify-routea-live.cjs' },
   { id: 'thumb-sides', name: '§74 竖柄二次拓宽 · 两侧填充块折射 A/B', cmd: 'node scripts/verify-thumb-sides.cjs' },
   { id: 'tier2-smin', name: '§74 档2 smin 场同源轮廓 + 滑块数柄拓展', cmd: 'node scripts/verify-tier2-smin.cjs' },
+  { id: 'chromatic-bleed', name: '§74 映色色散（单次位移 + 保色相 vibrancy）', cmd: 'node scripts/verify-chromatic-bleed.cjs' },
 ];
 const redlines = [
   ['§74 Route A 主切换：实验展台自由吸附通道由统一二维 SDF 场求值，其余场景零回归', () => {

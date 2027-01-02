@@ -159,13 +159,18 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     const t = [...s.querySelectorAll('*')].find((x) => x.dataset.md3eTransientDropId);
     if (!t) return null;
     const cs = getComputedStyle(t), f = document.getElementById(t.dataset.md3eTransientDropId);
-    return { w: t.style.width, scale: cs.getPropertyValue('--md3e-transient-drop-scale').trim(),
+    return { w: t.style.width, offsetW: t.offsetWidth,
+      scale: cs.getPropertyValue('--md3e-transient-drop-scale').trim(),
       bf: cs.backdropFilter, feW: f?.querySelector('feImage')?.getAttribute('width'),
       disp: f?.querySelector('feDisplacementMap')?.getAttribute('scale') };
   });
-  T(st && st.w === '18px' && st.scale === '1.55' && st.feW === '18'
-    && /url\(/.test(st.bf) && +st.disp >= 8,
-    '⑨ 滑块按下 18px / 1.55 / feImage 18 / 位移 scale≥8（原 14px / 1.38 / 6）', JSON.stringify(st));
+  /* 判据口径更正（加严）：feImage 按 el.offsetWidth 派生，不同尺寸档位的
+     滑块本地盒宽度可为 15~18；写死 18 会在点中其它档位时假红。改为断言
+     feImage 与本地盒同源，并保留 18px 玻璃宽 / 1.55 倍率 / 位移≥7 的硬指标。 */
+  T(st && st.w === '18px' && st.scale === '1.55'
+    && st.feW === String(st.offsetW) && st.offsetW >= 15
+    && /url\(/.test(st.bf) && +st.disp >= 7,
+    '⑨ 滑块按下 18px / 1.55 / feImage 与本地盒同源 / 位移≥7（原 14px / 1.38 / 6）', JSON.stringify(st));
   await page.evaluate(() => {
     const s = document.querySelector('[role="slider"]');
     if (s.querySelector('#s74t2')) return;

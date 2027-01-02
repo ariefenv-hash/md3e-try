@@ -1359,6 +1359,8 @@ export const LiquidDropletFusionLab: React.FC<LiquidDropletFusionLabProps> = ({
       host?.setAttribute('data-md3e-field-pulse-separation', sep.toFixed(3));
       /* §67 接线：把分离度同时写到场宿主 inline，保证 build() 读同帧值 */
       host?.style.setProperty('--md3e-field-pulse-separation', sep.toFixed(3));
+      /* §74 映色增益由 GlassFieldScope.syncField 统一驱动（读本 rAF 写下的
+         pulse 变量 + 交互帧标记），此处不重复写 SVG 属性，避免双写错拍。 */
       if (sep >= 1) p.go(false, now); // 断裂后无回弹：一次性收回脉冲
     }
     /* §67：断开事件只把弹簧收回（pulse 早已 settled），若按旧条件 rAF 会在

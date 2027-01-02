@@ -152,9 +152,17 @@ const AUDIT = () => {
     JSON.stringify(samples.map((s) => s.crosses)));
   const last = samples[samples.length - 1];
   /* §59：相接成员合并成 1 张局部合并场位图，feImage 数 = 分组数（1~3） */
-  T(last.flood && last.mergeIns[0] === 'field-neutral'
-      && last.mergeIns.length >= 2 && last.mergeIns.length <= 4,
-    '⑱ 成员快路径 = feFlood 中性灰打底 + 分组数个 feImage', JSON.stringify(last.mergeIns));
+  /* §74 诚实更正并加严：Chromium 对 backdrop-filter 的 SVG filter 中
+     feFlood 打底会让整份 feMerge 位移输入失效（真 Chrome 同帧 scale
+     32→0 逐像素差 0.0；去掉后差 3.465 / 10696 显著像素，条纹在球内
+     被明显弯折）。故成员快路径为「N feImage + feMerge(仅成员节点)」，
+     中性灰打底退役；mask 把可见区裁到成员轮廓，位图外不可见。
+     真渲染 A/B 证据另见 verify-chromatic-bleed.cjs。 */
+  T(!last.flood
+      && last.mergeIns.length >= 1 && last.mergeIns.length <= 3
+      && last.mergeIns.every((v, i) => v === `field-m${i}`),
+    '⑱ 成员快路径 = 无 feFlood（Chromium 限制）+ feMerge 仅成员节点（§74）',
+    JSON.stringify({ flood: last.flood, mergeIns: last.mergeIns }));
   T(last.feImgs.length >= 1 && last.feImgs.length <= 3
       && last.hrefs.length === last.feImgs.length,
     '⑲ 每个分组位移图均绑定 href', JSON.stringify([last.feImgs.length, last.hrefs.length]));

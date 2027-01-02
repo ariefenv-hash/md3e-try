@@ -25,6 +25,7 @@ import {
   rebindFieldNecks,
   restoreFieldBitmap,
   rebindGlassFilter,
+  setChromaticBleedGain,
   releaseGlassFilter,
   schedulePrewarm,
   supportsBackdropRefraction,
@@ -214,8 +215,21 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     if (!shapes.length) return;
     /* §74 P0：分离度与 seam 原各调一次 getComputedStyle，合并为单次读取；
        computed fallback 务必保留（变量写在场景根节点、只查 inline 会永远读到 0）。 */
+    const hostStyle = window.getComputedStyle(host);
     const separationPulse = Math.max(0, Math.min(1,
-      parseFloat(window.getComputedStyle(host).getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
+      parseFloat(hostStyle.getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
+    /* §74 映色色散的时段性：交互帧（拖拽/按压）或 pulse 过渡窗口内把
+       YCC 色度增益推到目标档，稳定态归 1（恒等矩阵、零映色）。
+       场景 pulse rAF 只写 CSS 变量、不写 SVG 属性，避免双写错拍；
+       syncField 每次 build 都跑（interactive 每帧 + final 一次），
+       含松手后 220ms 兜底 final，故稳定态必然归零。
+       只改一个 feColorMatrix 的 values，不重烘焙位图。 */
+    const bleedPulse = Math.max(separationPulse, Math.max(0, Math.min(1,
+      parseFloat(hostStyle.getPropertyValue('--md3e-field-pulse-aperture') || '0') || 0)));
+    if (filterRef.current) {
+      setChromaticBleedGain(filterRef.current,
+        quality === 'interactive' ? 1 : bleedPulse);
+    }
     const field: GlassField = {
       members: shapes,
       spacing,
@@ -251,6 +265,9 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       field,
       /* §74：首次整场烘焙与后续 pair 位图同口径，避免首帧旧场、拖拽新场错拍。 */
       routeAField: neckMerge,
+      /* §74 映色色散：仅自由吸附合并场走单次几何位移 + 周围内容色调制；
+         其余场景及光学台/介质台大面的三通道棱镜色散逐值不变。 */
+      chromaticBleed: neckMerge,
     };
     /* §44：默认吸附模式交互帧走成员级组合，不再整场重烘焙。
        首次仍需一张整场烘焙位图来建立 filter 树，之后只改 feImage 的位置属性。 */

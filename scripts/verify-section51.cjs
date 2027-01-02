@@ -59,6 +59,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
       id: f.id, n: f.children.length,
       alpha: [...f.querySelectorAll('feColorMatrix')].map((n) => n.getAttribute('values').trim().slice(-9)),
       scales: [...f.querySelectorAll('feDisplacementMap')].map((n) => +n.getAttribute('scale')),
+      bleed: !!f.querySelector('feColorMatrix[data-md3e-chromatic-bleed="1"]'),
     })),
     urlEls: [...document.querySelectorAll('*')].filter((e) =>
       /url\(/.test(getComputedStyle(e).backdropFilter || '')).length,
@@ -68,17 +69,26 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   /* §63 口径更正：EDGE 类（控件条 / 胶囊）收敛为单通道 rim 树，无
      feColorMatrix、alpha 恒等于 SourceGraphic（不会被置零丢弃）；
      FULL_APERTURE 类（圆盘 / 场层）仍为 9 节点三通道且 alpha 行 = 1。 */
+  /* §74 口径更正并加严：容器联合场因「映色色散」改为第三类 BLEED ——
+     静止态 3 节点（feImage + 单 feDisplacementMap + 保色相 feColorMatrix），
+     alpha 行仍 = 1（不被 Chromium 当透明丢弃）、无三通道彩边。
+     旧判据只允许 EDGE(2) / FULL_APERTURE(9) 两类，按真源如实补一类。 */
   const edgeTrees = rest.filters.filter((f) => f.n === 2 && f.scales.length === 1);
   const fullTrees = rest.filters.filter((f) => f.n === 9 && f.scales.length === 3);
+  const bleedTrees = rest.filters.filter((f) => f.bleed && f.n === 3
+    && f.scales.length === 1 && f.alpha.length === 1 && f.alpha[0] === '0 0 0 1 0');
   T(rest.filters.every((f) => (f.n === 2 && f.scales.length === 1 && f.alpha.length === 0)
       || (f.n === 9 && f.scales.length === 3 && f.alpha.length === 3
-          && f.alpha.every((a) => a === '0 0 0 1 0'))),
-    '⑥ 常驻面按 EDGE / FULL_APERTURE 分类，三通道 alpha 行仍 = 1',
+          && f.alpha.every((a) => a === '0 0 0 1 0'))
+      || (f.bleed && f.n === 3 && f.scales.length === 1
+          && f.alpha.length === 1 && f.alpha[0] === '0 0 0 1 0')),
+    '⑥ 常驻面按 EDGE / FULL_APERTURE / BLEED 三类分治，alpha 行口径不变（§74）',
     JSON.stringify(rest.filters.map((f) => [f.id, f.n, f.alpha[0] ?? null])));
-  T(fullTrees.length >= 3 && edgeTrees.length >= 2
-      && edgeTrees.length + fullTrees.length === rest.filters.length,
-    '⑦ 全孔径圆盘/场层保留三通道 9 节点；边缘控件条为单通道 2 节点',
-    JSON.stringify({ edgeTrees: edgeTrees.length, fullTrees: fullTrees.length }));
+  T(fullTrees.length >= 3 && edgeTrees.length >= 2 && bleedTrees.length >= 1
+      && edgeTrees.length + fullTrees.length + bleedTrees.length === rest.filters.length,
+    '⑦ 三类树齐全且无第四类：全孔径三通道 / 边缘单通道 / 场层映色单通道（§74）',
+    JSON.stringify({ edgeTrees: edgeTrees.length, fullTrees: fullTrees.length,
+      bleedTrees: bleedTrees.length }));
   T(rest.urlEls >= 5, '⑧ 常驻 url(#) 折射元素 ≥5', JSON.stringify(rest.urlEls));
   T(rest.text > 5000, '⑨ 页面正常渲染');
 
@@ -112,6 +122,7 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     const f = document.getElementById(t.dataset.md3eTransientDropId);
     return { alpha: [...f.querySelectorAll('feColorMatrix')].map((n) => n.getAttribute('values').trim().slice(-9)),
       scales: [...f.querySelectorAll('feDisplacementMap')].map((n) => +n.getAttribute('scale')),
+      bleed: !!f.querySelector('feColorMatrix[data-md3e-chromatic-bleed="1"]'),
       bf: getComputedStyle(t).backdropFilter };
   });
   T(press.alpha.length === 0 && press.scales.length === 1,
