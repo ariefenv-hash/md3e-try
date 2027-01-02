@@ -641,3 +641,27 @@ md3e-try/（原 asset-drop）
   R66 第 3 项、跨仓联动，均如实登记未做。
 - 两份大包逐位不变；`gh-pages 97f83e21` 未被本轮改动；`drop-in-v1.0.0` 保留在 R67，
   资产 Release 独立打标。
+
+## 第 69 轮 · 主分支显示问题修复 + 全面体检（2027-01-02 · R69）
+- 用户口径：WavyCircular「拉满进度后变为圆形的过程中卡住」、换主题后「下拉菜单点击还是默认紫」，同时全面体检。
+- **复现**：解出 `archives/aosp-ripple-port-web-dist.zip`（线上同款），真 Chrome 拖 progress 到 1.00，
+  逐帧读 SVG：C=57→58、首末锚点每帧在变（相位正常）但整圈始终缺一段，**不是浏览器卡顿**。
+- **根因①**：`flowerSegmentD()` 的 `guard++ < lut.cubics.length + 4`（76 轮）小于整圈取段所需的
+  99–108 轮（`Morph.asCubics()` 72 条 Cubic + 起点落段内 + 段边界浮点对齐）→ 弧尾缺约 1/4 圈。
+  真源码数值探针 4 振幅 × 40 相位：旧 guard 40/40 未闭合（最大缺口 37.6），
+  新 `cubics.length*2+16` 0/40 未闭合；单次 0.064→0.063ms 无性能回退。
+  **不新增取值、不改 Morph 与缓动**，仅抬兜底上限。三份同步（工程源码 / drop-in / 归档副本）。
+- **根因②**：`M3CoreComponentsGallery.tsx` 12 处 `AospRippleSurface` 中仅 `CardsDemo` 1 处接
+  `makeRipple`，其余 11 处落 `DEFAULT_WAVE_COLOR`(0.31,0.27,0.9 蓝紫)。
+  现统一透传 `makeRipple(theme, config)`（color=theme.primary@0.16，与既有口径一致），
+  mode/sparkle/densityScale 一并联动；**不改默认常量**。真浏览器像素差分：
+  暖色主题 ΔRGB `[-12.2,-17.9,-24.7]`（B 降最多）vs 默认紫口径 `[-18.7,-18.8,-11.5]`，蓝紫像素 0.0%。
+- **全面体检全绿**：静态 6 套（drop-in 48 文件 / 纪律 0 / 归档 162 / 交叉 42 / 全量解包 1906 /
+  supplement 41 / sha256sum -c OK）+ 浏览器夹具 7 套（toolbar 95 · r61 51 · fabmenu 65 ·
+  menu 51 · r63 23 · carousel 68 · fixture 120+3/3）+ 新增 `verify-r69.mjs` **20/20**；
+  `tsc --noEmit` 0、`eslint --max-warnings=0` 0、`VITE_BASE_PATH=/md3e-try/ vite build` 成功
+  （12m12s，瓶颈为 public 2508 份素材复制；新 bundle `index-CVBUK884.js` / `index-aez4Six9.css`）。
+- 新增 `docs/核查回执-R69.md`、`docs/fixtures/verify-r69.mjs`；`docs/verify-discipline.mjs` 增第 ㉔ 项。
+- 归档：双包重打包 + MANIFEST 回填；gh-pages 全量替换 index 与 assets（旧 bundle 清除）+ Pages built。
+- 留口：外链字体 CSS/CDN 本沙盒仍失败 29 条（网络硬限制，回退栈生效）；单 chunk 671,882 B
+  触发 500kB 提示沿用既有取舍；浏览器验收为典型路径与 3 视口，未遍历全部按钮状态。

@@ -700,10 +700,47 @@ if (errors.length) {
   errors.forEach((e) => console.error('     - ' + e));
   process.exit(1);
 }
+
+
+// ㉔ 第 69 轮：主分支两处显示修复 + 全面体检凭据（结构级核查）
+let c69 = 0;
+const R69 = 'docs/核查回执-R69.md';
+const r69 = read(R69);
+for (const k of ['guard 上限小于整圈取段所需迭代数', '11 处涟漪 Surface 漏接主题色',
+                 'cubics.length * 2 + 16', 'makeRipple', 'index-CVBUK884.js', '20/20']) {
+  ok(r69.includes(k), `R69 回执缺关键结论：${k}`); c69++;
+}
+ok(existsSync(join(ROOT, 'docs/fixtures/verify-r69.mjs')), '缺 verify-r69.mjs'); c69++;
+const v69 = read('docs/fixtures/verify-r69.mjs');
+for (const k of ['cubics.length', '闭合圆', '色相跟随当前主题', '零原生 range 圆点', '_env.mjs']) {
+  ok(v69.includes(k), `verify-r69.mjs 缺断言：${k}`); c69++;
+}
+// 被改动板块全量核查：drop-in 母版与工程归档副本同步
+const wavyRepos = ['drop-in/components/WavyCircularProgressDemo.tsx'];
+for (const f of wavyRepos) {
+  const t = read(f);
+  ok(t.includes('cubics.length * 2 + 16'), `${f} 缺第69轮 guard 修复`); c69++;
+  ok(!t.includes('guard++ < lut.cubics.length + 4'), `${f} 残留旧 guard`); c69++;
+}
+const coreRepos = ['drop-in/components/M3CoreComponentsGallery.tsx'];
+for (const f of coreRepos) {
+  const t = read(f);
+  ok(t.includes('第 69 轮 · 涟漪波色接线修复'), `${f} 缺 R69 注释`); c69++;
+  ok((t.match(/\{\.\.\.ripple\}/g) || []).length >= 12,
+     `${f} 的 {...ripple} 接线不足 12 处`); c69++;
+  for (const n of ['DialogDemo', 'MenuDemo', 'TooltipDemo', 'SnackbarDemo', 'IconButtons']) {
+    ok(t.includes(`function ${n}({ theme, ripple }`), `${f} 的 ${n} 未接 ripple`); c69++;
+    ok(t.includes(`<${n} theme={theme} ripple={rippleCommon} />`),
+       `${f} 的 ${n} 调用未传 ripple`); c69++;
+  }
+}
+ok(read('MANIFEST.md').includes('## 第 69 轮'), 'MANIFEST 缺第 69 轮记录'); c69++;
+facts.r69Checks = c69;
+
 console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
             `来源副本 ${facts.referenceCopies} 条 + 官方副本 ${facts.officialCopies} 条 sha256 全符 · ` +
             `第53轮 ${facts.fixtureChecks} / 第55轮 ${facts.constructionChecks} / 第56轮 ${facts.mirrorChecks} / ` +
             `第57轮 ${facts.archiveChecks} / 第58轮 ${facts.statusChecks} / 第59轮 ${facts.integrationChecks} / ` +
             `第60轮 ${facts.planChecks} / 第61轮 ${facts.r61Checks} / 第62轮 ${facts.r62Checks + facts.r62bChecks + facts.r62cChecks} / ` +
-            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} / 第66轮 ${facts.r66Checks} / 第67轮 ${facts.r67Checks} / 第68轮 ${facts.r68Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
+            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} / 第66轮 ${facts.r66Checks} / 第67轮 ${facts.r67Checks} / 第68轮 ${facts.r68Checks} / 第69轮 ${facts.r69Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

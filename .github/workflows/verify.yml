@@ -27,6 +27,6 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund typescript @types/react @types/react-dom react react-dom
           for d in docs/fixtures/*-harness; do npx tsc --noEmit --strict -p "$d/tsconfig.json"; done
-      # 浏览器夹具（verify-{toolbar,r61,fabmenu,menu,r63,carousel,fixture}.mjs）
+      # 浏览器夹具（verify-{toolbar,r61,fabmenu,menu,r63,carousel,fixture,r69}.mjs）
       # 不挂本 job：标准 runner 无沙盒全局模块与 /usr/bin/google-chrome，
       # 挂上需额外安装 Playwright/Chrome，与「业务验证零外网」口径冲突。

@@ -74,6 +74,12 @@ import {
   TYPE,
 } from './m3GalleryShared';
 
+/* 第 69 轮 · 涟漪波色接线修复
+ * 此前本文件 11 处 AospRippleSurface 未传 color，落到 AospRippleSurface.tsx 的
+ * DEFAULT_WAVE_COLOR（0.31,0.27,0.9，蓝紫）——换过主题色后点击「下拉菜单」等
+ * 仍是默认紫。现统一接 makeRipple(theme, config)（color = hexToRgbaWave(theme.primary, 0.16)），
+ * 与 CardsDemo 既有口径一致；同时 mode / sparkle / densityScale 等随实验台配置联动。
+ * 不新增任何数值，不改默认常量（其它演示的既定口径保持）。 */
 /* ================= 1. Badges（m3_comp_badge_*） ================= */
 /** dot 6dp ✓ · large 16dp ✓ · colorError ✓ · onError labelSmall ✓ · "99+" DEFAULT_MAX_CHARACTER_COUNT=2 ✓ */
 function Badges({ theme, err }: { theme: M3ThemeTokens; err: { error: string; onError: string } }) {
@@ -410,11 +416,11 @@ function CardsDemo({ theme, ripple }: Pick<GalleryProps, 'theme'> & { ripple: Om
  *   m3_comp_dialog_container_shape → shapeAppearanceCornerExtraLarge →
  *   shapeCornerSizeExtraLarge → <dimen name="m3_sys_shape_corner_value_extra_large">28dp；
  *   <dimen name="mtrl_tooltip_cornerSize">4dp。三处不再是 ◇。 */
-function DialogDemo({ theme }: { theme: M3ThemeTokens }) {
+function DialogDemo({ theme, ripple }: Pick<GalleryProps, 'theme'> & { ripple: Omit<RippleCommon, 'maskRadius'> }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <AospRippleSurface role="button" tabIndex={0} onClick={() => setOpen(true)} maskRadius={999}
+      <AospRippleSurface {...ripple} role="button" tabIndex={0} onClick={() => setOpen(true)} maskRadius={999}
         style={{ backgroundColor: theme.primary, color: theme.onPrimary }}
         className="rounded-full px-5 text-sm font-medium"
       >
@@ -432,7 +438,7 @@ function DialogDemo({ theme }: { theme: M3ThemeTokens }) {
             </p>
             <div className="mt-6 flex justify-end gap-2">
               {['取消', '重置'].map((t, i) => (
-                <AospRippleSurface key={t} role="button" tabIndex={0} onClick={() => setOpen(false)} maskRadius={999}
+                <AospRippleSurface {...ripple} key={t} role="button" tabIndex={0} onClick={() => setOpen(false)} maskRadius={999}
                   className="rounded-full px-4" style={{ color: theme.primary }}>
                   <span style={{ ...TYPE.labelLarge, display: 'inline-block', height: 40, lineHeight: '40px' }}>{t}</span>
                 </AospRippleSurface>
@@ -468,7 +474,7 @@ function DividerDemo({ theme }: { theme: M3ThemeTokens }) {
 /* ================= 9. Menus（m3_comp_menu_* ✓） =================
  * 容器 surfaceContainer ✓ · elevation level2=3dp ✓（sys 值核实）；容器圆角
  * corner extra small 4dp 与 item 高 48dp 标 ◇。 */
-function MenuDemo({ theme }: { theme: M3ThemeTokens }) {
+function MenuDemo({ theme, ripple }: Pick<GalleryProps, 'theme'> & { ripple: Omit<RippleCommon, 'maskRadius'> }) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -482,7 +488,7 @@ function MenuDemo({ theme }: { theme: M3ThemeTokens }) {
   const items = ['重命名', '移动到…', '删除'];
   return (
     <div ref={boxRef} className="relative inline-block">
-      <AospRippleSurface role="button" tabIndex={0} onClick={() => setOpen((v) => !v)} maskRadius={999}
+      <AospRippleSurface {...ripple} role="button" tabIndex={0} onClick={() => setOpen((v) => !v)} maskRadius={999}
         className="rounded-full border px-5" style={{ borderColor: theme.outlineVariant, color: theme.onSurface }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 40 }}>
           <MoreVertical style={{ width: 18, height: 18 }} /> 下拉菜单
@@ -492,7 +498,7 @@ function MenuDemo({ theme }: { theme: M3ThemeTokens }) {
         <div className="absolute left-0 top-[46px] z-40 w-48 rounded p-2"
           style={{ backgroundColor: theme.surfaceContainer, boxShadow: SHADOW.level2 }}>
           {items.map((t) => (
-            <AospRippleSurface key={t} role="button" tabIndex={0} onClick={() => setOpen(false)} maskRadius={0}
+            <AospRippleSurface {...ripple} key={t} role="button" tabIndex={0} onClick={() => setOpen(false)} maskRadius={0}
               className="block w-full rounded-sm px-4" style={{ color: theme.onSurface }}>
               <span style={{ ...TYPE.bodyMedium, display: 'block', height: 48, lineHeight: '48px' }}>{t}</span>
             </AospRippleSurface>
@@ -508,14 +514,14 @@ function MenuDemo({ theme }: { theme: M3ThemeTokens }) {
  * （1.14.0 tooltip tokens.xml 仅含字型 token）；圆角 4dp ✓
  * （tooltip/res/values/dimens.xml:21 mtrl_tooltip_cornerSize=4dp，第 38 轮升级；
  *  第 61 轮另由 AAR res/values/values.xml 同名 dimen=4dp 双向确证）。 */
-function TooltipDemo({ theme }: { theme: M3ThemeTokens }) {
+function TooltipDemo({ theme, ripple }: Pick<GalleryProps, 'theme'> & { ripple: Omit<RippleCommon, 'maskRadius'> }) {
   const [show, setShow] = useState(false);
   return (
     <div className="relative inline-block">
       {/* AospRippleSurface 不承载鼠标/焦点事件，由外层 div 承载（hover/focus 双通道） */}
       <div onMouseEnter={() => setShow(true)} onMouseLeave={() => setShow(false)}
         onFocus={() => setShow(true)} onBlur={() => setShow(false)}>
-        <AospRippleSurface role="button" tabIndex={0} maskRadius={999}
+        <AospRippleSurface {...ripple} role="button" tabIndex={0} maskRadius={999}
           className="rounded-full border px-5" style={{ borderColor: theme.outlineVariant, color: theme.onSurface }}>
           <span style={{ display: 'inline-block', height: 40, lineHeight: '40px' }}>悬停显示气泡</span>
         </AospRippleSurface>
@@ -604,7 +610,7 @@ function TextFieldDemo({ theme }: { theme: M3ThemeTokens }) {
  * 进 150ms/延迟 100ms、出 75ms（SnackbarContentLayout.animateContentIn/Out）。
  * max-w 520px / bottom-6 为 web 形制 ◇（MDC design_snackbar_min/max_width
  * 均为 -1px 无上限、m3_snackbar_margin=8dp）。 */
-function SnackbarDemo({ theme }: { theme: M3ThemeTokens }) {
+function SnackbarDemo({ theme, ripple }: Pick<GalleryProps, 'theme'> & { ripple: Omit<RippleCommon, 'maskRadius'> }) {
   // phase 生命周期 = BaseTransientBottomBar 状态机：show → slide-in →
   // LONG 2750ms / 手动 dismiss → slide-out → onViewHidden
   const [phase, setPhase] = useState<'hidden' | 'in' | 'out'>('hidden');
@@ -627,7 +633,7 @@ function SnackbarDemo({ theme }: { theme: M3ThemeTokens }) {
   useEffect(() => clearTimers, []);
   return (
     <div className="space-y-3">
-      <AospRippleSurface role="button" tabIndex={0} onClick={fire} maskRadius={999}
+      <AospRippleSurface {...ripple} role="button" tabIndex={0} onClick={fire} maskRadius={999}
         style={{ backgroundColor: theme.primary, color: theme.onPrimary }} className="rounded-full px-5">
         <span style={{ display: 'inline-block', height: 40, lineHeight: '40px' }} className="text-sm font-medium">触发 Snackbar</span>
       </AospRippleSurface>
@@ -681,20 +687,20 @@ const ICON_BUTTON_SIZES = [
   { tier: 'xlarge', icon: 40, space: 48, outline: 3 },
 ] as const;
 
-function IconButtons({ theme }: { theme: M3ThemeTokens }) {
+function IconButtons({ theme, ripple }: Pick<GalleryProps, 'theme'> & { ripple: Omit<RippleCommon, 'maskRadius'> }) {
   const [toggled, setToggled] = useState(true);
   return (
     <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
       {/* standard（无容器）：五尺寸档几何 ✓，icon 走 onSurface */}
       {ICON_BUTTON_SIZES.map((s) => (
-        <AospRippleSurface key={s.tier} role="button" tabIndex={0} maskRadius={999}
+        <AospRippleSurface {...ripple} key={s.tier} role="button" tabIndex={0} maskRadius={999}
           className="inline-flex items-center justify-center rounded-full"
           style={{ width: s.icon + s.space * 2, height: s.icon + s.space * 2, color: theme.onSurface }}>
           <Flashlight style={{ width: s.icon, height: s.icon }} />
         </AospRippleSurface>
       ))}
       {/* filled toggle（可点）：容器选择器 checked→primaryContainer / unchecked→surfaceContainerHighest */}
-      <AospRippleSurface role="button" tabIndex={0} onClick={() => setToggled((v) => !v)} maskRadius={999}
+      <AospRippleSurface {...ripple} role="button" tabIndex={0} onClick={() => setToggled((v) => !v)} maskRadius={999}
         className="inline-flex items-center justify-center rounded-full"
         style={{ width: 40, height: 40,
           backgroundColor: toggled ? theme.primaryContainer : theme.surfaceContainerHighest,
@@ -702,18 +708,18 @@ function IconButtons({ theme }: { theme: M3ThemeTokens }) {
         <Bookmark style={{ width: 24, height: 24, fill: toggled ? 'currentColor' : 'none' }} />
       </AospRippleSurface>
       {/* outlined（描边 1dp ✓）：unselected icon onSurfaceVariant（映射 ◇） */}
-      <AospRippleSurface role="button" tabIndex={0} maskRadius={999}
+      <AospRippleSurface {...ripple} role="button" tabIndex={0} maskRadius={999}
         className="inline-flex items-center justify-center rounded-full"
         style={{ width: 56, height: 56, border: `1px solid ${theme.outlineVariant}`, color: theme.onSurfaceVariant }}>
         <Volume2 style={{ width: 24, height: 24 }} />
       </AospRippleSurface>
       {/* disabled：standard icon onSurface@0.38 ✓ + filled 容器 onSurface@0.12 ✓ */}
-      <AospRippleSurface maskRadius={999}
+      <AospRippleSurface {...ripple} maskRadius={999}
         className="inline-flex items-center justify-center rounded-full"
         style={{ width: 40, height: 40, color: hexWithAlpha(theme.onSurface, 0.38) }}>
         <Flashlight style={{ width: 24, height: 24 }} />
       </AospRippleSurface>
-      <AospRippleSurface maskRadius={999}
+      <AospRippleSurface {...ripple} maskRadius={999}
         className="inline-flex items-center justify-center rounded-full"
         style={{ width: 40, height: 40, backgroundColor: hexWithAlpha(theme.onSurface, 0.12), color: hexWithAlpha(theme.onSurface, 0.38) }}>
         <Flashlight style={{ width: 24, height: 24 }} />
@@ -765,25 +771,25 @@ export const M3CoreComponentsGallery: React.FC<GalleryProps> = ({ theme, config 
           <CardsDemo theme={theme} ripple={rippleCommon} />
         </Cell>
         <Cell title="Dialogs 对话框" note="容器 surfaceContainerHigh ✓ · 28dp corner extra large ✓ · headlineSmall/onSurface ✓ · bodyMedium/onSurfaceVariant ✓；scrim 32% ✓（m3_comp_scrim_container_opacity）">
-          <DialogDemo theme={theme} />
+          <DialogDemo theme={theme} ripple={rippleCommon} />
         </Cell>
         <Cell title="Divider 分隔线" note="m3_comp_divider_thickness=1dp ✓ · color=colorOutlineVariant ✓；16dp 内缩变体 ◇（源码未 token 化，取 M3 规范）">
           <DividerDemo theme={theme} />
         </Cell>
         <Cell title="Menus 菜单" note="容器 surfaceContainer ✓ · elevation level2=3dp ✓（m3_menu_elevation 接线）；4dp 圆角与 item 48dp ◇（源码未 token 化，取 M3 规范/行为值）">
-          <MenuDemo theme={theme} />
+          <MenuDemo theme={theme} ripple={rippleCommon} />
         </Cell>
         <Cell title="Tooltips 气泡" note="plain tooltip 文字 bodySmall ✓；4dp 圆角 ✓（mtrl_tooltip_cornerSize）；inverseSurface 容器 ◇（源码未 token 化，取 M3 规范）">
-          <TooltipDemo theme={theme} />
+          <TooltipDemo theme={theme} ripple={rippleCommon} />
         </Cell>
         <Cell title="Text fields 文本域" note="tokens_textfield.xml 31 token（第 19 条 tarball 通道 F 定位）+ AAR 选择器：filled 容器/形状/字型 ✓ + 指示条 onSurface@0.42→primary 2dp ✓；outlined 1dp→focus 2dp ✓ idle onSurface@0.38 ✓；56dp 高 ◇（源码未 token 化：tokens 仅 material_textinput_min_width=56dp）">
           <TextFieldDemo theme={theme} />
         </Cell>
         <Cell title="Snackbar 快照条" note="容器 inverseSurface / 文字 inverseOnSurface / bodyMedium / 4dp 圆角 / elevation level3 ✓；action inversePrimary ◇（源码未 token 化，取 M3 规范）；LONG=2750ms ✓；slide 进出 250ms FAST_OUT_SLOW_IN + 内容 fade 150/75ms ✓（startSlideIn/OutAnimation · animateContentIn/Out）；居中走布局不进动画 ✓">
-          <SnackbarDemo theme={theme} />
+          <SnackbarDemo theme={theme} ripple={rippleCommon} />
         </Cell>
         <Cell title="Icon buttons 图标按钮（第 21 轮审计补齐）" note="m3_comp_icon_button_* 40 项几何 dimen ✓：5 尺寸档 icon 20/24/24/32/40dp → 按钮 32/40/56/96/136dp · outlined 描边 1/1/1/2/3dp ✓；色接 m3_icon_button_icon_color_selector + m3_filled_icon_button_container_color_selector ✓（checked colorContainer → primaryContainer 映射 ◇）">
-          <IconButtons theme={theme} />
+          <IconButtons theme={theme} ripple={rippleCommon} />
         </Cell>
       </div>
 

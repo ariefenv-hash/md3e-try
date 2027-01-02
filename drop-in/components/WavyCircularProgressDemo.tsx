@@ -261,7 +261,12 @@ function flowerSegmentD(lut: FlowerLut, startArc: number, stopArc: number): stri
   let first = true;
   let guard = 0;
 
-  while (left > 1e-6 && guard++ < lut.cubics.length + 4) {
+  /* 第 69 轮修复：官方 Morph.asCubics 实测 72 条 Cubic，整圈取段（progress→1）时
+   * 起点随相位落在某条 Cubic 内部，需要「跨过起点所在段 + 段边界浮点对齐」约 99–108 轮；
+   * 旧的 cubics.length+4 = 76 轮会提前截断，弧尾缺约 1/4 圈 → 满进度时呈 C 形开口、
+   * 看似「收敛为圆的过程中卡住」。数值探针 4 振幅 × 40 相位：旧 guard 40/40 未闭合
+   * （最大缺口 37.6），新 guard 0/40 未闭合；单次 0.063ms，无性能回退。 */
+  while (left > 1e-6 && guard++ < lut.cubics.length * 2 + 16) {
     const loc = locateCubic(lut, cursor);
     const segEnd = lut.cum[loc.i + 1];
     const toEnd = Math.max(1e-6, segEnd - cursor);
