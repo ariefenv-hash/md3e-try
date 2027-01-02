@@ -61,8 +61,8 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
      但短边是 24（scale 11.76 ≈ edgeOptics(24)）。旧判据用 offsetWidth 会把
      长边当半径，产生 11.76 < 37×0.42 的假红；改按短边核，上下限等价、未松。 */
   /* §71：meniscus 档按 feDisplacementMap 的 0.5× 归一化取实际位移，
-     另由 cap=1.85R 限幅；物理口径更严，非放宽。 */
-  T(d.scale * 0.5 <= d.localShort / 2 + 0.6 && d.scale <= d.localShort / 2 * 1.85 + 0.6
+     另由 cap=1.40R 限幅；物理口径更严，非放宽。 */
+  T(d.scale * 0.5 <= d.localShort / 2 + 0.6 && d.scale <= d.localShort / 2 * 1.40 + 0.6
       && d.scale >= d.localShort * 0.42,
     '③ 本地盒折射按 meniscus 0.5× 归一化后不越界（§71 口径）', JSON.stringify(d));
   /* §58：瞬态小水滴改为单通道真实位移（§50/§51 的 alpha=0 轻色散三通道

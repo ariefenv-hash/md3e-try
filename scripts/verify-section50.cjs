@@ -94,8 +94,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '⑦ 无 feColorMatrix：alpha 不被置 0，折射输出不透明（直接折射下方实时内容）');
   const cap = st.size / 2; // 本地半径（CSS px），与 drop.spec.radius 同口径
   T(Math.max(...st.scales) * 0.5 <= cap + 0.6
-      && Math.max(...st.scales) <= cap * 1.85 + 0.6,
-    '⑧ 实际位移 0.5×scale 不越界且 ≤cap=1.85R（§71 meniscus 口径）',
+      && Math.max(...st.scales) <= cap * 1.40 + 0.6,
+    '⑧ 实际位移 0.5×scale 不越界且 ≤cap=1.40R（§71 meniscus 口径）',
     JSON.stringify({ scales: st.scales, cap }));
   T(/saturate\(1\.45\) url\(/.test(st.bf), '⑨ 小球仍挂真实 url(#) 折射（§62 补偿迁移）');
   await page.screenshot({ path: TMP, clip });

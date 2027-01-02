@@ -244,11 +244,11 @@ const TARGETS = [
     T(st.channels === 1 && st.tree.length === 2,
       `⑦ ${t.label} 单通道边缘折射树`, JSON.stringify({ ch: st.channels, tree: st.tree }));
     /* §71：开关小球走 meniscus 档，feDisplacementMap 按 (R−128)/255∈[-.5,.5]
-       折半缩放 scale，故物理约束是 0.5×scale ≤ R（另由 cap=1.85R 限幅）。
+       折半缩放 scale，故物理约束是 0.5×scale ≤ R（另由 cap=1.40R 限幅）。
        其余档仍按 §40 原判据逐值不变。 */
     const halfScale = t.id === 'switch';
     T(halfScale
-      ? st.scales[0] * 0.5 <= radius + 0.6 && st.scales[0] <= radius * 1.85 + 0.6
+      ? st.scales[0] * 0.5 <= radius + 0.6 && st.scales[0] <= radius * 1.40 + 0.6
       : st.scales[0] <= radius + 0.6,
       `⑦ ${t.label} 折射位移不越界（${halfScale ? 'meniscus 0.5×归一化 + cap' : '§40 原口径'}）`,
       JSON.stringify({ scales: st.scales, radius, half: st.scales[0] * 0.5 }));

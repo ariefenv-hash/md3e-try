@@ -132,7 +132,7 @@ export function resolveGlassControlStyle(
     const pressed = Boolean(opts?.pressed);
     const isChecked = opts?.isChecked ?? true;
     const body = pressed
-      ? hexWithAlpha(baseHex, isDessert ? 0.16 : 0.08)
+      ? hexWithAlpha(baseHex, isDessert ? 0.08 : 0.04)
       : isChecked
         ? baseHex
         : baseHex;
@@ -149,7 +149,7 @@ export function resolveGlassControlStyle(
          方向性投影（向下 4px）会让小球轮廓外一圈沿方位明暗不均；
          参考实现的方向性交给独立 specular 层，投影本身只做接触阴影。 */
       boxShadow: pressed
-        ? `0 0 10px 2px rgba(0,0,0,${isDark ? 0.30 : 0.10})`
+        ? `0 0 6px 1px rgba(0,0,0,${isDark ? 0.20 : 0.06})`
         : '0 1px 3px rgba(0,0,0,0.16)',
     } as StyleWithVars;
   };

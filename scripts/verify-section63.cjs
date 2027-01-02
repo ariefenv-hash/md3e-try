@@ -182,10 +182,10 @@ const TARGETS = [
     T(snap.channels === 1 && snap.tree.length === 2,
       `⑨ ${t.label} 单通道边缘折射树（feImage + feDisplacementMap）`,
       JSON.stringify({ ch: snap.channels, tree: snap.tree }));
-    /* §71：开关 meniscus 档实际位移 = 0.5×scale，另由 cap=1.85R 限幅；
+    /* §71：开关 meniscus 档实际位移 = 0.5×scale，另由 cap=1.40R 限幅；
        其余组件仍按 §40 原口径逐值不变。 */
     T(snap.scales?.length === 1 && (t.id === 'switch'
-      ? snap.scales[0] * 0.5 <= radius + 0.6 && snap.scales[0] <= radius * 1.85 + 0.6
+      ? snap.scales[0] * 0.5 <= radius + 0.6 && snap.scales[0] <= radius * 1.40 + 0.6
       : snap.scales[0] <= radius + 0.6),
       `⑨ ${t.label} 实际位移不越界（${t.id === 'switch' ? '§71 meniscus 归一化' : '§40 口径'}）`,
       JSON.stringify({ scales: snap.scales, radius }));

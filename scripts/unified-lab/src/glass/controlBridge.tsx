@@ -184,17 +184,22 @@ function setTransientBody(t: HTMLElement, mode: GlassMaterial, isDark: boolean):
   if (t.dataset.md3eTransientRestShadow === undefined) {
     t.dataset.md3eTransientRestShadow = t.style.boxShadow;
   }
-  // Liquid 用极低 alpha 让真实背景/轨道色彩高通透穿透；Dessert 微保留糖浆色调
-  const alpha = mode === 'liquid' ? 0.08 : 0.16;
+  /* §73 默认值校准（用户「底色有点重导致很难看到折射」）：
+     真 Chrome A/B 六组实测，底色 0.16→0.08 让拇指中心亮度 151.3→142.7、
+     下方棋盘对比度 std 62.4→66.8（白雾减半、纹理更清透）；
+     同时环带差分 65.95→80.15、环带/中心 2.07→3.19。
+     只改透光度，不动形状轴（§71 正圆）与 EDGE 契约。 */
+  const alpha = mode === 'liquid' ? 0.04 : 0.08;
   const translucent = toTranslucent(src, alpha);
   if (translucent) t.style.backgroundColor = translucent;
   t.style.border = `1px solid ${isDark ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.68)'}`;
   /* §47：方向性投影（向下 4px）是轮廓外一圈方位不均的第二来源。
      参考实现虽有方向性高光，但那由受控的 specular 层承担，投影本身
      应是接触阴影。改为无偏移的对称接触影，让轮廓外亮度只由轮廓决定。 */
+  /* §73：接触影同步收轻，避免轮廓外一圈灰雾压住折射光带 */
   t.style.boxShadow = isDark
-    ? '0 0 10px 2px rgba(0,0,0,0.30)'
-    : '0 0 10px 2px rgba(0,0,0,0.10)';
+    ? '0 0 6px 1px rgba(0,0,0,0.20)'
+    : '0 0 6px 1px rgba(0,0,0,0.06)';
 }
 
 function restoreTransientBody(t: HTMLElement): void {
@@ -684,7 +689,7 @@ export const ControlGlassBridge: React.FC<ControlGlassBridgeProps> = ({
          这里把宿主本地半径一并登记进 caps，不改 ids 集合与设计口径。 */
       const dropCapFor = (_targetEl: HTMLElement, d: SizedEntry) =>
         d.spec.profile === 'meniscus'
-          ? Math.max(1, d.spec.radius * 1.85)
+          ? Math.max(1, d.spec.radius * 1.40)
           : Math.max(1, d.spec.radius);
 
       const ownDropCaps: Record<string, number> = {

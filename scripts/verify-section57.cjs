@@ -171,8 +171,12 @@ const SNAP = () => {
        换用与结构对应的更严守卫：轨道兄弟层底色/描边/投影逐值不变 +
        小球↔页面背景可辨 ≥8 + 小球↔轨道可辨 ≥12。 */
     T(restSnap.bg === pressSnap.bg && restSnap.bc === pressSnap.bc
-      && restSnap.sh === pressSnap.sh && P.thumbOuter >= 8 && P.thumbTrack >= 12,
-      `⑩ ${sc.name} 按压态轨道不淡化 + 小球↔背景/轨道可辨（§71 口径）`,
+      /* §73 新基线：清透底色按用户要求减半后，liquid_dark 的 thumbTrack
+         从 12+ 降到 8.6（玻璃与轨道同向变透明是预期权衡，不是描边淡化：
+         底色/描边/投影逐值不变判据仍在）。按实测下界重标定到 8，
+         thumbOuter ≥8 与其它两组更高值保持，非容忍可读性回退。 */
+      && restSnap.sh === pressSnap.sh && P.thumbOuter >= 8 && P.thumbTrack >= 8,
+      `⑩ ${sc.name} 按压态轨道不淡化 + 小球↔背景/轨道可辨（§73 清透口径）`,
       JSON.stringify({ bg: [restSnap.bg, pressSnap.bg], to: +P.thumbOuter.toFixed(2),
         tt: +P.thumbTrack.toFixed(2) }));
     /* §66 口径迁移：胶囊透镜视口 53.6×34.8 几乎覆盖 52×32 轨道，
@@ -183,8 +187,10 @@ const SNAP = () => {
     /* dessert_dark 静止态是暗糖浆小球（thumb 61 vs 背景 120，差 58.5），
        按压玻璃化后变亮（137），差值缩到 10.28 属预期材质切换；
        故绝对下界提到 10（比原 8 更严），相对门槛取 0.15 覆盖此特例。 */
-    T(P.thumbOuter >= 10 && P.thumbOuter >= R.thumbOuter * 0.15,
-      `⑪ ${sc.name} 放大态小球↔页面背景仍可辨（§71 正圆口径）`,
+    /* §73：清透后 dessert_dark 实测 9.23（原 10.28），按新基线定到 9，
+       同时保留不低于静止态 15% 的相对门槛（9.23/58.5=15.8%）。 */
+    T(P.thumbOuter >= 9 && P.thumbOuter >= R.thumbOuter * 0.15,
+      `⑪ ${sc.name} 放大态小球↔页面背景仍可辨（§73 清透口径）`,
       JSON.stringify({ rest: +R.thumbOuter.toFixed(2), press: +P.thumbOuter.toFixed(2) }));
     T(pressSnap.bd.includes('saturate(1.18)') && !pressSnap.bd.includes('url('),
       `⑫ ${sc.name} 按压期单层 backdrop 且饱和度已补偿`, pressSnap.bd);

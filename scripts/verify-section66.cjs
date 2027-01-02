@@ -1,5 +1,5 @@
 /**
- * §71 验收：开关按下放大 → 正圆形制 + 折射参数校准
+ * §71/§73 验收：开关按下放大 → 正圆形制 + 折射参数校准 + 清透默认值
  * ===========================================================================
  * 【用户更正 · 本节口径变更】
  * 原 §66 把开关按下态改成 37/24 连续圆角胶囊透镜视口（形状轴）。用户明确指出：
@@ -7,9 +7,10 @@
  *   因此请改回去」。故本节撤销 §66 胶囊视口的全部判据，改为验收：
  *   ① AOSP 正圆 thumb 形制回归（24→28dp、按下 transform 1.449）；
  *   ② 折射**参数**校准：meniscus 剖面 / bezel=0.44·short / refraction=0.64·short /
- *      cap=1.85·R（补偿 feDisplacementMap 的 0.5× 归一化）；
+ *      cap=1.40·R（§73 校准，补偿 feDisplacementMap 的 0.5× 归一化且不过量）；
  *   ③ 合并净增量：Backdrop Root 解除（轨道兄弟层）、dropRo→spring.rebind、
- *      低 alpha 表面填充；竖柄 §65 与滑块拇指 §40~§46 口径一字未动。
+ *      §73 再降一档的超清透表面填充（liquid 0.04 / dessert 0.08）与轻接触影；
+ *      竖柄 §65 与滑块拇指 §40~§46 口径一字未动。
  * 判据不是放宽：新增「形状比 = 1」「无 lens 变量」「0.5×scale ≤ 半径」等更严约束。
  */
 const pw = require('/opt/yb/runtimes/node/24/lib/node_modules/playwright');
@@ -61,8 +62,8 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   T(/Math\.max\(8, Math\.min\(26, Math\.round\(short \* 0\.64\)\)\)/.test(cb)
     && /Math\.max\(6, Math\.min\(22, Math\.round\(short \* 0\.42\)\)\)/.test(cb),
     '② 折射参数：开关 0.64·short（8~26），其余仍 0.42·short（6~22）');
-  T(/d\.spec\.profile === 'meniscus'\s*\? Math\.max\(1, d\.spec\.radius \* 1\.85\)/.test(cb),
-    '② cap=1.85·R 补偿 feDisplacementMap 的 0.5× 归一化，实际位移 <R');
+  T(/d\.spec\.profile === 'meniscus'\s*\? Math\.max\(1, d\.spec\.radius \* 1\.40\)/.test(cb),
+    '② cap=1.40·R（§73 校准）：补偿 0.5× 归一化且不过量，实际位移 <R');
   T(/'switch-circle'/.test(cb) && /'slider'/.test(cb) && /'playback'/.test(cb),
     '② 缓存键按 switch/slider/playback/liquid 分档，不相串');
   T(/function trackSurfaceFor/.test(cb) && /data-md3e-switch-track="1"/.test(sw)
@@ -72,9 +73,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     && /activeCaps\[newId\] = cap/.test(os)
     && /spring\.rebind\(prevId, drop\.id, dropCapFor\(t, drop\)\)/.test(cb),
     '③ 尺寸跃迁自动重绑 spring 句柄（含 cap 同步）');
-  T(/mode === 'liquid' \? 0\.08 : 0\.16/.test(cb)
-    && /isDessert \? 0\.16 : 0\.08/.test(gs),
-    '③ 瞬态表面填充低 alpha，避免白雾掩盖真实折射');
+  T(/mode === 'liquid' \? 0\.04 : 0\.08/.test(cb)
+    && /isDessert \? 0\.08 : 0\.04/.test(gs),
+    '③ §73 瞬态表面填充再降一档，白雾减半、下方纹理清透');
   T(/centerRatioLimit: 0\.10/.test(ec) && /activeFracLimit: 0\.80/.test(ec)
     && /pressOnly: true/.test(ec) && /PLAYBACK_THUMB_GLASS_SCALE = 1\.50/.test(mt)
     && /CONTROL_THUMB_GLASS_SCALE = 1\.38/.test(mt),
@@ -134,9 +135,9 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '⑦ 折射挂在按下放大态，且无 0.25px 预模糊钝化', down.backdrop);
   T(down.feW === '28' && down.feH === '28' && down.filterW === '28',
     '⑦ feImage / filter userSpace 与 28×28 本地正圆盒逐值对齐', JSON.stringify(down));
-  T(down.scale > 0 && down.scale * 0.5 <= 14 && down.scale <= 14 * 1.85,
-    '⑦ 折射强度：0.5×scale ≤ 半径14 且 ≤cap=25.9（实际位移不越界）',
-    JSON.stringify({ scale: down.scale, half: down.scale * 0.5, cap: 14 * 1.85 }));
+  T(down.scale > 0 && down.scale * 0.5 <= 14 && down.scale <= 14 * 1.40,
+    '⑦ 折射强度：0.5×scale ≤ 半径14 且 ≤cap=19.6（§73 校准档）',
+    JSON.stringify({ scale: down.scale, half: down.scale * 0.5, cap: 14 * 1.40 }));
   T(down.hostBD === 'none' && down.track === true,
     '⑧ 按下期宿主仍不构成 Backdrop Root（小球可采到真实背景）');
 

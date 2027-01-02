@@ -185,10 +185,10 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '⑳ 全孔径色散树通道倍率近对称（折射率差，不是随机错开）', JSON.stringify(rest));
   T(rest.every((f) => f.B / f.G <= 1.15 && f.G / f.R <= 1.15),
     '㉑ 全孔径色散树通道倍率 ≤1.15（无失控外扩 / 颗粒）', JSON.stringify(rest));
-  /* §71：开关 drop 走 meniscus，实际位移为 0.5×scale 且由 1.85R 限幅；
+  /* §71：开关 drop 走 meniscus，实际位移为 0.5×scale 且由 1.40R 限幅；
      其余单通道树仍按 §40 原口径。附双重上限，非放宽。 */
   T(newSingle.every((f) => f.scale * 0.5 <= Math.min(f.w, f.h) / 2 + 0.6
-      && f.scale <= Math.min(f.w, f.h) / 2 * 1.85 + 0.6),
+      && f.scale <= Math.min(f.w, f.h) / 2 * 1.40 + 0.6),
     '㉑b 单通道树实际位移不越界（§71 meniscus 0.5×归一化）', JSON.stringify(newSingle));
   await b2.close(); await new Promise((r) => server.close(r));
 

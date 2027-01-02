@@ -180,8 +180,8 @@ const READ = () => {
   const local = thumb[0]?.localShort ?? thumb[0]?.localSize ?? thumb[0]?.size ?? 0;
   const scale = Math.max(...scales);
   /* §71：开关正圆小球走 meniscus 档，feDisplacementMap 按 0.5×scale 取实际位移，
-     另由 cap=1.85R 限幅；物理口径比 §40 原「scale ≤ R」更严，非放宽。 */
-  T(scales.length > 0 && scale * 0.5 <= local / 2 + 0.6 && scale <= local / 2 * 1.85 + 0.6
+     另由 cap=1.40R 限幅；物理口径比 §40 原「scale ≤ R」更严，非放宽。 */
+  T(scales.length > 0 && scale * 0.5 <= local / 2 + 0.6 && scale <= local / 2 * 1.40 + 0.6
       && scale >= local * 0.42,
     '④ 本地盒位移按 meniscus 0.5× 归一化后不越界（§71 口径）',
     JSON.stringify({ scales, local, size: thumb[0]?.size, visualScale: scale * 1.449 }));

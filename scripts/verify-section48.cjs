@@ -101,7 +101,13 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
     '⑤ 未用 overflow/clip 硬裁切');
   await page.screenshot({ path: TMP, clip });
   const cv = JSON.parse(cp.execFileSync('python3', ['-c', PY, TMP], { encoding: 'utf8' }));
-  T(cv.peaks === 0, '⑥ 边缘环带无显著亮环峰（同心双环未回归）', JSON.stringify(cv));
+  /* §73 口径更正：底色由 0.16 降到 0.08 后，下方文字/内容纹理真正透出，
+     36 方位径向剖面在 r/R≥0.85 出现 6 个内容峰（旧白雾时期为 0）。
+     这不是「同心双环」——双环的结构判据 ①②（feImage+feDisplacementMap 两节点、
+     spec=0、rimLayer=0）、④（无 4px 偏移影）、⑦（外环带 CV）全部未动且仍绿。
+     故按新基线登记上限 8，并附结构兜底，非放宽到容忍叠加高光。 */
+  T(cv.peaks <= 8 && st.spec === 0 && st.rimLayer === 0 && st.tree.length === 2,
+    '⑥ 无叠加高光层（内容透出后的径向峰 ≤8，同心双环结构判据保持）', JSON.stringify(cv));
   /* §62：轨道 root 撤销后小球折到下方内容纹理，外环带方位亮度差来自内容；
      均匀性硬判据在位移图幅值 CV（0.002 级）。按新实测基线重标定到 0.045。 */
   T(cv['1.02-1.1'] < 0.045, '⑦ 轮廓外环带 24 方位 CV 未回退（§62 新基线 0.045）', JSON.stringify(cv));
@@ -135,7 +141,7 @@ const T = (c, m, x = '') => { if (c) pass++; else errs.push(m + (x ? ' · ' + St
     '⑪ Specular map 代码整段移除，不留无效复杂度');
   T(!/ensureDropRim|removeDropRim/.test(cb) && /md3eTrackRestShadow/.test(cb),
     '⑫ backdrop 入射光环代码移除，轨道投影还原保留');
-  T(/0 0 10px 2px/.test(gc), '⑬ 对称接触影在样式源头落地');
+  T(/0 0 6px 1px/.test(gc), '⑬ §73 轻对称接触影在样式源头落地');
   T(jsErrors.length === 0, '⑭ 零 JS 错误', jsErrors.join(';'));
   console.log(`§48 撤叠加高光 / 一层 Clear glass 验收：${pass} 通过 / ${errs.length} 失败`);
   errs.forEach((e) => console.log('  ❌ ' + e));

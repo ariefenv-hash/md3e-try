@@ -46,14 +46,14 @@ const steps = [
   { id: 'section63', name: '§63 胶囊整字拉伸修复 / 全组件折射层级与参数微调 / 浏览器自动化详细审计', cmd: 'node scripts/verify-section63.cjs' },
   { id: 'section64', name: '§64 展开式下拉容器静止态常驻边缘折射 / portal 嵌套语义重置 / 契约大面口径', cmd: 'node scripts/verify-section64.cjs' },
   { id: 'section65', name: '§65 竖柄按下放大微调 / 截图折射可见度 / 开关小球折射位置正确性', cmd: 'node scripts/verify-section65.cjs' },
-  { id: 'section66', name: '§71 开关按下放大：正圆形制 + 折射参数校准（用户更正，胶囊视口已撤）', cmd: 'node scripts/verify-section66.cjs' },
+  { id: 'section66', name: '§71/§73 开关按下放大：正圆形制 + 折射参数校准（清透默认值已落地）', cmd: 'node scripts/verify-section66.cjs' },
   { id: 'section67', name: '§67 吸附态数值修复（脉冲分档 / 颈分离轴）+ 样式整改（连续圆角）', cmd: 'node scripts/verify-section67.cjs' },
   { id: 'section68', name: '§68 吸附边缘处理：官方波浪轮廓（内凹腰 / 圆形形制 / 单一联合轮廓）', cmd: 'node scripts/verify-section68.cjs' },
   { id: 'section69', name: '§69 融合区折射边缘几乎消失（覆盖深度驱动 rim 淡出）', cmd: 'node scripts/verify-section69.cjs' },
   { id: 'section70', name: '§70 融合态单一连续波浪轮廓（裁断 / 尖角 / 平顶根除）', cmd: 'node scripts/verify-section70.cjs' },
 ];
 const redlines = [
-  ['§71 开关按下放大：正圆形制回归 + meniscus 折射参数校准，胶囊视口已撤', () => {
+  ['§71/§73 正圆形制回归 + meniscus 参数校准 + 清透默认值，胶囊视口已撤', () => {
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
     const sw = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/components/AospExpressiveSwitch.tsx'), 'utf8');
@@ -61,7 +61,7 @@ const redlines = [
     return !/export const LENS_ASPECT/.test(cb) && !/var\(--md3e-lens-w/.test(sw)
       && /const usesMeniscus = isSwitchThumb;/.test(cb)
       && /profile === 'meniscus'/.test(k) && /0\.5 \* \(1 \+ Math\.cos\(Math\.PI \* t\)\)/.test(k)
-      && /Math\.round\(short \* 0\.64\)/.test(cb) && /d\.spec\.radius \* 1\.85/.test(cb)
+      && /Math\.round\(short \* 0\.64\)/.test(cb) && /d\.spec\.radius \* 1\.40/.test(cb)
       && /function trackSurfaceFor/.test(cb) && /rebind\(oldId: string/.test(os);
   }],
 
@@ -278,7 +278,7 @@ const redlines = [
   ['§48 撤叠加高光 → 一层 Clear glass + 一次真实折射', () => {
     const k = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/liquidGlassKernel.ts'), 'utf8');
     const g = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/glassControlStyles.ts'), 'utf8');
-    return !/bakeSpecularMap|attachSpecularMap/.test(k) && /0 0 10px 2px/.test(g);
+    return !/bakeSpecularMap|attachSpecularMap/.test(k) && /0 0 6px 1px/.test(g);
   }],
   ['§46 接近半径折射 scale（§48 保留）', () => {
     const cb = fs.readFileSync(path.join(ROOT, 'scripts/unified-lab/src/glass/controlBridge.tsx'), 'utf8');
