@@ -5363,3 +5363,27 @@ connect/snap 事件与 `neckWaist(stretch)`，输出连续 `bond` 与 `cool`；
 （`phase=joined`、`bond=1.000`、场景变量与场宿主 computed 同步、成员级位图在线）。
 `verify-package.cjs` ① 文件数 81→82 按真值诚实更正并附存在性兜底，其余判据一字未改。
 相接相关 §69/§70/tier2-smin/chromatic-bleed/§75 P1 专项逐项复跑全绿。
+
+### 75.P2 接线回归的三处根因与修复（诚实更正，判据加严）
+
+专项与全量编排抓到 §45 ① 同帧契约（125px）与 ② 曲线颈（sawCurve=0/sawNeck=0）
+双双回归；用 P1 版 JS 单跑 §45 为 17/17 全绿，确认是本轮接线引起，逐项二分定位：
+
+1. **静止期残留 bond 变量让场层误进连续分支**：变量原写在场景根节点并被宿主 computed
+   继承，切到 `neckMerge=false` 场景后仍残留 → `routeAConfigFor` 的 blend 与
+   `buildNeckPlan` 状态改变、滤镜树/缓存状态串味。改为**只认场宿主 inline、且仅在
+   `neckMerge` 为真时读**，并加 `neckMerge` 门控，其余四种展示场景完全旧口径。
+2. **bond=0 把档 2 smin 退化成硬 min**：blend 乘 bond 归零会让首屏统一场位图与
+   滤镜树状态全变。加下限 `0.5 + 0.5·bond`，保证分组 smin 恒有效。
+3. **静止且未相接时删除变量**、且只在值变化时写：避免每帧 `setProperty`/
+   `setAttribute` 触发样式失效拖慢交互帧。修复后 §45 恢复 17/17。
+
+**专项判据按新真源诚实更正且加严**：`verify-section75p2.cjs` 的 ⑲ 改比较场宿主
+inline 与状态机 data 属性，并新增「场景根节点零残留」；新增 ⑰b/⑰c/⑰d 三条
+静态守卫（inline-only + neckMerge 门控、blend 下限、静止删变量/变化才写）。
+专项 **26/26** 全绿；`verify-package.cjs` ① 文件数 81→82 附存在性兜底；
+§69/§70/tier2-smin/chromatic-bleed/§75 P1 逐项复跑全绿，无判据净放宽。
+
+**另记一处并发干扰**：多脚本并行时 `verify-package` ⑤ 与专项端口偶发
+`EADDRINUSE` / feImage 采样错帧，单独复跑均全绿（65/65、26/26），属编排高负载
+采样时序，非实现回归，未改判据。

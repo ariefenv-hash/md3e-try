@@ -414,9 +414,12 @@ export function routeAConfigFor(field: GlassField): RouteAConfig | undefined {
     window: r.window,
     /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
        分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
-    /* §75 P2：状态机连续 bond 驱动平滑并集宽度，缺省 1 = 旧口径零回归。 */
+    /* §75 P2：状态机连续 bond 驱动平滑并集宽度，缺省 1 = 旧口径零回归。
+       下限 0.5 不可省：bond=0（未相接/冷却期）若让 blend 归 0，档 2 分组 smin
+       会退化成硬 min，首屏自由吸附位图与滤镜树状态全变，切到其它场景后
+       §45 ① 同帧契约 / ② 曲线颈实测双双回归。下限保证 smin 恒有效。 */
     blend: Math.max(2, r.radius * 2.2) * (1 - separation)
-      * (r.bond === undefined ? 1 : Math.max(0, Math.min(1, r.bond))),
+      * (r.bond === undefined ? 1 : 0.5 + 0.5 * Math.max(0, Math.min(1, r.bond))),
     /* 档 2：waist 恒 0 —— 轮廓只由分组 smin 的场零等值线决定。
        档 3 口径保留在下方注释，供 A/B 回退比对：
        shortMin*0.5*(r.waist??0.62)*(1-separation)*WAIST_DEPTH_SCALE。 */

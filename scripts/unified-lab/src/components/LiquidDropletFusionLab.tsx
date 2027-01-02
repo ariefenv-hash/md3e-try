@@ -304,9 +304,25 @@ const FreeTensionDroplets: React.FC<{
          bond=0 时场层等价于旧「未达到 onset」，无硬阈值跳变、无位图降采样。 */
       const snapState = fusionStateRef.current.update(nearestStretch, tensionEvent, performance.now());
       const lab = containerRef.current?.closest<HTMLElement>('[data-md3e-field-pulse]');
-      lab?.style.setProperty('--md3e-field-pulse-bond', snapState.bond.toFixed(3));
-      lab?.setAttribute('data-md3e-field-fusion-phase', snapState.phase);
-      lab?.setAttribute('data-md3e-field-fusion-bond', snapState.bond.toFixed(3));
+      const fieldHost = containerRef.current?.closest<HTMLElement>('[data-md3e-glass-field="container"]');
+      /* 变量只写场宿主 inline（GlassFieldScope 亦只读 inline），杜绝跨场景残留串味。 */
+      /* 只在值变化时写：同值 setProperty/setAttribute 每帧触发样式失效，
+         实测会拖慢交互帧，令 §45 ① 同帧采样与 ② 曲线颈窗口双双错位。 */
+      const bondText = snapState.bond.toFixed(3);
+      /* 静止且未相接时**删除变量**：让场层完全回到旧口径，首屏与切场景后
+         都不留任何连续分支痕迹；只在真正有液桥/冷却/合体相位时接线。 */
+      if (fieldHost) {
+        if (snapState.phase === 'still' && snapState.bond === 0) {
+          if (fieldHost.style.getPropertyValue('--md3e-field-pulse-bond') !== '')
+            fieldHost.style.removeProperty('--md3e-field-pulse-bond');
+        } else if (fieldHost.style.getPropertyValue('--md3e-field-pulse-bond') !== bondText) {
+          fieldHost.style.setProperty('--md3e-field-pulse-bond', bondText);
+        }
+      }
+      if (lab && lab.getAttribute('data-md3e-field-fusion-bond') !== bondText) {
+        lab.setAttribute('data-md3e-field-fusion-phase', snapState.phase);
+        lab.setAttribute('data-md3e-field-fusion-bond', bondText);
+      }
 
       const count = tensionRef.current.connectedCount();
       if (count > 0 && nearestStretch >= 1.14) {

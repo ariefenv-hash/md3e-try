@@ -17766,8 +17766,11 @@ void main() {
       window: r.window,
       /* blend 取 §68 局部平滑并集 k 的同量级（max(2, radius*2.2)），
          分离度线性收细到 0，断裂后不回弹（§67 口径）。 */
-      /* §75 P2：状态机连续 bond 驱动平滑并集宽度，缺省 1 = 旧口径零回归。 */
-      blend: Math.max(2, r.radius * 2.2) * (1 - separation) * (r.bond === void 0 ? 1 : Math.max(0, Math.min(1, r.bond))),
+      /* §75 P2：状态机连续 bond 驱动平滑并集宽度，缺省 1 = 旧口径零回归。
+         下限 0.5 不可省：bond=0（未相接/冷却期）若让 blend 归 0，档 2 分组 smin
+         会退化成硬 min，首屏自由吸附位图与滤镜树状态全变，切到其它场景后
+         §45 ① 同帧契约 / ② 曲线颈实测双双回归。下限保证 smin 恒有效。 */
+      blend: Math.max(2, r.radius * 2.2) * (1 - separation) * (r.bond === void 0 ? 1 : 0.5 + 0.5 * Math.max(0, Math.min(1, r.bond))),
       /* 档 2：waist 恒 0 —— 轮廓只由分组 smin 的场零等值线决定。
          档 3 口径保留在下方注释，供 A/B 回退比对：
          shortMin*0.5*(r.waist??0.62)*(1-separation)*WAIST_DEPTH_SCALE。 */
@@ -34320,7 +34323,7 @@ void main() {
         1,
         parseFloat(hostStyle.getPropertyValue("--md3e-field-pulse-separation") || "0") || 0
       ));
-      const bondRaw = hostStyle.getPropertyValue("--md3e-field-pulse-bond");
+      const bondRaw = neckMerge ? host.style.getPropertyValue("--md3e-field-pulse-bond") : "";
       const bondPulse = bondRaw.trim() === "" ? void 0 : Math.max(0, Math.min(1, parseFloat(bondRaw) || 0));
       const bleedPulse = Math.max(separationPulse, Math.max(0, Math.min(
         1,
@@ -35058,9 +35061,20 @@ void main() {
         }
         const snapState = fusionStateRef.current.update(nearestStretch, tensionEvent, performance.now());
         const lab = containerRef.current?.closest("[data-md3e-field-pulse]");
-        lab?.style.setProperty("--md3e-field-pulse-bond", snapState.bond.toFixed(3));
-        lab?.setAttribute("data-md3e-field-fusion-phase", snapState.phase);
-        lab?.setAttribute("data-md3e-field-fusion-bond", snapState.bond.toFixed(3));
+        const fieldHost = containerRef.current?.closest('[data-md3e-glass-field="container"]');
+        const bondText = snapState.bond.toFixed(3);
+        if (fieldHost) {
+          if (snapState.phase === "still" && snapState.bond === 0) {
+            if (fieldHost.style.getPropertyValue("--md3e-field-pulse-bond") !== "")
+              fieldHost.style.removeProperty("--md3e-field-pulse-bond");
+          } else if (fieldHost.style.getPropertyValue("--md3e-field-pulse-bond") !== bondText) {
+            fieldHost.style.setProperty("--md3e-field-pulse-bond", bondText);
+          }
+        }
+        if (lab && lab.getAttribute("data-md3e-field-fusion-bond") !== bondText) {
+          lab.setAttribute("data-md3e-field-fusion-phase", snapState.phase);
+          lab.setAttribute("data-md3e-field-fusion-bond", bondText);
+        }
         const count = tensionRef.current.connectedCount();
         if (count > 0 && nearestStretch >= 1.14) {
           reportStatus(count, `\u9888\u90E8\u9ECF\u8FDE\u7275\u62C9 (${nearestStretch.toFixed(2)}\xD7 / ${SNAP_STRETCH}\xD7 \u65AD\u5F00)`);

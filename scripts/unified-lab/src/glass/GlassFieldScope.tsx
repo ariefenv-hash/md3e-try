@@ -227,7 +227,13 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
     /* §75 P2：四相状态机的连续颈宽系数。变量未设置时必须保持 undefined
        （旧 NECK_ONSET 口径），绝不能默认 0 把颈全抹掉；只在场景 rAF 写了
        该变量时才进入连续驱动分支。 */
-    const bondRaw = hostStyle.getPropertyValue('--md3e-field-pulse-bond');
+    /* §75 P2 跨场景隔离：只认**场宿主 inline**，不做 computed 兜底。
+       若写在场景根节点并继承，切到 ToolbarItemGroup / 连通按钮组等
+       neckMerge=false 的场景后会残留 bond 值，GlassFieldScope 误进连续分支，
+       实测 §45 ① 同帧契约与 ② 曲线颈双双回归（125px / sawCurve=0）。 */
+    /* 再收一层：只有自由吸附合并场（neckMerge）才认这个变量，其余四种
+       展示场景即使宿主上残留同帧值也完全走旧口径。 */
+    const bondRaw = neckMerge ? host.style.getPropertyValue('--md3e-field-pulse-bond') : '';
     const bondPulse = bondRaw.trim() === '' ? undefined
       : Math.max(0, Math.min(1, parseFloat(bondRaw) || 0));
     const bleedPulse = Math.max(separationPulse, Math.max(0, Math.min(1,

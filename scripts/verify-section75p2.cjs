@@ -103,7 +103,15 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     '⑯ GlassFieldScope 变量缺省 undefined 保护（不会把颈全抹掉）');
   T(/FusionPhaseState/.test(lab) && /--md3e-field-pulse-bond/.test(lab)
     && /data-md3e-field-fusion-phase/.test(lab),
-    '⑰ 展台每帧把四相状态机 bond 写入场景根节点并留可核验属性');
+    '⑰ 展台每帧把四相状态机 bond 写入场宿主并留可核验属性');
+  /* §75 P2 跨场景隔离守卫（本轮 §45 回归根因，只增不删）： */
+  T(/neckMerge \? host\.style\.getPropertyValue\('--md3e-field-pulse-bond'\) : ''/.test(sp),
+    '⑰b bond 只认自由吸附合并场的场宿主 inline（无 computed 继承兜底）');
+  T(/0\.5 \+ 0\.5 \* Math\.max\(0, Math\.min\(1, r\.bond\)\)/.test(cf),
+    '⑰c blend 下限 0.5（bond=0 时 smin 不退化为硬 min）');
+  T(/removeProperty\('--md3e-field-pulse-bond'\)/.test(lab)
+    && /getAttribute\('data-md3e-field-fusion-bond'\) !== bondText/.test(lab),
+    '⑰d 静止期删除变量、且只在值变化时写（杜绝每帧样式失效）');
 
   /* 真 Chrome */
   await new Promise((r) => server.listen(PORT, '127.0.0.1', r));
@@ -138,16 +146,20 @@ const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     const host = document.querySelector('[data-md3e-glass-field="container"]');
     return { phase: lab?.getAttribute('data-md3e-field-fusion-phase'),
       bondAttr: lab?.getAttribute('data-md3e-field-fusion-bond'),
-      varBond: lab?.style.getPropertyValue('--md3e-field-pulse-bond'),
+      varBond: host?.style.getPropertyValue('--md3e-field-pulse-bond'),
+      labVarBond: lab?.style.getPropertyValue('--md3e-field-pulse-bond'),
       computed: host ? getComputedStyle(host).getPropertyValue('--md3e-field-pulse-bond') : '',
       hrefs: document.querySelectorAll('filter feImage[data-md3e-field-member]').length };
   });
   console.log('  相接帧状态机:', JSON.stringify(live));
   T(['bond', 'still', 'cool', 'joined'].includes(live.phase),
     '⑱ 相接帧四相属性合法', JSON.stringify(live));
+  /* 口径更正（加严）：变量按跨场景隔离修复从场景根节点移到场宿主 inline，
+     故比较场宿主 inline 与状态机 data 属性；另断言根节点不再持有该变量。 */
   T(Number(live.bondAttr) > 0 && Number(live.bondAttr) <= 1
-    && Math.abs(Number(live.varBond) - Number(live.bondAttr)) < 0.002,
-    '⑲ 相接帧连续 bond>0 且场景变量与状态机同步', JSON.stringify(live));
+    && Math.abs(Number(live.varBond) - Number(live.bondAttr)) < 0.002
+    && !live.labVarBond,
+    '⑲ 相接帧连续 bond>0、场宿主 inline 与状态机同步、场景根节点零残留', JSON.stringify(live));
   T(Number(live.computed) > 0 && live.hrefs > 0,
     '⑳ 场宿主 computed 读到 bond 且成员级位图在线（无缓存断链）', JSON.stringify(live));
   await page.screenshot({ path: `${OUT}/相接帧_四相状态机.png` });
