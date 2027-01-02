@@ -166,6 +166,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
   const fastCapableRef = useRef(false);
   const settleSeq = useRef(0);
   const settleRafRef = useRef(0);
+  /* §74 P0：pair 位图缓存命中后拖拽帧更密，settle 可能被连续 syncNow(true)
+     反复作废而永不到 finishFinal（静止期 feImage 成员组合残留）。
+     用「最后一帧交互后 220ms 无新交互」的兜底强制 final，与 §45 180ms 同语义。 */
+  const idleFinalRef = useRef<number | null>(null);
   fastCapableRef.current = live && syncMaskDuringDrag;
   const [state, setState] = useState<GlassFieldState>({
     filterId: '',
@@ -207,6 +211,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       });
     }
     if (!shapes.length) return;
+    /* §74 P0：分离度与 seam 原各调一次 getComputedStyle，合并为单次读取；
+       computed fallback 务必保留（变量写在场景根节点、只查 inline 会永远读到 0）。 */
+    const separationPulse = Math.max(0, Math.min(1,
+      parseFloat(window.getComputedStyle(host).getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
     const field: GlassField = {
       members: shapes,
       spacing,
@@ -221,15 +229,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
          style，但 host.style 只含 inline 属性 → 只查 inline 会让分离轴
          永远读到 0。改为 inline 优先 + computed 兜底一次 getComputedStyle。 */
       restrained: { window: neckWindow, radius: neckRadius, joinK: neckJoinK, merge: neckMerge,
-        separation: (() => Math.max(0, Math.min(1,
-          parseFloat(window.getComputedStyle(host).getPropertyValue('--md3e-field-pulse-separation') || '0') || 0)))(),
+        separation: separationPulse,
         /* §67：S 形接缝只在分离窗口内出现（4s(1-s) 峰在 s=0.5），
            稳定态 s=0 与断裂 s=1 都归零，§34/§61 颈几何逐值不变。 */
-        seam: (() => {
-          const s = Math.max(0, Math.min(1,
-            parseFloat(window.getComputedStyle(host).getPropertyValue('--md3e-field-pulse-separation') || '0') || 0));
-          return neckRadius * 0.12 * 4 * s * (1 - s);
-        })(),
+        seam: neckRadius * 0.12 * 4 * separationPulse * (1 - separationPulse),
         /* §68：只有自由吸附（merge）通道开融合态内凹腰，其余场景 waist=0
            逐值等价 §67 克制细颈口径；系数 0.62 是官方颈宽/球高 0.33~0.56 的工程量级。 */
         waist: neckMerge ? 0.62 : 0 },
@@ -425,6 +428,15 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
             cancelAnimationFrame(settleRafRef.current);
             settleRafRef.current = 0;
           }
+          /* §74 P0：每帧交互都重置兜底计时，只有交互真正停下 220ms 才收尾；
+             持续拖拽期间不触发，不会把整场烘焙塞进交互帧（§44 长任务红线）。 */
+          if (idleFinalRef.current !== null) window.clearTimeout(idleFinalRef.current);
+          const seq = settleSeq.current;
+          idleFinalRef.current = window.setTimeout(() => {
+            idleFinalRef.current = null;
+            if (seq !== settleSeq.current) return;
+            buildRef.current('final');
+          }, 220);
         }
         buildRef.current(interactive ? 'interactive' : 'final', onCommit, predicted);
       },
@@ -448,7 +460,9 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
           const tick = () => {
             if (seq !== settleSeq.current) return; // 新交互接管
             buildRef.current('interactive');
-            const f = document.querySelector('filter[data-md3e-field-members="1"]');
+            /* §74 P0：原全局 querySelector 会串扰到页面上其它容器 filter；
+               只查本 scope 注册的 filter id。 */
+            const f = filterRef.current ? document.getElementById(filterRef.current) : null;
             const key = f
               ? [...f.querySelectorAll('feImage[data-md3e-field-member]')]
                   .map((n) => `${n.getAttribute('x')},${n.getAttribute('y')},${n.getAttribute('width')},${n.getAttribute('height')}`)
@@ -497,6 +511,10 @@ export const GlassFieldScope: React.FC<GlassFieldScopeProps> = ({
       if (settleRafRef.current) {
         cancelAnimationFrame(settleRafRef.current);
         settleRafRef.current = 0;
+      }
+      if (idleFinalRef.current !== null) {
+        window.clearTimeout(idleFinalRef.current);
+        idleFinalRef.current = null;
       }
       if (filterRef.current) {
         releaseGlassFilter(filterRef.current);

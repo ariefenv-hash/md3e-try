@@ -53,7 +53,10 @@ export function detectEngineFeatures(): EngineFeatures {
     htmlInCanvas: Boolean(gpu) && 'requestPaint' in proto && 'updateElementGeometry' in proto && 'onpaint' in proto,
     webgpu: Boolean(gpu),
     drawElementImageToTexture: typeof queue.drawElementImageToTexture === 'function',
-    svgBackdropFilter: css && (CSS.supports('backdrop-filter', 'url("#f")') || CSS.supports('backdrop-filter', 'blur(2px)')),
+    /* §74 P0：普通 blur() 支持不代表 SVG url() 滤镜可用（Safari/Firefox 会被误报为
+       true，进而走不互操作的 backdrop-filter:url() 路径）。W3C svgwg#1142 明确该能力
+       尚无互操作标准；只认 url() 语法探测，其余内核自然回落 css 档。 */
+    svgBackdropFilter: css && CSS.supports('backdrop-filter', 'url("#f")'),
     timestampQuery: css && CSS.supports('backdrop-filter', 'blur(2px)'),
   };
 }

@@ -63,9 +63,14 @@ const clean = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '')
   T(/separation\?: number/.test(k) && /seam\?: number/.test(k)
     && /separation: activeField\.restrained\?\.separation \?\? 0/.test(k),
     '④ 分离轴贯通 GlassField → scaledField，默认 0');
-  T(/separation: \(\(\) => Math\.max\(0, Math\.min\(1,/.test(gs)
-    && /--md3e-field-pulse-separation/.test(gs),
-    '④ 场 scope 从命令式 CSS 变量读分离度（零 React 重渲）');
+  /* §74 P0 更正：分离度与 seam 合并为单次 getComputedStyle，原 IIFE 形态已退役。
+     判据改核「单次读取 + 变量消费」，并加严：该文件里 getComputedStyle(host) 只能出现 1 次。 */
+  T(/const separationPulse = Math\.max\(0, Math\.min\(1,/.test(gs)
+    && /--md3e-field-pulse-separation/.test(gs)
+    && /separation: separationPulse/.test(gs)
+    && /seam: neckRadius \* 0\.12 \* 4 \* separationPulse \* \(1 - separationPulse\)/.test(gs)
+    && (gs.match(/getComputedStyle\(host\)/g) || []).length === 1,
+    '④ 场 scope 从命令式 CSS 变量读分离度（零 React 重渲，单次 computed fallback）');
   T(/--md3e-field-pulse-aperture/.test(gs) && /--md3e-field-pulse-aperture-px/.test(gs)
     && /data-md3e-field-pulse-aperture="0"/.test(gs),
     '⑤ 全孔径脉冲消费侧接线，稳定态缺省 0');

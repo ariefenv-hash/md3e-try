@@ -285,12 +285,16 @@ const mapCache = new Map<string, BakedMap>();
 export type BakeQuality = 'interactive' | 'final';
 const interactiveMap = new Map<string, BakedMap>();
 
-function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: BakeQuality): string {
+function mapKey(w: number, h: number, dpr: number, g: GlassGeometry, quality: BakeQuality,
+  skipMaskEncode = false): string {
   return [
     w,
     h,
     dpr,
     quality === 'interactive' ? 'i' : 'f',
+    /* §74 P0：跳过 mask 编码的位图与主路径缓存键必须隔离，
+       否则 skip 版命中主路径缓存会丢 maskUrl（GlassFieldScope 消费它）。 */
+    skipMaskEncode ? 'S' : 'M',
     g.bezel,
     g.radius,
     g.profile ?? 'squircle',
@@ -326,11 +330,13 @@ export function bakeDisplacementMap(
   dpr: number,
   g: GlassGeometry,
   quality: BakeQuality = 'final',
+  /** §74 P0：pair 通道只取 url，跳过第二张 mask PNG 编码（长任务主要开销） */
+  skipMaskEncode = false,
 ): BakedMap {
   const w = Math.max(2, Math.round(cssWidth));
   const h = Math.max(2, Math.round(cssHeight));
   const safeDpr = Math.min(2, Math.max(1, dpr));
-  const key = mapKey(w, h, safeDpr, g, quality);
+  const key = mapKey(w, h, safeDpr, g, quality, skipMaskEncode);
   if (quality === 'interactive') {
     const ih = interactiveMap.get(key);
     if (ih) return ih;
@@ -404,7 +410,7 @@ export function bakeDisplacementMap(
   dispCanvas.width = dw;
   dispCanvas.height = dh;
   const dispCtx = dispCanvas.getContext('2d');
-  const maskCanvas = scaledField ? document.createElement('canvas') : null;
+  const maskCanvas = scaledField && !skipMaskEncode ? document.createElement('canvas') : null;
   if (maskCanvas) {
     maskCanvas.width = dw;
     maskCanvas.height = dh;
@@ -939,17 +945,21 @@ export function bakePairDisplacementMap(
   cfg: RestrainedNeck | undefined,
   appearanceKey = '',
 ): PairBaked {
-  /* 拖拽每帧几何都在动，fieldFingerprint 精度 0.1px 会让 mapCache 恒 miss，
-     每帧两次 PNG 编码（§44 长任务 Budget）。这里先按 1px 量化建短周期缓存：
-     同一像素步内复用同一张位图，折射/轮廓无肉眼差，长任务显著回落。 */
+  /* §74 P0：原键拼入绝对坐标 + 0.1px fieldFingerprint 的 appearanceKey，
+     整组平移也会恒 miss，每帧两次 PNG 编码（§44 长任务 Budget）。
+     改为「相对包围盒原点的 1px 量化坐标 + 仅材质因子的外观键」：
+     整组平移不再影响位图内容，同像素步内复用同一张，且 feImage 仍取精确几何。 */
   const q = (n: number) => Math.round(n);
-  const cacheKey = [dpr, bezel, appearanceKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge,
-    ...members.map((m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`)].join('|');
   const pad = Math.max(6, Math.round(bezel));
-  /* 位图内容按量化键复用，但 feImage / mask <image> 的 x/y 仍取本帧精确
-     几何 —— 图标 DOM 与玻璃底板继续同帧提交（§43 契约不因缓存被破坏）。 */
   const exactX0 = Math.min(...members.map((m) => m.x)) - pad;
   const exactY0 = Math.min(...members.map((m) => m.y)) - pad;
+  /* fieldFingerprint 以 't61' 打头、分号分隔且 0.1px 精度；只保留材质段。 */
+  const matKey = appearanceKey.split('#')
+    .filter((s) => s && !s.startsWith('t61') && !s.includes(';')).join('#');
+  const cacheKey = [dpr, bezel, matKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge,
+    ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)].join('|');
+  /* 位图内容按量化键复用，但 feImage / mask <image> 的 x/y 仍取本帧精确
+     几何 —— 图标 DOM 与玻璃底板继续同帧提交（§43 契约不因缓存被破坏）。 */
   const hit = pairMapCache.get(cacheKey);
   if (hit) return { ...hit, shape: { ...hit.shape, x: exactX0, y: exactY0 } };
 
@@ -973,12 +983,15 @@ export function bakePairDisplacementMap(
     bezel,
     dispersion: 0,
     field: localField,
-    appearanceKey: [appearanceKey, 'pair', fieldFingerprint(localField)].join('#'),
+    /* §74 P0：localField 已是相对坐标，但 0.1px 指纹在亚像素拖拽时仍会让
+       mapKey 恒变；改用 1px 量化相对坐标串，与 pairMapCache 同口径。 */
+    appearanceKey: [matKey, 'pair',
+      localField.members.map((m) => `${q(m.x)},${q(m.y)},${q(m.w)},${q(m.h)},${q(m.radius)}`).join(';')].join('#'),
   };
-  const baked = bakeDisplacementMap(w, h, dpr, spec, 'final');
+  /* §74 P0：pair 通道只消费 url（GlassFieldScope 丢弃 maskUrl），跳过第二张 PNG。 */
+  const baked = bakeDisplacementMap(w, h, dpr, spec, 'final', true);
   const out: PairBaked = {
     url: baked.url,
-    maskUrl: baked.maskUrl,
     shape: { x: x0, y: y0, w, h, radius: Math.min(w, h) / 2 },
   };
   pairMapCache.delete(cacheKey);
