@@ -73,7 +73,14 @@ Chromium 单边 `backdrop-filter:url()` 依赖写入留口；方向高光与非�
   「不劣于 + 融合带一阶导 p95 量化登记」，不包装成「已根治」。
 - `bun.lock` 未随 P0 package.json 清理重生成（构建走 esbuild，不读它），非阻断。
 
-## 五、Pages 整合（本阶段增补）
+## 五、Pages 整合（**已撤销，仅留作决策记录**）
+
+> **撤销原因（用户裁决）**：与实际实验展台重复；且深色 Canvas 效果图片与
+> 页面主题基调格格不入。`UnifiedFieldBench.tsx` / `#field-lab` section /
+> 「统一 SDF 场」导航项已全部移除，那批展台效果图与证据包不再交付。
+> 消融四档仍由 `verify-section74.cjs` 以纯计算 + 真 Chrome 加载核验；
+> Route A 成果由**实际实验展台**承载（`verify-routea-live.cjs`）。
+> 下方为撤销前的实施记录，口径已失效，仅供追溯。
 
 按「整合到 pages」的要求，把消融四档从纯脚本变成 **gh-pages 线上可见展台**：
 
@@ -131,3 +138,18 @@ raw/second 恒按硬并集）；§69 ⑫ 取样窗口按 C6 外扩半差平移�
 同源 marching squares）、滞回 `TensionHysteresis`/`neckWaist(stretch)` 连续驱动场层、
 展台事件驱动、§34/§48/§63/§70/§73 基线重审。全站开关/滑块/竖柄等非吸附通道
 折射未动。
+
+## 七、收敛：撤销重复展台并完成上线
+
+按用户「统一消融对照板块可以取消了，因为重了；放出来的效果图片与周围主题
+基调格格不入」：
+
+- 删除 `src/components/UnifiedFieldBench.tsx`、`App.tsx` 的 `#field-lab` section
+  与「统一 SDF 场」导航项、对应 import；源码零残留。
+- 那批深色 Canvas 展台截图与证据包不再交付，页面回到 8 个 section 的原有基调。
+- 判据按真源诚实更正且**加严**：文件数 82→81、section 9→8 且 8 个 id 逐个精确
+  断言、显式断言 `!field-lab` / 零对照 canvas；§74 ⑥ 改为「重复展台已撤销 +
+  主切换成果仍在」，§69 / §74 红线不动数值口径。
+- 消融四档不因撤销展台而丢失：纯计算 + 真 Chrome 加载核验仍在
+  `verify-section74.cjs`；实际实验展台的新旧 A/B 在 `verify-routea-live.cjs`。
+- 本轮同时补完上一轮未跑完的推送与 Pages 发布。

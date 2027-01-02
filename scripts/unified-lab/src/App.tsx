@@ -47,7 +47,6 @@ import { SourceInspector } from './components/SourceInspector';
 import { SplitButtonDemo } from './components/SplitButtonDemo';
 import { SpringLabDemo } from './components/SpringLabDemo';
 import { StretchOverscrollDemo } from './components/StretchOverscrollDemo';
-import UnifiedFieldBench from './components/UnifiedFieldBench';
 import { VariableFontPlayground } from './components/VariableFontPlayground';
 import { WavyCircularDemo } from './components/WavyCircularProgressDemo';
 import { WavyProgressDemo } from './components/WavyLinearProgressDemo';
@@ -250,12 +249,6 @@ export default function App() {
                 className="hover:underline whitespace-nowrap shrink-0 transition-colors"
               >
                 MD3e 组件矩阵
-              </a>
-              <a
-                href="#field-lab"
-                className="hover:underline whitespace-nowrap shrink-0 transition-colors"
-              >
-                统一 SDF 场
               </a>
               <a
                 href="#architecture"
@@ -543,19 +536,6 @@ export default function App() {
                 </div>
               )}
               </div>
-            </section>
-
-            {/* §74 Route A P1：统一二维 SDF 场消融对照（线上可见展台） */}
-            <section id="field-lab" className="scroll-mt-24 space-y-4">
-              <GlassSurface
-                tier="card"
-                theme={theme}
-                radius={SHAPE.large}
-                refraction="never"
-                className="p-5 sm:p-6"
-              >
-                <UnifiedFieldBench theme={theme} />
-              </GlassSurface>
             </section>
 
             {/* 技术契约与光学参数表 */}
