@@ -694,14 +694,6 @@ ok68(read('README.md').includes('97f83e21') &&
      '当前口径文件仍停在 98490c14 或 §4.9 未关闭');
 facts.r68Checks = c68;
 
-// ── 收口报告（第 64 轮修正：此前报告块位于 ⑫ 之前，后续各轮断言不参与判定） ──
-if (errors.length) {
-  console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
-  errors.forEach((e) => console.error('     - ' + e));
-  process.exit(1);
-}
-
-
 // ㉔ 第 69 轮：主分支两处显示修复 + 全面体检凭据（结构级核查）
 let c69 = 0;
 const R69 = 'docs/核查回执-R69.md';
@@ -712,7 +704,7 @@ for (const k of ['guard 上限小于整圈取段所需迭代数', '11 处涟漪 
 }
 ok(existsSync(join(ROOT, 'docs/fixtures/verify-r69.mjs')), '缺 verify-r69.mjs'); c69++;
 const v69 = read('docs/fixtures/verify-r69.mjs');
-for (const k of ['cubics.length', '闭合圆', '色相跟随当前主题', '零原生 range 圆点', '_env.mjs']) {
+for (const k of ['cubics.length * 2 + 16', '闭合圆', '色相跟随当前主题', '零原生 range 圆点', '_env.mjs']) {
   ok(v69.includes(k), `verify-r69.mjs 缺断言：${k}`); c69++;
 }
 // 被改动板块全量核查：drop-in 母版与工程归档副本同步
@@ -736,6 +728,15 @@ for (const f of coreRepos) {
 }
 ok(read('MANIFEST.md').includes('## 第 69 轮'), 'MANIFEST 缺第 69 轮记录'); c69++;
 facts.r69Checks = c69;
+
+
+// ── 收口报告（第 64 轮修正：此前报告块位于 ⑫ 之前，后续各轮断言不参与判定） ──
+if (errors.length) {
+  console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
+  errors.forEach((e) => console.error('     - ' + e));
+  process.exit(1);
+}
+
 
 console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标准 · 两份 DISCIPLINE 入口齐 · ` +
             `drop-in ${facts.dropinFiles} 文件（剥离注释后 0 原生 range / 0 transition:all / 0 ease-in）· ` +
