@@ -24,7 +24,7 @@
  *  等；?attr/textAppearance* → m3GalleryShared.TYPE（M3 字型刻度）。
  * ============================================================
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArrowLeft,
@@ -49,6 +49,7 @@ import {
 import { hexToRgbaWave, hexWithAlpha, M3ThemeTokens } from '../aosp/dynamicColor';
 import { AospRippleSurface } from './AospRippleSurface';
 import { M3_SPRING_EXPRESSIVE_FAST, SpringState, stepSpring } from '../aosp/spring';
+import { CAROUSEL_KEYLINE_TOKENS, multiBrowseKeylineList } from '../aosp/carouselKeylines';
 import {
   Cell,
   errorColors,
@@ -677,12 +678,21 @@ function SearchDemo({ theme }: { theme: M3ThemeTokens }) {
   );
 }
 
-/* ================= 8. Carousel（m3_carousel_*） =================
- * 小项 40–56dp ✓ · 超小项 10dp ✓ · 消失项 1dp ✓ · 小项圆角 28dp ✓；
- * 焦点项尺寸比、项间距 4dp、焦点圆角 16dp、fling 吸附为 Strategy 行为值 ◇（源码未 token 化）；
- * 项容器颜色未 token 化 ◇（取主题容器色系示意）。 */
+/* ================= 8. Carousel（第 66 轮：接 GA 真实 keyline 算法） =================
+ * 【第 66 轮 R66 第 1 项】原「写死百分比」布局（0.58 焦点比 / 0.16 小项 / 10 / 1）
+ *   已替换为 Compose Material 3 **1.5.0 GA** 的真实算法移植
+ *   `aosp/carouselKeylines.ts::multiBrowseKeylineList`：
+ *   `Keylines.kt` L44-144 + L297-313、`Arrangement.kt` L28-224、`Carousel.kt` L110-138/L813-824。
+ *   大/中/小项尺寸与数量由 `findLowestCostArrangement` 与 `calculateLargeSize` 求解，
+ *   两端 anchor = `CarouselDefaults.AnchorSize=10dp`（取代旧「消失项 1dp」硬编码）。
+ *   `preferredItemSize = stageW*0.58` 是 GA `HorizontalMultiBrowseCarousel` 的**必填入参**，
+ *   不是算法内部常量；GA/MDC 两套 carousel 源码均无 `0.58` 行号（第 65 轮取证结论）。
+ *   `itemSpacing=4dp` 为宿主入参（MDC 演示口径），GA `CarouselDefaults.ItemSpacing` 默认 **0dp**，
+ *   两条口径并列登记、不互相替换。
+ * 小项 40–56dp ✓（`MinSmallItemSize`/`MaxSmallItemSize`）· anchor 10dp ✓ · 小项圆角 28dp ✓；
+ * 焦点圆角 16dp、fling 吸附、项容器颜色仍为 ◇（行为值 / M3 规范 / 主题示意，如实标注）。 */
 const CAROUSEL_COLORS = 3;
-function CarouselDemo({ theme }: { theme: M3ThemeTokens }) {
+export function CarouselDemo({ theme }: { theme: M3ThemeTokens }) {
   const N = 7;
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageW, setStageW] = useState(0);
@@ -691,6 +701,20 @@ function CarouselDemo({ theme }: { theme: M3ThemeTokens }) {
   const rafRef = useRef<number | null>(null);
   const dragRef = useRef<{ startX: number; startC: number; lastX: number; lastT: number; v: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+
+  /* 第 66 轮：GA `HorizontalMultiBrowseCarousel` 入参 → 真实 keyline 算法 */
+  const GAP = 4; /* 宿主入参 itemSpacing（MDC 演示 4dp；GA CarouselDefaults.ItemSpacing=0dp，并列登记） */
+  const keyline = useMemo(() => multiBrowseKeylineList({
+    carouselMainAxisSize: stageW,
+    preferredItemSize: stageW * 0.58, /* 必填入参 preferredItemWidth，非算法内部常量 */
+    itemSpacing: GAP,
+    itemCount: N,
+  }), [stageW]);
+  const a = keyline?.arrangement;
+  const large = a?.largeSize ?? 0;
+  const medium = a?.mediumSize ?? 0;
+  const small = a?.smallSize ?? 0;
+  const anchorW = CAROUSEL_KEYLINE_TOKENS.anchorSize; /* 10dp，取代旧「消失项 1dp」 */
 
   const animateTo = useCallback((target: number, velocity = 0) => {
     springRef.current.target = clamp(target, 0, N - 1);
@@ -718,7 +742,7 @@ function CarouselDemo({ theme }: { theme: M3ThemeTokens }) {
     const d = dragRef.current;
     const stage = stageRef.current;
     if (!d || !stage) return;
-    const focal = stage.clientWidth * 0.58; /* ◇ 焦点项尺寸比（Strategy 行为值） */
+    const focal = large > 0 ? large : 1; /* 第 66 轮：由 multiBrowseKeylineList 解出的 largeSize */
     const c = clamp(d.startC - (e.clientX - d.startX) / focal, 0, N - 1);
     springRef.current.value = c;
     setCenter(c);
@@ -746,17 +770,14 @@ function CarouselDemo({ theme }: { theme: M3ThemeTokens }) {
     return () => window.removeEventListener('resize', update);
   }, []);
 
-  /* 布局：按与焦点中心距离取宽度；焦点项宽 = 58% 容器（◇），小项 clamp(40..56) ✓，
-     超小 10 ✓，消失 1 ✓；间距 4dp ◇；焦点圆角 16 ◇ / 小项 28 ✓ */
-  const GAP = 4;
-  const focal = stageW * 0.58;
-  const small = clamp(stageW * 0.16, 40, 56);
+  /* 第 66 轮：按与焦点中心的距离，从 GA keyline 解出的 large/medium/small/anchor 取宽。
+     不再写死 0.58 / 0.16 / 10 / 1；间距 4dp 为宿主入参；焦点圆角 16 ◇ / 小项 28 ✓。 */
   const widths = Array.from({ length: N }, (_, i) => {
     const d = Math.abs(i - center);
-    if (d < 0.5) return focal;
-    if (d < 1.5) return small;
-    if (d < 2.5) return 10;
-    return 1;
+    if (d < 0.5) return large;
+    if (d < 1.5) return a && a.mediumCount > 0 ? medium : small;
+    if (d < 2.5) return a && a.smallCount > 0 ? small : anchorW;
+    return anchorW;
   });
   const pos: number[] = [];
   let acc = 0;
@@ -773,6 +794,13 @@ function CarouselDemo({ theme }: { theme: M3ThemeTokens }) {
     <div className="space-y-3">
       <div
         ref={stageRef}
+        data-carousel-stage=""
+        data-carousel-large={large}
+        data-carousel-medium={medium}
+        data-carousel-small={small}
+        data-carousel-anchor={anchorW}
+        data-carousel-counts={a ? [a.largeCount, a.mediumCount, a.smallCount].join(',') : ''}
+        data-carousel-targets={keyline ? [keyline.targetLargeSize, keyline.targetMediumSize, keyline.targetSmallSize].join(',') : ''}
         className="relative overflow-hidden rounded-lg border"
         style={{ borderColor: theme.outlineVariant, height: 200, touchAction: 'pan-y', cursor: dragging ? 'grabbing' : 'grab' }}
         onPointerDown={onDown}
@@ -784,12 +812,15 @@ function CarouselDemo({ theme }: { theme: M3ThemeTokens }) {
           const d = Math.abs(i - center);
           const isFocal = d < 0.5;
           const isSmall = d >= 0.5 && d < 1.5;
-          if (widths[i] <= 1) return null; /* gone_size 1dp ✓ */
+          if (widths[i] <= 0) return null; /* 算法无解时不渲染（anchor 10dp 已替代旧 gone_size 1dp） */
           const bg = [theme.secondaryContainer, theme.tertiaryContainer, theme.surfaceContainerHighest][i % CAROUSEL_COLORS];
           const fg = [theme.onSecondaryContainer, theme.onTertiaryContainer, theme.onSurface][i % CAROUSEL_COLORS];
           return (
             <div
               key={i}
+              data-carousel-item={i}
+              data-carousel-width={widths[i]}
+              data-carousel-focal={String(isFocal)}
               className="absolute inset-y-2 flex flex-col justify-end overflow-hidden"
               style={{
                 left: pos[i] + shift,
@@ -1220,7 +1251,7 @@ export const M3StructuralComponentsGallery: React.FC<GalleryProps> = ({ theme, c
         <Cell span="lg:col-span-2" title="Search 搜索（SearchBar + SearchView）" note="m3_comp_search_bar_*：高 56dp ✓ · 容器 surfaceContainerHigh ✓ · elevation level3 ✓ · 头像 30dp ✓ · 支撑文字 bodyLarge ✓；m3_comp_search_view_*：docked 头部 56dp ✓ · 头部-结果距 2dp ✓ · 结果形制 cornerMedium ✓ · 分隔线 outline ✓；bar 全圆角 ◇">
           <SearchDemo theme={theme} />
         </Cell>
-        <Cell span="lg:col-span-2" title="Carousel 多浏览轮播" note="m3_carousel_*：小项 40–56dp ✓ · 超小项 10dp ✓ · 消失项 1dp ✓ · 小项圆角 28dp ✓；焦点尺寸比/项间距/焦点圆角/吸附为 Strategy 行为值 ◇（未 token 化，如实标注）">
+        <Cell span="lg:col-span-2" title="Carousel 多浏览轮播（第66轮接 GA 真实 keyline）" note="Compose 1.5.0 GA `multiBrowseKeylineList` 逐式移植：小项 40–56dp ✓ · AnchorSize 10dp ✓ · 小项圆角 28dp ✓；大/中/小尺寸与数量由 findLowestCostArrangement 求解。itemSpacing=4dp 为宿主入参（GA 默认 0dp，并列登记）；焦点圆角 16dp / fling 吸附 / 项容器色仍为行为值 ◇">
           <CarouselDemo theme={theme} />
         </Cell>
         <Cell span="lg:col-span-2" title="Date pickers 日期选择器" note="m3_comp_date_picker_*：容器 surfaceContainerHigh ✓ · 形制 28dp ✓ · 头部 120dp ✓ headlineLarge/onSurfaceVariant ✓ · 日期 bodyLarge ✓ 选中 primary/onPrimary ✓ 今日 outline 1dp primary ✓ · 星期行 onSurface ✓ · 年份选中 primary ✓；40dp 格 ◇；范围头部 128dp ✓（未演示）">

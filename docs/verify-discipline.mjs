@@ -391,7 +391,7 @@ ok(read(join(OFF3, 'verify-full-unpacked.mjs')).includes('FAB tokens 副本 sha'
    '增补包凭据自检缺第62轮副本断言');
 ok(existsSync(join(ROOT, 'docs/fixtures/fabmenu-harness/main.tsx')) &&
    existsSync(join(ROOT, 'docs/fixtures/verify-fabmenu.mjs')), 'R62 夹具/验收脚本不齐');
-ok(read('docs/fixtures/verify-fabmenu.mjs').includes('口径：55 断言') &&
+ok(read('docs/fixtures/verify-fabmenu.mjs').includes('口径：65 断言') &&
    read('docs/fixtures/verify-fabmenu.mjs').includes('断言全绿') &&
    read('docs/fixtures/verify-fabmenu.mjs').includes('零外链'), 'R62 验收脚本缺口径');
 ok(existsSync(join(ROOT, 'docs/核查回执-R62.md')), '缺 R62 核查回执');
@@ -551,6 +551,45 @@ ok65(r63.includes('七类组件') && r63.includes('第 65 轮校正记录'), 'R6
 ok65(read('docs/主分支后续升级计划.md').includes('# 51 断言（R61 接线专项'), '计划 §五 r61 数字未同步 51');
 facts.r65Checks = c65;
 
+
+
+// ㉑ 第 66 轮：Carousel 真实 keyline 算法 + Oklab lerp 的机械核查
+let c66 = 0; const ok66 = (c, m) => { c66++; ok(c, m); };
+const ck = read('drop-in/aosp/carouselKeylines.ts');
+ok66(ck.includes('multiBrowseKeylineList') && ck.includes('findLowestCostArrangement') &&
+     ck.includes('calculateLargeSize') && ck.includes('createLeftAlignedKeylineList') &&
+     ck.includes('Keylines.kt') && ck.includes('CAROUSEL_KEYLINE_TOKENS'),
+     'carouselKeylines.ts 缺 GA 算法组件或出处');
+ok66(ck.includes('minSmallItemSize: 40') && ck.includes('maxSmallItemSize: 56') &&
+     ck.includes('anchorSize: 10') && ck.includes('defaultItemSpacing: 0'),
+     'CarouselDefaults 常量与 1.5.0 GA 不符');
+const gal = read('drop-in/components/M3StructuralComponentsGallery.tsx');
+ok66(gal.includes('multiBrowseKeylineList') && gal.includes('data-carousel-large') &&
+     gal.includes('export function CarouselDemo'), 'CarouselDemo 未接算法/未导出/未暴露解');
+ok66(!gal.includes('const focal = stageW * 0.58') && !gal.includes('clamp(stageW * 0.16'),
+     'CarouselDemo 旧写死百分比布局复辟');
+const oklabSrc = read('drop-in/aosp/oklab.ts');
+ok66(oklabSrc.includes('OKLAB_SOURCES') && oklabSrc.includes('ColorSpaces.Oklab') &&
+     oklabSrc.includes('lerpHexOklab') && oklabSrc.includes('linearToSrgb') &&
+     oklabSrc.includes('0.04045') && oklabSrc.includes('2.4'), 'oklab.ts 缺 Oklab 标准矩阵/出处/EOTF');
+const fab66 = read('drop-in/components/M3FabMenu.tsx');
+ok66(fab66.includes('lerpHexOklab') && !fab66.includes('function lerpHex(') &&
+     fab66.includes('原留口已关闭'), 'M3FabMenu 未升级 Oklab 或残留 sRGB 通道 lerp');
+const idx66 = read('drop-in/index.ts');
+ok66(idx66.includes("export * from './aosp/carouselKeylines'") &&
+     idx66.includes("export * from './aosp/oklab'"), 'index.ts 未聚合两个新 aosp 模块');
+ok66(existsSync(join(ROOT, 'docs/fixtures/carousel-harness/main.tsx')) &&
+     read('docs/fixtures/verify-carousel.mjs').includes('口径：68 断言'), '第 1 项夹具/口径不齐');
+ok66(read('docs/fixtures/verify-fabmenu.mjs').includes('口径：65 断言') &&
+     read('docs/fixtures/fabmenu-harness/main.tsx').includes('__OKLAB__'), '第 2 项验收/夹具不齐');
+ok66(read('docs/核查回执-R66.md').includes('第 3 项未做') &&
+     read('docs/核查回执-R66.md').includes('不硬塞 0.58'), 'R66 回执缺留口与取证结论');
+ok66(read('docs/留口交付清单.md').includes('7.10') && read('docs/留口交付清单.md').includes('7.11'),
+     '留口清单未登记 R66 两项关闭');
+ok66(plan.includes('## 九、后续轮次执行记录') && plan.includes('verify-carousel.mjs'),
+     '计划缺 R66 记账或新闸门');
+facts.r66Checks = c66;
+
 // ── 收口报告（第 64 轮修正：此前报告块位于 ⑫ 之前，后续各轮断言不参与判定） ──
 if (errors.length) {
   console.error(`  ❌ 纪律自检失败 ${errors.length} 项`);
@@ -563,4 +602,4 @@ console.log(`  ✅ 纪律自检 · 增补文档 ${facts.standardHits}/9 项标�
             `第53轮 ${facts.fixtureChecks} / 第55轮 ${facts.constructionChecks} / 第56轮 ${facts.mirrorChecks} / ` +
             `第57轮 ${facts.archiveChecks} / 第58轮 ${facts.statusChecks} / 第59轮 ${facts.integrationChecks} / ` +
             `第60轮 ${facts.planChecks} / 第61轮 ${facts.r61Checks} / 第62轮 ${facts.r62Checks + facts.r62bChecks + facts.r62cChecks} / ` +
-            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);
+            `第64轮 ${facts.r64Checks} / 第65轮 ${facts.r65Checks} / 第66轮 ${facts.r66Checks} 项齐 · A 层 scale(0) 语义说明按分层豁免 · 不检查真源时长与缓动`);

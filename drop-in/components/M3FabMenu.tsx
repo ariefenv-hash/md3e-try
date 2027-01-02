@@ -44,8 +44,11 @@
  * `docs/设计纪律增补.md` 的十项标准、`<300ms`、禁 ease-in 只管 B 层自加动画，不适用。
  *
  * 【Web 适配（如实登记，不冒充逐值一致）】
- *  ① 颜色 lerp 用 sRGB 通道线性插值，Compose `lerp(Color, Color, fraction)` 走 Oklab；
- *     **两端角色值同源**，中间帧色相路径存在差异。
+ *  ① 【第 66 轮升级，原留口已关闭】颜色 lerp 由 sRGB 通道插值升级为 **Oklab lerp**
+ *     （`aosp/oklab.ts::lerpHexOklab`），与 Compose `androidx.compose.ui.graphics.lerp`
+ *     / `ColorSpaces.Oklab` 同源；两端角色值不变，中间帧不再发灰/偏紫。
+ *     对应 `docs/留口交付清单.md` §2.1 → §7.10（已关闭）。
+ *     注：`dynamicColor.ts::linearized` 的 2.2 幂属 ArgbEvaluatorCompat 口径，不复用。
  *  ② Compose 的 `Layout` / `HorizontalRuler` / `MenuItemRuler` / `placeWithLayer` 用
  *     flex 列 + 逐项弹簧值驱动 width/alpha 表达；几何常量逐值保留。
  *  ③ `isTraversalGroup` / `traversalIndex=-0.9` / `onKeyEvent` focusRequester 语义
@@ -60,12 +63,8 @@
  * 零 `@material/web`、零官方 Web Components、零 CDN 运行时、零 npm 图标包。
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  argbFromRgb,
-  hexFromArgb,
-  hexToRgb01,
-  type M3ThemeTokens,
-} from '../aosp/dynamicColor';
+import { type M3ThemeTokens } from '../aosp/dynamicColor';
+import { lerpHexOklab } from '../aosp/oklab';
 import { M3_SPRING_EXPRESSIVE_FAST, stepSpring, type SpringConfig, type SpringState } from '../aosp/spring';
 import { CloseSmall, ContentCopy, ContentPaste, Plus, Share2, Star } from '../icons';
 
@@ -104,13 +103,8 @@ export const M3_FAB_MENU_SPRINGS: Record<'fastSpatial' | 'fastEffects' | 'slowEf
 
 const LEVEL3_SHADOW = '0 3px 6px rgba(0,0,0,0.18), 0 3px 12px rgba(0,0,0,0.10)';
 
-/** sRGB 通道 lerp（Web 适配①：Compose 走 Oklab，两端角色值一致） */
-function lerpHex(a: string, b: string, t: number): string {
-  const [r1, g1, b1] = hexToRgb01(a);
-  const [r2, g2, b2] = hexToRgb01(b);
-  const ch = (x: number, y: number) => Math.round((x + (y - x) * t) * 255);
-  return hexFromArgb(argbFromRgb(ch(r1, r2), ch(g1, g2), ch(b1, b2)));
-}
+/* 第 66 轮：颜色过渡走 `aosp/oklab.ts` 的 Oklab lerp（由 drop-in/index.ts 聚合导出，
+   不在本文件重复 re-export，避免 ES module `export *` 同名歧义）。 */
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const spring = (target: number): SpringState => ({ value: target, velocity: 0, target });
 
@@ -202,8 +196,8 @@ export const M3FabMenu: React.FC<M3FabMenuProps> = ({
     (M3_FAB_MENU_TOKENS.finalFabCorner - M3_FAB_MENU_TOKENS.initialFabCorner) * p;
   const iconSize = M3_FAB_MENU_TOKENS.initialIconSize +
     (M3_FAB_MENU_TOKENS.finalIconSize - M3_FAB_MENU_TOKENS.initialIconSize) * p;
-  const fabBg = lerpHex(theme.primaryContainer, theme.primary, p);
-  const fabFg = lerpHex(theme.onPrimaryContainer, theme.onPrimary, p);
+  const fabBg = lerpHexOklab(theme.primaryContainer, theme.primary, p);
+  const fabFg = lerpHexOklab(theme.onPrimaryContainer, theme.onPrimary, p);
 
   return (
     <div

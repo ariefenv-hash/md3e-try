@@ -3,7 +3,7 @@
  * 复用环境已装 Vite / Chrome / Playwright，零新增 npm 依赖、零外链请求。
  * 断言：GA tokens/springs 逐值、ToggleFAB 圆角/图标/颜色 lerp、stagger 自底向上、
  *       宽度与 alpha 弹簧、interrupt 中途反向、Escape、Tab 焦点接管、选择语义。
- * 口径：55 断言（2 视口）
+ * 口径：65 断言（2 视口；第 66 轮第 2 项由 55 扩增）
  */
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -164,6 +164,43 @@ try {
     const txt = await page.locator('p').last().innerText();
     ok(txt.includes('最近选择：share'), `${tag} 选择回执未更新：${txt.slice(-40)}`);
 
+    // 第 66 轮第 2 项：Oklab lerp（关闭留口清单 §2.1）
+    const oklab = await page.evaluate(() => {
+      const { lerpHexOklab, oklabToSrgbHex, srgbHexToOklab, OKLAB_SOURCES } = window.__OKLAB__;
+      const th = window.__FAB_THEME__;
+      const A = th.primaryContainer, B = th.primary;
+      const la = srgbHexToOklab(A), lb = srgbHexToOklab(B);
+      const mid = lerpHexOklab(A, B, 0.5);
+      const lm = srgbHexToOklab(mid);
+      // sRGB 通道线性插值（旧实现）作为对照
+      const n = (h) => parseInt(h.replace('#', '').slice(0, 6), 16);
+      const x = n(A), y = n(B);
+      const ch = (u, v) => Math.round((u + (v - u) * 0.5));
+      const srgbMid = '#' + [ch((x >> 16) & 255, (y >> 16) & 255),
+        ch((x >> 8) & 255, (y >> 8) & 255), ch(x & 255, y & 255)]
+        .map((v) => v.toString(16).padStart(2, '0')).join('');
+      return {
+        A, B, la, lb, mid, lm, srgbMid,
+        start: lerpHexOklab(A, B, 0), stop: lerpHexOklab(A, B, 1),
+        roundTrip: oklabToSrgbHex(srgbHexToOklab(A)),
+        sources: OKLAB_SOURCES,
+      };
+    });
+    ok(oklab.start.toLowerCase() === oklab.A.toLowerCase() &&
+       oklab.stop.toLowerCase() === oklab.B.toLowerCase(),
+       `${tag} Oklab lerp 两端角色值不精确：${oklab.start}/${oklab.stop}`);
+    ok(oklab.roundTrip.toLowerCase() === oklab.A.toLowerCase(),
+       `${tag} sRGB↔Oklab 往返不一致：${oklab.roundTrip}`);
+    ok(Math.abs(oklab.lm.L - (oklab.la.L + oklab.lb.L) / 2) < 0.004 &&
+       Math.abs(oklab.lm.a - (oklab.la.a + oklab.lb.a) / 2) < 0.004 &&
+       Math.abs(oklab.lm.b - (oklab.la.b + oklab.lb.b) / 2) < 0.004,
+       `${tag} 中点不在 Oklab 线性路径上`);
+    ok(oklab.mid.toLowerCase() !== oklab.srgbMid.toLowerCase(),
+       `${tag} Oklab 中点与 sRGB 通道插值完全相同，疑似未升级`);
+    ok(oklab.sources.some((x) => x.includes('FloatingActionButtonMenu.kt')) &&
+       oklab.sources.some((x) => x.includes('ColorSpaces.Oklab')),
+       `${tag} Oklab 出处标注缺失`);
+
     ok(pageErrors.length === 0, `${tag} pageerror: ${pageErrors.join(' | ')}`);
     ok(external.length === 0, `${tag} 外链请求: ${external.join(' | ')}`);
     await ctx.close();
@@ -180,4 +217,4 @@ if (errors.length) {
   for (const e of errors) console.error('   - ' + e);
   process.exit(1);
 }
-console.log(`  ✅ R62 FAB Menu 验收 · 2 视口 / ${assertions} 断言全绿 · GA tokens/springs 逐值、ToggleFAB lerp、stagger 自底向上、interrupt 反向、Escape/Tab/选择 · 零 pageerror · 零外链`);
+console.log(`  ✅ R62 FAB Menu 验收 · 2 视口 / ${assertions} 断言全绿 · GA tokens/springs 逐值、ToggleFAB lerp、stagger 自底向上、interrupt 反向、Escape/Tab/选择/Oklab lerp · 零 pageerror · 零外链`);

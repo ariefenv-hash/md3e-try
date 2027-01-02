@@ -573,3 +573,25 @@ md3e-try/（原 asset-drop）
 - 验证：纪律自检 0（第 65 轮 34 项）· 归档 158 · 交叉 42 · 凭据 1906 ·
   `sha256sum -c` OK · drop-in 0；浏览器夹具按 R64 基线不退化。
 - 线上产物逐位不变，两份大包 sha 未动。
+
+## 第 66 轮 · 高价值算法留口补全（2027-01-02 · R66）
+- 用户口径：继续（按修订版建议书 R66）。**第 1、2 项落地，第 3 项（可选）不做并登记理由。**
+- **Carousel 接 GA 真实算法**：新增 `drop-in/aosp/carouselKeylines.ts`（1.5.0 GA
+  `Keylines.kt` L44-144/L297-313 + `Arrangement.kt` L28-224 + `Carousel.kt` L110-138/L813-824
+  逐式移植：`multiBrowseKeylineList` / `findLowestCostArrangement` / `fit` /
+  `calculateLargeSize` / `createLeftAlignedKeylineList`）。`M3StructuralComponentsGallery.tsx`
+  的 `CarouselDemo` 撤掉 `0.58 / 0.16 / 10 / 1` 写死百分比，改由算法解的大/中/小/anchor 驱动，
+  并暴露 `data-carousel-*`；新夹具 + `verify-carousel.mjs` **68 断言（3 视口）**。
+- **FAB Menu 颜色 lerp 升 Oklab**：新增 `drop-in/aosp/oklab.ts`（Compose
+  `ColorSpaces.Oklab` 标准矩阵 + sRGB EOTF），`M3FabMenu.tsx` 删本地 sRGB `lerpHex`；
+  `verify-fabmenu.mjs` 55→**65 断言**含"中点不等于旧 sRGB 插值"。留口清单 §2.1 → §7.10 关闭。
+- **取证结论**：`0.58` 在 GA/MDC carousel 源码无行号，属考证笔记线索；现升格为 GA
+  `HorizontalMultiBrowseCarousel` 的必填入参 `preferredItemWidth`，不进算法内部。
+  `itemSpacing=4dp`（宿主）与 GA 默认 `0dp` 并列登记；ArgbEvaluatorCompat 2.2 幂口径不复用。
+- `drop-in` 48 文件 / 168 import / **44 导出** / 0 悬空；`docs/verify-discipline.mjs` 增第 ㉑ 项；
+  计划 §五 闸门表同步并新增 §九 后续轮次执行记录。
+- 验证：carousel 68 · fabmenu 65 · toolbar 95 · r61 51 · menu 51 · r63 15 · fixture 120+3/3 ·
+  纪律自检 0 · 归档 158 · 交叉 42 · 凭据 1906 · `sha256sum -c` OK · `tsc --strict` 全 0。
+- 留口：第 3 项 LoadingIndicator GA 口径开关未做（避免"半接 determinate"制造新错位，转 §3.10）；
+  hero/uncontained keyline、Strategy 滚动态插值与 mask 过渡未移植；`1dp=1px` 为既有 Web 适配。
+- 线上产物逐位不变，两份大包 sha 未动。

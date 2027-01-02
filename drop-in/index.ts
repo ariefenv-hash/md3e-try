@@ -7,6 +7,7 @@
  */
 
 // —— 引擎 / 设计令牌 ——
+export * from './aosp/carouselKeylines';
 export * from './aosp/RippleEngine';
 export * from './aosp/dynamicColor';
 export * from './aosp/edgeStretch';
@@ -14,6 +15,7 @@ export * from './aosp/globalStretch';
 export * from './aosp/interpolators';
 export * from './aosp/materialShapes';
 export * from './aosp/monetStyleSpec';
+export * from './aosp/oklab';
 export * from './aosp/romSystemModules';
 export * from './aosp/shaders';
 export * from './aosp/spring';
