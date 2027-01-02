@@ -384,6 +384,9 @@ export function bakeDisplacementMap(
   const dispScale = w * h <= 50_000 ? safeDpr : 1;
   const dw = Math.max(2, Math.round(w * dispScale));
   const dh = Math.max(2, Math.round(h * dispScale));
+  /* §75 P1：角部权重的归一化倒数（烘焙期预算，像素循环零除法）。 */
+  const invHx2 = 2 / dw;
+  const invHy2 = 2 / dh;
   const dBezel = Math.max(1, g.bezel * dispScale);
   const dRadius = effectiveRadius * dispScale;
   const dbx = dw / 2 - dRadius;
@@ -489,6 +492,14 @@ export function bakeDisplacementMap(
                  §69 的 cover 淡出覆盖不到；按同一 0.94 深度对桥接间隙带
                  再淡一次，内侧 rim 几乎消失、外轮廓 bond=0 恒不受影响。 */
               if (q.bridgeFade > 0) mag *= 1 - FUSION_RIM_FADE * q.bridgeFade;
+              /* §75 P1：角部调制只在「映色档合并场」启用，其余场景/单体
+                 折射逐值不变。u/v 按整图归一化（三成员相接体的四角即
+                 轮廓角部、腰与长边中段即边中），零逐像素除法：预算倒数。 */
+              if (g.chromaticBleed && mag > 0) {
+                const cxD = px + 0.5 - dw / 2;
+                const cyD = py + 0.5 - dh / 2;
+                mag *= cornerDispersionWeight(cxD * invHx2, cyD * invHy2, 1, 1);
+              }
               nx = q.nx;
               ny = q.ny;
             }
@@ -631,6 +642,23 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
  */
 export const CHROMATIC_BLEED_GAIN = 1.45;
 export const CHROMATIC_BLEED_MIX = 0.38;
+
+/* §75 P1 角部调制：借 [R] `martin65536/liquid-glass-webgl@main:
+ * src/components/liquid-glass/shaders/element.ts` 的 7 通道色散空间权重
+ * `dispersionIntensity = (cx·cy)/(hx·hy)`（角部强、边中弱，不整圈彩虹边）。
+ * 我们 [C] 工程量级近似：只调制位移图 mag 的空间分布，让角部弯进更多
+ * 邻近内容、映色矩阵可作用的高色度像素更多；不动 SDF/法线/轮廓、不拆
+ * RGB、不新增滤镜节点。w=|u·v|∈[0,1]，边中≈0、角部≈1；系数使
+ * 边中 0.94 / 角部 1.18 / 全域均值≈1.0，几何位移整体量级守恒。
+ * 一律标 [C]，不是官方常数。 */
+export const CORNER_DISPERSION_FLOOR = 0.94;
+export const CORNER_DISPERSION_GAIN = 0.24;
+
+export function cornerDispersionWeight(cx: number, cy: number, hx: number, hy: number): number {
+  const u = Math.abs(cx) / Math.max(1, hx);
+  const v = Math.abs(cy) / Math.max(1, hy);
+  return CORNER_DISPERSION_FLOOR + CORNER_DISPERSION_GAIN * Math.min(1, u * v);
+}
 
 /** YCC vibrancy 近似：R' = Y + g(R−Y)，亮度与色相守恒，只放大色度 */
 export function chromaGainMatrix(gain: number): string {
@@ -1050,7 +1078,8 @@ export function bakePairDisplacementMap(
   /* fieldFingerprint 以 't61' 打头、分号分隔且 0.1px 精度；只保留材质段。 */
   const matKey = appearanceKey.split('#')
     .filter((s) => s && !s.startsWith('t61') && !s.includes(';')).join('#');
-  const cacheKey = [dpr, bezel, matKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge, routeAField ? 'routeA' : 'legacy',
+  const cacheKey = [dpr, bezel, matKey, cfg?.window, cfg?.radius, cfg?.joinK, cfg?.merge,
+    routeAField ? 'routeA-bleedCorner' : 'legacy',
     ...members.map((m) => `${q(m.x - exactX0)},${q(m.y - exactY0)},${q(m.w)},${q(m.h)},${q(m.radius)}`)].join('|');
   /* 位图内容按量化键复用，但 feImage / mask <image> 的 x/y 仍取本帧精确
      几何 —— 图标 DOM 与玻璃底板继续同帧提交（§43 契约不因缓存被破坏）。 */
@@ -1078,6 +1107,8 @@ export function bakePairDisplacementMap(
     dispersion: 0,
     field: localField,
     routeAField,
+    /* §75 P1：局部合并场位图与整场烘焙同口径，接角部调制（cacheKey 已分档）。 */
+    chromaticBleed: routeAField,
     /* §74 P0：localField 已是相对坐标，但 0.1px 指纹在亚像素拖拽时仍会让
        mapKey 恒变；改用 1px 量化相对坐标串，与 pairMapCache 同口径。 */
     appearanceKey: [matKey, 'pair',

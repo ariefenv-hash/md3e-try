@@ -5300,3 +5300,39 @@ smin/metaball/coalesc` 全 0 命中；`CombinedBackdrop` 是采样源组合而�
 ② 方向高光**先独立 WebGL2 单 Pass 试点再以限时脉冲迁回**（P3 保持建议书原顺序）；
 ③ 7 通道色散角部调制**并入 P1**（落在已划定的映色矩阵 + 光学剖面范围，多一轮注入底纹 A/B）。
 执行顺序固定 P0→P1→P2→P3→P4，每阶段独立提交、独立可回退。
+
+## §75 P1 单体真值口径三态表 + 7 通道色散角部调制
+
+**已读索引 v3**。三项裁决（① 展台改事件驱动 ② 方向高光先试点再迁回 ③ 角部映色并入 P1）
+已按推荐项落盘为 `docs/ROUTE-A-P2-PLAN.md` §8，本阶段执行第 ③ 项，① 留 P2、② 留 P3。
+
+**三态表**：`docs/research/单体真值口径三态表.md`，7 项逐条定「借 / 不借 / 只借判据」，
+每条带 `[O] 官方语义 / [K] Kyant Kotlin 真源 / [R] 第三方逆向 / [C] 工程量级` 标签与
+`[仓库@分支:文件:行号]` 锚点。核心结论：Kyant 移植线补的是**单体真值样本**，
+其 `kmp` 树与网页移植仓对吸附态 0 涉及（`CombinedBackdrop` 是采样源组合而非形状并集）。
+`saturate(1.8)` 类强化值在 AOSP/Kyant 真源不存在，toggle 明确 1.0、button 1.5；
+我们 `PRESS_SATURATE=1.45` 属 Web 侧补偿，不写真源值。
+
+**唯一落地项（表 #5）**：借 [R] `element.ts:472-476` 的
+`dispersionIntensity=(cx·cy)/(hx·hy)`（角部强、边中弱、不整圈彩虹边），
+落成 [C] `CORNER_DISPERSION_FLOOR=0.94` / `CORNER_DISPERSION_GAIN=0.24` /
+`cornerDispersionWeight(cx,cy,hx,hy) = 0.94+0.24·|u·v|`，全域均值≈1.0 使几何位移量级守恒。
+只在 `g.chromaticBleed && mag>0` 的**映色档合并场位移图**上乘 mag，让角部弯进更多邻近内容、
+保色相 YCC 矩阵可作用的高色度像素更多；不动 SDF/法线/轮廓、不拆 RGB、不新增滤镜节点、
+不改 `chromaGainMatrix` 本身。归一化倒数在烘焙期预算，像素循环零除法（§44 红线）。
+`bakePairDisplacementMap` 透传 `chromaticBleed: routeAField`，cacheKey 分档 `routeA-bleedCorner`。
+**诚实边界**：SVG 单通路无法原生做空间调制的色度矩阵，故借位移幅值分布间接实现角部性；
+`0.94/0.24` 无官方依据，验收只断言方向性。
+
+**验证**：新增 `scripts/verify-section75.cjs`（23 项）接入总编排。
+用 esbuild 临时编出「无角部权重」对照 JS、经 route 替换做**可证伪的同帧 A/B**：
+真 Chrome 解码相接帧 `feImage` 位移图，按 |u·v| 相对分位分角部向/边中向两组 ——
+产品版幅值比 **1.6574** vs 对照版 **1.6161**（净提升 **+2.56%**，两版位图 528×294 同尺寸），
+映色档 vs 恒等档截图差分 40139 显著像素、色相分散 0（无彩虹边），
+静止与松手矩阵恒等归零，零 JS 错误、零 HTTP≥400。
+P1 指定回归 §48/§50/§51/§57/§65/§66/§73 + `verify-chromatic-bleed`/`verify-thumb-sides`/`verify-tier2-smin`
+逐项全绿、无判据需更正；全量编排 **42/42 步 · 红线 41/41**。
+
+**一处构建链核验**：首轮编排 `package` ② 逐字节可复现失败，查明是只重打包了 `_site`
+而没同步回 `scripts/unified-lab/assets/index-merged.js`，非实现回归；补齐后单步 65/65、
+全量复跑全绿。判据一字未改。

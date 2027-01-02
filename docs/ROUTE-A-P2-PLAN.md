@@ -2,7 +2,7 @@
 
 > ⛔ 开工入口：[必读索引](必读索引.md)
 > 基线：`glass-lab @ 6a37954`、`gh-pages @ 6b1e461`、编排 **41/41 步 · 红线 41/41**
-> 状态：**计划已落盘；未改渲染代码、未上线**。承接 `ROUTE-A-P1.md` 与 `FUSION-PLAN.md`。
+> 状态：**P0 计划落盘、P1 已完成并上线；P2 未开工**。承接 `ROUTE-A-P1.md` 与 `FUSION-PLAN.md`。
 > 依据：本轮新证据（`martin65536/liquid-glass-webgl` 本地克隆源码核读 + `Kyant0/AndroidLiquidGlass@kmp` 树 + `docs/research/液态玻璃六库与官方证据深度核验.md` + 65 张 2176×1600 截图与 360p 发布会逐帧量化）。
 
 ---
